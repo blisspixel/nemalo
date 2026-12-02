@@ -81,6 +81,9 @@ func TestJobToolsRunAcquisitionAndRescanDurably(t *testing.T) {
 	if names := writeToolNames(t, connect(t, service, Options{Scopes: []string{root, intake}, Write: true, Version: "test"})); slices.Contains(names, "job_get") {
 		t.Fatal("job tools without a store", names)
 	}
+	if names := writeToolNames(t, connect(t, service, Options{Scopes: []string{root, intake}, Write: true, Jobs: store, Version: "test"})); slices.Contains(names, "acquisition_start") || !slices.Contains(names, "library_rescan_start") {
+		t.Fatal("acquisition without network, or rescan missing", names)
+	}
 	s := connect(t, service, Options{Scopes: []string{root, intake}, Write: true, Network: true, Jobs: store, Version: "test"})
 	names := writeToolNames(t, s)
 	for _, want := range []string{"acquisition_start", "library_rescan_start", "job_get", "job_list", "job_cancel"} {

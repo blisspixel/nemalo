@@ -87,26 +87,52 @@ func TestNextStepsFollowTheFirstBookPath(t *testing.T) {
 
 	asset := "sha256:" + strings.Repeat("e", 64)
 	preview := library.ImportResult{Library: "/srv/library", Source: "/srv/intake", AssetID: asset, Format: "epub"}
-	if got := NextAfterImport(preview); got != "Next: nemalo library import /srv/library /srv/intake --apply\n" {
+	if got := NextAfterImport(preview, true); got != "Next: nemalo library import /srv/library /srv/intake --apply\n" {
 		t.Fatal(got)
 	}
 	applied := preview
 	applied.Applied = true
-	if got := NextAfterImport(applied); got != "Next: nemalo read /srv/library --root /srv/library --asset "+asset+"\n" {
+	if got := NextAfterImport(applied, true); got != "Next: nemalo read /srv/library --root /srv/library --asset "+asset+"\n" {
+		t.Fatal(got)
+	}
+	if got := NextAfterImport(applied, false); got != "Next: nemalo content read /srv/library --root /srv/library --asset "+asset+"\n" {
 		t.Fatal(got)
 	}
 	held := preview
 	held.AlreadyHeld, held.Format = true, "pdf"
-	if got := NextAfterImport(held); !strings.HasPrefix(got, "Next: nemalo read ") {
+	if got := NextAfterImport(held, true); !strings.HasPrefix(got, "Next: nemalo read ") {
 		t.Fatal("an already held book can be read", got)
 	}
 	audio := applied
 	audio.Format = "mp3"
-	if got := NextAfterImport(audio); got != "Next: nemalo library open /srv/library --asset "+asset+"\n" {
+	if got := NextAfterImport(audio, false); got != "Next: nemalo library open /srv/library --asset "+asset+"\n" {
 		t.Fatal(got)
 	}
-	if got := NextAfterImport(library.ImportResult{Library: "/srv/library"}); got != "" {
+	if got := NextAfterImport(library.ImportResult{Library: "/srv/library"}, true); got != "" {
 		t.Fatal(got)
+	}
+}
+
+func TestSetupFailuresNameTheCommand(t *testing.T) {
+	if got := NextLibraryInit("/srv/books"); got != "Next: nemalo library init /srv/books\n" {
+		t.Fatal(got)
+	}
+	missing := NextMissingLibrary("/srv/books")
+	if runtime.GOOS == "windows" {
+		if missing != "Next: New-Item -ItemType Directory -Force -Path /srv/books; nemalo library init /srv/books\n" {
+			t.Fatal(missing)
+		}
+	} else if missing != "Next: mkdir -p /srv/books && nemalo library init /srv/books\n" {
+		t.Fatal(missing)
+	}
+	if got := NextPlainFolder("/srv/books", "/srv/intake", "/srv/intake/1342.epub"); got != "Next: nemalo library import /srv/books /srv/intake/1342.epub\nNext: nemalo library ingest /srv/books /srv/intake\n" {
+		t.Fatal(got)
+	}
+	if got := NextPlainFolder("/srv/books", "/srv/intake", ""); !strings.Contains(got, "library ingest") || strings.Contains(got, "library import") {
+		t.Fatal(got)
+	}
+	if NextMissingLibrary("bad\npath") != "" || NextPlainFolder("bad\nlib", "/srv/intake", "") != "" {
+		t.Fatal("a control character was offered as a command")
 	}
 }
 

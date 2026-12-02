@@ -286,7 +286,7 @@ layout. Tests cover odd/even widths, long Japanese titles, reports, and focus.
 Reviewed 2026-10-22. The
 [EPUB XHTML contract](https://www.w3.org/TR/epub-33/#sec-xhtml)
 uses XML syntax. The
-[pinned HTML tokenizer](https://pkg.go.dev/golang.org/x/net@v0.60.0/html#Tokenizer.NextIsNotRawText)
+[pinned HTML tokenizer](https://pkg.go.dev/golang.org/x/net@v0.63.0/html#Tokenizer.NextIsNotRawText)
 requires caller handling for raw-text transitions; an empty XHTML `textarea`
 must not hide a subsequent navigation link. The
 [URL parser](https://url.spec.whatwg.org/#concept-basic-url-parser)

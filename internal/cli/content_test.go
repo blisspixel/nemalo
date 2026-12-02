@@ -171,7 +171,7 @@ func TestReadCLIOpensTheReaderAndPrintsWhereItClosed(t *testing.T) {
 	var plain, errOut bytes.Buffer
 	if code := Execute(context.Background(), []string{"read", "catalog.json", "--root", "books", "--asset", asset}, &plain, &errOut, app.New(), func(string) string { return "" }, func() (config.Paths, error) {
 		return config.Paths{Config: filepath.Join(t.TempDir(), "missing.json")}, nil
-	}, nil); code != 2 || !strings.Contains(errOut.String(), "read requires an interactive terminal") || len(got) != 3 {
+	}, nil); code != 2 || !strings.Contains(errOut.String(), "read requires an interactive terminal") || !strings.Contains(errOut.String(), "For text without a terminal, use nemalo content read catalog.json --root books --asset "+asset) || len(got) != 3 {
 		t.Fatal(code, errOut.String(), len(got))
 	}
 	for _, args := range [][]string{

@@ -26,7 +26,7 @@ source at implementation start:
   native Unix PTYs over `os/exec`.
 - [Charm conpty v0.2.0](https://github.com/charmbracelet/x/tree/conpty/v0.2.0/conpty),
   MIT, supplies Windows pseudoconsole creation, argument-array spawn, resize and
-  close. Its x/sys minimum is below the established v0.48.0 pin. The adapter owns
+  close. Its x/sys minimum is below the established v0.48.0 pin. Amendment, 2026-12-02: that pin is now v0.50.0 ([decision 0112](0112-current-runner-and-module-pins.md)). The adapter owns
   the returned process handle and closes it after obtaining its Go process.
 - [Charm vt v0.1.0](https://github.com/charmbracelet/x/tree/vt/v0.1.0/vt), MIT,
   interprets the current screen. It reuses the existing ANSI/ultraviolet stack,

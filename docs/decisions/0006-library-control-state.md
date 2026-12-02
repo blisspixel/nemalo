@@ -61,7 +61,7 @@ process termination; a lock file's existence is not proof of a live writer.
 Cross-process tests kill a writer after synced intent and resume the same ID.
 
 Adapters use Linux/macOS `flock` and Windows `LockFileEx`/`UnlockFileEx` through
-the existing `golang.org/x/sys` v0.48.0 module. It becomes direct with no new
+the existing `golang.org/x/sys` v0.48.0 module. Amendment, 2026-12-02: the pin is v0.50.0 ([decision 0112](0112-current-runner-and-module-pins.md)). It becomes direct with no new
 module/version/checksum or runtime. This small OS seam keeps lock identity attached
 to an opened file. Reviewed the
 [Linux manual](https://man7.org/linux/man-pages/man2/flock.2.html),

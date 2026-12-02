@@ -28,6 +28,10 @@ type Config struct {
 	// Covers is "off" to stop the TUI drawing EPUB covers; empty or "on"
 	// draws them where the terminal supports it (decision 0105).
 	Covers string `json:"covers,omitempty"`
+	// Network is whether mcp serve registers catalog tools. Nil and true
+	// leave them on. False turns them off. --no-network and --allow-network
+	// override this field (decision 0111).
+	Network *bool `json:"network,omitempty"`
 }
 
 type Paths struct {

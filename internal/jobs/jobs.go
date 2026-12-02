@@ -96,6 +96,10 @@ const (
 // it allows.
 var ErrBusy = errors.New("too many jobs are running or queued; wait for one to finish")
 
+// errCapacity means the shared count of unfinished jobs could not be read.
+// The start is refused; a read failure is not an empty queue.
+var errCapacity = errors.New("job capacity could not be read; no job was started")
+
 // ErrNotFound means no job has that ID.
 var ErrNotFound = errors.New("no job has that ID")
 
@@ -122,7 +126,8 @@ type Store struct {
 
 // Open opens or creates the jobs folder, records as interrupted every
 // unfinished job whose owner is gone, and removes finished jobs older than
-// 30 days. At most maxRunning jobs run at once and maxPending wait.
+// 30 days. At most maxRunning jobs run at once in this process, and the
+// folder as a whole holds at most maxRunning + maxPending unfinished jobs.
 func Open(dir string, maxRunning, maxPending int) (*Store, error) {
 	if !filepath.IsAbs(dir) || maxRunning < 1 || maxPending < 0 {
 		return nil, errors.New("jobs need an absolute folder and at least one running slot")
@@ -205,18 +210,34 @@ func (s *Store) StartWithContext(kind string, request, binding any, run Run) (Jo
 			return Job{}, errors.New("a job context must be JSON of at most 4 KiB")
 		}
 	}
+	// The admission lock is taken before s.mu and released before the job
+	// runs. Nothing takes s.mu and then this lock.
+	admit, err := s.admission()
+	if err != nil {
+		return Job{}, fmt.Errorf("%w: %v", errCapacity, err)
+	}
+	defer admit.Close()
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
+		_ = safeio.Unlock(admit)
 		return Job{}, errors.New("this server is closing and starts no new jobs")
 	}
-	if len(s.jobs) >= s.maxPending || s.unfinishedElsewhere() >= s.maxPending {
+	unfinished, err := s.unfinished()
+	if err != nil {
 		s.mu.Unlock()
+		_ = safeio.Unlock(admit)
+		return Job{}, fmt.Errorf("%w: %v", errCapacity, err)
+	}
+	if unfinished >= s.maxPending {
+		s.mu.Unlock()
+		_ = safeio.Unlock(admit)
 		return Job{}, ErrBusy
 	}
 	id, lock, err := s.create(kind, req, association)
 	if err != nil {
 		s.mu.Unlock()
+		_ = safeio.Unlock(admit)
 		return Job{}, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -224,27 +245,45 @@ func (s *Store) StartWithContext(kind string, request, binding any, run Run) (Jo
 	s.jobs[id] = r
 	s.wg.Add(1)
 	s.mu.Unlock()
+	// The queued line is synced. Release the shared count before the worker
+	// starts and before Get reads the journal.
+	_ = safeio.Unlock(admit)
 	go s.run(ctx, id, r, run)
 	return s.Get(id)
 }
 
-// unfinishedElsewhere counts unfinished jobs other processes hold, so
-// several servers sharing a state folder share one bound. Called with mu.
-func (s *Store) unfinishedElsewhere() int {
+// admission holds the folder-wide lock across the capacity check and the
+// queued journal line. The file is not a job: ids lists only job journals.
+func (s *Store) admission() (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(s.dir, "admission.lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := safeio.Lock(f, true); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// unfinished counts every non-final journal in the folder, including this
+// process. A journal that cannot be read refuses the count.
+func (s *Store) unfinished() (int, error) {
 	ids, err := s.ids()
 	if err != nil {
-		return 0
+		return 0, err
 	}
 	n := 0
 	for _, id := range ids {
-		if _, mine := s.jobs[id]; mine {
-			continue
+		j, err := s.read(id)
+		if err != nil {
+			return 0, err
 		}
-		if j, err := s.read(id); err == nil && !final(j.Status) {
+		if !final(j.Status) {
 			n++
 		}
 	}
-	return n
+	return n, nil
 }
 
 // create makes a job's lock, held from here to the end of its run, and its

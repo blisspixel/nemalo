@@ -21,6 +21,46 @@ import (
 	"github.com/blisspixel/nemalo/internal/scanner"
 )
 
+func TestPlainFolderIsNotAnIntakePacket(t *testing.T) {
+	ctx := context.Background()
+	libraryRoot := t.TempDir()
+	if _, err := Initialize(ctx, libraryRoot); err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	file := filepath.Join(folder, "1342.epub")
+	if err := os.WriteFile(file, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Import(ctx, ImportRequest{Library: libraryRoot, Source: folder})
+	var packet *NotAnIntakePacket
+	if !errors.As(err, &packet) || packet.File != file || !strings.Contains(err.Error(), "receipt.json") {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "notes.pdf"), []byte("%PDF"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Import(ctx, ImportRequest{Library: libraryRoot, Source: folder})
+	packet = nil
+	if !errors.As(err, &packet) || packet.File != "" {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(folder, "notes.pdf")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "receipt.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Import(ctx, ImportRequest{Library: libraryRoot, Source: folder})
+	if err == nil || errors.As(err, &packet) || !strings.Contains(err.Error(), "content file") {
+		t.Fatal(err)
+	}
+	empty := t.TempDir()
+	if _, err := Import(ctx, ImportRequest{Library: empty, Source: file}); !errors.Is(err, ErrNeedsInit) {
+		t.Fatal(err)
+	}
+}
+
 func TestManagedImportPublicationAuditAndResume(t *testing.T) {
 	ctx := context.Background()
 	libraryRoot := t.TempDir()

@@ -42,6 +42,35 @@ func TestPlatformPaths(t *testing.T) {
 	}
 }
 
+func TestNetworkConfigIsOptionalAndExplicit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	c, err := Load(path, false, environment(nil), Config{})
+	if err != nil || c.Network != nil {
+		t.Fatal(c.Network, err)
+	}
+	if err := os.WriteFile(path, []byte(`{"network":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err = Load(path, true, environment(nil), Config{Library: filepath.Join(dir, "books")})
+	if err != nil || c.Network == nil || *c.Network || c.Library == "" {
+		t.Fatal(c.Network, c.Library, err)
+	}
+	if err := os.WriteFile(path, []byte(`{"network":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err = Load(path, true, environment(nil), Config{})
+	if err != nil || c.Network == nil || !*c.Network {
+		t.Fatal(c.Network, err)
+	}
+	if err := os.WriteFile(path, []byte(`{"network":"no"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Load(path, true, environment(nil), Config{}); err == nil {
+		t.Fatal("accepted a non-boolean network field")
+	}
+}
+
 func TestLoadPrecedence(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")

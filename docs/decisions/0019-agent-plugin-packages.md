@@ -38,8 +38,11 @@ installs it in Claude Code.
   passes it as `--scope`. The Agent Plugins package cannot ask, so it starts
   `nemalo mcp serve` and relies on Nemalo's configured library and review
   folders; without either, the server refuses to start and says why.
-- Network catalog tools stay off in both. A user who wants them adds an MCP
-  server with `--allow-network` themselves.
+- Network catalog tools were off in both when this decision was accepted.
+  Amendment, 2026-12-02: [decision 0111](0111-mcp-catalog-tools-by-default.md)
+  turns them on unless `--no-network` or config `"network": false`. The
+  Agent Plugins server, which passes no scope, can search. Library paths
+  still need a scope. `--allow-network` remains the force-on flag.
 - One `SKILL.md`, limited to the portable fields, explains the tools, scopes,
   continuation cursors, evidence interpretation, and that changes go through the
   CLI the user runs. Instructions in it are guidance, not permission enforcement;

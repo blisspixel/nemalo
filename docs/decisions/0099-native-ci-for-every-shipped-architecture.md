@@ -14,6 +14,9 @@ that cross-building alone does not establish runtime support.
 Run the native job and the installer job on all six, using GitHub's standard
 public runners ([runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)):
 `ubuntu-latest` and `ubuntu-24.04-arm`, `macos-latest` and `macos-15-intel`,
+Amendment, 2026-12-02: the Intel label is `macos-26-intel`
+([decision 0112](0112-current-runner-and-module-pins.md)). The sentence above
+records the label chosen here.
 `windows-latest` and `windows-11-arm`. Each native job runs the canonical
 verifier, the native harness with all terminal cases, the executable smoke and,
 on Windows, the reparse-point and decoder snapshot boundaries. The race step is

@@ -23,16 +23,21 @@ import (
 func TestLibraryImportPreviewApplyAuditAndRead(t *testing.T) {
 	libraryRoot := t.TempDir()
 	source := writeCLIEPUB(t, t.TempDir())
-	if code, _, _ := execute(t, []string{"library", "import", libraryRoot, source, "--apply"}, nil); code != 1 {
-		t.Fatal("uninitialized import accepted", code)
+	code, out, stderr := execute(t, []string{"library", "import", libraryRoot, source, "--apply"}, nil)
+	if code != 1 || !strings.Contains(stderr, "Next: nemalo library init "+libraryRoot) || strings.Contains(out, "Next:") {
+		t.Fatal("uninitialized import accepted", code, out, stderr)
 	}
 	if _, err := os.Stat(filepath.Join(libraryRoot, ".nemalo")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("import created control state")
 	}
+	code, out, stderr = execute(t, []string{"library", "import", libraryRoot, source, "--json"}, nil)
+	if code != 1 || strings.Contains(out, "Next:") || strings.Contains(stderr, "Next:") {
+		t.Fatal("json named a next command", code, out, stderr)
+	}
 	if code, _, _ := execute(t, []string{"library", "init", libraryRoot}, nil); code != 0 {
 		t.Fatal(code)
 	}
-	code, out, _ := execute(t, []string{"library", "import", libraryRoot, source}, nil)
+	code, out, _ = execute(t, []string{"library", "import", libraryRoot, source}, nil)
 	if code != 0 || !strings.Contains(out, "Preview only") || !strings.Contains(out, "Status: review") || !strings.Contains(out, "Title: Test") {
 		t.Fatal(code, out)
 	}
@@ -66,6 +71,52 @@ func TestLibraryImportPreviewApplyAuditAndRead(t *testing.T) {
 		if code, _, _ := execute(t, args, nil); code != 2 {
 			t.Fatal("invalid import or managed audit accepted", args, code)
 		}
+	}
+}
+
+func TestPlainFolderNamesImportAndIngest(t *testing.T) {
+	libraryRoot := t.TempDir()
+	if code, _, _ := execute(t, []string{"library", "init", libraryRoot}, nil); code != 0 {
+		t.Fatal(code)
+	}
+	folder := t.TempDir()
+	file := filepath.Join(folder, "1342.epub")
+	if err := os.WriteFile(file, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr := execute(t, []string{"library", "import", libraryRoot, folder}, nil)
+	if code != 1 || out != "" || !strings.Contains(stderr, "is not an intake packet") || !strings.Contains(stderr, "library import "+libraryRoot+" "+file) || !strings.Contains(stderr, "library ingest "+libraryRoot+" "+folder) {
+		t.Fatal(code, out, stderr)
+	}
+	code, out, stderr = execute(t, []string{"library", "import", libraryRoot, folder, "--json"}, nil)
+	if code != 1 || strings.Contains(out, "Next:") || stderr != "" || !strings.Contains(out, "receipt.json") {
+		t.Fatal(code, out, stderr)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "other.pdf"), []byte("%PDF"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr = execute(t, []string{"library", "import", libraryRoot, folder}, nil)
+	if code != 1 || strings.Contains(stderr, "library import ") || !strings.Contains(stderr, "library ingest "+libraryRoot+" "+folder) {
+		t.Fatal(code, stderr)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "receipt.json"), []byte(`{"schema_version":1}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr = execute(t, []string{"library", "import", libraryRoot, folder}, nil)
+	if code != 1 || strings.Contains(stderr, "is not an intake packet") || strings.Contains(stderr, "Next:") {
+		t.Fatal(code, stderr)
+	}
+}
+
+func TestImportApplyWithoutATerminalNamesContentRead(t *testing.T) {
+	libraryRoot := t.TempDir()
+	source := writeCLIEPUB(t, t.TempDir())
+	if code, _, _ := execute(t, []string{"library", "init", libraryRoot}, nil); code != 0 {
+		t.Fatal(code)
+	}
+	code, out, stderr := execute(t, []string{"library", "import", libraryRoot, source, "--apply"}, nil)
+	if code != 0 || stderr != "" || !strings.Contains(out, "Next: nemalo content read "+libraryRoot+" --root "+libraryRoot+" --asset sha256:") || strings.Contains(out, "nemalo read ") {
+		t.Fatal(code, out, stderr)
 	}
 }
 

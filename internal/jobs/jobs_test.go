@@ -1,14 +1,19 @@
 package jobs
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -384,5 +389,190 @@ func TestListMatchingAppliesThePredicateBeforeTheLimit(t *testing.T) {
 	none, err := s.ListMatching(func(Job) bool { return false })
 	if err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("empty match: %#v %v", none, err)
+	}
+}
+
+func TestTwoStoresShareOneUnfinishedBound(t *testing.T) {
+	dir := t.TempDir()
+	a, err := Open(dir, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(dir, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		a.Close()
+		b.Close()
+		_ = a.Wait(context.Background())
+		_ = b.Wait(context.Background())
+	})
+	release := make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
+	block := func(ctx context.Context, _ func(Progress)) (any, error) {
+		select {
+		case <-release:
+			return nil, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	first, err := a.Start("demo", map[string]int{"n": 1}, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Start("demo", map[string]int{"n": 2}, block); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Start("demo", map[string]int{"n": 3}, block); !errors.Is(err, ErrBusy) {
+		t.Fatal("a third unfinished job was accepted", err)
+	}
+	if _, err := a.Cancel(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if j := waitFinal(t, a, first.ID); j.Status != Cancelled {
+		t.Fatal(j)
+	}
+	if _, err := b.Start("demo", map[string]int{"n": 4}, block); err != nil {
+		t.Fatal("cancelling a job did not release shared capacity", err)
+	}
+}
+
+func TestUnreadableJobCapacityRefusesTheStart(t *testing.T) {
+	s, dir := open(t, 1, 0)
+	name := strings.Repeat("ab", 16) + ".jsonl"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("{not json\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	journals := func() int {
+		t.Helper()
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, e := range entries {
+			if strings.HasSuffix(e.Name(), ".jsonl") {
+				n++
+			}
+		}
+		return n
+	}
+	before := journals()
+	_, err := s.Start("demo", nil, func(context.Context, func(Progress)) (any, error) { return nil, nil })
+	if !errors.Is(err, errCapacity) || journals() != before {
+		t.Fatal(err, journals(), before)
+	}
+}
+
+// TestJobAdmissionRaceHelper is a child of TestSharedAdmissionIsOneSlotAcrossProcesses.
+// It does nothing unless that parent sets NEMALO_JOB_ADMISSION.
+func TestJobAdmissionRaceHelper(t *testing.T) {
+	dir := os.Getenv("NEMALO_JOB_ADMISSION")
+	if dir == "" {
+		return
+	}
+	s, err := Open(dir, 1, 0)
+	if err != nil {
+		marker("error")
+		t.Fatal(err)
+	}
+	_, err = s.Start("hold", map[string]int{"n": 1}, func(ctx context.Context, _ func(Progress)) (any, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	if errors.Is(err, ErrBusy) {
+		marker("busy")
+		return
+	}
+	if err != nil {
+		marker("error")
+		t.Fatal(err)
+	}
+	marker("started")
+	select {}
+}
+
+func TestSharedAdmissionIsOneSlotAcrossProcesses(t *testing.T) {
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	lines := make([]string, 2)
+	errs := make([]string, 2)
+	for i := range lines {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			exe, err := os.Executable()
+			if err != nil {
+				errs[i] = err.Error()
+				return
+			}
+			cmd := exec.Command(exe, "-test.run=^TestJobAdmissionRaceHelper$", "-test.count=1")
+			cmd.Env = append(os.Environ(), "NEMALO_JOB_ADMISSION="+dir)
+			stdout, err := cmd.StdoutPipe()
+			if err != nil {
+				errs[i] = err.Error()
+				return
+			}
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			if err := cmd.Start(); err != nil {
+				errs[i] = err.Error()
+				return
+			}
+			line := readMarker(stdout)
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+			_ = cmd.Wait()
+			lines[i] = line
+			if line != "started" && line != "busy" {
+				errs[i] = fmt.Sprintf("marker %q stderr %s", line, stderr.String())
+			}
+		}(i)
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != "" {
+			t.Fatal(err)
+		}
+	}
+	got := map[string]int{}
+	for _, line := range lines {
+		got[line]++
+	}
+	if got["started"] != 1 || got["busy"] != 1 {
+		t.Fatal(lines)
+	}
+}
+
+// marker writes one word to the process standard output, past the testing
+// package's capture, so a parent can read it before this process exits.
+func marker(word string) {
+	_, _ = syscall.Write(syscall.Stdout, []byte(word+"\n"))
+}
+
+func readMarker(r io.Reader) string {
+	done := make(chan string, 1)
+	go func() {
+		sc := bufio.NewScanner(r)
+		if sc.Scan() {
+			done <- sc.Text()
+			return
+		}
+		done <- ""
+	}()
+	select {
+	case line := <-done:
+		return line
+	case <-time.After(20 * time.Second):
+		return ""
 	}
 }

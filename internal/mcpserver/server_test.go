@@ -152,8 +152,8 @@ func TestToolsAreReadOnlyAndNetworkIsExplicit(t *testing.T) {
 	service := app.Service{Providers: map[string]app.Searcher{"openlibrary": catalog{&calls}}, Scanner: noScanner{t}}
 	offline := toolNames(t, connect(t, service, Options{Scopes: []string{t.TempDir()}, Version: "test"}))
 	want := []string{"collection_diff", "collection_status", "content_capabilities", "content_locate", "content_navigation", "content_pages", "content_read", "content_resource", "content_source", "content_units", "file_check", "library_audit", "library_check", "library_citation", "library_list", "library_recordings", "library_related", "library_status", "nemalo_capabilities"}
-	if !slices.Equal(offline, want) {
-		t.Fatal("offline tools", offline)
+	if !slices.Equal(offline, want) || calls != 0 {
+		t.Fatal("offline tools", offline, calls)
 	}
 	online := connect(t, service, Options{Scopes: []string{t.TempDir()}, Network: true, Version: "test"})
 	if names := toolNames(t, online); !slices.Contains(names, "catalog_search") || !slices.Contains(names, "catalog_evaluate") {

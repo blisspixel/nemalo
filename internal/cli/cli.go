@@ -29,7 +29,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const Version = "0.1.0-alpha.26"
+const Version = "0.1.0-alpha.27"
 
 type Envelope struct {
 	SchemaVersion int    `json:"schema_version"`
@@ -114,6 +114,7 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 	var scopes multiFlag
 	flags.Var(&scopes, "scope", "directory MCP tools may read (repeatable)")
 	allowNetwork := flags.Bool("allow-network", false, "register MCP catalog tools that contact providers")
+	noNetwork := flags.Bool("no-network", false, "do not register MCP catalog tools")
 	allowWrite := flags.Bool("allow-write", false, "register MCP library import tools")
 	allowDecode := flags.Bool("allow-decode", false, "register explicit MCP decoded-content tools using installed FFmpeg")
 	transport := flags.String("transport", "stdio", "MCP transport")
@@ -264,6 +265,13 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		}
 		return code
 	}
+	// hint prints a recovery command on stderr. Human output only; --json
+	// stays the structured result and does not gain a Next line.
+	hint := func(step string) {
+		if step != "" && !*jsonMode {
+			_, _ = io.WriteString(errOut, step)
+		}
+	}
 	// guide prints one next step after human output when scan evidence is missing.
 	guide := func(code int, antivirus string, scanRequested bool) int {
 		if hint := service.ScanGuidance(antivirus, scanRequested); hint != "" && !*jsonMode {
@@ -375,7 +383,11 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		case contentRequest.AssetID == "":
 			return write(nil, errors.New("read needs --asset sha256:HASH"), 2)
 		case !stdinTerminal():
-			return write(nil, errors.New("read requires an interactive terminal"), 2)
+			code := write(nil, errors.New("read requires an interactive terminal"), 2)
+			if c := present.ContentReadCommand(flags.Arg(0), *auditRoot, contentRequest.AssetID); c != "" {
+				hint("For text without a terminal, use " + c + "\n")
+			}
+			return code
 		}
 		if *rate < reader.MinRate || *rate > reader.MaxRate {
 			return write(nil, fmt.Errorf("--rate must be %d through %d words per minute", reader.MinRate, reader.MaxRate), 2)
@@ -481,9 +493,11 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 			}
 			data, err := service.Import(ctx, library.ImportRequest{Library: flags.Arg(0), Source: flags.Arg(1), Scan: checkOptions.Scan, Apply: *apply, Plan: *planDigest})
 			if err != nil {
-				return write(data, err, 1)
+				code := write(data, err, 1)
+				hint(importFailureHint(data, err))
+				return code
 			}
-			return guide(next(write(data, nil, 0), present.NextAfterImport(data)), data.Antivirus, checkOptions.Scan)
+			return guide(next(write(data, nil, 0), present.NextAfterImport(data, stdoutIsTerminal(out))), data.Antivirus, checkOptions.Scan)
 		}
 		if action == "ingest" {
 			if flags.NArg() != 2 {
@@ -619,7 +633,13 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 				r, err = service.LibraryStatus(ctx, flags.Arg(0))
 			}
 			if err != nil {
-				return write(r, err, 1)
+				code := write(r, err, 1)
+				if action == "init" {
+					if dir, ok := library.MissingLibraryPath(err); ok {
+						hint(present.NextMissingLibrary(dir))
+					}
+				}
+				return code
 			}
 			return write(r, nil, 0)
 		}
@@ -947,6 +967,17 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		if action != "serve" || flags.NArg() != 0 || *transport != "stdio" || *jsonMode {
 			return fail(errors.New("use mcp serve --transport stdio --scope DIRECTORY"), 2)
 		}
+		if *noNetwork && *allowNetwork {
+			return fail(errors.New("use either --allow-network or --no-network"), 2)
+		}
+		// Catalog tools are on unless config says "network": false.
+		// --no-network forces them off. --allow-network forces them on.
+		network := c.Network == nil || *c.Network
+		if *noNetwork {
+			network = false
+		} else if *allowNetwork {
+			network = true
+		}
 		// Configured folders join the scopes when they exist; a folder that has
 		// not been created yet is reported and skipped rather than blocking the
 		// explicit --scope list.
@@ -968,7 +999,7 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 				return fail(err, 1)
 			}
 		}
-		server, err := mcpserver.New(service, mcpserver.Options{Scopes: scopes, Network: *allowNetwork, Write: *allowWrite, Decode: *allowDecode, Jobs: store, Version: Version})
+		server, err := mcpserver.New(service, mcpserver.Options{Scopes: scopes, Network: network, Write: *allowWrite, Decode: *allowDecode, Jobs: store, Version: Version})
 		if err != nil {
 			return fail(err, 2)
 		}
@@ -1000,6 +1031,31 @@ var stdinTerminal = func() bool {
 	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
 }
 
+// stdoutIsTerminal reports whether this command's stdout is the process
+// terminal. A test buffer or a pipe is not, so a successful import then
+// names content read instead of the terminal reader.
+func stdoutIsTerminal(out io.Writer) bool {
+	f, ok := out.(*os.File)
+	return ok && term.IsTerminal(f.Fd())
+}
+
+// importFailureHint names the command that fixes a library that is missing,
+// not initialized, or a folder that is not an intake packet. It is empty
+// for every other import error.
+func importFailureHint(data library.ImportResult, err error) string {
+	var packet *library.NotAnIntakePacket
+	if errors.As(err, &packet) {
+		return present.NextPlainFolder(data.Library, packet.Folder, packet.File)
+	}
+	if errors.Is(err, library.ErrNeedsInit) {
+		return present.NextLibraryInit(data.Library)
+	}
+	if dir, ok := library.MissingLibraryPath(err); ok {
+		return present.NextMissingLibrary(dir)
+	}
+	return ""
+}
+
 // mcpInput is the protocol input stream; tests replace it.
 var mcpInput io.Reader = os.Stdin
 
@@ -1028,7 +1084,7 @@ func flagApplies(command, action, name string) bool {
 		return name == "root" || name == "asset" || name == "unit" || name == "text-offset" || name == "speed" || name == "rate"
 	}
 	if command == "mcp" {
-		return name == "scope" || name == "allow-network" || name == "allow-write" || name == "allow-decode" || name == "transport" || name == "config" || name == "library" || name == "review"
+		return name == "scope" || name == "allow-network" || name == "no-network" || name == "allow-write" || name == "allow-decode" || name == "transport" || name == "config" || name == "library" || name == "review"
 	}
 	if command == "version" {
 		return false

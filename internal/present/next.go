@@ -119,9 +119,53 @@ func NextAfterAcquisition(r acquisition.Result, libraryRoot string) string {
 	return next
 }
 
+// NextMissingLibrary names the commands that create the folder and initialize it.
+func NextMissingLibrary(directory string) string {
+	dir, ok := ShellArg(directory)
+	init := command("nemalo", "library", "init", directory)
+	if !ok || init == "" {
+		return ""
+	}
+	if runtime.GOOS == "windows" {
+		// PowerShell 5 has no &&. New-Item -Force creates missing parents.
+		return "Next: New-Item -ItemType Directory -Force -Path " + dir + "; " + init + "\n"
+	}
+	return "Next: mkdir -p " + dir + " && " + init + "\n"
+}
+
+// NextLibraryInit names library init for a folder that already exists.
+func NextLibraryInit(directory string) string {
+	if c := command("nemalo", "library", "init", directory); c != "" {
+		return "Next: " + c + "\n"
+	}
+	return ""
+}
+
+// NextPlainFolder names import of one file and ingest of a folder that is
+// not an intake packet. file is empty when the folder does not hold exactly
+// one importable file.
+func NextPlainFolder(libraryDir, folder, file string) string {
+	var b strings.Builder
+	if file != "" {
+		if c := command("nemalo", "library", "import", libraryDir, file); c != "" {
+			b.WriteString("Next: " + c + "\n")
+		}
+	}
+	if c := command("nemalo", "library", "ingest", libraryDir, folder); c != "" {
+		b.WriteString("Next: " + c + "\n")
+	}
+	return b.String()
+}
+
+// ContentReadCommand names the offline text read used when there is no terminal.
+func ContentReadCommand(catalog, root, asset string) string {
+	return command("nemalo", "content", "read", catalog, "--root", root, "--asset", asset)
+}
+
 // NextAfterImport names the reader for a held EPUB or PDF, or the apply step
-// after a preview.
-func NextAfterImport(r library.ImportResult) string {
+// after a preview. terminal chooses nemalo read; a pipe or script gets
+// content read, which returns the same text without a terminal.
+func NextAfterImport(r library.ImportResult, terminal bool) string {
 	held := r.AssetID != "" && (r.Applied || r.AlreadyHeld)
 	switch {
 	case !r.Applied && !r.AlreadyHeld && r.AssetID != "":
@@ -138,7 +182,13 @@ func NextAfterImport(r library.ImportResult) string {
 			return "Next: " + c + "\n"
 		}
 	case held && (r.Format == "epub" || r.Format == "pdf"):
-		if c := command("nemalo", "read", r.Library, "--root", r.Library, "--asset", r.AssetID); c != "" {
+		var c string
+		if terminal {
+			c = command("nemalo", "read", r.Library, "--root", r.Library, "--asset", r.AssetID)
+		} else {
+			c = ContentReadCommand(r.Library, r.Library, r.AssetID)
+		}
+		if c != "" {
 			return "Next: " + c + "\n"
 		}
 	case held:

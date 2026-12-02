@@ -1,6 +1,12 @@
 # 0014: read-only MCP server over stdio
 
 Status: accepted and implemented, 2026-10-11. First increment of milestone 6.
+Amendment, 2026-12-02: catalog tools are on by default.
+[Decision 0111](0111-mcp-catalog-tools-by-default.md) supersedes the default
+in the table below and the rule that a server with no scope starts only with
+`--allow-network`. `--no-network` or config `"network": false` turns those
+tools off. A zero `mcpserver.Options` value stays offline. The rest of this
+decision stands.
 Exposes the shared retrieval contract from
 [issue 1](https://github.com/blisspixel/nemalo/issues/1) and
 [issue 2](https://github.com/blisspixel/nemalo/issues/2) to agent hosts, as

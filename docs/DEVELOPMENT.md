@@ -495,10 +495,18 @@ any scan line. A local Gutenberg evaluation names `evaluate gutenberg:N --files`
 an evaluation with an eligible file names `acquire` for the first EPUB, else the
 first PDF, by the same check acquire applies; a complete, undetected acquisition
 names `library import` (the configured library, or `LIBRARY`); an import preview
-names `--apply`; and a held EPUB or PDF names `read`, an audio file `library open`.
-Arguments are quoted for a POSIX shell, or PowerShell on Windows, so a pasted
-command interprets nothing from a source name, and a name holding a control or
-format character is left out. `--json` output carries no `Next:` lines.
+names `--apply`; and a held EPUB or PDF names `read` when stdout is a terminal,
+otherwise `content read`, and an audio file names `library open`.
+A missing library folder names the command that creates it and runs `library init`.
+On Windows that is `New-Item`, because PowerShell 5 has no `&&`. An existing
+folder that is not a library names `library init` alone. A folder with no
+`receipt.json` is not an intake packet: the hint names `library import` of the
+one importable file when there is exactly one, and `library ingest` of the folder.
+`read` without a terminal names `content read` with the catalog, root, and asset
+that were passed. These failure hints go to stderr. Arguments are quoted for a
+POSIX shell, or PowerShell on Windows, so a pasted command interprets nothing
+from a source name, and a name holding a control or format character is left out.
+`--json` output carries no `Next:` lines.
 
 ## Catalog snapshots and preservation
 
@@ -593,7 +601,8 @@ sized to the terminal, or one word at a time with `--speed`. `--unit` and
 same place. It requires an interactive terminal and has no `--json`. A missing
 `--root` or `--asset` names that flag. For a managed library, `--root` is the
 same folder as the catalog. `nemalo tui` has the same terminal requirement.
-Without a terminal, both commands say so and exit 2.
+Without a terminal, both commands say so and exit 2. `read` then names
+`content read` with the same catalog, root, and asset.
 
 A PDF reads as `pdf-text/1`: one unit per physical page, with the printed page
 label separately, text in content-stream order, and located gaps; `check`
@@ -603,7 +612,8 @@ records its page count and labels and keeps an unreadable page tree in review
 Import requires an initialized library. The source is an EPUB, PDF, MP3, M4B,
 or M4A file outside that library, or a completed intake directory with exactly
 one `content.epub`, `content.pdf`, `content.mp3`, `content.m4b`, or
-`content.m4a` and a matching `receipt.json`. Without `--apply`, nothing is
+`content.m4a` and a matching `receipt.json`. A folder with no `receipt.json`
+is not a packet and nothing is imported. Without `--apply`, nothing is
 written. `--apply` copies the assessed bytes and leaves the source in place.
 `--scan` can invoke installed antivirus. `checked` requires limited checks
 that passed with no finding and a scan that reported no detections; a PDF,
@@ -1015,15 +1025,19 @@ nemalo mcp serve --scope /path/to/library
 `mcp serve` runs read-only MCP tools on stdio for an agent host: library status,
 holdings, audit, file checks without antivirus, and EPUB, PDF, MP3 and MP4 content,
 collection, citation and evidence reads, each
-over the same services and JSON data as the CLI. `--allow-network` adds catalog
-search (Open Library, Archive and OpenAlex) and Archive or OpenAlex work evaluation. `--allow-write` adds `library_import_preview`
+over the same services and JSON data as the CLI. Catalog search (Open Library,
+Archive and OpenAlex) and Archive, OpenAlex, or OAPEN evaluation are on unless
+`--no-network` is set or config.json says `"network": false`. `--allow-network`
+forces them on and cannot be combined with `--no-network`
+([decision 0111](decisions/0111-mcp-catalog-tools-by-default.md)).
+`--allow-write` adds `library_import_preview`
 and `library_import_apply`; an apply stores only the plan digest its preview
 returned and refuses a changed source, assessment, normalized provenance,
 proposed holding, or scan choice
 ([decision 0034](decisions/0034-mcp-import-tools.md)). `library import
 --apply --plan DIGEST` gives the CLI the same check. `--allow-write` also adds
-`library_rescan_start`, `job_get`, `job_list`, and `job_cancel`, and with
-`--allow-network` `acquisition_start`: long work runs as a durable job journaled
+`library_rescan_start`, `job_get`, `job_list`, and `job_cancel`, and when
+network catalog tools are on, `acquisition_start`: long work runs as a durable job journaled
 in the state folder, which outlives the call and the connection; the server
 finishes running jobs before it exits, and a job whose process ended is
 recorded as interrupted ([decision 0045](decisions/0045-durable-mcp-jobs.md)).

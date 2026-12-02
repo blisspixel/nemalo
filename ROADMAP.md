@@ -190,7 +190,7 @@ all of these.
 
 ## Current position and next steps
 
-As of 2026-11-08, stages 1 to 4 are accepted, stage 5 is complete except for
+As of 2026-12-02, stages 1 to 4 are accepted, stage 5 is complete except for
 person-run checks and the TUI design wave below, and stage 6 is in progress. `main`
 is the only branch and passes hosted CI on all six shipped targets. The bounded
 PMC provider wave is delivered in
@@ -291,7 +291,14 @@ The documentation was reviewed against behavior on 2026-10-25 and corrected.
 Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
-The next prerelease candidate, `0.1.0-alpha.26`, keeps durable job recovery diagnostics within the configured MCP scope. The preceding prerelease is `0.1.0-alpha.25`, which evaluates and acquires one
+`0.1.0-alpha.26` is published. It keeps durable job recovery diagnostics
+within the configured MCP scope. The next prerelease is `0.1.0-alpha.27`:
+a missing or uninitialized library, a plain download folder, and `read`
+without a terminal name the next command; shared job admission counts every
+unfinished journal under one lock; MCP catalog tools are on unless
+`--no-network` or config `"network": false`; and CI uses `macos-26-intel`
+with current `golang.org/x/net`, `sys`, and `text` pins. `0.1.0-alpha.25`
+evaluates and acquires one
 OAPEN Library handle, names the next terminal action from search through
 one-word reading, and lists in-scope durable jobs before the 100-job limit,
 over
@@ -321,6 +328,17 @@ Next, in order, and why:
    are settled ([decision 0098](docs/decisions/0098-settle-remaining-format-items.md))
    and every shipped architecture runs native CI
    ([decision 0099](docs/decisions/0099-native-ci-for-every-shipped-architecture.md)).
+
+The next implementation waves do not gate that candidate. First, one OAPEN
+ORIGINAL file through the existing durable acquisition job
+([81](https://github.com/blisspixel/nemalo/issues/81)). That needs its own
+decision before lifting decision 0109's ban on MCP acquisition. Gutenberg and
+arXiv stay out of MCP. Then bounded no-index lexical passage search across
+selected EPUB and PDF text, through CLI, JSON, MCP, and the TUI, with coverage
+stated honestly ([80](https://github.com/blisspixel/nemalo/issues/80)). No
+model, no network, and no implicit index. It must not expand the 1.0 gates.
+[Issue 87](https://github.com/blisspixel/nemalo/issues/87) stays open until a
+person retests the alpha.27 binary on Linux.
 
 Settled and not repeated: the Windows library suite time comes from 24,821
 real 7-Zip reader processes per run, deliberate boundaries that Windows starts

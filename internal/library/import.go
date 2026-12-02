@@ -41,6 +41,22 @@ type ImportRequest struct {
 // of an earlier rescan is reported separately.
 var ErrPlanChanged = errors.New("the source, its assessment, or the library changed since the preview; this import wrote nothing; preview again")
 
+// ErrNeedsInit means import was asked to use a folder that is not an
+// initialized library. Nothing was written.
+var ErrNeedsInit = errors.New("library import requires an initialized library; run library init on this explicit directory")
+
+// NotAnIntakePacket means a folder has no receipt.json, so it is not an
+// acquisition packet. File is the one importable file at the top of the
+// folder, or empty when there is not exactly one.
+type NotAnIntakePacket struct {
+	Folder string
+	File   string
+}
+
+func (e *NotAnIntakePacket) Error() string {
+	return e.Folder + " is not an intake packet: it has no receipt.json"
+}
+
 // provenance is the stable name of the import source: the label for an
 // archive member, otherwise the absolute source path.
 func (r ImportRequest) provenance(source string) string {
@@ -168,7 +184,7 @@ func importLibrary(ctx context.Context, request ImportRequest, stage importStage
 		return result, err
 	}
 	if state.Status != "initialized" {
-		return result, errors.New("library import requires an initialized library; run library init on this explicit directory")
+		return result, ErrNeedsInit
 	}
 	result.LibraryID = state.LibraryID
 	selected, err := selectSource(source)
@@ -400,7 +416,7 @@ func lockedManaged(control *control, libraryID string) ([]operation, []Holding, 
 		return nil, nil, err
 	}
 	if len(initEvents) != 2 || initEvents[0].LibraryID != libraryID {
-		return nil, nil, errors.New("library import requires an initialized library; run library init on this explicit directory")
+		return nil, nil, ErrNeedsInit
 	}
 	if err = validateManaged(control.root, libraryID); err != nil {
 		return nil, nil, err
@@ -452,6 +468,17 @@ func selectSource(source string) (selected, error) {
 		return selected{}, err
 	}
 	defer root.Close()
+	receiptInfo, receiptErr := root.Lstat("receipt.json")
+	if errors.Is(receiptErr, os.ErrNotExist) {
+		file, err := oneImportableFile(root, source)
+		if err != nil {
+			return selected{}, err
+		}
+		return selected{}, &NotAnIntakePacket{Folder: source, File: file}
+	}
+	if receiptErr != nil || !receiptInfo.Mode().IsRegular() {
+		return selected{}, errors.New("intake packet requires a completed receipt.json")
+	}
 	found := []string{}
 	for _, name := range packetContents {
 		entry, err := root.Lstat(name)
@@ -1129,6 +1156,38 @@ func appendCanonical(ctx context.Context, control *control, name string, max int
 func within(root, target string) bool {
 	rel, err := filepath.Rel(root, target)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// oneImportableFile returns the only regular EPUB, PDF, MP3, M4B, or M4A
+// file directly in root. More than one, or none, returns an empty path.
+func oneImportableFile(root *os.Root, source string) (string, error) {
+	dir, err := root.Open(".")
+	if err != nil {
+		return "", err
+	}
+	defer dir.Close()
+	entries, err := dir.ReadDir(-1)
+	if err != nil {
+		return "", err
+	}
+	found := ""
+	count := 0
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == "." || name == ".." || importFormat(name) == "" {
+			continue
+		}
+		info, err := root.Lstat(name)
+		if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() < 1 {
+			continue
+		}
+		count++
+		found = filepath.Join(source, name)
+	}
+	if count != 1 {
+		return "", nil
+	}
+	return found, nil
 }
 
 func importFormat(name string) string {

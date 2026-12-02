@@ -325,6 +325,15 @@ func (m missingLibrary) Error() string {
 
 func (missingLibrary) Is(target error) bool { return target == os.ErrNotExist }
 
+// MissingLibraryPath reports the folder a caller named when it does not exist.
+func MissingLibraryPath(err error) (string, bool) {
+	var missing missingLibrary
+	if !errors.As(err, &missing) {
+		return "", false
+	}
+	return string(missing), true
+}
+
 func openControl(directory string, write bool) (*control, bool, error) {
 	parent, err := safeio.OpenRoot(directory)
 	if errors.Is(err, os.ErrNotExist) {

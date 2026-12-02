@@ -24,5 +24,22 @@ func TryLock(f *os.File, exclusive bool) error {
 	return err
 }
 
-// Unlock releases a lock TryLock took.
+// Lock takes a blocking advisory lock on f, exclusive or shared. It retries
+// when a signal interrupts the call. The operating system releases it when
+// the process ends, however it ends.
+func Lock(f *os.File, exclusive bool) error {
+	mode := unix.LOCK_SH
+	if exclusive {
+		mode = unix.LOCK_EX
+	}
+	for {
+		err := unix.Flock(int(f.Fd()), mode)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		return err
+	}
+}
+
+// Unlock releases a lock TryLock or Lock took.
 func Unlock(f *os.File) error { return unix.Flock(int(f.Fd()), unix.LOCK_UN) }

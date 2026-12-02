@@ -18,6 +18,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/config"
 	"github.com/blisspixel/nemalo/internal/discovery"
 	"github.com/blisspixel/nemalo/internal/pdftext/pdftest"
+	"github.com/blisspixel/nemalo/internal/present"
 )
 
 func TestHealthCommand(t *testing.T) {
@@ -450,8 +451,13 @@ func TestSearchOrderSelection(t *testing.T) {
 func TestFailureBeforeAnyWorkPrintsOnlyThePlainError(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "lib")
 	code, out, stderr := execute(t, []string{"library", "init", missing}, nil)
-	if code != 1 || out != "" || stderr != "nemalo: library folder "+missing+" does not exist; a library is an existing folder, so create it first\n" {
+	want := "nemalo: library folder " + missing + " does not exist; a library is an existing folder, so create it first\n" + present.NextMissingLibrary(missing)
+	if code != 1 || out != "" || stderr != want {
 		t.Fatalf("%d %q %q", code, out, stderr)
+	}
+	code, out, stderr = execute(t, []string{"library", "init", missing, "--json"}, nil)
+	if code != 1 || strings.Contains(out, "Next:") || strings.Contains(stderr, "Next:") || !strings.Contains(out, "does not exist") {
+		t.Fatalf("json gained a next line: %d %q %q", code, out, stderr)
 	}
 	refused := &url.Error{Op: "Get", URL: "https://archive.org/metadata/demo?x=%22y%22", Err: errors.New("archive.org resolved to a non-public address")}
 	acquire := func(args ...string) (int, string, string) {

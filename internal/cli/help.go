@@ -251,8 +251,10 @@ nemalo library snapshot DIRECTORY --output FILE [--assess]
   Save a new portable byte-identity catalog outside the root. Also accepts
   the inspect max-* limits.
 
-library import copies one assessed file into an initialized library and
-preserves the source. Without --apply it writes nothing. checked requires
+library import copies one assessed file, or one completed intake packet,
+into an initialized library and preserves the source. A folder with no
+receipt.json is not a packet: import the one file, or ingest the folder.
+Without --apply it writes nothing. checked requires
 limited checks that passed with no finding and a scan that reported no
 detections: a PDF's page tree and active content fully examined, an MP3's
 frames indexed, an M4B's or M4A's samples all located. Unscanned and other
@@ -393,6 +395,7 @@ Extraction is not rendered layout or acknowledgement of reading.
 	"read": `nemalo read CATALOG|LIBRARY --root DIRECTORY --asset sha256:HASH [options]
   Read EPUB or PDF text as terminal pages, or one word at a time. For a
   managed library, --root is the library folder. It needs a terminal.
+  Without one, content read returns the same text.
 
 Options:
   --speed           one word at a time, starting paused
@@ -402,14 +405,19 @@ Options:
 Closing prints the unit and byte to return to. Nothing is recorded, and
 closing does not save a bookmark.
 `,
-	"mcp": `nemalo mcp serve --scope DIRECTORY [options]
+	"mcp": `nemalo mcp serve [--scope DIRECTORY] [options]
   Serve MCP tools over stdio for an agent host; read-only by default.
+  Catalog search and evaluation are on unless --no-network is set or
+  config.json says "network": false. Without a scope, those tools can
+  still search; library paths need a scope. --no-network with no scope
+  refuses to start.
 
 Options:
   --scope DIRECTORY  repeatable; the configured library and review folders
                      are added
-  --allow-network    catalog search and evaluation; with --allow-write also
-                     acquisition_start, a durable download job
+  --allow-network    force catalog tools on, including over config false;
+                     with --allow-write also acquisition_start
+  --no-network       do not register catalog tools or acquisition_start
   --allow-decode     separate content_decode_units/read tools; installed
                      FFmpeg, full sequential work, bounded derived WAV output
   --allow-write      library import preview and apply; apply stores only

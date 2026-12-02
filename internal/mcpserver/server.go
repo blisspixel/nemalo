@@ -32,7 +32,9 @@ import (
 
 // Options configure one server. Scopes are the only directories tool paths may
 // resolve into. Network registers the catalog tools, which send queries to
-// Open Library or Internet Archive; without it the server makes no request.
+// providers. The CLI turns that on unless --no-network or config says
+// otherwise. A zero Options value stays offline, so a caller that omits
+// Network makes no request.
 type Options struct {
 	Scopes  []string
 	Network bool
@@ -86,7 +88,7 @@ func New(service app.Service, opts Options) (*mcp.Server, error) {
 		return nil, err
 	}
 	if len(scopes.roots) == 0 && !opts.Network {
-		return nil, errors.New("mcp serve requires at least one --scope directory, a configured library, or --allow-network")
+		return nil, errors.New("mcp serve requires at least one --scope directory, a configured library, or network catalog tools; --no-network and \"network\": false turn those tools off")
 	}
 	text := instructions
 	if opts.Write {

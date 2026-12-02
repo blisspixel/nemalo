@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.27
+
+- A missing library folder names the command that creates it and runs
+  `library init`. On Windows that create step is `New-Item`, because
+  PowerShell 5 has no `&&`. An existing folder that is not a library names
+  `library init` alone. `--json` does not gain these lines.
+- `library import` of a folder with no `receipt.json` says it is not an
+  intake packet. It names `library import` of the one file when the folder
+  holds exactly one importable file, and `library ingest` of the folder.
+  A completed packet keeps its existing errors.
+- `nemalo read` without a terminal names `content read` with the catalog,
+  root, and asset that were passed. A successful import of a held EPUB or
+  PDF names `content read` when stdout is not a terminal, and `nemalo read`
+  when it is.
+- Durable jobs that share a state folder count every unfinished journal
+  under one blocking admission lock, including this process. A start whose
+  count cannot be read is refused and creates no job. Completing or
+  cancelling a job releases that capacity (decision 0045).
+- `mcp serve` registers catalog search and evaluation unless `--no-network`
+  is set or config.json says `"network": false`. `--allow-network` forces
+  them on and cannot be combined with `--no-network`. Writes stay
+  `--allow-write`. `acquisition_start` still needs write and network.
+  A server with no scope and network off still refuses. An older Nemalo
+  refuses a config file that contains `network` (decision 0111).
+- CI Intel jobs use `macos-26-intel`. Direct modules are
+  `golang.org/x/net` v0.63.0, `golang.org/x/sys` v0.50.0, and
+  `golang.org/x/text` v0.44.0. Dependabot stays off (decision 0112).
+
 ## 0.1.0-alpha.26
 
 - MCP job reads apply the configured scope to recovery diagnostics as well as normal results.

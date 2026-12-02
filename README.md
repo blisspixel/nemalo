@@ -25,8 +25,10 @@ No telemetry or required AI service.
   copies in external readers, and read EPUBs and PDFs with contents, exact-text
   finding and explicit bookmarks.
 - Retrieve bounded, source-bound text, MP3 ranges and original MP4 packets through
-  shared CLI, JSON and MCP services, with coverage gaps reported. Explicitly
-  selected installed FFmpeg access returns decoded MP4 ranges as small WAV files.
+  shared CLI, JSON and MCP services, with coverage gaps reported. MCP catalog
+  search and evaluation are on unless `--no-network` or config `"network": false`.
+  Explicitly selected installed FFmpeg access returns decoded MP4 ranges as
+  small WAV files.
 - Return exact cited evidence and recorded citation metadata, including explicit
   TUI reports, with source identities, range bounds, gaps and unknown fields retained.
 
@@ -70,7 +72,10 @@ nemalo library import ~/books ~/intake/pride --apply
 nemalo read ~/books --root ~/books --asset sha256:HASH
 ```
 
-`import` prints the read command with the book's real hash. Run `nemalo doctor`
+`import` prints the read command with the book's real hash. A missing library,
+an uninitialized folder, and a download folder that is not an intake packet
+name the command that continues. `read` needs a terminal; without one it names
+`content read`. Run `nemalo doctor`
 for scanner setup, `nemalo tui` for the terminal interface, and
 `nemalo help COMMAND` for options and limits. Local intake stays offline;
 explicit provider requests use the network.

@@ -18,6 +18,8 @@ page trees, embedded PDF actions, media decoding, and duration still unchecked.
 
 Add the Go project's BSD-3-Clause
 [`golang.org/x/net/html` v0.60.0](https://pkg.go.dev/golang.org/x/net/html@v0.60.0).
+Amendment, 2026-12-02: the pin is v0.63.0
+([decision 0112](0112-current-runner-and-module-pins.md)).
 The standard library lacks an HTML5 tokenizer. This maintained implementation
 handles entities and token normalization without a second runtime, cgo, or new
 transitive runtime modules. Pin checksums, run govulncheck, and review updates.

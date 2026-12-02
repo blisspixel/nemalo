@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -60,8 +61,15 @@ func TestMCPServeSpeaksOnlyProtocolOnStdout(t *testing.T) {
 	send(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	list := receive()
 	tools := list["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 19 {
+	if len(tools) != 21 {
 		t.Fatal("tool count", len(tools))
+	}
+	foundSearch := false
+	for _, tool := range tools {
+		foundSearch = foundSearch || tool.(map[string]any)["name"] == "catalog_search"
+	}
+	if !foundSearch {
+		t.Fatal("catalog search missing from the default server")
 	}
 	foundDiff := false
 	for _, tool := range tools {
@@ -92,7 +100,7 @@ func TestMCPServeUsage(t *testing.T) {
 		{"mcp"}, {"mcp", "run"}, {"mcp", "serve", "extra", "--scope", scope},
 		{"mcp", "serve", "--transport", "http", "--scope", scope},
 		{"mcp", "serve", "--scope", scope, "--json"},
-		{"mcp", "serve"},
+		{"mcp", "serve", "--allow-network", "--no-network"},
 		{"mcp", "serve", "--scope", "relative"},
 		{"search", "x", "--allow-network"}, {"check", "x", "--scope", scope},
 	} {
@@ -119,5 +127,40 @@ func TestMCPServeSkipsMissingConfiguredFolders(t *testing.T) {
 	}, nil)
 	if code != 0 || out.Len() != 0 || !strings.Contains(stderr.String(), "not added to MCP scopes") {
 		t.Fatal("a missing configured folder blocked an explicit scope", code, out.String(), stderr.String())
+	}
+}
+
+func TestMCPNetworkFollowsConfigAndFlags(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(cfg, []byte(`{"network":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saved := mcpInput
+	t.Cleanup(func() { mcpInput = saved })
+	paths := func() (config.Paths, error) {
+		return config.Paths{Config: filepath.Join(dir, "missing"), State: dir}, nil
+	}
+	run := func(args ...string) (int, string) {
+		t.Helper()
+		mcpInput = strings.NewReader("")
+		var out, errOut bytes.Buffer
+		code := Execute(context.Background(), args, &out, &errOut, app.Service{}, func(string) string { return "" }, paths, nil)
+		if out.Len() != 0 {
+			t.Fatal("protocol leaked", out.String())
+		}
+		return code, errOut.String()
+	}
+	if code, stderr := run("mcp", "serve", "--config", cfg); code != 2 || !strings.Contains(stderr, `"network": false`) {
+		t.Fatal(code, stderr)
+	}
+	if code, stderr := run("mcp", "serve", "--no-network"); code != 2 || !strings.Contains(stderr, "--no-network") {
+		t.Fatal(code, stderr)
+	}
+	if code, stderr := run("mcp", "serve", "--config", cfg, "--allow-network"); code != 0 || stderr != "" {
+		t.Fatal("allow-network did not override config false", code, stderr)
+	}
+	if code, stderr := run("mcp", "serve", "--scope", dir, "--no-network"); code != 0 || stderr != "" {
+		t.Fatal("scoped offline server refused", code, stderr)
 	}
 }

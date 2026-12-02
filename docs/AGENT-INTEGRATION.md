@@ -88,8 +88,10 @@ a full decode. Per-call preparation can require 2 GiB private disk, 8 GiB stream
 PCM and five minutes; no full waveform is stored. No player, consumption record,
 source/library mutation or network is introduced. See the
 [decoded contract](CONTENT-ACCESS.md#explicit-decoded-mp4-access-mp4-pcm1).
-`catalog_search` and `catalog_evaluate` exist only with
-`--allow-network`. They search Open Library, Internet Archive and OpenAlex
+`catalog_search` and `catalog_evaluate` are registered unless the server is
+started with `--no-network` or config.json says `"network": false`.
+`--allow-network` forces them on. Read `nemalo_capabilities` field `network`
+before calling them. They search Open Library, Internet Archive and OpenAlex
 works ([decision 0106](decisions/0106-openalex-work-search.md)); an OpenAlex
 search is keyless and counts against its daily budget. `catalog_evaluate`
 reads an Archive item, one OpenAlex work by `openalex:WORK` or `doi:DOI`
@@ -239,9 +241,11 @@ scope=FOLDER`. A plugin loaded only with `--plugin-dir` has no stored folder, an
 Claude Code then omits the Nemalo server without reporting why; see the
 [host acceptance](VALIDATION.md#claude-code-host-acceptance). Agent Plugins has no user
 configuration, so that package runs `nemalo mcp serve` with Nemalo's configured
-folders, and the server refuses to start without one. Both run the installed
-`nemalo` executable from PATH. They bundle no binaries, run no installer, fetch
-nothing, and leave network catalog tools off.
+folders. With no folder it can still search, because catalog tools are on by
+default. Library paths still need a scope. `--no-network` with no scope still
+refuses to start. Both run the installed
+`nemalo` executable from PATH. They bundle no binaries, run no installer, and
+fetch nothing themselves.
 
 Manifest versions equal the executable version and change with each release.
 Use fixed component paths and keep both MCP files on matching schema versions.

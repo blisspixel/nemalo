@@ -24,7 +24,9 @@ bases. Snapshot catalogs do not take the filter.
 ## Dependency
 
 Tag parsing uses `golang.org/x/text/language` at v0.42.0, maintained by the Go
-project and BSD-licensed. BCP 47 with its ISO 639 equivalences and deprecated
+project and BSD-licensed. Amendment, 2026-12-02: the pin is v0.44.0
+([decision 0112](0112-current-runner-and-module-pins.md)). The sentence above
+records the pin chosen here. BCP 47 with its ISO 639 equivalences and deprecated
 codes is a standards-heavy registry better taken from a maintained
 implementation than a hand-kept table. The module was already in the build
 graph as a requirement of `golang.org/x/net` at this exact version, so the

@@ -22,7 +22,17 @@ func TryLock(f *os.File, exclusive bool) error {
 	return err
 }
 
-// Unlock releases a lock TryLock took.
+// Lock takes a blocking lock on f, exclusive or shared. The operating system
+// releases it when the process ends, however it ends.
+func Lock(f *os.File, exclusive bool) error {
+	var flags uint32
+	if exclusive {
+		flags = windows.LOCKFILE_EXCLUSIVE_LOCK
+	}
+	return windows.LockFileEx(windows.Handle(f.Fd()), flags, 0, 1, 0, &windows.Overlapped{})
+}
+
+// Unlock releases a lock TryLock or Lock took.
 func Unlock(f *os.File) error {
 	return windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, &windows.Overlapped{})
 }

@@ -119,7 +119,7 @@ checksum evidence, hashes and recovery capability separate; recovery material st
 `internal/mcpserver` is the MCP adapter (decision 0014): tools call `internal/app`,
 return the CLI data in its envelope, and scope every path. Write tools need
 `--allow-write`; long ones run as durable jobs in `internal/jobs` (decision 0045),
-journaled in the state folder and owned through an OS lock. Network tools need `--allow-network`.
+journaled in the state folder and owned through an OS lock. Servers sharing that folder share one unfinished-job bound under a blocking admission lock; a start whose count cannot be read is refused (decision 0045). Catalog tools are on unless `--no-network` or config `"network": false`; `--allow-network` forces them on (decision 0111).
 Plugin packages are `plugins/nemalo/` (decision 0019): they run `nemalo` from PATH,
 bundle nothing, and share one portable skill; versions equal `internal/cli.Version`.
 Provider adapters use the shared metadata HTTP client in `internal/discovery`;

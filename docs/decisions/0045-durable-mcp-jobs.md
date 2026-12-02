@@ -33,7 +33,13 @@ bits.
   `<HEX>.cancel` marker, which the owner checks every second.
 - **Limits.** One server runs at most two jobs and queues eight more, and a
   start is also refused when the store's unfinished jobs from other processes
-  reach that bound, so servers sharing a state folder share it. Work that
+  reach that bound, so servers sharing a state folder share it.
+  Amendment, 2026-12-02: the bound is the sum of every non-final journal in
+  the folder, counted under a blocking admission lock held across that count
+  and the synced queued line. This process's own unfinished jobs are included.
+  A start whose journals cannot be read is refused and creates none. The
+  per-process reading described in the review below is the behavior this
+  amendment replaces. Work that
   returned success is succeeded even if a cancel arrived at its end. A lock
   file left without a journal by a crash during a start is removed after an
   hour. Progress is journaled at most once a second and a
