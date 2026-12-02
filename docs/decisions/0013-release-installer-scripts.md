@@ -55,3 +55,15 @@ states. The scripts are first-party tooling with no runtime role. They are
 exercised by hosted CI against the newest published release on Linux, macOS, and
 Windows, including a pinned version and uninstall; the Go build remains the
 source option.
+
+## Amendment
+
+2026-12-02. The releases list can omit a published release entirely. On that
+date `GET /repos/blisspixel/nemalo/releases` did not include `v0.1.0-alpha.28`
+after it was published, while the tag and
+`GET /repos/{owner}/{repo}/releases/tags/{tag}` returned it. Unpinned install
+still reads one page of up to 100 releases. It also reads one page of up to
+100 tags. A higher tag is selected only when that by-tag endpoint returns the
+non-draft release. A bare tag, a draft, and a failed confirmation leave the
+list choice unchanged. A full tag page fails closed. The token rule is
+unchanged.

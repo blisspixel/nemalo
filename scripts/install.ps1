@@ -169,6 +169,49 @@ if (-not $Version) {
         if ($best) { break }
         if ($attempt -lt 3) { Start-Sleep -Seconds (2 * $attempt) }
     }
+    # The releases list can omit a published release. On 2026-12-02 it omitted
+    # v0.1.0-alpha.28 while the tag and the by-tag release endpoint returned it.
+    # A higher tag is used only when that endpoint returns a non-draft release.
+    # A bare tag is not a release. One page of 100 tags fails closed.
+    $tagged = ""
+    foreach ($attempt in 1..3) {
+        try {
+            $tags = @(Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/$Repo/tags?per_page=100" | ForEach-Object { $_ })
+        } catch {
+            if ($attempt -eq 3) { Fail "could not query the tag list" "pass -Version VERSION to skip the lookup" }
+            Start-Sleep -Seconds (2 * $attempt)
+            continue
+        }
+        if ($tags.Count -ge 100) { Fail "the tag list is too long to choose a version" "pass -Version VERSION" }
+        foreach ($tag in $tags) {
+            $name = [string]$tag.name
+            if ($name -notmatch '^v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?)$') { continue }
+            $candidate = $Matches[1]
+            if ($tagged -eq "" -or (Compare-NemaloVersion $candidate $tagged) -gt 0) { $tagged = $candidate }
+        }
+        break
+    }
+    if ($tagged -and ($best -eq "" -or (Compare-NemaloVersion $tagged $best) -gt 0)) {
+        $one = $null
+        foreach ($attempt in 1..3) {
+            try {
+                $one = Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/$Repo/releases/tags/v$tagged"
+                break
+            } catch {
+                $status = $null
+                if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+                if ($status -eq 404) { $one = $null; break }
+                if ($attempt -eq 3) { Fail "could not confirm release $tagged" "pass -Version VERSION to skip the lookup" }
+                Start-Sleep -Seconds (2 * $attempt)
+            }
+        }
+        if ($one -and -not $one.draft) {
+            $confirmed = [string]$one.tag_name
+            if ($confirmed -match '^v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?)$' -and $Matches[1] -eq $tagged) {
+                $best = $tagged
+            }
+        }
+    }
     if (-not $best) { Fail "no published release found" }
     $Version = $best
 }

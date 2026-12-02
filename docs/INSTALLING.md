@@ -20,7 +20,9 @@ irm https://raw.githubusercontent.com/blisspixel/nemalo/main/scripts/install.ps1
 
 The installers fetch the newest published release archive, verify it against the
 release `SHA256SUMS`, and install one executable to `~/.local/bin` or
-`%LOCALAPPDATA%\Programs\nemalo`. Use `--version` on Linux/macOS or `-Version`
+`%LOCALAPPDATA%\Programs\nemalo`. If the releases list omits a higher published
+release, they confirm that release from its tag before choosing it. A tag with
+no release is ignored. Use `--version` on Linux/macOS or `-Version`
 on Windows to pin a release, and `--uninstall` or `-Uninstall` to remove it.
 Checksums establish consistency with the published checksum file. You can inspect
 the scripts before executing them or download the archive and checksum file from

@@ -121,6 +121,24 @@ sha256() {
   fi
 }
 
+# api_fetch downloads one GitHub API URL. A GITHUB_TOKEN, when set, is sent
+# only to api.github.com and only through curl's header stdin. It returns 22
+# for an HTTP error, like fetch.
+api_fetch() {
+  case "$1" in
+    https://api.github.com/*) ;;
+    *) err "refusing a non-API URL" ;;
+  esac
+  if [ -n "${GITHUB_TOKEN:-}" ] && have curl; then
+    rm -f "$2"
+    printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" |
+      curl -fsSL --proto '=https' --tlsv1.2 -H @- "$1" -o "$2" || return $?
+    [ -s "$2" ] || return 22
+    return 0
+  fi
+  fetch "$1" "$2"
+}
+
 # A full or missing temporary folder falls back to ~/.cache.
 work=$(mktemp -d "${TMPDIR:-/tmp}/nemalo-install.XXXXXX" 2>/dev/null) ||
   { mkdir -p "$HOME/.cache" && work=$(mktemp -d "$HOME/.cache/nemalo-install.XXXXXX"); } ||
@@ -222,6 +240,127 @@ if [ -z "$VERSION" ]; then
   [ "$attempt" = 3 ] || sleep "$((attempt * 2))"
   done
   [ "$VERSION" != "TOO_MANY" ] || err "the release list is too long to choose a version" "pass --version VERSION"
+  # The releases list can omit a published release. On 2026-12-02 it omitted
+  # v0.1.0-alpha.28 while the tag and the by-tag release endpoint returned it.
+  # A higher tag is used only when that endpoint returns a non-draft release.
+  # A bare tag is not a release. One page of 100 tags fails closed.
+  tagged=""
+  for attempt in 1 2 3; do
+    if api_fetch "https://api.github.com/repos/$REPO/tags?per_page=100" "$work/tags.json"; then
+      tagged=$(awk -v current="$VERSION" '
+        function numcmp(a, b, aa, bb) {
+          aa = a
+          bb = b
+          sub(/^0+/, "", aa)
+          sub(/^0+/, "", bb)
+          if (aa == "") aa = "0"
+          if (bb == "") bb = "0"
+          if (length(aa) > length(bb)) return 1
+          if (length(aa) < length(bb)) return -1
+          if (aa > bb) return 1
+          if (aa < bb) return -1
+          return 0
+        }
+        function vercmp(a, b, ac, bc, ap, bp, i, c, an, bn, n, as, bs, left, right) {
+          ac = a
+          bc = b
+          sub(/^v/, "", ac)
+          sub(/^v/, "", bc)
+          ap = ""
+          bp = ""
+          if (match(ac, /-/)) {
+            ap = substr(ac, RSTART + 1)
+            ac = substr(ac, 1, RSTART - 1)
+          }
+          if (match(bc, /-/)) {
+            bp = substr(bc, RSTART + 1)
+            bc = substr(bc, 1, RSTART - 1)
+          }
+          split(ac, as, ".")
+          split(bc, bs, ".")
+          for (i = 1; i <= 3; i++) {
+            c = numcmp(as[i], bs[i])
+            if (c != 0) return c
+          }
+          if (ap == "" && bp == "") return 0
+          if (ap == "") return 1
+          if (bp == "") return -1
+          an = split(ap, left, ".")
+          bn = split(bp, right, ".")
+          n = an
+          if (bn < n) n = bn
+          for (i = 1; i <= n; i++) {
+            if (left[i] ~ /^[0-9]+$/ && right[i] ~ /^[0-9]+$/) c = numcmp(left[i], right[i])
+            else if (left[i] ~ /^[0-9]+$/) c = -1
+            else if (right[i] ~ /^[0-9]+$/) c = 1
+            else if (left[i] > right[i]) c = 1
+            else if (left[i] < right[i]) c = -1
+            else c = 0
+            if (c != 0) return c
+          }
+          if (an > bn) return 1
+          if (an < bn) return -1
+          return 0
+        }
+        BEGIN { best = ""; count = 0; tag = ""; too = 0 }
+        /^  \{$/ { tag = ""; next }
+        /^    "name": "/ {
+          tag = $0
+          sub(/^    "name": "/, "", tag)
+          sub(/".*$/, "", tag)
+          next
+        }
+        /^  \},?$/ {
+          count++
+          if (count >= 100) { too = 1; exit }
+          if (tag ~ /^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/ && (best == "" || vercmp(tag, best) > 0)) best = tag
+          tag = ""
+          next
+        }
+        END {
+          if (too) { print "TOO_MANY"; exit }
+          if (best == "") exit
+          sub(/^v/, "", best)
+          cur = current
+          sub(/^v/, "", cur)
+          if (cur == "" || vercmp(best, cur) > 0) print best
+        }
+      ' "$work/tags.json") || err "could not read the tag list" "pass --version VERSION to skip the lookup"
+      break
+    fi
+    [ "$attempt" = 3 ] && err "could not query the tag list" "pass --version VERSION to skip the lookup"
+    sleep "$((attempt * 2))"
+  done
+  [ "$tagged" != "TOO_MANY" ] || err "the tag list is too long to choose a version" "pass --version VERSION"
+  if [ -n "$tagged" ]; then
+    for attempt in 1 2 3; do
+      status=0
+      api_fetch "https://api.github.com/repos/$REPO/releases/tags/v$tagged" "$work/one.json" || status=$?
+      if [ "$status" -eq 22 ]; then
+        break
+      fi
+      if [ "$status" -ne 0 ]; then
+        [ "$attempt" = 3 ] && err "could not confirm release $tagged" "pass --version VERSION to skip the lookup"
+        sleep "$((attempt * 2))"
+        continue
+      fi
+      draft=$(awk '/^  "draft": true[,]?$/ { print "yes"; exit }' "$work/one.json")
+      match=$(awk -v want="$tagged" '
+        /^  "tag_name": "/ {
+          tag = $0
+          sub(/^  "tag_name": "/, "", tag)
+          sub(/".*$/, "", tag)
+          sub(/^v/, "", tag)
+          if (tag == want) print "yes"
+          exit
+        }
+      ' "$work/one.json")
+      if [ "$draft" != "yes" ] && [ "$match" = "yes" ]; then
+        VERSION=$tagged
+      fi
+      break
+    done
+  fi
   [ -n "$VERSION" ] || err "no published release found"
 fi
 VERSION=${VERSION#v}

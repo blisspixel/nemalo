@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Unpinned install still chooses the highest non-draft release. When the
+  releases list omits one, a higher tag is used only after the by-tag
+  release endpoint returns that published release. A tag with no release
+  stays ignored (decision 0013).
+
 ## 0.1.0-alpha.28
 
 - `nemalo_capabilities` reports provider operations as enabled,
