@@ -505,6 +505,8 @@ func TestSharedAdmissionIsOneSlotAcrossProcesses(t *testing.T) {
 	var wg sync.WaitGroup
 	lines := make([]string, 2)
 	errs := make([]string, 2)
+	stderrs := make([]*bytes.Buffer, 2)
+	cmds := make([]*exec.Cmd, 2)
 	for i := range lines {
 		wg.Add(1)
 		go func(i int) {
@@ -521,27 +523,36 @@ func TestSharedAdmissionIsOneSlotAcrossProcesses(t *testing.T) {
 				errs[i] = err.Error()
 				return
 			}
-			var stderr bytes.Buffer
-			cmd.Stderr = &stderr
+			stderrs[i] = &bytes.Buffer{}
+			cmd.Stderr = stderrs[i]
 			if err := cmd.Start(); err != nil {
 				errs[i] = err.Error()
 				return
 			}
-			line := readMarker(stdout)
-			if cmd.Process != nil {
-				_ = cmd.Process.Kill()
-			}
-			_ = cmd.Wait()
-			lines[i] = line
-			if line != "started" && line != "busy" {
-				errs[i] = fmt.Sprintf("marker %q stderr %s", line, stderr.String())
-			}
+			cmds[i] = cmd
+			// Leave the process running. Open records a dead owner's job as
+			// interrupted, which frees the slot, so killing the winner before
+			// the other child answers lets both start.
+			lines[i] = readMarker(stdout)
 		}(i)
 	}
 	wg.Wait()
-	for _, err := range errs {
-		if err != "" {
-			t.Fatal(err)
+	for _, cmd := range cmds {
+		if cmd != nil && cmd.Process != nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	}
+	for i, line := range lines {
+		if errs[i] != "" {
+			t.Fatal(errs[i])
+		}
+		stderr := ""
+		if stderrs[i] != nil {
+			stderr = stderrs[i].String()
+		}
+		if line != "started" && line != "busy" {
+			t.Fatalf("marker %q stderr %s", line, stderr)
 		}
 	}
 	got := map[string]int{}
