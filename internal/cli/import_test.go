@@ -18,13 +18,15 @@ import (
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/config"
 	"github.com/blisspixel/nemalo/internal/library"
+	"github.com/blisspixel/nemalo/internal/present"
 )
 
 func TestLibraryImportPreviewApplyAuditAndRead(t *testing.T) {
 	libraryRoot := t.TempDir()
 	source := writeCLIEPUB(t, t.TempDir())
 	code, out, stderr := execute(t, []string{"library", "import", libraryRoot, source, "--apply"}, nil)
-	if code != 1 || !strings.Contains(stderr, "Next: nemalo library init "+libraryRoot) || strings.Contains(out, "Next:") {
+	init := strings.TrimRight(present.NextLibraryInit(libraryRoot), "\n")
+	if code != 1 || init == "" || !strings.Contains(stderr, init) || strings.Contains(out, "Next:") {
 		t.Fatal("uninitialized import accepted", code, out, stderr)
 	}
 	if _, err := os.Stat(filepath.Join(libraryRoot, ".nemalo")); !errors.Is(err, os.ErrNotExist) {
@@ -85,7 +87,8 @@ func TestPlainFolderNamesImportAndIngest(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out, stderr := execute(t, []string{"library", "import", libraryRoot, folder}, nil)
-	if code != 1 || out != "" || !strings.Contains(stderr, "is not an intake packet") || !strings.Contains(stderr, "library import "+libraryRoot+" "+file) || !strings.Contains(stderr, "library ingest "+libraryRoot+" "+folder) {
+	one := strings.TrimRight(present.NextPlainFolder(libraryRoot, folder, file), "\n")
+	if code != 1 || out != "" || one == "" || !strings.Contains(stderr, "is not an intake packet") || !strings.Contains(stderr, one) {
 		t.Fatal(code, out, stderr)
 	}
 	code, out, stderr = execute(t, []string{"library", "import", libraryRoot, folder, "--json"}, nil)
@@ -96,7 +99,8 @@ func TestPlainFolderNamesImportAndIngest(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, _, stderr = execute(t, []string{"library", "import", libraryRoot, folder}, nil)
-	if code != 1 || strings.Contains(stderr, "library import ") || !strings.Contains(stderr, "library ingest "+libraryRoot+" "+folder) {
+	many := strings.TrimRight(present.NextPlainFolder(libraryRoot, folder, ""), "\n")
+	if code != 1 || strings.Contains(stderr, "library import ") || many == "" || !strings.Contains(stderr, many) {
 		t.Fatal(code, stderr)
 	}
 	if err := os.WriteFile(filepath.Join(folder, "receipt.json"), []byte(`{"schema_version":1}`), 0600); err != nil {
@@ -115,7 +119,9 @@ func TestImportApplyWithoutATerminalNamesContentRead(t *testing.T) {
 		t.Fatal(code)
 	}
 	code, out, stderr := execute(t, []string{"library", "import", libraryRoot, source, "--apply"}, nil)
-	if code != 0 || stderr != "" || !strings.Contains(out, "Next: nemalo content read "+libraryRoot+" --root "+libraryRoot+" --asset sha256:") || strings.Contains(out, "nemalo read ") {
+	arg, ok := present.ShellArg(libraryRoot)
+	want := "Next: nemalo content read " + arg + " --root " + arg + " --asset sha256:"
+	if code != 0 || stderr != "" || !ok || !strings.Contains(out, want) || strings.Contains(out, "nemalo read ") {
 		t.Fatal(code, out, stderr)
 	}
 }

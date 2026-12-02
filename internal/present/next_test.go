@@ -117,6 +117,12 @@ func TestSetupFailuresNameTheCommand(t *testing.T) {
 	if got := NextLibraryInit("/srv/books"); got != "Next: nemalo library init /srv/books\n" {
 		t.Fatal(got)
 	}
+	if runtime.GOOS == "windows" {
+		short := `C:\Users\RUNNER~1\AppData\Local\Temp\lib`
+		if got := NextLibraryInit(short); got != "Next: nemalo library init '"+short+"'\n" {
+			t.Fatal(got)
+		}
+	}
 	missing := NextMissingLibrary("/srv/books")
 	if runtime.GOOS == "windows" {
 		if missing != "Next: New-Item -ItemType Directory -Force -Path /srv/books; nemalo library init /srv/books\n" {
