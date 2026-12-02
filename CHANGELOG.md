@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.28
+
 - `nemalo_capabilities` reports provider operations as enabled,
   implemented, or unavailable. `acquisition_start` can download one
   selected OAPEN ORIGINAL file when the server has write, network, and a

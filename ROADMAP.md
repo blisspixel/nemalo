@@ -291,9 +291,13 @@ The documentation was reviewed against behavior on 2026-10-25 and corrected.
 Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
-`0.1.0-alpha.27` is published. It names the next command when setup stops,
-shares one job admission lock, turns MCP catalog tools on unless the
-network is disabled, and runs Intel CI on `macos-26-intel`.
+`0.1.0-alpha.28` reports which provider operations an MCP server will run.
+`acquisition_start` can download one selected OAPEN ORIGINAL file when
+write, network, and a jobs store are on. Gutenberg, arXiv, and PMC stay
+on the CLI and TUI. `0.1.0-alpha.27` is published. It names the next
+command when setup stops, shares one job admission lock, turns MCP
+catalog tools on unless the network is disabled, and runs Intel CI on
+`macos-26-intel`.
 `0.1.0-alpha.26` keeps durable job recovery diagnostics within the
 configured MCP scope. `0.1.0-alpha.25`
 evaluates and acquires one
