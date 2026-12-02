@@ -8,6 +8,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -381,7 +382,7 @@ func register[In, Out any](r *registrar, name, description string, annotations *
 			defer func() { <-r.gate }()
 		case <-ctx.Done():
 			env.Error = ctx.Err().Error()
-			return &mcp.CallToolResult{IsError: true}, env, nil
+			return errorResult(env)
 		}
 		ctx, cancel := context.WithTimeout(ctx, toolDeadline)
 		defer cancel()
@@ -389,10 +390,25 @@ func register[In, Out any](r *registrar, name, description string, annotations *
 		env.Data = out
 		if err != nil {
 			env.Error = boundDiagnostic(err.Error())
-			return &mcp.CallToolResult{IsError: true}, env, nil
+			return errorResult(env)
 		}
 		return nil, env, nil
 	})
+}
+
+// errorResult keeps the service envelope on a tool error. SDK v1.9.0 omits
+// the typed output when IsError is set, and a zero output may not match the
+// schema. The envelope is the result, so it is written here.
+func errorResult[Out any](env Envelope[Out]) (*mcp.CallToolResult, Envelope[Out], error) {
+	raw, err := json.Marshal(env)
+	if err != nil {
+		return nil, env, err
+	}
+	return &mcp.CallToolResult{
+		IsError:           true,
+		StructuredContent: json.RawMessage(raw),
+		Content:           []mcp.Content{&mcp.TextContent{Text: string(raw)}},
+	}, env, nil
 }
 
 // addWrite registers a tool that may write: a preview that runs checks and
@@ -409,7 +425,7 @@ func addWrite[In, Out any](r *registrar, name, description string, readOnly bool
 			defer func() { <-r.gate }()
 		case <-ctx.Done():
 			env.Error = ctx.Err().Error()
-			return &mcp.CallToolResult{IsError: true}, env, nil
+			return errorResult(env)
 		}
 		ctx, cancel := context.WithTimeout(ctx, toolDeadline)
 		defer cancel()
@@ -417,7 +433,7 @@ func addWrite[In, Out any](r *registrar, name, description string, readOnly bool
 		env.Data = out
 		if err != nil {
 			env.Error = boundDiagnostic(err.Error())
-			return &mcp.CallToolResult{IsError: true}, env, nil
+			return errorResult(env)
 		}
 		return nil, env, nil
 	})

@@ -29,6 +29,14 @@
 - CI Intel jobs use `macos-26-intel`. Direct modules are
   `golang.org/x/net` v0.63.0, `golang.org/x/sys` v0.50.0, and
   `golang.org/x/text` v0.44.0. Dependabot stays off (decision 0112).
+- Go stays 1.27.4, the newest release. The other direct modules and the
+  two development tools are at the newest versions selected on
+  2026-12-02, including Bubble Tea v2.2.0, Bubbles v2.2.2, Lip Gloss
+  v2.1.1, the MCP Go SDK v1.9.0, Staticcheck v0.8.2, and govulncheck
+  from `golang.org/x/vuln` v1.10.0. `actions/setup-go` is v7.1.0.
+  A tool error still returns the service envelope: SDK v1.9.0 omits
+  the typed output when the result is an error, so Nemalo writes the
+  envelope onto the result.
 
 ## 0.1.0-alpha.26
 

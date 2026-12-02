@@ -15,6 +15,9 @@ Unicode editor, clipboard handling, or resize engine. Current stable pins:
 - [Bubbles v2.2.1](https://github.com/charmbracelet/bubbles/releases/tag/v2.2.1)
   supplies text editing and a scrollable viewport. Both projects use MIT licenses.
 
+Amendment, 2026-12-02: the pins are Bubble Tea v2.2.0, Bubbles v2.2.2, and
+Lip Gloss v2.1.1. See [decision 0112](0112-current-runner-and-module-pins.md).
+
 These add transitive Go modules for Unicode/terminal/platform support, recorded
 in `go.sum`; they do not add a Python/Node runtime or require cgo for release builds.
 Clipboard support may use separately installed platform utilities when invoked;
