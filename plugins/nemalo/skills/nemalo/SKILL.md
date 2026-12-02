@@ -90,6 +90,16 @@ described below. Read `nemalo_capabilities` before assuming network is available
   unmapped characters, and scanned pages without a text layer. There is no OCR.
 - `content_locate` finds an exact quotation and returns its page or unit, byte
   offsets, and a cursor; read the cursor back before quoting.
+- `content_search` finds whole words across a library's EPUB documents and PDF
+  pages. Pass `library` and `query`. Optional `format`, `status`, `language`,
+  `holdings`, or `collection` narrow the selection; `holdings` and `collection`
+  cannot be combined. Page forward with `continuation`. One hit is one document
+  or page. Read it with `content_read` and the hit `cursor`, not the search
+  continuation. Matching uses Unicode simple case fold: `I` matches `i`, `İ`
+  does not match `i`, and `ß` does not match `ss`. There is no index, OCR,
+  audio transcription, model, or network call, and nothing is written.
+  `complete` false is not an unqualified not-found. Report the coverage with
+  the hits.
 - MP3 holdings read as `mpeg-audio/1`: probed timing, declared tags and chapters,
   and decodable byte ranges. Nothing is decoded or transcribed.
 - M4B and M4A `mp4-audio/1` lists sample-table timing and declared chapters.

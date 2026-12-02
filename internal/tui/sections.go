@@ -12,7 +12,7 @@ type section struct {
 var sections = []section{
 	{"Home", []string{"home"}},
 	{"Discover", []string{"search", "evaluate"}},
-	{"Library", []string{"holdings", "read"}},
+	{"Library", []string{"holdings", "passages", "read"}},
 	{"Collections", []string{"collections", "revisions"}},
 	{"Check files", []string{"inspect", "check", "scan", "snapshot", "audit"}},
 	{"Manage", []string{"state"}},
@@ -20,7 +20,7 @@ var sections = []section{
 }
 
 var stepTitles = map[string]string{
-	"search": "Search", "evaluate": "Evaluate", "holdings": "Holdings", "read": "Read",
+	"search": "Search", "evaluate": "Evaluate", "holdings": "Holdings", "passages": "Passages", "read": "Read",
 	"collections": "Collections", "revisions": "Revisions", "inspect": "Inspect", "check": "Check",
 	"scan": "Scan", "snapshot": "Snapshot", "audit": "Audit", "state": "Status", "jobs": "Jobs", "home": "Home",
 }

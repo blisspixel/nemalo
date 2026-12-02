@@ -7,7 +7,7 @@ startup. Operations are steps grouped into sections named for what you come to d
 | --- | --- |
 | Home | Library overview, saved bookmarks, first-run choices |
 | Discover | Search, Evaluate |
-| Library | Holdings, Read |
+| Library | Holdings, Passages, Read |
 | Collections | Collections, Revisions |
 | Check files | Inspect, Check, Scan, Snapshot, Audit |
 | Manage | Status (initialize, import, rescan, clean up, restore, purge) |
@@ -30,7 +30,7 @@ Manage, F8, reviews the import. Space plays and pauses one-word reading, which
 opens paused and says so. Closing the reader saves nothing.
 
 Nemalo opens on Home. The library resolved as for the CLI (`--library`,
-`NEMALO_LIBRARY`, then `library` in `config.json`) prefills Home, Holdings, Read,
+`NEMALO_LIBRARY`, then `library` in `config.json`) prefills Home, Holdings, Passages, Read,
 Status, Jobs, Audit and the Collections library field; every field stays
 editable. With a configured library Home reads an offline overview at startup:
 control status, holdings checked and in review, scanner availability from the
@@ -160,6 +160,7 @@ item's other files for a new, deliberate review. See
 | Tab / Shift+Tab | Next / previous step, in section order |
 | Alt+1..9, Alt+0 | Search, Inspect, Check, Scan, Snapshot, Holdings, Audit, Evaluate, Status, Read |
 | Alt+A / Alt+B | Collections / collection Revisions. Jobs has no Alt key; use Tab or the palette |
+| Alt+C | Passages. The earlier Alt keys are unchanged |
 | Ctrl+O | Searchable palette of every action |
 | Ctrl+\ | Cycle the sidebar and the side details: width, no sidebar, no side details, neither |
 | Space / ? / : in results | Selected item's actions / every key / the palette |
@@ -171,7 +172,7 @@ item's other files for a new, deliberate review. See
 | Enter in results | Toggle selected-item details |
 | F5 | Toggle complete operation report |
 | PageUp / PageDown | Scroll detail/report |
-| Ctrl+Left / Ctrl+Right | Previous / next search or holdings page |
+| Ctrl+Left / Ctrl+Right | Previous / next search or holdings page. Passage continuation is forward only |
 | / in results | Filter the loaded page as you type, offline; Enter keeps, Escape restores |
 | L in results | This session's messages, with times |
 | Down past the last item / Up past the first | Next / previous page: local pages load, network pages wait for Enter on their own row |
@@ -180,7 +181,7 @@ item's other files for a new, deliberate review. See
 | F3 in Gutenberg search | Cycle relevance / identifier. The website is not queried |
 | F3 in inspect, snapshot, audit | Select bounded 1 GiB / 5 GiB read budget |
 | F3 in Collections | Select a 1 GiB / 5 GiB total acquisition transfer cap; this does not fetch |
-| F4 in holdings | Cycle EPUB / PDF / MP3 / M4B / M4A / all filename filters |
+| F4 in holdings and passages | Cycle EPUB / PDF / MP3 / M4B / M4A / all filename filters |
 | F7 in Status | Review initialization of an explicit existing folder |
 | F8 in Status | Review import of the folder and one source; no antivirus scan |
 | F8 in Collections | Preview acquisition offline, then review the bound request before a separate confirming Enter permits network and intake writes |

@@ -9,13 +9,14 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/assessment"
 	"github.com/blisspixel/nemalo/internal/discovery"
 	"github.com/blisspixel/nemalo/internal/inventory"
 	"github.com/blisspixel/nemalo/internal/library"
 )
 
-var modes = []string{"search", "inspect", "check", "scan", "snapshot", "holdings", "audit", "evaluate", "state", "read", "collections", "revisions"}
+var modes = []string{"search", "inspect", "check", "scan", "snapshot", "holdings", "audit", "evaluate", "state", "read", "collections", "revisions", "passages"}
 
 func modeShortcut(index int) string {
 	if index < 10 {
@@ -32,6 +33,7 @@ type draft struct {
 	entries                         []entry
 	selected                        int
 	details, evidence               bool
+	passage                         string
 }
 
 func (m *model) switchMode(name string) tea.Cmd {
@@ -42,7 +44,7 @@ func (m *model) switchMode(name string) tea.Cmd {
 		m.entries, m.selected, m.filter = m.filter.all, m.filter.before, nil
 	}
 	m.loadMore = 0
-	m.drafts[m.mode] = draft{input: m.input.Value(), second: m.secondary.Value(), intake: m.intake.Value(), content: m.report, status: m.status, submittedInput: m.submittedInput, submittedSecond: m.submittedSecond, offset: m.offset, total: m.total, entries: m.entries, selected: m.selected, details: m.details, evidence: m.evidence}
+	m.drafts[m.mode] = draft{input: m.input.Value(), second: m.secondary.Value(), intake: m.intake.Value(), content: m.report, status: m.status, submittedInput: m.submittedInput, submittedSecond: m.submittedSecond, offset: m.offset, total: m.total, entries: m.entries, selected: m.selected, details: m.details, evidence: m.evidence, passage: m.passageNext}
 	m.mode = name
 	d := m.drafts[name]
 	m.input.SetValue(d.input)
@@ -56,6 +58,7 @@ func (m *model) switchMode(name string) tea.Cmd {
 	m.submittedInput, m.submittedSecond = d.submittedInput, d.submittedSecond
 	m.setReport(d.content)
 	m.entries, m.details, m.evidence = d.entries, d.details, d.evidence
+	m.passageNext = d.passage
 	m.resultsFocused = false
 	m.selectEntry(d.selected)
 	if name == "home" && len(m.entries) == 0 && m.report == "" && m.input.Value() == "" {
@@ -123,6 +126,8 @@ func (m *model) nextCue() string {
 			return lead + "d requests the record. It does not download an ebook."
 		}
 		return lead + "d reviews one download into a new folder."
+	case "passages":
+		return lead + "Enter opens this passage. Nothing is recorded."
 	case "holdings":
 		e := m.entries[m.selected]
 		if e.audio || e.mp4 {
@@ -177,6 +182,11 @@ func (m *model) arrival() string {
 			return "F6, then r reads here and o opens a verified copy."
 		}
 		return "Enter lists this library. Import from Manage with F8."
+	case "passages":
+		if len(m.entries) > 0 {
+			return "Enter opens it here. Nothing is recorded."
+		}
+		return "Enter searches words in EPUB or PDF."
 	case "read":
 		if len(m.entries) > 0 {
 			return "F6, then p reads pages and s reads one word at a time."
@@ -209,6 +219,23 @@ func (m *model) seedLibraryForms(catalog, root string) {
 }
 
 func (m *model) turnPage(forward bool) tea.Cmd {
+	if m.mode == "passages" {
+		if m.busy {
+			return nil
+		}
+		if m.input.Value() != m.submittedInput || m.secondary.Value() != m.submittedSecond {
+			m.status = "Inputs changed. Press Enter to start a new query."
+			return nil
+		}
+		if !forward {
+			m.status = "Continuation is forward only."
+			return nil
+		}
+		if m.passageNext == "" {
+			return nil
+		}
+		return m.start(false)
+	}
 	workPage := m.mode == "evaluate" && discovery.ValidOpenLibraryWork(m.submittedInput)
 	if m.busy || (m.mode != "search" && m.mode != "holdings" && !workPage) {
 		return nil
@@ -256,6 +283,10 @@ func (m *model) start(reset bool) tea.Cmd {
 		m.resize()
 		return nil
 	}
+	if m.mode == "passages" && strings.TrimSpace(m.secondary.Value()) == "" {
+		m.status = "Enter a query with Ctrl+N."
+		return nil
+	}
 	if reset {
 		m.offset, m.total = 0, 0
 	}
@@ -292,6 +323,14 @@ func (m *model) start(reset bool) tea.Cmd {
 	m.initializeAction, m.importAction, m.rescanAction, m.cleanupPlan, m.cleanupDigest = false, false, false, false, ""
 	m.restorePlan, m.restoreAction = false, false
 	second, assess, offset, format := m.secondary.Value(), m.assess, m.offset, m.format
+	passageToken := ""
+	if m.mode == "passages" {
+		if reset {
+			m.passageNext = ""
+		} else {
+			passageToken = m.passageNext
+		}
+	}
 	limits := inventory.Defaults()
 	if m.largeBudget {
 		limits.TotalBytes = 5 << 30
@@ -368,6 +407,9 @@ func (m *model) start(reset bool) tea.Cmd {
 				return result{id, data, err}
 			}
 			data, err := m.service.Audit(ctx, value, second, limits)
+			return result{id, data, err}
+		case "passages":
+			data, err := m.service.SearchPassages(ctx, app.PassageRequest{Library: value, Query: second, Format: format, Limit: 10, Continuation: passageToken})
 			return result{id, data, err}
 		case "search":
 			if source == "gutenberg" {

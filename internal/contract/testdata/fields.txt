@@ -685,6 +685,54 @@ internal/app.JobSnapshotResult work.journal_bytes_read int
 internal/app.JobSnapshotResult work.journals_read int
 internal/app.JobSnapshotResult work.problems []string
 internal/app.JobSnapshotResult work.store string
+internal/app.PassageHit asset_id string
+internal/app.PassageHit cursor string
+internal/app.PassageHit end int
+internal/app.PassageHit excerpt string
+internal/app.PassageHit excerpt_end int
+internal/app.PassageHit excerpt_start int
+internal/app.PassageHit extractor string
+internal/app.PassageHit format string
+internal/app.PassageHit page_label string ,omitempty
+internal/app.PassageHit representation string
+internal/app.PassageHit representation_id string
+internal/app.PassageHit schema_version int
+internal/app.PassageHit start int
+internal/app.PassageHit title string ,omitempty
+internal/app.PassageHit unit int
+internal/app.PassageResult complete bool
+internal/app.PassageResult continuation string ,omitempty
+internal/app.PassageResult coverage []PassageCoverage
+internal/app.PassageResult coverage[].asset_id string ,omitempty
+internal/app.PassageResult coverage[].detail string ,omitempty
+internal/app.PassageResult coverage[].format string ,omitempty
+internal/app.PassageResult coverage[].outcome string
+internal/app.PassageResult deferred int
+internal/app.PassageResult hits []PassageHit
+internal/app.PassageResult hits[].asset_id string
+internal/app.PassageResult hits[].cursor string
+internal/app.PassageResult hits[].end int
+internal/app.PassageResult hits[].excerpt string
+internal/app.PassageResult hits[].excerpt_end int
+internal/app.PassageResult hits[].excerpt_start int
+internal/app.PassageResult hits[].extractor string
+internal/app.PassageResult hits[].format string
+internal/app.PassageResult hits[].page_label string ,omitempty
+internal/app.PassageResult hits[].representation string
+internal/app.PassageResult hits[].representation_id string
+internal/app.PassageResult hits[].schema_version int
+internal/app.PassageResult hits[].start int
+internal/app.PassageResult hits[].title string ,omitempty
+internal/app.PassageResult hits[].unit int
+internal/app.PassageResult language_unknown int ,omitempty
+internal/app.PassageResult library string
+internal/app.PassageResult library_id string ,omitempty
+internal/app.PassageResult limitations []string
+internal/app.PassageResult query string
+internal/app.PassageResult schema_version int
+internal/app.PassageResult searched int
+internal/app.PassageResult status string
+internal/app.PassageResult terms []string
 internal/app.evidenceReference asset_id string
 internal/app.evidenceReference extractor string
 internal/app.evidenceReference holding_sha256 string
@@ -693,6 +741,19 @@ internal/app.evidenceReference metadata_sha256 string
 internal/app.evidenceReference representation_id string
 internal/app.evidenceReference retrieval_sha256 string
 internal/app.evidenceReference schema_version int
+internal/app.passageCursor asset int
+internal/app.passageCursor collection_sha256 string
+internal/app.passageCursor digest string
+internal/app.passageCursor format string
+internal/app.passageCursor gaps bool
+internal/app.passageCursor holdings []string
+internal/app.passageCursor language string
+internal/app.passageCursor matched bool
+internal/app.passageCursor open bool
+internal/app.passageCursor query string
+internal/app.passageCursor schema_version int
+internal/app.passageCursor status string
+internal/app.passageCursor unit int
 internal/assessment.Report antivirus scanner.Result
 internal/assessment.Report antivirus.error string ,omitempty
 internal/assessment.Report antivirus.exit_code int

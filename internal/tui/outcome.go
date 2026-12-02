@@ -91,6 +91,16 @@ func resultOutcome(data any, err error) outcome {
 		case v.Applied:
 			return outcomeOK
 		}
+	case app.PassageResult:
+		switch v.Status {
+		case "matches_found", "no_matches":
+			if v.Complete {
+				return outcomeOK
+			}
+			return outcomeAttention
+		default:
+			return outcomeAttention
+		}
 	case library.LibraryCheck:
 		if v.Healthy {
 			return outcomeOK

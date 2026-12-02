@@ -103,3 +103,8 @@ of the first read, with no skip or replay. This shows one host on one platform;
 other hosts and platforms are not claimed until tested. Acknowledging what was
 actually read, and recovering from a truncated transport, remain the client's
 responsibility.
+
+Amendment, 2026-12-02: `content_search` is a read-only tool. It finds whole
+words in one library's EPUB documents and PDF pages and writes nothing.
+[Decision 0114](0114-library-passage-search.md) states the search. The table
+above is unchanged.

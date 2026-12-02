@@ -112,6 +112,16 @@ func (m *model) nextSeq() int {
 // after schedules the next word; tests replace it to step time by hand.
 var after = tea.Tick
 
+// openPassage opens the selected hit at its first matching word. Catalog
+// and root are the library. Nothing about the reading is recorded.
+func (m *model) openPassage() tea.Cmd {
+	if m.mode != "passages" || len(m.entries) == 0 || !m.entries[m.selected].passage {
+		return nil
+	}
+	e := m.entries[m.selected]
+	return m.openPager(m.submittedInput, m.submittedInput, e.sourceID, e.passageRepresentation, reader.Position{Unit: e.passageUnit, Offset: e.passageOffset}, false, reader.DefaultRate)
+}
+
 // openPager starts a session at start. representation is epub-text/2,
 // pdf-text/1, or epub-nav/1; the units listing comes first so headings can
 // name spine documents. A declared entry uses openChapter.

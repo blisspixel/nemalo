@@ -132,7 +132,7 @@ func (m *model) contextLine() string {
 	if m.mode == "scan" {
 		return "Explicit antivirus | Host cloud/sample policy applies; no remediation"
 	}
-	if m.mode == "holdings" {
+	if m.mode == "holdings" || m.mode == "passages" {
 		return "Local | F4: filename format " + m.format
 	}
 	if m.mode == "snapshot" || m.mode == "audit" || m.mode == "inspect" {
@@ -392,6 +392,8 @@ func (m *model) emptyHelp() string {
 		return "Scan one file with the installed antivirus.\n\nRecommended for a file you did not produce. Windows uses Microsoft Defender; Linux and macOS use ClamAV.\nThe scanner's own cloud and sample-submission settings apply. Nothing is remediated.\nA missing, failed, or incomplete scan is not clean, and no detection is not proof of safety."
 	case "holdings":
 		return "Browse your collection.\n\nEnter lists this library. Enter on a book shows it. r reads it here. o opens a verified copy.\nIn Read, p reads pages and s reads one word at a time, paused at 250 words per minute.\nChoose a saved catalog and optionally filter by title or language.\nEPUB filenames are selected by default; F4 changes the format."
+	case "passages":
+		return "Find a word in the library.\n\nEnter a library and a query. Enter searches EPUB text and PDF pages offline.\nOne row is one matching document or page. Enter opens it here. Nothing is recorded.\nF4 changes the format. Continuation moves forward only."
 	case "evaluate":
 		return "Look before acquiring.\n\nEnter archive:ITEM, gutenberg:NUMBER, arxiv:ID, pmc:PMCnumber, oapen:20.500.12657/N, or an Open Library work or edition. Select a search result and press e.\nEnter retrieves metadata only. A Gutenberg catalog row lists no files.\nAn OAPEN handle reads one item from library.oapen.org and lists ORIGINAL files only.\nWith an intake folder, d on a Gutenberg catalog row requests one bibliographic record and then lists EPUB offers.\nF6 browses source files when the evaluation lists any.\nEnter a new intake folder with Ctrl+N; select a file and press d to review acquisition.\nDownloads remain untrusted; existing intake is never overwritten."
 	case "state":

@@ -47,6 +47,12 @@ type entry struct {
 	bookmark *library.Bookmark
 	// epub marks a held EPUB, whose details can show its declared cover.
 	epub bool
+	// passage marks one search hit. Unit and offset open the reader at the
+	// first matching word. passageRepresentation is epub-text/2 or pdf-text/1.
+	passage               bool
+	passageUnit           int
+	passageOffset         int
+	passageRepresentation string
 }
 
 // Browsing is a presentation of shared service results, not another catalog.
@@ -268,6 +274,21 @@ func (m *model) populate(data any) {
 			}
 			detail := m.render(c)
 			m.entries = append(m.entries, entry{title: line(title), summary: joinParts(list(h.Languages), words(h.Status)), right: strings.ToUpper(words(h.Format)) + "  " + byteSize(h.Bytes), detail: detail, sourceID: h.ID, identity: h.ID, audio: h.Format == "mp3", pdf: h.Format == "pdf", mp4: h.Format == "m4b" || h.Format == "m4a", managed: true, recording: recording, epub: h.Format == "epub"})
+		}
+	case app.PassageResult:
+		for _, h := range p.Hits {
+			title := firstOf(line(h.Title), "Passage")
+			where := fmt.Sprintf("Unit %d", h.Unit)
+			if h.Representation == "pdf-text/1" {
+				where = fmt.Sprintf("Page %d, label %s", h.Unit, pageLabel(h.PageLabel))
+			}
+			excerpt := line(h.Excerpt)
+			detail := fmt.Sprintf("%s\n\n%s\nBytes %d..%d\n%s\n\nEnter opens this passage. Nothing is recorded.\n", title, where, h.Start, h.End, excerpt)
+			m.entries = append(m.entries, entry{
+				title: title, summary: excerpt, right: strings.ToUpper(h.Format), detail: detail,
+				sourceID: h.AssetID, identity: h.AssetID, passage: true,
+				passageUnit: h.Unit, passageOffset: h.Start, passageRepresentation: h.Representation,
+			})
 		}
 	case content.Result:
 		if p.Status == "units_available" && p.Audio != nil {
@@ -537,6 +558,9 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 		}
 		if m.mode == "read" && len(m.entries) > 0 {
 			return true, m.startRead(false, m.selected, "", false)
+		}
+		if m.mode == "passages" && len(m.entries) > 0 && m.entries[m.selected].passage {
+			return true, m.openPassage()
 		}
 		if len(m.entries) > 0 {
 			m.details, m.evidence = !m.details, false

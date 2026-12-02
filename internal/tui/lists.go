@@ -132,11 +132,17 @@ func (m *model) highlight(row string) string {
 // localPages reads its next page from local files; other steps use the
 // network and wait for Enter.
 func (m *model) localPages() bool {
-	return m.mode == "holdings" || (m.mode == "search" && m.source == "gutenberg")
+	return m.mode == "holdings" || m.mode == "passages" || (m.mode == "search" && m.source == "gutenberg")
 }
 
 // morePages reports whether another page exists in that direction.
 func (m *model) morePages(forward bool) bool {
+	if m.mode == "passages" {
+		if m.filter != nil || m.input.Value() != m.submittedInput || m.secondary.Value() != m.submittedSecond {
+			return false
+		}
+		return forward && m.passageNext != ""
+	}
 	if !pageable(m) || m.filter != nil || m.input.Value() != m.submittedInput || m.secondary.Value() != m.submittedSecond {
 		return false
 	}

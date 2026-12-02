@@ -64,6 +64,8 @@ func (m *model) formFields() []formField {
 		label, hint, second = "Folder", "Explicit source folder", "New output"
 	case "holdings":
 		label, hint, second = "Catalog", "Existing catalog file", "Filter"
+	case "passages":
+		label, hint, second = "Library", "Initialized library folder", "Query"
 	case "audit":
 		label, hint, second = "Catalog", "Catalog file, or a library folder to check", "Root"
 	case "evaluate":
@@ -115,7 +117,7 @@ func (m *model) setFieldWidths(fields []formField, widths []int) {
 func (m *model) applyHints(width func(slot int) int) {
 	m.input.Placeholder = clipWords(m.inputHint, max(1, width(0)))
 	m.intake.Placeholder = clipWords("Absolute outside-library intake; F8 previews without writing", max(1, width(2)))
-	hint := map[string]string{"snapshot": "New catalog path outside the source folder", "holdings": "Optional title, language, filename, or hash", "audit": "Source directory for a catalog; leave empty to check a library", "read": "Explicit source directory (required)", "evaluate": "New folder. d reviews a download into it", "state": "EPUB, PDF, MP3, M4B, M4A, or completed intake packet", "collections": "Existing initialized library folder", "revisions": "Later collection JSON file"}[m.mode]
+	hint := map[string]string{"snapshot": "New catalog path outside the source folder", "holdings": "Optional title, language, filename, or hash", "passages": "Words to find in EPUB text or PDF pages", "audit": "Source directory for a catalog; leave empty to check a library", "read": "Explicit source directory (required)", "evaluate": "New folder. d reviews a download into it", "state": "EPUB, PDF, MP3, M4B, M4A, or completed intake packet", "collections": "Existing initialized library folder", "revisions": "Later collection JSON file"}[m.mode]
 	if m.mode == "search" && m.source == "gutenberg" {
 		hint = "Absolute path of pg_catalog.csv"
 		if m.catalog != "" {
@@ -489,6 +491,8 @@ func (m *model) caveat() string {
 			return "Offline. Asset " + present.Exact(m.reader.asset) + ". Nothing is recorded; bookmarks only on m."
 		}
 		return "Select an asset in Holdings, then r."
+	case "passages":
+		return "Offline. No index. No reading record."
 	case "state":
 		return "Writes happen only after a review and its own Enter."
 	}
@@ -508,7 +512,7 @@ func (m *model) stepState() string {
 			name += ", order " + m.searchOrder()
 		}
 		return name
-	case "holdings":
+	case "holdings", "passages":
 		return strings.ToUpper(m.format)
 	case "inspect", "audit":
 		return "budget " + budget

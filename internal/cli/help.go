@@ -24,7 +24,7 @@ Keep      library init, import, ingest, list, audit, check, cleanup,
           restore, purge, rescan, open, export, recordings, related,
           narration, citation, snapshot, status
 Read      read LIBRARY --root LIBRARY --asset sha256:HASH,
-          content units, navigation, pages, read, locate, bookmark
+          content units, navigation, pages, read, locate, search, bookmark
 Tools     tui, doctor, mcp serve, jobs, version
 
 First book: catalog fetch gutenberg, search, evaluate --files, acquire,
@@ -339,7 +339,13 @@ kept with the bookmark and never written into the book. MCP does not read or
 write bookmarks. Enabling bookmarks adds .nemalo/bookmarks.jsonl; a library
 that has that file needs this version or newer to open its control directory.
 `,
-	"content": `nemalo content units CATALOG --root DIRECTORY --asset sha256:HASH
+	"content": `nemalo content search --library DIRECTORY --query TEXT
+  Find whole words in EPUB documents and PDF pages, offline. No index.
+  --format all|epub|pdf|mp3|m4b|m4a  --status all|checked|review
+  --language TAG  --limit 1-20 (default 10)  --cursor TOKEN continues
+  --holding sha256:HASH may be repeated, or --collection FILE, not both.
+  A hit's cursor opens that passage with content read. Nothing is written.
+nemalo content units CATALOG --root DIRECTORY --asset sha256:HASH
   List supported reading-order documents or PDF pages, offline.
 nemalo content navigation CATALOG --root DIRECTORY --asset sha256:HASH
   List source-declared EPUB contents (nav and NCX), offline.

@@ -88,14 +88,14 @@ func TestFocusAndLocationWithoutColour(t *testing.T) {
 	}
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	view = m.View().Content
-	if !strings.Contains(view, "[Library]") || !strings.Contains(view, "[Holdings]  Read") {
+	if !strings.Contains(view, "[Library]") || !strings.Contains(view, "[Holdings]  Passages  Read") {
 		t.Fatalf("narrow location:\n%s", view)
 	}
 	// Plain mode keeps the linear layout: no borders, a location line.
 	m.plain = true
 	m.resize()
 	view = m.View().Content
-	if strings.ContainsAny(view, "╭┏│┃") || !strings.Contains(view, "Library: [Holdings]  Read") || !strings.Contains(view, "> Catalog") {
+	if strings.ContainsAny(view, "╭┏│┃") || !strings.Contains(view, "Library: [Holdings]  Passages  Read") || !strings.Contains(view, "> Catalog") {
 		t.Fatalf("plain layout:\n%s", view)
 	}
 }

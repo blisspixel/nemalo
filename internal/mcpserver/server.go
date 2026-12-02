@@ -316,6 +316,14 @@ func New(service app.Service, opts Options) (*mcp.Server, error) {
 			}
 			return service.Content(ctx, req)
 		})
+	add(&r, "content_search", "Find whole words in extracted EPUB documents and PDF pages of one library. One hit is one document or page. There is no index, OCR, audio transcription, model, or network call, and nothing is written. A hit cursor reads that passage back with content_read. complete false is not an unqualified not-found.", false,
+		func(ctx context.Context, in passageInput) (app.PassageResult, error) {
+			req, err := passageRequest(scopes, in)
+			if err != nil {
+				return app.PassageResult{}, err
+			}
+			return service.SearchPassages(ctx, req)
+		})
 	if opts.Write && opts.Jobs != nil {
 		addJobs(&r, service, opts, scopes)
 	}
@@ -513,6 +521,18 @@ type listInput struct {
 	Offset   int    `json:"offset,omitempty" jsonschema:"page offset 0-100000"`
 }
 
+type passageInput struct {
+	Library      string   `json:"library" jsonschema:"an initialized library directory inside a configured scope"`
+	Query        string   `json:"query,omitempty" jsonschema:"words to find, 1-1000 bytes; a word is letters and numbers only"`
+	Format       string   `json:"format,omitempty" jsonschema:"all (default), epub, pdf, mp3, m4b, or m4a"`
+	Status       string   `json:"status,omitempty" jsonschema:"all (default), checked, or review"`
+	Language     string   `json:"language,omitempty" jsonschema:"base language tag or code such as en"`
+	Holdings     []string `json:"holdings,omitempty" jsonschema:"exact asset IDs, sha256: and 64 lowercase hex digits, at most 100; not with collection"`
+	Collection   string   `json:"collection,omitempty" jsonschema:"a collection JSON file inside a configured scope; not with holdings"`
+	Limit        int      `json:"limit,omitempty" jsonschema:"hits per page, 1-20, default 10"`
+	Continuation string   `json:"continuation,omitempty" jsonschema:"passage continuation token from an earlier page; forward only"`
+}
+
 type locateInput struct {
 	Catalog        string `json:"catalog" jsonschema:"catalog snapshot file, or the library directory for a managed holding"`
 	Root           string `json:"root" jsonschema:"explicit source root; for a managed holding, the same library directory"`
@@ -619,6 +639,30 @@ func defaultInt(v, d int) int {
 		return d
 	}
 	return v
+}
+
+// passageRequest maps a library search onto the shared service. The library
+// and, when set, the collection file are scoped. A missing path and a path
+// outside the scopes return the same error.
+func passageRequest(s scope, in passageInput) (app.PassageRequest, error) {
+	if in.Query == "" {
+		return app.PassageRequest{}, errors.New("query is required")
+	}
+	dir, err := s.path(in.Library)
+	if err != nil {
+		return app.PassageRequest{}, err
+	}
+	collection := ""
+	if in.Collection != "" {
+		collection, err = s.path(in.Collection)
+		if err != nil {
+			return app.PassageRequest{}, err
+		}
+	}
+	return app.PassageRequest{
+		Library: dir, Query: in.Query, Format: in.Format, Status: in.Status, Language: in.Language,
+		Holdings: in.Holdings, Collection: collection, Limit: in.Limit, Continuation: in.Continuation,
+	}, nil
 }
 
 // contentRequest maps tool input onto the shared request, after scoping both

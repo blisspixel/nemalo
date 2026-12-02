@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `content search` and MCP `content_search` find whole words in EPUB
+  documents and PDF pages. The TUI Passages step opens a hit without
+  recording reading. There is no index. `complete` false is not an
+  unqualified not-found (decision 0114).
 - Unpinned install still chooses the highest non-draft release. When the
   releases list omits one, a higher tag is used only after the by-tag
   release endpoint returns that published release. A tag with no release

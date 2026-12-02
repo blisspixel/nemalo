@@ -93,7 +93,7 @@ func selectedID(m *model) string {
 func hasInput(m *model) bool { return m.input.Value() != "" }
 
 func pageable(m *model) bool {
-	return m.mode == "search" || m.mode == "holdings" || (m.mode == "evaluate" && discovery.ValidOpenLibraryWork(m.submittedInput))
+	return m.mode == "search" || m.mode == "holdings" || m.mode == "passages" || (m.mode == "evaluate" && discovery.ValidOpenLibraryWork(m.submittedInput))
 }
 
 // registry lists every action. Entries that share a key differ by step or
@@ -127,7 +127,7 @@ func buildRegistry() []command {
 		{key: "f5", name: "Show or hide the full report", label: "report", when: needs(reasonNoReport, func(m *model) bool { return m.report != "" })},
 		{key: "pgup", name: "Scroll the report or details up", unprobed: true, when: func(*model) string { return "" }},
 		{key: "pgdown", name: "Scroll the report or details down", unprobed: true, when: func(*model) string { return "" }},
-		{key: "ctrl+n", name: "Move to the next field", label: "field", footer: 4, focus: anyFocus, steps: []string{"evaluate", "holdings", "read", "snapshot", "audit", "state", "collections", "revisions"}, when: notBusy},
+		{key: "ctrl+n", name: "Move to the next field", label: "field", footer: 4, focus: anyFocus, steps: []string{"evaluate", "holdings", "passages", "read", "snapshot", "audit", "state", "collections", "revisions"}, when: notBusy},
 		{key: "ctrl+n", name: "Move to the catalog field", label: "field", footer: 4, steps: []string{"search"}, when: needs("Only Gutenberg search has a catalog field", func(m *model) bool { return m.source == "gutenberg" })},
 
 		// Results.
@@ -139,6 +139,7 @@ func buildRegistry() []command {
 			return browsing(m) && (m.entries[m.selected].step != "" || m.entries[m.selected].bookmark != nil)
 		})},
 		{key: "enter", name: "Retrieve the selected unit", label: "read", footer: 2, focus: listFocus, steps: read, when: needs(reasonNoItem, hasEntries)},
+		{key: "enter", name: "Open the selected passage", label: "open", footer: 2, focus: listFocus, steps: []string{"passages"}, when: needs(reasonNoItem, hasEntries)},
 		{key: "enter", name: "Show or hide the selected item's details", label: "details", footer: 2, focus: listFocus, when: needs(reasonNoItem, hasEntries)},
 		{key: "space", name: "Actions for the selected item", label: "item actions", footer: 3, focus: listFocus, when: needs(reasonNoItem, hasEntries)},
 		{key: "?", name: "Show help for every key", label: "help", footer: 4, focus: listFocus, when: notBusy},
@@ -146,8 +147,8 @@ func buildRegistry() []command {
 		{key: "L", name: "Show this session's messages", focus: listFocus, when: notBusy},
 		{key: "/", name: "Filter this page as you type, offline", label: "filter", footer: 4, focus: listFocus, when: needs(reasonNoItem, func(m *model) bool { return hasEntries(m) || m.filter != nil })},
 		{key: "y", name: "Copy the selected item's full identity", label: "copy", footer: 5, focus: listFocus, when: needs("This item has no identity to copy", func(m *model) bool { return hasEntries(m) && m.entries[m.selected].identity != "" })},
-		{key: "ctrl+right", name: "Next results page", steps: []string{"search", "holdings", "evaluate"}, unprobed: true, when: needs("Only search, holdings and Open Library editions page", pageable)},
-		{key: "ctrl+left", name: "Previous results page", steps: []string{"search", "holdings", "evaluate"}, unprobed: true, when: needs("Only search, holdings and Open Library editions page", pageable)},
+		{key: "ctrl+right", name: "Next results page", steps: []string{"search", "holdings", "evaluate", "passages"}, unprobed: true, when: needs("Only search, holdings, passages and Open Library editions page", pageable)},
+		{key: "ctrl+left", name: "Previous results page", steps: []string{"search", "holdings", "evaluate", "passages"}, unprobed: true, when: needs("Only search, holdings, passages and Open Library editions page", pageable)},
 
 		// Home.
 		{key: "enter", name: "Read the library overview", label: "overview", footer: 1, focus: formFocus, steps: []string{"home"}, when: needs("Enter a library folder first", hasInput)},
@@ -175,7 +176,8 @@ func buildRegistry() []command {
 
 		// Library.
 		{key: "enter", name: "Load holdings", label: "load", footer: 1, focus: formFocus, steps: []string{"holdings"}, when: needs("Enter a catalog or library folder first", hasInput)},
-		{key: "f4", name: "Change the format filter", label: "format", footer: 2, steps: []string{"holdings"}, when: notBusy},
+		{key: "enter", name: "Search passages", label: "search", footer: 1, focus: formFocus, steps: []string{"passages"}, when: needs("Enter a library and a query", func(m *model) bool { return m.input.Value() != "" && strings.TrimSpace(m.secondary.Value()) != "" })},
+		{key: "f4", name: "Change the format filter", label: "format", footer: 2, steps: []string{"holdings", "passages"}, when: notBusy},
 		{key: "r", name: "Read the selected asset", label: "read", footer: 3, focus: listFocus, steps: []string{"holdings"}, when: needs(reasonNoItem, hasEntries)},
 		{key: "o", name: "Open a verified copy in the default application", label: "open", footer: 3, focus: listFocus, steps: []string{"holdings"}, when: needs("Select a holding of a library folder", func(m *model) bool { return hasEntries(m) && m.entries[m.selected].managed })},
 		{key: "t", name: "Show the recording that holds this track", focus: listFocus, steps: []string{"holdings"}, when: needs("Select a track of a recording", func(m *model) bool { return hasEntries(m) && m.entries[m.selected].recording != "" })},

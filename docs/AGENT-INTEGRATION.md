@@ -41,8 +41,11 @@ nemalo mcp serve --scope /path/to/library --allow-network
 
 Implemented tools are all read-only: `nemalo_capabilities`, `library_status`,
 `library_list`, `library_recordings`, `library_related`, `library_citation`, `collection_diff`, `collection_status`, `library_audit`, `library_check`, `file_check` (no antivirus), and
-`content_capabilities`, `content_units`, `content_navigation`, `content_pages`, `content_read`, `content_locate`, `content_source`,
+`content_capabilities`, `content_units`, `content_navigation`, `content_pages`, `content_read`, `content_locate`, `content_search`, `content_source`,
 `content_resource`.
+`content_search` finds whole words in EPUB and PDF text of one library. It is
+read-only, writes no index, and records no reading
+([decision 0114](decisions/0114-library-passage-search.md)).
 `library_citation` exports a selected managed holding's recorded declarations as
 the standard `csl_json` item array, with separate unknown fields and provenance.
 It opens neither stored bodies nor acquisition receipt paths. `content_read`

@@ -317,6 +317,23 @@ func summary(data any) string {
 		return fmt.Sprintf("%d matching assets.", v.Total)
 	case library.ManagedPage:
 		return fmt.Sprintf("%d matching holdings.", v.Total)
+	case app.PassageResult:
+		switch {
+		case v.Status == "matches_found" && len(v.Hits) == 1:
+			return "1 passage. Enter opens it."
+		case v.Status == "matches_found" && len(v.Hits) > 1:
+			return fmt.Sprintf("%d passages. Enter opens one.", len(v.Hits))
+		case v.Status == "matches_found":
+			return "No further passages. Earlier pages matched."
+		case v.Status == "no_matches":
+			return "No passages. The selection was fully searched."
+		case v.Status == "stale_selection":
+			return "Library changed. Enter searches again."
+		case v.Status == "cancelled":
+			return "Passage search cancelled."
+		default:
+			return "Incomplete coverage. This is not not-found."
+		}
 	case library.CollectionStatusResult:
 		return fmt.Sprintf("Collection status: %d held, %d not held; offline.", v.Held, v.NotHeld)
 	case acquisition.Result, acquisition.RecordingResult, app.CollectionAcquireResult:

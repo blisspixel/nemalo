@@ -151,7 +151,7 @@ func TestToolsAreReadOnlyAndNetworkIsExplicit(t *testing.T) {
 	calls := 0
 	service := app.Service{Providers: map[string]app.Searcher{"openlibrary": catalog{&calls}}, Scanner: noScanner{t}}
 	offline := toolNames(t, connect(t, service, Options{Scopes: []string{t.TempDir()}, Version: "test"}))
-	want := []string{"collection_diff", "collection_status", "content_capabilities", "content_locate", "content_navigation", "content_pages", "content_read", "content_resource", "content_source", "content_units", "file_check", "library_audit", "library_check", "library_citation", "library_list", "library_recordings", "library_related", "library_status", "nemalo_capabilities"}
+	want := []string{"collection_diff", "collection_status", "content_capabilities", "content_locate", "content_navigation", "content_pages", "content_read", "content_resource", "content_search", "content_source", "content_units", "file_check", "library_audit", "library_check", "library_citation", "library_list", "library_recordings", "library_related", "library_status", "nemalo_capabilities"}
 	if !slices.Equal(offline, want) || calls != 0 {
 		t.Fatal("offline tools", offline, calls)
 	}
@@ -181,7 +181,7 @@ func TestToolsAreReadOnlyAndNetworkIsExplicit(t *testing.T) {
 	}
 	_, env = call(t, online, "nemalo_capabilities", map[string]any{})
 	data := env["data"].(map[string]any)
-	if data["read_only"] != true || data["network"] != true || len(data["tools"].([]any)) != 21 {
+	if data["read_only"] != true || data["network"] != true || len(data["tools"].([]any)) != 22 {
 		t.Fatal("capabilities", data)
 	}
 }
@@ -352,6 +352,48 @@ func jsonEqual(a, b any) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return bytes.Equal(x, y)
+}
+
+func TestContentSearchThroughMCPMatchesTheService(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := library.Initialize(context.Background(), root); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := library.Import(context.Background(), library.ImportRequest{Library: root, Source: epub(t, t.TempDir(), `<p>Before the picture.</p>`), Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := app.Service{Scanner: noScanner{t}}
+	session := connect(t, service, Options{Scopes: []string{root}, Version: "test"})
+	res, env := call(t, session, "content_search", map[string]any{"library": root, "query": "before"})
+	if res.IsError || env["error"] != nil {
+		t.Fatal(env)
+	}
+	direct, err := service.SearchPassages(context.Background(), app.PassageRequest{Library: root, Query: "before"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.Marshal(direct)
+	got, _ := json.Marshal(env["data"])
+	var a, b any
+	_ = json.Unmarshal(want, &a)
+	_ = json.Unmarshal(got, &b)
+	if direct.Status != "matches_found" || len(direct.Hits) != 1 || direct.Hits[0].AssetID != imported.AssetID || !jsonEqual(a, b) {
+		t.Fatalf("MCP search differs from the service\n%s\n%s", want, got)
+	}
+	if res, env := call(t, session, "content_search", map[string]any{"library": root}); !res.IsError || !strings.Contains(env["error"].(string), "query is required") {
+		t.Fatal("missing query accepted", env)
+	}
+	outside := t.TempDir()
+	missing := filepath.Join(root, "missing-collection.json")
+	outRes, outEnv := call(t, session, "content_search", map[string]any{"library": outside, "query": "before"})
+	missRes, missEnv := call(t, session, "content_search", map[string]any{"library": root, "query": "before", "collection": missing})
+	if !outRes.IsError || !missRes.IsError || !strings.Contains(outEnv["error"].(string), "not an accessible path") || !strings.Contains(missEnv["error"].(string), "not an accessible path") {
+		t.Fatal(outEnv, missEnv)
+	}
 }
 
 func TestPathsMustResolveInsideScopes(t *testing.T) {

@@ -113,6 +113,9 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 	noScan := flags.Bool("no-scan", false, "skip the post-download scan")
 	var scopes multiFlag
 	flags.Var(&scopes, "scope", "directory MCP tools may read (repeatable)")
+	var holdings multiFlag
+	flags.Var(&holdings, "holding", "exact holding asset ID to search (repeatable)")
+	collectionFile := flags.String("collection", "", "collection file whose resolved items are searched")
 	allowNetwork := flags.Bool("allow-network", false, "register MCP catalog tools that contact providers")
 	noNetwork := flags.Bool("no-network", false, "do not register MCP catalog tools")
 	allowWrite := flags.Bool("allow-write", false, "register MCP library import tools")
@@ -324,6 +327,26 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		}
 		return guide(next(write(data, nil, 0), present.NextAfterAcquisition(data, c.Library)), data.Antivirus, true)
 	case "content":
+		if action == "search" {
+			switch {
+			case flags.NArg() != 0 || *query == "":
+				return write(nil, errors.New("use content search --library DIRECTORY --query TEXT"), 2)
+			case *libraryDir == "":
+				return write(nil, errors.New("content search needs --library DIRECTORY"), 2)
+			}
+			data, err := service.SearchPassages(ctx, app.PassageRequest{
+				Library: *libraryDir, Query: *query, Format: *format, Status: *holdingStatus,
+				Language: *languageFilter, Holdings: append([]string(nil), holdings...),
+				Collection: *collectionFile, Limit: *limit, Continuation: contentRequest.Cursor,
+			})
+			if err != nil {
+				if data.Status == "cancelled" {
+					return write(data, err, 1)
+				}
+				return write(nil, err, 2)
+			}
+			return write(data, nil, 0)
+		}
 		if flags.NArg() != 1 || (action != "units" && action != "read" && action != "source" && action != "resource" && action != "locate" && action != "navigation" && action != "pages") {
 			return write(nil, errors.New("use content units/navigation/pages/read/locate/source/resource CATALOG --root DIRECTORY --asset sha256:HASH"), 2)
 		}
@@ -1108,6 +1131,9 @@ func flagApplies(command, action, name string) bool {
 		return true
 	}
 	if command == "content" {
+		if action == "search" {
+			return name == "query" || name == "format" || name == "status" || name == "language" || name == "limit" || name == "cursor" || name == "holding" || name == "collection"
+		}
 		if name == "evidence" || name == "evidence-reference" {
 			return action == "read"
 		}
@@ -1367,6 +1393,9 @@ func printData(out io.Writer, data any) error {
 		return err
 	case discovery.CatalogFile:
 		_, err := io.WriteString(out, present.Catalog(value))
+		return err
+	case app.PassageResult:
+		_, err := io.WriteString(out, present.Passages(value))
 		return err
 	case content.Result:
 		_, err := io.WriteString(out, present.ContentCommand(value))

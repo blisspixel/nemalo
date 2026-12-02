@@ -54,6 +54,9 @@ type model struct {
 	// availability report (decision 0102); neither is written.
 	library string
 	doctor  *app.Doctor
+	// passageNext continues a passage search. It is empty when the page
+	// finished the selection or the query changed.
+	passageNext string
 	// List interaction (decision 0103): a local filter, a pending network
 	// page, the page end to select after a local page loads, and the last
 	// frame's click regions.
@@ -520,6 +523,19 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.bookmarkStatus(fmt.Sprintf("Incomplete: %s", present.Error(msg.err)))
 		}
+		if page, ok := msg.data.(app.PassageResult); ok {
+			next := ""
+			if msg.err == nil {
+				next = page.Continuation
+			}
+			if m.mode == "passages" {
+				m.passageNext = next
+			} else {
+				d := m.drafts["passages"]
+				d.passage = next
+				m.drafts["passages"] = d
+			}
+		}
 		m.populate(msg.data)
 		if m.selectLast && len(m.entries) > 0 {
 			m.selectEntry(len(m.entries) - 1)
@@ -628,6 +644,8 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case inventory.Report:
 			data = []byte(present.Inventory(value))
+		case app.PassageResult:
+			data = []byte(present.Passages(value))
 		case content.Result:
 			data = []byte(present.Content(value))
 		}
@@ -734,7 +752,7 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		switch msg.String() {
 		case "f4":
-			if m.mode == "holdings" && !m.busy {
+			if (m.mode == "holdings" || m.mode == "passages") && !m.busy {
 				formats := []string{"epub", "pdf", "mp3", "m4b", "m4a", "all"}
 				for i, format := range formats {
 					if format == m.format {
@@ -745,7 +763,12 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 				m.offset, m.total = 0, 0
 				m.setReport("")
 				m.populate(nil)
-				m.status = "Format filter changed. Press Enter to load holdings."
+				if m.mode == "passages" {
+					m.passageNext = ""
+					m.status = "Format filter changed. Press Enter to search again."
+				} else {
+					m.status = "Format filter changed. Press Enter to load holdings."
+				}
 				m.resize()
 			}
 			return m, nil
@@ -920,7 +943,7 @@ func (m *model) form() bool {
 	if m.mode == "search" {
 		return m.source == "gutenberg"
 	}
-	return m.mode == "snapshot" || m.mode == "holdings" || m.mode == "audit" || m.mode == "read" || m.mode == "evaluate" || m.mode == "state" || m.mode == "collections" || m.mode == "revisions"
+	return m.mode == "snapshot" || m.mode == "holdings" || m.mode == "passages" || m.mode == "audit" || m.mode == "read" || m.mode == "evaluate" || m.mode == "state" || m.mode == "collections" || m.mode == "revisions"
 }
 
 // The pinned renderer's scrolling optimization can leave the previous screen

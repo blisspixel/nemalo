@@ -47,7 +47,7 @@ func (m *model) configure(o Options) tea.Cmd {
 	m.library, m.doctor = o.Library, o.Doctor
 	if m.library != "" {
 		for step, fields := range map[string][2]string{
-			"holdings": {m.library, ""}, "read": {m.library, m.library}, "state": {m.library, ""},
+			"holdings": {m.library, ""}, "passages": {m.library, ""}, "read": {m.library, m.library}, "state": {m.library, ""},
 			"jobs": {m.library, ""}, "audit": {m.library, ""},
 		} {
 			d := m.drafts[step]

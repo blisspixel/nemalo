@@ -62,6 +62,16 @@ source-bound cursor. Terminal input is one line; the CLI retains the full existi
 literal UTF-8 contract. Finding does not normalize case, Unicode or whitespace to
 manufacture a match. See the [terminal controls](TUI.md).
 
+`content search` is a different operation
+([decision 0114](decisions/0114-library-passage-search.md)). It searches
+selected holdings for whole words in `epub-text/2` documents and `pdf-text/1`
+pages, offline, with no index. Words match by Unicode simple case fold:
+`I` matches `i`, `İ` does not match `i`, and `ß` does not match `ss`. Every
+word must occur in the same document or page. One hit is that unit. Its
+cursor opens the passage with `content read`. The search continuation is a
+separate token. `complete` false is not an unqualified not-found. Search
+writes nothing and records no reading.
+
 The asset ID comes from `library import`. This reads that one managed holding
 and rechecks its size and SHA-256. It does not search the library, and review
 status does not become checked because the text was read. A managed holding may

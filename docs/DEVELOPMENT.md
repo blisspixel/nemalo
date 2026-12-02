@@ -591,9 +591,19 @@ nemalo content read /path/to/library --root /path/to/library --asset sha256:HASH
   --representation pdf-text/1 --unit 3
 nemalo content locate /path/to/library --root /path/to/library --asset sha256:HASH \
   --representation pdf-text/1 --text "exact quotation"
+nemalo content search --library /path/to/library --query "whole words"
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --speed --rate 300
 ```
+
+`content search` finds whole words across a library
+([decision 0114](decisions/0114-library-passage-search.md)). It is not
+`content locate`. Locate is exact and case-sensitive in one asset. Search
+uses Unicode simple case fold, requires every word in the same EPUB
+document or PDF page, and returns one hit for that unit. `--cursor`
+continues the search. A hit cursor is separate and opens the passage with
+`content read`. Audio is reported and not opened. There is no index.
+`complete` false is not an unqualified not-found.
 
 `read` opens the terminal reader (decision 0025) on EPUB or PDF text: pages
 sized to the terminal, or one word at a time with `--speed`. `--unit` and

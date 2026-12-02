@@ -335,11 +335,12 @@ The next implementation waves do not gate that candidate. One OAPEN
 ORIGINAL file through the existing durable acquisition job is implemented
 ([81](https://github.com/blisspixel/nemalo/issues/81),
 [decision 0113](docs/decisions/0113-mcp-oapen-file.md)). Gutenberg, arXiv,
-and PMC stay out of MCP. OAPEN has no search. Next is bounded no-index
-lexical passage search across selected EPUB and PDF text, through CLI,
-JSON, MCP, and the TUI, with coverage stated honestly
-([80](https://github.com/blisspixel/nemalo/issues/80)). No model, no
-network, and no implicit index. It must not expand the 1.0 gates.
+and PMC stay out of MCP. OAPEN has no search. Bounded no-index lexical passage search across
+selected EPUB and PDF text is implemented in source and unreleased
+([80](https://github.com/blisspixel/nemalo/issues/80),
+[decision 0114](docs/decisions/0114-library-passage-search.md)). It is not
+published. CLI, JSON, MCP, and the TUI share one search. There is no model,
+no network, and no index. It does not expand the 1.0 gates.
 [Issue 87](https://github.com/blisspixel/nemalo/issues/87) stays open until a
 person retests the alpha.27 binary on Linux.
 
