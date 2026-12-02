@@ -92,11 +92,17 @@ func TestJobToolsRunAcquisitionAndRescanDurably(t *testing.T) {
 		}
 	}
 	for name, args := range map[string]map[string]any{
-		"outside scope": {"source_id": "archive:demo", "file": "paper.pdf", "output": filepath.Join(t.TempDir(), "packet")},
-		"both kinds":    {"source_id": "archive:demo", "file": "paper.pdf", "recording_format": "64Kbps MP3", "output": filepath.Join(intake, "packet")},
-		"no name":       {"source_id": "archive:demo", "file": "paper.pdf", "output": intake + string(filepath.Separator) + ".."},
-		"gutenberg":     {"source_id": "gutenberg:1342", "file": "1342.epub.noimages", "output": filepath.Join(intake, "gutenberg")},
-		"oapen":         {"source_id": "oapen:20.500.12657/25287", "file": "book.pdf", "output": filepath.Join(intake, "oapen")},
+		"outside scope":   {"source_id": "archive:demo", "file": "paper.pdf", "output": filepath.Join(t.TempDir(), "packet")},
+		"both kinds":      {"source_id": "archive:demo", "file": "paper.pdf", "recording_format": "64Kbps MP3", "output": filepath.Join(intake, "packet")},
+		"no name":         {"source_id": "archive:demo", "file": "paper.pdf", "output": intake + string(filepath.Separator) + ".."},
+		"gutenberg":       {"source_id": "gutenberg:1342", "file": "1342.epub.noimages", "output": filepath.Join(intake, "gutenberg")},
+		"arxiv":           {"source_id": "arxiv:1706.03762v7", "file": "1706.03762v7.pdf", "output": filepath.Join(intake, "arxiv")},
+		"pmc":             {"source_id": "pmc:PMC1.1", "file": "PMC1.1.pdf", "output": filepath.Join(intake, "pmc")},
+		"doi":             {"source_id": "doi:10.1234/x", "file": "paper.pdf", "output": filepath.Join(intake, "doi")},
+		"url":             {"source_id": "https://library.oapen.org/handle/20.500.12657/25287", "file": "book.pdf", "output": filepath.Join(intake, "url")},
+		"doab":            {"source_id": "oapen:20.500.12854/26303", "file": "book.pdf", "output": filepath.Join(intake, "doab")},
+		"oapen recording": {"source_id": "oapen:20.500.12657/25287", "recording_format": "64Kbps MP3", "output": filepath.Join(intake, "oapen-recording")},
+		"oapen resume":    {"source_id": "oapen:20.500.12657/25287", "file": "book.pdf", "output": filepath.Join(intake, "oapen-resume"), "resume": true},
 	} {
 		if res, _ := call(t, s, "acquisition_start", args); !res.IsError {
 			t.Fatal(name, "started")

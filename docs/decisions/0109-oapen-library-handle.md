@@ -115,5 +115,8 @@ and still selects files by the `ORIGINAL` bundle alone.
 The adapter is `internal/discovery`. `evaluate oapen:20.500.12657/N` and
 `acquire oapen:20.500.12657/N --file NAME` use this contract through the
 shared services, including TUI review and MCP `catalog_evaluate`.
-`catalog_search` and MCP acquisition do not gain OAPEN. Keyword search,
-DOAB, OpenStax, and LibreTexts stay out.
+`catalog_search` does not gain OAPEN. Keyword search, DOAB, OpenStax, and
+LibreTexts stay out. Amendment, 2026-12-02: [decision 0113](0113-mcp-oapen-file.md)
+permits one selected ORIGINAL file through `acquisition_start` when the
+server has write, network, and a jobs store. Gutenberg, arXiv, and PMC
+stay out of MCP.

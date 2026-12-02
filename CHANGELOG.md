@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `nemalo_capabilities` reports provider operations as enabled,
+  implemented, or unavailable. `acquisition_start` can download one
+  selected OAPEN ORIGINAL file when the server has write, network, and a
+  jobs store. It does not search OAPEN, resume that packet, or acquire a
+  recording from it. Gutenberg, arXiv, and PMC stay on the CLI and TUI.
+  The download still does not import. Import remains a separate preview
+  and apply (decision 0113).
+
 ## 0.1.0-alpha.27
 
 - A missing library folder names the command that creates it and runs

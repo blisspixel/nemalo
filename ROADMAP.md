@@ -291,13 +291,11 @@ The documentation was reviewed against behavior on 2026-10-25 and corrected.
 Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
-`0.1.0-alpha.26` is published. It keeps durable job recovery diagnostics
-within the configured MCP scope. The next prerelease is `0.1.0-alpha.27`:
-a missing or uninitialized library, a plain download folder, and `read`
-without a terminal name the next command; shared job admission counts every
-unfinished journal under one lock; MCP catalog tools are on unless
-`--no-network` or config `"network": false`; and CI uses `macos-26-intel`
-with current `golang.org/x/net`, `sys`, and `text` pins. `0.1.0-alpha.25`
+`0.1.0-alpha.27` is published. It names the next command when setup stops,
+shares one job admission lock, turns MCP catalog tools on unless the
+network is disabled, and runs Intel CI on `macos-26-intel`.
+`0.1.0-alpha.26` keeps durable job recovery diagnostics within the
+configured MCP scope. `0.1.0-alpha.25`
 evaluates and acquires one
 OAPEN Library handle, names the next terminal action from search through
 one-word reading, and lists in-scope durable jobs before the 100-job limit,
@@ -329,14 +327,15 @@ Next, in order, and why:
    and every shipped architecture runs native CI
    ([decision 0099](docs/decisions/0099-native-ci-for-every-shipped-architecture.md)).
 
-The next implementation waves do not gate that candidate. First, one OAPEN
-ORIGINAL file through the existing durable acquisition job
-([81](https://github.com/blisspixel/nemalo/issues/81)). That needs its own
-decision before lifting decision 0109's ban on MCP acquisition. Gutenberg and
-arXiv stay out of MCP. Then bounded no-index lexical passage search across
-selected EPUB and PDF text, through CLI, JSON, MCP, and the TUI, with coverage
-stated honestly ([80](https://github.com/blisspixel/nemalo/issues/80)). No
-model, no network, and no implicit index. It must not expand the 1.0 gates.
+The next implementation waves do not gate that candidate. One OAPEN
+ORIGINAL file through the existing durable acquisition job is implemented
+([81](https://github.com/blisspixel/nemalo/issues/81),
+[decision 0113](docs/decisions/0113-mcp-oapen-file.md)). Gutenberg, arXiv,
+and PMC stay out of MCP. OAPEN has no search. Next is bounded no-index
+lexical passage search across selected EPUB and PDF text, through CLI,
+JSON, MCP, and the TUI, with coverage stated honestly
+([80](https://github.com/blisspixel/nemalo/issues/80)). No model, no
+network, and no implicit index. It must not expand the 1.0 gates.
 [Issue 87](https://github.com/blisspixel/nemalo/issues/87) stays open until a
 person retests the alpha.27 binary on Linux.
 

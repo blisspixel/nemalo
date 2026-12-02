@@ -1037,7 +1037,7 @@ proposed holding, or scan choice
 ([decision 0034](decisions/0034-mcp-import-tools.md)). `library import
 --apply --plan DIGEST` gives the CLI the same check. `--allow-write` also adds
 `library_rescan_start`, `job_get`, `job_list`, and `job_cancel`, and when
-network catalog tools are on, `acquisition_start`: long work runs as a durable job journaled
+network catalog tools are on, `acquisition_start` for one Archive file, one Archive recording, or one OAPEN ORIGINAL file. That long work runs as a durable job journaled
 in the state folder, which outlives the call and the connection; the server
 finishes running jobs before it exits, and a job whose process ended is
 recorded as interrupted ([decision 0045](decisions/0045-durable-mcp-jobs.md)).
@@ -1175,9 +1175,11 @@ Acquisition downloads `https://library.oapen.org/rest/bitstreams/<uuid>/retrieve
 for one selected EPUB, PDF, MP3, M4B, or M4A. The UUID is one the fresh
 evaluation listed. Redirects are refused. Declared size and MD5 are checked
 by the transfer, which records the measured SHA-256. An interrupted packet
-stays retained and cannot be resumed. There is no search, no DOAB file
-access, and no MCP acquisition. TUI review and MCP `catalog_evaluate` use
-the same evaluation. See
+stays retained and cannot be resumed. There is no search and no DOAB file
+access. TUI review and MCP `catalog_evaluate` use the same evaluation.
+`acquisition_start` downloads one selected ORIGINAL file when the server
+has write, network, and a jobs store
+([decision 0113](decisions/0113-mcp-oapen-file.md)). See
 [decision 0109](decisions/0109-oapen-library-handle.md).
 
 ## Configuration

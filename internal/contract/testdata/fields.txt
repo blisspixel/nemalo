@@ -2810,6 +2810,15 @@ internal/mcpserver.Capabilities content.unsupported []string
 internal/mcpserver.Capabilities decode bool ,omitempty
 internal/mcpserver.Capabilities limits []string
 internal/mcpserver.Capabilities network bool
+internal/mcpserver.Capabilities providers ProviderCapabilities
+internal/mcpserver.Capabilities providers.note string
+internal/mcpserver.Capabilities providers.operations []ProviderOperation
+internal/mcpserver.Capabilities providers.operations[].operation string
+internal/mcpserver.Capabilities providers.operations[].provider string
+internal/mcpserver.Capabilities providers.operations[].reason string ,omitempty
+internal/mcpserver.Capabilities providers.operations[].selection string ,omitempty
+internal/mcpserver.Capabilities providers.operations[].state string
+internal/mcpserver.Capabilities providers.schema_version int
 internal/mcpserver.Capabilities read_only bool
 internal/mcpserver.Capabilities scopes []string
 internal/mcpserver.Capabilities tools []string
@@ -2818,3 +2827,11 @@ internal/mcpserver.Envelope data T
 internal/mcpserver.Envelope error string ,omitempty
 internal/mcpserver.Envelope schema_version int
 internal/mcpserver.Envelope tool string
+internal/mcpserver.ProviderCapabilities note string
+internal/mcpserver.ProviderCapabilities operations []ProviderOperation
+internal/mcpserver.ProviderCapabilities operations[].operation string
+internal/mcpserver.ProviderCapabilities operations[].provider string
+internal/mcpserver.ProviderCapabilities operations[].reason string ,omitempty
+internal/mcpserver.ProviderCapabilities operations[].selection string ,omitempty
+internal/mcpserver.ProviderCapabilities operations[].state string
+internal/mcpserver.ProviderCapabilities schema_version int

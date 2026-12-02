@@ -67,7 +67,9 @@ refusal, gates compatibility there.
 - CLI `--json`: `{"schema_version":1,"command":...,"data":...,"error":...}`.
 - MCP tools: `{"schema_version":1,"tool":...,"data":...,"error":...}`
   ([0014](decisions/0014-read-only-mcp-server.md)). Capabilities report the
-  executable version, which plugin manifests repeat.
+  executable version, which plugin manifests repeat, and `providers`
+  (`schema_version` 1) names which provider operations this server will run
+  ([0113](decisions/0113-mcp-oapen-file.md)).
 - Result payloads inside `data` carry their own `schema_version` 1. Within a
   version their fields are only added; the field contract test in
   `internal/contract` fails on any removed, renamed or retyped field

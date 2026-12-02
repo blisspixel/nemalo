@@ -58,7 +58,10 @@ bits.
   `--allow-network` too, `acquisition_start`, for one selected Archive file or
   every track of a declared recording, into a new intake folder whose parent
   is in scope, or with `resume` into the existing one. Only `archive:ITEM`
-  sources are accepted; Gutenberg stays out of MCP. An acquisition, from a job
+  sources are accepted; Gutenberg stays out of MCP. Amendment, 2026-12-02:
+  one OAPEN ORIGINAL file is also accepted, and it cannot resume
+  ([decision 0113](0113-mcp-oapen-file.md)). Gutenberg, arXiv, and PMC stay
+  out of MCP. An acquisition, from a job
   or a terminal, holds a lock named by its output folder in the temporary
   folder, so a second acquisition into the same packet is refused rather than
   writing over the first. Each start validates

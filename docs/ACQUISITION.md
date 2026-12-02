@@ -264,6 +264,9 @@ EPUB, PDF, MP3, M4B, or M4A from
 `/rest/bitstreams/<uuid>/retrieve` on the same host. The UUID comes from
 that evaluation. Size and MD5 stay source claims until the transfer measures
 the bytes. Redirects are refused. An interrupted packet cannot be resumed.
-There is no OAPEN search and no MCP acquisition. `catalog_evaluate` can read
-the handle when network tools are enabled. See
-[decision 0109](decisions/0109-oapen-library-handle.md).
+There is no OAPEN search. `catalog_evaluate` can read the handle when
+network tools are enabled. `acquisition_start` can download one selected
+ORIGINAL file when write, network, and a jobs store are all on. Gutenberg,
+arXiv, and PMC stay on the CLI and TUI. See
+[decision 0109](decisions/0109-oapen-library-handle.md) and
+[decision 0113](decisions/0113-mcp-oapen-file.md).

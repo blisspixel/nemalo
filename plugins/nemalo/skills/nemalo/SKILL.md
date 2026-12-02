@@ -191,7 +191,10 @@ so confirm the exact source and file first:
 Network catalog tools (`catalog_search`, `catalog_evaluate`) are on unless
 `nemalo_capabilities` reports `network` false. `catalog_evaluate` can read one
 OAPEN Library handle, `oapen:20.500.12657/N`. It lists ORIGINAL file
-declarations and does not download. There is no OAPEN search. To acquire
-one of those files, suggest
+declarations and does not itself download. There is no OAPEN search. When
+`providers` lists OAPEN file acquisition as enabled, `acquisition_start`
+can take that handle, one exact file name, and a new intake folder. Ask
+the user first. It cannot resume that packet or acquire an OAPEN
+recording. When that operation is not enabled, suggest
 `nemalo acquire oapen:20.500.12657/N --file NAME --output NEW_DIRECTORY`
-and let the user run it. `acquisition_start` does not accept that handle.
+and let the user run it. Gutenberg, arXiv, and PMC stay on the CLI.

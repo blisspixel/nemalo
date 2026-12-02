@@ -3,8 +3,10 @@
 Status: accepted with this implementation, 2026-12-02. Supersedes the default
 in [decision 0014](0014-read-only-mcp-server.md) and the plugin default in
 [decision 0019](0019-agent-plugin-packages.md). Writes stay behind
-`--allow-write`. Gutenberg and arXiv stay out of MCP. OAPEN acquisition stays
-on the CLI ([decision 0109](0109-oapen-library-handle.md)).
+`--allow-write`. Gutenberg and arXiv stay out of MCP. Amendment, 2026-12-02:
+one OAPEN ORIGINAL file can be acquired through `acquisition_start` when
+write, network, and a jobs store are all on
+([decision 0113](0113-mcp-oapen-file.md)). OAPEN search stays unimplemented.
 
 ## Decision
 

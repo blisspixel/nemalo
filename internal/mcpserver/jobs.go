@@ -18,13 +18,13 @@ type jobInput struct {
 }
 
 type acquisitionInput struct {
-	SourceID        string `json:"source_id" jsonschema:"archive:ITEM to acquire from"`
-	File            string `json:"file,omitempty" jsonschema:"exact name of one EPUB, PDF, MP3, M4B, or M4A file the evaluation lists; omit with recording_format"`
-	RecordingFormat string `json:"recording_format,omitempty" jsonschema:"a declared recording format the evaluation lists, such as 64Kbps MP3, to acquire every track in order"`
+	SourceID        string `json:"source_id" jsonschema:"archive:ITEM, or one OAPEN Library handle oapen:20.500.12657/N"`
+	File            string `json:"file,omitempty" jsonschema:"exact name of one EPUB, PDF, MP3, M4B, or M4A file the evaluation lists; required for OAPEN; omit with recording_format for an Archive recording"`
+	RecordingFormat string `json:"recording_format,omitempty" jsonschema:"a declared Archive recording format the evaluation lists, such as 64Kbps MP3, to acquire every track in order. OAPEN does not accept this."`
 	Output          string `json:"output" jsonschema:"absolute path of a new intake folder whose parent is inside a configured scope"`
 	Library         string `json:"library,omitempty" jsonschema:"optional initialized scoped library to record as intended context only; grants no import or library write authority"`
 	MaxBytes        int64  `json:"max_bytes,omitempty" jsonschema:"byte budget; defaults to the format's limit, or 4 GiB for a recording"`
-	Resume          bool   `json:"resume,omitempty" jsonschema:"continue an interrupted acquisition into its existing output folder"`
+	Resume          bool   `json:"resume,omitempty" jsonschema:"continue an interrupted Archive acquisition into its existing output folder. OAPEN cannot resume."`
 	NoScan          bool   `json:"no_scan,omitempty" jsonschema:"skip the post-download antivirus scan"`
 }
 
@@ -38,11 +38,28 @@ type rescanInput struct {
 func addJobs(r *registrar, service app.Service, opts Options, scopes scope) {
 	store := opts.Jobs
 	if opts.Network {
-		addJob(r, "acquisition_start", true, "Start acquiring one selected Archive file, or every track of a declared recording, into a new untrusted intake folder, as a durable job. Returns the job at once; read it with job_get. The download is checked against the source's size and checksums, scanned by the installed antivirus unless no_scan, and a detection is quarantined. Nothing enters a library until it is imported. Ask the person before starting it.",
+		addJob(r, "acquisition_start", true, "Start acquiring one selected Archive file, every track of a declared Archive recording, or one selected OAPEN ORIGINAL file, into a new untrusted intake folder, as a durable job. Returns the job at once; read it with job_get. The download is checked against the source's size and checksums, scanned by the installed antivirus unless no_scan, and a detection is quarantined. Nothing enters a library until it is imported. Ask the person before starting it. Gutenberg, arXiv, and PMC stay on the CLI.",
 			func(ctx context.Context, in acquisitionInput) (jobs.Job, error) {
-				// Archive only: Gutenberg stays out of MCP.
-				if !discovery.ValidArchiveID(in.SourceID) {
-					return jobs.Job{}, errors.New("source_id must be archive:ITEM")
+				archiveID := discovery.ValidArchiveID(in.SourceID)
+				oapenID := discovery.ValidOAPENID(in.SourceID)
+				if !archiveID && !oapenID {
+					return jobs.Job{}, errors.New("source_id must be archive:ITEM or oapen:20.500.12657/N")
+				}
+				if oapenID && (in.RecordingFormat != "" || in.Resume || in.File == "") {
+					return jobs.Job{}, errors.New("OAPEN acquisition takes one ORIGINAL file into a new folder and cannot resume or acquire a recording")
+				}
+				if !oapenID && (in.File == "") == (in.RecordingFormat == "") {
+					return jobs.Job{}, errors.New("give exactly one of file or recording_format")
+				}
+				providerName, selection := "archive", "file"
+				if oapenID {
+					providerName = "oapen"
+				}
+				if in.RecordingFormat != "" {
+					selection = "recording"
+				}
+				if !providerEnabled(opts, providerName, "acquire", selection) {
+					return jobs.Job{}, errors.New("that acquisition is not enabled on this server")
 				}
 				output, err := scopes.newPath(in.Output)
 				if in.Resume {
@@ -50,9 +67,6 @@ func addJobs(r *registrar, service app.Service, opts Options, scopes scope) {
 				}
 				if err != nil {
 					return jobs.Job{}, err
-				}
-				if (in.File == "") == (in.RecordingFormat == "") {
-					return jobs.Job{}, errors.New("give exactly one of file or recording_format")
 				}
 				var binding any
 				if in.Library != "" {

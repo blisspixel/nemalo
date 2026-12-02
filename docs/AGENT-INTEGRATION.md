@@ -100,11 +100,16 @@ with its stated open access locations, free of that budget
 ([decision 0107](decisions/0107-openalex-doi-resolution.md)), or one OAPEN
 Library handle `oapen:20.500.12657/N`
 ([decision 0109](decisions/0109-oapen-library-handle.md)). It does not
-download the OAPEN file. Gutenberg search, `evaluate --files`, and
-`acquire gutenberg:NUMBER` are CLI and TUI only. They are not MCP tools.
-arXiv, PMC, and OAPEN acquisition remain CLI/TUI-only; network/write
-permission does not add them to the MCP acquisition tool. arXiv and PMC
-evaluation also remain CLI/TUI-only. Open Library edition listing and
+download the OAPEN file. `acquisition_start`, when write, network, and a
+jobs store are all on, can download one selected ORIGINAL file from that
+handle ([decision 0113](decisions/0113-mcp-oapen-file.md)). It does not
+search OAPEN, resume an OAPEN packet, or acquire a recording from one.
+Gutenberg search, `evaluate --files`, and `acquire gutenberg:NUMBER` are
+CLI and TUI only. They are not MCP tools. arXiv and PMC evaluation and
+acquisition remain CLI/TUI-only; network/write permission does not add
+them. `nemalo_capabilities` field `providers` reports each operation as
+enabled, implemented, or unavailable. A state is not permission to
+download or import. Open Library edition listing and
 edition-to-Archive resolution are CLI and TUI only. `catalog_search` still
 returns works, and `catalog_evaluate` does not read Open Library editions. The MCP tools return the CLI's data in a
 `{schema_version, tool, data, error}` envelope; failures are tool errors that keep
