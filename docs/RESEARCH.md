@@ -250,6 +250,49 @@ names one EPUB or PDF on a fixed host. The OpenStax format article did not
 render on this recheck, so its EPUB sentence was not re-read. LibreTexts was
 not rechecked.
 
+## Textbook cohort rechecked 2026-12-02
+
+Observations for [decision 0109](decisions/0109-oapen-library-handle.md).
+They are not an adapter. This recheck read the public metadata pages and the
+OpenStax and LibreTexts descriptions below. It did not repeat the 2026-11-03
+handle queries, open a KBART feed, or download a textbook.
+
+The OAPEN metadata page at `https://oapen.org/article/metadata` still
+documents CC0 feeds. It now names the OAI-PMH base
+`https://library.oapen.org/oai/`. Its examples still use
+`https://library.oapen.org/oai/request`. It does not document REST search.
+`https://oapen.org/article/8185269-search-using-a-rest-api` still returns
+404.
+
+The DOAB metadata page at `https://doabooks.org/en/librarians/doab-metadata`
+still documents CC0 feeds. It names OAI-PMH base
+`https://directory.doabooks.org/oai/` and request endpoint
+`https://directory.doabooks.org/oai/request`. It still names a KBART file of
+books that have download URLs. It does not document REST search or a
+file-download API. PRISM on `widget.doabooks.org` still answers a DOI or
+ISBN with peer-review metadata, not a file.
+
+The OpenStax EPUB help article at
+`https://help.openstax.org/s/article/Why-don-t-you-have-epub-versions-of-your-books`
+again returned a loading shell, so its EPUB sentence was not re-read.
+`https://openstax.org/student-hub`, `https://openstax.org/about`, and
+`https://openstax.org/faq` still say each book has a free online view and a
+free PDF from its details page. The
+[2026-04-22 licensing post](https://openstax.org/blog/openstax-licensing)
+says newly released and updated titles move to CC BY-NC-SA, and that
+students can still read online and download a PDF. No page documented a
+fixed file host or a stable file name.
+
+`https://commons.libretexts.org/` returned no readable catalog on this
+recheck. A library guide updated 2026-06-08
+(`https://researchguides.mvc.edu/libretexts/searching`) still describes a
+PDF download and an LMS cartridge from the book page. The Conductor
+repository remains a website implementation. LibreOne is an identity
+service. No stable public file API was found.
+
+Keyword search, DOAB file access, OpenStax acquisition, and LibreTexts
+acquisition stay unverified. No adapter is added.
+
 ## Terminal interaction reviewed on 2026-10-08
 
 The later [reader and paced-reading review](READER-REVIEW.md), checked against

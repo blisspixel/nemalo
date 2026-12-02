@@ -307,8 +307,8 @@ over
 [`0.1.0-alpha.24`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.24);
 its release gates and post-publication installer evidence are recorded on
 [78](https://github.com/blisspixel/nemalo/issues/78).
-What remains before the candidate needs a person, a host this machine lacks,
-or a decision. Those observations apply to this layout.
+The work that remains before the candidate needs a person or a host this
+machine lacks. The observations below apply to this layout.
 
 Next, in order, and why:
 
@@ -374,9 +374,11 @@ one `oapen:20.500.12657/N` item and can acquire one ORIGINAL bitstream, on
 ([decision 0109](docs/decisions/0109-oapen-library-handle.md),
 [issue 77](https://github.com/blisspixel/nemalo/issues/77)). Keyword
 search, DOAB file access, OpenStax and LibreTexts stay unverified. The OAPEN
-and DOAB metadata pages were rechecked on 2026-11-09 and still offer neither
-keyword search nor a DOAB file
-([research note](docs/RESEARCH.md#textbook-cohort-rechecked-2026-11-09)).
+and DOAB metadata pages were rechecked on 2026-12-02 and still offer neither
+keyword search nor a file API. OpenStax still offers a PDF from each book
+details page and has no documented file API. LibreTexts still has no
+documented file API
+([research note](docs/RESEARCH.md#textbook-cohort-rechecked-2026-12-02)).
 A configured OpenAlex key is separate later work with its own
 secret-handling decision. Start each
 session with the workspace check in `AGENTS.md`.
@@ -880,8 +882,14 @@ and physical PDF units, with exact hosted acceptance at `b40b0d1`. In-reader exa
 search adapts the existing source-bound lookup, with exact hosted acceptance and
 [native verification](https://github.com/blisspixel/nemalo/commit/ec0f64b8363c561b8b503435ea05c406e6cea0f2#commitcomment-206425547)
 at `ec0f64b`.
-Broader normalized search and assistive-technology validation remain distinct
-work. Source implementation and release remain separate. The
+Library passage search is implemented in source and unreleased
+([decision 0114](docs/decisions/0114-library-passage-search.md),
+[issue 80](https://github.com/blisspixel/nemalo/issues/80)). It finds whole
+words in selected EPUB documents and PDF pages, keeps original excerpt bytes,
+and reports coverage so an unfinished search is not an unqualified not-found.
+There is no index, no network call, and no reading record. Broader
+normalization, a rebuildable index, and assistive-technology validation
+remain distinct work. Source implementation and release remain separate. The
 [native workflow review](docs/VALIDATION.md#native-workflow-review-on-2026-10-24)
 records selected installed-tool and CLI/MCP evidence with explicit coverage gaps.
 Source-declared EPUB 3 nav and EPUB 2 NCX hierarchies are `epub-nav/1`: a read
@@ -965,7 +973,8 @@ Acceptance:
   verified. OAPEN's explicit handle is implemented
   ([decision 0109](docs/decisions/0109-oapen-library-handle.md)): one
   `oapen:20.500.12657/N` item and its ORIGINAL file, on `library.oapen.org`
-  only. DOAB file access, OpenStax and LibreTexts remain unverified.
+  only. DOAB file access, OpenStax and LibreTexts remain unverified
+  ([research note](docs/RESEARCH.md#textbook-cohort-rechecked-2026-12-02)).
 - LibreTexts exposes offered web/PDF assets and book licenses without implying EPUB support.
 - Test different paper versions, annotated files, poor scans, and metadata
   conflicts. Never merge on title, DOI, or extracted text alone.
@@ -1003,8 +1012,13 @@ like a dropped one, and a ClamAV limit alert is an incomplete scan
 ([decision 0040](docs/decisions/0040-large-mp4-audio-and-scan-limits.md)).
 `check --decode` decodes an MP3, M4B, or M4A with an installed FFmpeg and
 reports decoded duration and decoder errors apart from probed timing
-([decision 0042](docs/decisions/0042-optional-ffmpeg-decode.md)). M4B byte
-ranges and decoded timing in content access remain. Depends on shared assessment/publication and recovery milestones.
+([decision 0042](docs/decisions/0042-optional-ffmpeg-decode.md)). Explicit
+`mp4-pcm/1` returns decoded sample ranges when the caller selects decode on
+that call ([decision 0086](docs/decisions/0086-explicit-decoded-mp4-access.md)).
+`mp4-audio/2` returns bounded original packets
+([decision 0085](docs/decisions/0085-verified-mp4-packet-access.md)).
+Playback, normalization, and speech-to-text remain later work. Depends on
+shared assessment/publication and recovery milestones.
 Can follow milestone 5 independently of paper-provider expansion.
 
 Deliver local MP3/M4B intake and LibriVox acquisition, permitted Archive audio

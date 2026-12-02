@@ -23,7 +23,9 @@ No telemetry or required AI service.
   stored bytes, and recover interrupted operations. Sources stay intact on import.
 - Browse holdings and collections, observe scoped recorded jobs, open verified
   copies in external readers, and read EPUBs and PDFs with contents, exact-text
-  finding and explicit bookmarks.
+  finding in one open book, and explicit bookmarks. Search selected holdings
+  for whole words in EPUB documents and PDF pages, with no index and no
+  reading record.
 - Retrieve bounded, source-bound text, MP3 ranges and original MP4 packets through
   shared CLI, JSON and MCP services, with coverage gaps reported. MCP catalog
   search and evaluation are on unless `--no-network` or config `"network": false`.
