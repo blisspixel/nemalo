@@ -291,7 +291,16 @@ The documentation was reviewed against behavior on 2026-10-25 and corrected.
 Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
-`0.1.0-alpha.28` reports which provider operations an MCP server will run.
+`0.1.0-alpha.29` finds whole words in selected EPUB documents and PDF
+pages with `content search`, MCP `content_search`, and the TUI Passages
+step. There is no index and no reading record. An unfinished search is
+not an unqualified not-found. Unpinned install uses the highest non-draft
+release, and uses a higher tag only when the by-tag endpoint returns that
+published release
+([decision 0114](docs/decisions/0114-library-passage-search.md),
+[decision 0013](docs/decisions/0013-release-installer-scripts.md)).
+`0.1.0-alpha.28` is published. It reports which provider operations an
+MCP server will run.
 `acquisition_start` can download one selected OAPEN ORIGINAL file when
 write, network, and a jobs store are on. Gutenberg, arXiv, and PMC stay
 on the CLI and TUI. `0.1.0-alpha.27` is published. It names the next
@@ -336,10 +345,9 @@ ORIGINAL file through the existing durable acquisition job is implemented
 ([81](https://github.com/blisspixel/nemalo/issues/81),
 [decision 0113](docs/decisions/0113-mcp-oapen-file.md)). Gutenberg, arXiv,
 and PMC stay out of MCP. OAPEN has no search. Bounded no-index lexical passage search across
-selected EPUB and PDF text is implemented in source and unreleased
+selected EPUB and PDF text ships in `0.1.0-alpha.29`
 ([80](https://github.com/blisspixel/nemalo/issues/80),
-[decision 0114](docs/decisions/0114-library-passage-search.md)). It is not
-published. CLI, JSON, MCP, and the TUI share one search. There is no model,
+[decision 0114](docs/decisions/0114-library-passage-search.md)). CLI, JSON, MCP, and the TUI share one search. There is no model,
 no network, and no index. It does not expand the 1.0 gates.
 [Issue 87](https://github.com/blisspixel/nemalo/issues/87) stays open until a
 person retests the alpha.27 binary on Linux.
@@ -882,7 +890,7 @@ and physical PDF units, with exact hosted acceptance at `b40b0d1`. In-reader exa
 search adapts the existing source-bound lookup, with exact hosted acceptance and
 [native verification](https://github.com/blisspixel/nemalo/commit/ec0f64b8363c561b8b503435ea05c406e6cea0f2#commitcomment-206425547)
 at `ec0f64b`.
-Library passage search is implemented in source and unreleased
+Library passage search ships in `0.1.0-alpha.29`
 ([decision 0114](docs/decisions/0114-library-passage-search.md),
 [issue 80](https://github.com/blisspixel/nemalo/issues/80)). It finds whole
 words in selected EPUB documents and PDF pages, keeps original excerpt bytes,

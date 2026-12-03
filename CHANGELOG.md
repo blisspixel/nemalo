@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.29
+
 - `content search` and MCP `content_search` find whole words in EPUB
   documents and PDF pages. The TUI Passages step opens a hit without
   recording reading. There is no index. `complete` false is not an

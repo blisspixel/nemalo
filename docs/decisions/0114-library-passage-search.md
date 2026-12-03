@@ -1,7 +1,7 @@
 # 0114: library passage search without an index
 
 Status: accepted with this implementation, 2026-12-02. Issue 80. This does
-not change a persisted format, and it does not publish a release.
+not change a persisted format. The behavior ships in `0.1.0-alpha.29`.
 
 ## Decision
 
