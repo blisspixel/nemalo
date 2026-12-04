@@ -100,6 +100,7 @@ func TestCoverProtocolComesFromTheEnvironmentOnly(t *testing.T) {
 		env       map[string]string
 		plain     bool
 		off       bool
+		windows   bool
 		protocol  string
 		offReason string
 	}{
@@ -107,8 +108,19 @@ func TestCoverProtocolComesFromTheEnvironmentOnly(t *testing.T) {
 		{env: map[string]string{"TERM": "xterm-256color", "KITTY_WINDOW_ID": "1"}, protocol: "kitty"},
 		{env: map[string]string{"TERM": "xterm-ghostty"}, protocol: "kitty"},
 		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "ghostty"}, protocol: "kitty"},
+		{env: map[string]string{"TERM": "xterm-kitty"}, windows: true, protocol: "kitty"},
 		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm"}, protocol: "kitty-direct"},
+		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20240203-110809-5046fc22"}, protocol: "kitty-direct"},
+		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm"}, windows: true, offReason: "Windows ConPTY"},
+		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20240203-110809-5046fc22"}, windows: true, offReason: "Windows ConPTY"},
+		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261119-235959-abcdef01"}, windows: true, offReason: "Windows ConPTY"},
+		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261120-094645-abcdef01"}, windows: true, offReason: "Windows ConPTY"},
+		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "not-a-stamp"}, windows: true, offReason: "Windows ConPTY"},
+		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261120-094646"}, windows: true, protocol: "kitty-direct"},
+		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261120-094646-630ba680"}, windows: true, protocol: "kitty-direct"},
+		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261121-000000-abcdef01"}, windows: true, protocol: "kitty-direct"},
 		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TMUX": "/tmp/tmux"}, offReason: "tmux"},
+		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261121-000000-abcdef01", "TMUX": "/tmp/tmux"}, windows: true, offReason: "tmux"},
 		{env: map[string]string{"TERM": "foot"}, offReason: "no supported graphics"},
 		{env: map[string]string{"TERM": "xterm-kitty", "TMUX": "/tmp/tmux"}, offReason: "tmux"},
 		{env: map[string]string{"TERM": "screen-256color", "KITTY_WINDOW_ID": "1"}, offReason: "tmux"},
@@ -118,9 +130,9 @@ func TestCoverProtocolComesFromTheEnvironmentOnly(t *testing.T) {
 		{env: map[string]string{"TERM": "xterm-kitty"}, off: true, offReason: "covers are off"},
 		{env: map[string]string{"TERM": "xterm-kitty"}, plain: true, offReason: "plain"},
 	} {
-		protocol, off := coverProtocol(func(k string) string { return tc.env[k] }, tc.plain, tc.off)
+		protocol, off := coverProtocol(func(k string) string { return tc.env[k] }, tc.plain, tc.off, tc.windows)
 		if protocol != tc.protocol || !strings.Contains(off, tc.offReason) || (protocol == "") == (off == "") {
-			t.Errorf("%v: %q %q", tc.env, protocol, off)
+			t.Errorf("windows=%v %v: %q %q", tc.windows, tc.env, protocol, off)
 		}
 	}
 	m := newModel(context.Background(), app.Service{})

@@ -77,7 +77,8 @@ review before any decoder runs on it.
    `tmux` `TERM`), in plain mode, without colour (`NO_COLOR` or fewer than 256
    colours), and when `"covers": "off"` is in config.json or `NEMALO_COVERS=off`
    is set. WezTerm (`TERM_PROGRAM=WezTerm`) uses the direct placement in the
-   amendment below. iTerm2, foot and Windows Terminal show the title card:
+   amendment below, except a Windows build whose bundled ConPTY drops Kitty
+   APC (amended 2026-12-03). iTerm2, foot and Windows Terminal show the title card:
    iTerm2 inline images and Sixel attach pixels to the cells they are drawn in,
    and the cell renderer's later writes erase them.
 8. **Title card.** A rounded box of the same size (14 columns by 10 rows), with
@@ -120,6 +121,36 @@ So in WezTerm:
 - Everything else (limits, transmission, deletion, detection order, off
   switches) is unchanged.
 
+## Amendment 2026-12-03: Windows WezTerm
+
+On 2026-12-03 an awake Windows session ran WezTerm 20240203-110809-5046fc22
+with no user config. The session config set `enable_kitty_graphics = true`
+and a 96 by 40 window. `NO_COLOR` was unset. `0.1.0-alpha.29` (`008188c`)
+opened holdings details for a synthetic EPUB whose package declares a 600 by
+900 PNG. The pane read `Cover  declared PNG, 600 x 900`. The 14 by 10 cover
+column was empty black: no image and no title card. The copied frame included
+the coloured review chip, so a drawn image would have been in those pixels.
+
+That release bundles a ConPTY that drops Kitty APC before the pane sees it
+([WezTerm 1673](https://github.com/wezterm/wezterm/issues/1673#issuecomment-1054311400),
+the same cause as
+[1236](https://github.com/wezterm/wezterm/issues/1236)). A blank column is
+worse than the title card. A graphics query stays forbidden, because a reply
+would arrive as input. Drawing the title card under the placement is also
+rejected: where the image does paint, later cell writes erase it.
+
+On Windows, `TERM_PROGRAM=WezTerm` keeps direct placement only when
+`TERM_PROGRAM_VERSION` begins with a `YYYYMMDD-HHMMSS` stamp at or after
+`20261120-094646`. That nightly is the first build a public report showed
+preserving Kitty APC, isolated to the bundled `conpty.dll` and
+`OpenConsole.exe`
+([comment](https://github.com/wezterm/wezterm/issues/1673#issuecomment-7049616540)).
+A missing or other-shaped version uses the title card. The reason is
+`not drawn through this Windows ConPTY`. Nothing is read, so the column is
+the title card and the Cover line says why. Linux and macOS WezTerm stay on
+the 2026-10-28 placement. Nemalo has not photographed a cover in the newer
+Windows nightly. Issue 72 stays open until a WezTerm window shows the image.
+
 ## Verification
 
 Tests cover both cover declarations, remote and missing declarations, media
@@ -137,3 +168,8 @@ For WezTerm, a test checks the placement's exact cell against the frame, its
 wait, and its removal for an overlay and a scroll. A replay of the TUI's real
 output found 20 writes into placed cells without the wait and none with it
 ([validation](../VALIDATION.md#covers-in-real-kitty-and-ghostty-windows)).
+The Windows gate is a pure function of `TERM_PROGRAM_VERSION`: missing,
+malformed and stamps before `20261120-094646` select the title card, and that
+stamp and later ones keep direct placement. The caller passes whether the OS
+is Windows. The function does not read `runtime.GOOS`. The 2026-12-03
+photograph is in that same validation section.

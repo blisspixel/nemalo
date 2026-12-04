@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.30
+
+- On Windows, WezTerm 20240203 and any build before nightly
+  `20261120-094646` show the EPUB title card. That release's bundled ConPTY
+  drops the Kitty graphics placement and left a blank cover column. Other
+  WezTerm builds keep the direct placement (decision 0105).
+
 ## 0.1.0-alpha.29
 
 - `content search` and MCP `content_search` find whole words in EPUB

@@ -503,7 +503,22 @@ A replay checker run on the TUI's real output in a 120 by 41 PTY, with
 PgDn, PgUp, Escape, Ctrl+C, counted writes into placed cells before their
 deletion: 20 with the wait disabled, 0 with it, across two placements and two
 deletions. The display slept before the fixed build could be photographed in
-WezTerm, so that visual check is still open.
+WezTerm, so that Linux image is still unphotographed.
+
+On 2026-12-03 the published `0.1.0-alpha.29` executable (`008188c`) was run
+in an awake WezTerm 20240203-110809-5046fc22 window on Windows. There was no
+user WezTerm config. The session config set `enable_kitty_graphics = true`
+and a 96 by 40 window at 30,30. `NO_COLOR` was unset. The library held one
+synthetic EPUB, title Cover Book, with a declared 600 by 900 PNG. Keys were
+Alt+6, Enter, F6, Enter, and they were sent only after the window was in
+front. The pane read `Cover  declared PNG, 600 x 900`. The 14 by 10 cover
+column was empty black: no gradient and no title card. The copied frame
+included the coloured review chip, so a drawn image would have been visible.
+That matches WezTerm
+[1673](https://github.com/wezterm/wezterm/issues/1673#issuecomment-1054311400):
+the 20240203 build's bundled ConPTY drops Kitty APC. From `0.1.0-alpha.30`
+that build shows the title card and does not read the cover. A WezTerm
+window that draws the image is still required before issue 72 can close.
 
 ### Native runs on every shipped architecture
 

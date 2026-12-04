@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -982,7 +983,7 @@ func Run(ctx context.Context, service app.Service, in io.Reader, out io.Writer, 
 	m := newModel(ctx, service)
 	m.plain = options.Plain || os.Getenv("TERM") == "dumb"
 	m.reduceMotion = m.plain || os.Getenv("NEMALO_REDUCE_MOTION") != ""
-	m.covers.protocol, m.covers.off = coverProtocol(os.Getenv, m.plain, options.CoversOff)
+	m.covers.protocol, m.covers.off = coverProtocol(os.Getenv, m.plain, options.CoversOff, runtime.GOOS == "windows")
 	m.initial = m.configure(options)
 	defer func() {
 		if m.cancel != nil {

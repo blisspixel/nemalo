@@ -227,9 +227,12 @@ no format. Its increments, in order:
    Ghostty since `0.1.0-alpha.22` and in WezTerm, by direct placement, for
    `0.1.0-alpha.23`. Covers were
    [observed](docs/VALIDATION.md#covers-in-real-kitty-and-ghostty-windows) in
-   real Ghostty and Kitty windows on 2026-10-27. In WezTerm the first placement
-   was observed failing and its fix is verified by a replay of real output; a
-   screenshot of the fixed build is still needed. iTerm2, foot and Windows
+   real Ghostty and Kitty windows on 2026-10-27. On 2026-12-03 an awake
+   Windows WezTerm 20240203 window showed a blank cover column after the
+   caption said the PNG was declared. From `0.1.0-alpha.30` that release, and
+   any Windows WezTerm older than nightly `20261120-094646`, shows the title
+   card. Direct placement remains for other WezTerm builds. A photograph of
+   the image in WezTerm is still required. iTerm2, foot and Windows
    Terminal show the title card.
 6. Done in source: the status line and the selected row name the next action,
    and `Ctrl+\` cycles the sidebar and the side details
@@ -326,8 +329,9 @@ Next, in order, and why:
 1. **Finish the TUI wave's observations (65).** Mouse clicks and the wheel in
    Ghostty, Kitty, WezTerm and Windows Terminal (70) need someone at those
    terminals: an automated session here can send keys but not clicks. WezTerm
-   covers (72) need one screenshot of the fixed build in a real, awake
-   WezTerm window. These come first because the candidate's PTY gates and the
+   covers (72) need a photograph of the image itself. The 2026-12-03 Windows
+   session showed a blank column in WezTerm 20240203, so that build now uses
+   the title card. These come first because the candidate's PTY gates and the
    sessions in 62 must observe the final layout.
 2. **Person-run accessibility and host checks (62).** Screen reader and
    magnifier sessions on each OS, a keyboard-only session, the Agent Plugins

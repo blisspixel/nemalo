@@ -18,12 +18,13 @@ import (
 )
 
 // Covers (decision 0105): a held EPUB's declared cover, decoded under the
-// cover package's limits, drawn with Kitty graphics Unicode placeholders, or
-// in WezTerm, which does not draw placeholders, as a Kitty graphics placement
-// at the cover box's screen cell. Otherwise a title card of the same size. Covers are read only when a holding's
-// details open, kept in memory for the session, and deleted from the
-// terminal when the details close, the step changes, the window resizes and
-// at exit.
+// cover package's limits, drawn with Kitty graphics Unicode placeholders.
+// WezTerm does not draw placeholders. There the same transmission is placed
+// at the cover box's screen cell, except on Windows when that build's
+// bundled ConPTY drops Kitty APC: those builds use the title card. Covers
+// are read only when a holding's details open, kept in memory for the
+// session, and deleted from the terminal when the details close, the step
+// changes, the window resizes and at exit.
 
 const (
 	coverCols, coverRows = 14, 10
@@ -73,9 +74,15 @@ type coverLoaded struct {
 	item  *coverItem
 }
 
-// coverProtocol chooses the graphics protocol from the environment alone; it
-// sends no query, so no reply can arrive as input.
-func coverProtocol(getenv func(string) string, plain, off bool) (string, string) {
+// wezTermWindowsGraphicsStamp is the first WezTerm nightly a public report
+// showed passing Kitty APC through the ConPTY that build bundles on Windows.
+// The 20240203 release drops those sequences and leaves a blank column.
+const wezTermWindowsGraphicsStamp = "20261120-094646"
+
+// coverProtocol chooses the graphics protocol from the environment alone.
+// windows is the caller's OS fact; this function does not read runtime.GOOS.
+// It sends no query, so no reply can arrive as input.
+func coverProtocol(getenv func(string) string, plain, off, windows bool) (string, string) {
 	term := getenv("TERM")
 	switch {
 	case plain:
@@ -89,9 +96,36 @@ func coverProtocol(getenv func(string) string, plain, off bool) (string, string)
 	case term == "xterm-kitty" || getenv("KITTY_WINDOW_ID") != "" || term == "xterm-ghostty" || getenv("TERM_PROGRAM") == "ghostty":
 		return "kitty", ""
 	case getenv("TERM_PROGRAM") == "WezTerm":
+		if windows && !wezTermWindowsGraphics(getenv("TERM_PROGRAM_VERSION")) {
+			return "", "not drawn through this Windows ConPTY"
+		}
 		return "kitty-direct", ""
 	}
 	return "", "this terminal has no supported graphics protocol"
+}
+
+// wezTermWindowsGraphics reports whether version's YYYYMMDD-HHMMSS prefix is
+// at least wezTermWindowsGraphicsStamp. A missing or other-shaped version is
+// not.
+func wezTermWindowsGraphics(version string) bool {
+	const stampLen = len(wezTermWindowsGraphicsStamp)
+	if len(version) < stampLen {
+		return false
+	}
+	stamp := version[:stampLen]
+	for i := 0; i < stampLen; i++ {
+		c := stamp[i]
+		if i == 8 {
+			if c != '-' {
+				return false
+			}
+			continue
+		}
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return stamp >= wezTermWindowsGraphicsStamp
 }
 
 // coverEntry is the holding whose details show a cover column, if any.
