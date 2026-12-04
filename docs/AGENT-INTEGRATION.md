@@ -246,8 +246,10 @@ The repository root holds `.claude-plugin/marketplace.json`. In Claude Code:
 Claude Code asks for one library folder at install and passes it as `--scope`;
 the configured library and review folders are added. Without an interactive
 prompt, supply it with `claude plugin install nemalo@nemalo --config
-scope=FOLDER`. A plugin loaded only with `--plugin-dir` has no stored folder, and
-Claude Code then omits the Nemalo server without reporting why; see the
+scope=FOLDER`. A plugin loaded only with `--plugin-dir` has no stored folder.
+On Claude Code 2.1.334 a headless session reads that folder from settings at
+`pluginConfigs` `nemalo@inline.options.scope`; a scope placed directly under
+`nemalo@inline` is ignored and the server does not start. See the
 [host acceptance](VALIDATION.md#claude-code-host-acceptance). Agent Plugins has no user
 configuration, so that package runs `nemalo mcp serve` with Nemalo's configured
 folders. With no folder it can still search, because catalog tools are on by

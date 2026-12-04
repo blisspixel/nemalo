@@ -376,8 +376,24 @@ had every built-in host tool disabled and allowed only the plugin's MCP tools.
   host configuration was not changed.
 
 This is one host on one OS with a synthetic library. The Agent Plugins package,
-other hosts, macOS and Windows hosts, and interactive install prompts remain
-unverified.
+other hosts, macOS, and interactive install prompts remain unverified.
+
+On 2026-12-03, Claude Code 2.1.334 on Windows loaded `plugins/nemalo/` from
+this checkout against a local windows/amd64 build of `008188c`, SHA-256
+`3f262d71b323ee164e5abb3587ea378ae2db6322656e8732fa7bed9d80dab137`.
+`nemalo version` printed `nemalo 0.1.0-alpha.29 (008188c9f978)`. The child
+PATH put that executable first. The session used an isolated
+`CLAUDE_CONFIG_DIR` and did not change the user's host configuration. `claude plugin validate` passed for the plugin and the
+marketplace, with the same advisory notes (no icon, no README install line).
+`--plugin-dir` loaded the shared skill. Settings that placed the library
+folder directly under `pluginConfigs` `nemalo@inline` left the scope unset,
+and the server did not start. Nesting that folder at
+`nemalo@inline.options.scope` started `plugin:nemalo:nemalo` in 102 ms. The
+server identified itself as nemalo `0.1.0-alpha.29` and negotiated protocol
+`2026-07-28`. The session then stopped with `authentication_error` HTTP 401
+before any tool call, so the tool list, a holding read, and an out-of-scope
+refusal were not observed. The synthetic library's file hashes were
+unchanged. The Windows host stays open.
 
 ### Installed-tool acceptance
 

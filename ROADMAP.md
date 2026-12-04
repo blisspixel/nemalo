@@ -256,7 +256,9 @@ Remaining stage 5 work, in order:
    version parity. Remaining: the Agent Plugins package in a host that consumes
    it ([named launch clients](https://vercel.com/changelog/introducing-agent-plugins-1-0-0)
    include Codex, Cursor, GitHub Copilot, Kiro and VS Code; Codex is installed
-   locally), and Claude Code on macOS and Windows.
+   locally), and Claude Code on macOS and Windows. On 2026-12-03 Claude Code
+   2.1.334 on Windows started this package's server when the folder was
+   `nemalo@inline.options.scope`; that session made no tool call.
 2. Installed-tool evidence beyond Linux is
    [accepted](docs/VALIDATION.md#installed-tool-acceptance) on all three hosted
    OSes at `392f21f` through `nativecheck --installed-tools`
