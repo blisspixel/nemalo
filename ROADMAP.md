@@ -836,9 +836,12 @@ Acceptance:
 ## Milestone 6: local agent integration
 
 Status: partial. A read-only stdio MCP server exposes library status, holdings,
-audits, file checks, and EPUB retrieval over the shared services, with catalog
-tools behind `--allow-network` and paths confined to configured scopes; see
-[decision 0014](docs/decisions/0014-read-only-mcp-server.md). Claude Code and
+audits, file checks, and source-bound retrieval over the shared services.
+Catalog tools are on unless `--no-network` or config `"network": false`;
+`--allow-network` forces them on
+([decision 0111](docs/decisions/0111-mcp-catalog-tools-by-default.md)).
+Paths stay inside configured scopes
+([decision 0014](docs/decisions/0014-read-only-mcp-server.md)). Claude Code and
 Agent Plugins packages share one skill and were validated in Claude Code on
 Windows ([decision 0019](docs/decisions/0019-agent-plugin-packages.md)).
 `--allow-write` adds import tools that store only a previewed plan

@@ -293,6 +293,59 @@ service. No stable public file API was found.
 Keyword search, DOAB file access, OpenStax acquisition, and LibreTexts
 acquisition stay unverified. No adapter is added.
 
+## Nearby library tools rechecked 2026-12-04
+
+Observations of Calibre, Audiobookshelf, and Zotero. They are not an adapter
+and not a feature to copy.
+
+[Calibre 9.20](https://calibre-ebook.com/whats-new) was released on 04 Dec
+2026. The viewer can animate page turns, run a Read aloud sleep timer, open
+a percentage of the book, sort bookmarks by position or date, and show
+accessibility information declared in an EPUB. PDF input uses the invisible
+text of searchable OCR PDFs from ABBYY FineReader and OCRmyPDF, and an
+images engine turns every page into an image. The Duplicate found dialog
+can update an existing book from the incoming files. Polish books can
+rewrite HTML and remove unused images. Release 9.19, on 21 Nov 2026,
+describes a local neural network that suggests sentence rewrites. Releases
+9.15 and 9.14 add an optional local adventure game and optional generated
+covers. Release 9.18 lists DOAB in Get books, syncs reading progress with
+KOReader, and serves an OPDS 2.0 feed backed by a full-text index.
+
+Equal hashes share one asset, and different editions stay distinct
+([decision 0004](decisions/0004-portable-library-snapshots.md)). Cleanup
+moves held, verified bytes into the holding area
+([decision 0022](decisions/0022-recoverable-source-cleanup.md)). The
+terminal reader stores nothing
+([decision 0025](decisions/0025-terminal-reading.md)). Passage search
+remains a no-index whole-word scan under Unicode simple fold
+([decision 0114](decisions/0114-library-passage-search.md)). Cited evidence
+runs no model
+([decision 0048](decisions/0048-cited-evidence-before-1-0.md)). OCR and
+column reconstruction stay outside the 1.0 gates. The 2026-12-02 textbook
+recheck still found no DOAB file API, so that store listing adds no
+adapter. This pass leaves declared EPUB accessibility metadata unread.
+
+[Audiobookshelf v2.38.0](https://github.com/advplyr/audiobookshelf/releases/tag/v2.38.0),
+published 17 Nov 2026, is still the release marked Latest. Its notes still
+name playback sessions and media progress endpoints, and they point testers
+at a separate v3 container image. This pass did not review that image.
+Export to Audiobookshelf can follow later without making that server a
+dependency ([architecture](ARCHITECTURE.md)).
+
+[Zotero 10.0.9](https://www.zotero.org/support/10.0_changelog), dated
+10 Nov 2026, is the newest entry on the 10.0 changelog. Beta builds are on
+the Zotero 11 line
+([beta builds](https://www.zotero.org/support/beta_builds)); this pass did
+not review a beta. The
+[10.0 announcement](https://www.zotero.org/blog/zotero-10/) of 17 Aug 2026
+describes accent-insensitive search over an attachment full-text index,
+saved reading position, Read Aloud, a reflowed PDF reading mode, and batch
+edits of bibliographic fields. The announcement and changelog do not
+describe an MCP server. A repository search of the Zotero GitHub
+organization for MCP on 2026-12-04 returned no server repository. That
+search does not prove that no such server exists. Zotero's item remains a
+bibliographic record beside the file hash Nemalo holds.
+
 ## Terminal interaction reviewed on 2026-10-08
 
 The later [reader and paced-reading review](READER-REVIEW.md), checked against
