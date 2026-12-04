@@ -4,8 +4,8 @@
 
 Nemalo is an open-source, local-first library and discovery system for books,
 ebooks and audiobooks. Find resources, evaluate sources, acquire selected files,
-and care for a portable library under your control. Papers and textbooks extend
-the same collection.
+and care for a portable library under your control. Selected paper versions use
+the same collection. Textbook providers remain later work.
 
 Built in Go, with CLI, TUI, JSON and MCP interfaces. Linux, macOS and Windows.
 No telemetry or required AI service.
@@ -84,9 +84,9 @@ explicit provider requests use the network.
 
 ![Nemalo reading a bounded source passage](docs/images/tui-reading.png)
 
-These are application-view captures from the current Go TUI. The
-[terminal guide](docs/TUI.md#application-view-captures) records their inputs and
-capture method, with a discovery view and keyboard controls.
+These application-view captures show the Go TUI. The
+[terminal guide](docs/TUI.md#application-view-captures) records their dates,
+inputs and capture method, with a discovery view and keyboard controls.
 
 ## Documentation
 

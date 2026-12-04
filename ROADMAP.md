@@ -190,9 +190,10 @@ all of these.
 
 ## Current position and next steps
 
-As of 2026-12-02, stages 1 to 4 are accepted, stage 5 is complete except for
-person-run checks and the TUI design wave below, and stage 6 is in progress. `main`
-is the only branch and passes hosted CI on all six shipped targets. The bounded
+As of 2026-12-04, stages 1 to 4 are accepted, stage 5 is complete except for
+person-run checks and the TUI design wave below, and stage 6 is in progress.
+`v0.1.0-alpha.30` is published from `07168e7`, which passed hosted CI on all
+six shipped targets. `main` is the only branch. The bounded
 PMC provider wave is delivered in
 [`0.1.0-alpha.19`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.19),
 with its acceptance and publication receipt in
@@ -356,7 +357,8 @@ selected EPUB and PDF text ships in `0.1.0-alpha.29`
 [decision 0114](docs/decisions/0114-library-passage-search.md)). CLI, JSON, MCP, and the TUI share one search. There is no model,
 no network, and no index. It does not expand the 1.0 gates.
 [Issue 87](https://github.com/blisspixel/nemalo/issues/87) stays open until a
-person retests the alpha.27 binary on Linux.
+person reruns that Linux sitting on a published archive. The fixes for issues
+82, 83, and 86 shipped in `0.1.0-alpha.27` and remain in `0.1.0-alpha.30`.
 
 Settled and not repeated: the Windows library suite time comes from 24,821
 real 7-Zip reader processes per run, deliberate boundaries that Windows starts
