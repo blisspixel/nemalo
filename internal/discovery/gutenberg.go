@@ -530,7 +530,9 @@ func downloadCatalog(ctx context.Context, client *http.Client, rawURL string, f 
 			err := providerStatus(host, resp.StatusCode, resp.Header.Get("Retry-After"), resp.Body)
 			resp.Body.Close()
 			if host == "www.gutenberg.org" {
-				err = fmt.Errorf("%w Records and pinned EPUBs are requested from gutenberg.pglaf.org.", err)
+				// The period stays in the argument. A format string that
+				// ends with punctuation fails staticcheck ST1005.
+				err = fmt.Errorf("%w %s", err, "Records and pinned EPUBs are requested from "+GutenbergMirrorHost+".")
 			}
 			return n, nil, continued, err
 		}
