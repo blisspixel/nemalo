@@ -24,8 +24,13 @@ release `SHA256SUMS`, and install one executable to `~/.local/bin` or
 release, they confirm that release from its tag before choosing it. A tag with
 no release is ignored. Use `--version` on Linux/macOS or `-Version`
 on Windows to pin a release, and `--uninstall` or `-Uninstall` to remove it.
-Checksums establish consistency with the published checksum file. You can inspect
-the scripts before executing them or download the archive and checksum file from
+Checksums establish consistency with the published checksum file. For an
+archive built by the release workflow,
+`gh attestation verify ARCHIVE --repo blisspixel/nemalo` checks that this
+repository's workflow built that file. Archives published before that
+workflow have no attestation. The installers do not run this check. You can
+inspect the scripts before executing them or download the archive and
+checksum file from
 [GitHub Releases](https://github.com/blisspixel/nemalo/releases).
 On a shared network, an unauthenticated lookup can reach GitHub's API rate
 limit. Set `GITHUB_TOKEN` to a token that can read this public repository; the

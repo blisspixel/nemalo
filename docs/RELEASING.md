@@ -22,15 +22,33 @@ and what remains on the roadmap.
 4. From the clean committed checkout, run:
 
    ```sh
-   go run ./cmd/package --output dist/0.1.0-alpha.19
+   go run ./cmd/package
    ```
 
-5. Verify `BUILD.txt` against the intended full commit. Verify every `SHA256SUMS`
-   entry, extract and smoke the native archive, and check embedded Go build/VCS
-   metadata. Create the matching version tag and upload the six archives,
-   `SHA256SUMS`, and `BUILD.txt` with explicit release notes.
-6. Confirm the published tag targets the tested commit and published assets match
-   local checksums. Review tag-triggered CI as well.
+   The default output is `dist/<version>`. Pushing a `v*` tag runs
+   `release.yml` on that commit. The same workflow can be dispatched before
+   the tag exists. It packages the checkout, attests the six archives and
+   `SHA256SUMS`, and uploads those files with `BUILD.txt` as a workflow
+   artifact. It does not create or publish a release
+   ([decision 0117](decisions/0117-attested-release-archives.md)).
+
+5. Download that artifact when the workflow has finished. Compare its
+   `SHA256SUMS` and `BUILD.txt` with the local package. Verify `BUILD.txt`
+   against the intended full commit. Verify every checksum, extract and
+   smoke the native archive, and check embedded Go build/VCS metadata.
+   Do this before creating the GitHub release. An immutable release cannot
+   have its assets replaced, so a digest mismatch stops the publish.
+   Publish the attested bytes: create the matching version tag if it is not
+   already pushed, and upload the six archives, `SHA256SUMS`, and
+   `BUILD.txt` with explicit release notes. Publishing stays a separate
+   maintainer step.
+
+6. Confirm the published tag targets the tested commit and the published
+   assets match the attested checksums.
+   `gh attestation verify ARCHIVE --repo blisspixel/nemalo` checks one
+   published archive. Review tag-triggered CI as well. A tag CI run that
+   starts before the release exists still selects the previous release. The
+   installer proof is a run that starts after the release is visible.
 7. Run `scripts/install.sh` and `scripts/install.ps1` against the new release on
    each native platform, without a pin and with `--version`/`-Version`, then
    `--uninstall`/`-Uninstall`. The installers select the highest semantic
@@ -53,6 +71,9 @@ and arm64 ([decision 0099](decisions/0099-native-ci-for-every-shipped-architectu
 Windows arm64 has no race detector. Cross-building alone does not prove
 execution on a target. Checksum files detect accidental changes relative
 to the release assets; they are not an independent signature or publisher identity.
+The release workflow's attestation is that record for archives it built.
+Archives published before the workflow have no attestation. The installers
+and `nemalo update` still check only `SHA256SUMS`.
 Downloaded content, validation libraries, personal metadata, and scanner logs must
 never enter release assets or Git.
 
