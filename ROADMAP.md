@@ -203,6 +203,15 @@ and library commands on an uninitialized folder name `library init`
 ([99](https://github.com/blisspixel/nemalo/issues/99),
 [101](https://github.com/blisspixel/nemalo/issues/101),
 [108](https://github.com/blisspixel/nemalo/issues/108)).
+A job records one cancel line, and a full progress journal stays readable
+([106](https://github.com/blisspixel/nemalo/issues/106),
+[decision 0120](docs/decisions/0120-job-journal-cancel-lines.md)).
+Export, bookmark export, catalog fetch, and acquire refuse a destination
+inside `.nemalo`, and import refuses a source reached through a link into
+the library
+([105](https://github.com/blisspixel/nemalo/issues/105),
+[112](https://github.com/blisspixel/nemalo/issues/112),
+[decision 0121](docs/decisions/0121-path-containment.md)).
 `v0.1.0-alpha.31` from `768ae3c` remains a published prerelease. It fixes
 three reports against alpha.30: `content search` prints a complete
 `content read` command, provider refusals name the host and any retry time,

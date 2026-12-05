@@ -210,7 +210,7 @@ func importLibrary(ctx context.Context, request ImportRequest, stage importStage
 	if sourceTooLong(source) || sourceTooLong(selected.file) {
 		return result, errors.New("import source path exceeds the stored record limit")
 	}
-	if within(libraryRoot, selected.file) || (selected.kind == "packet" && within(libraryRoot, source)) {
+	if safeio.Contains(libraryRoot, selected.file) || (selected.kind == "packet" && safeio.Contains(libraryRoot, source)) {
 		return result, errors.New("import source must be outside the library")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -1166,11 +1166,6 @@ func appendCanonical(ctx context.Context, control *control, name string, max int
 		return err
 	}
 	return f.Sync()
-}
-
-func within(root, target string) bool {
-	rel, err := filepath.Rel(root, target)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // oneImportableFile returns the only regular EPUB, PDF, MP3, M4B, or M4A

@@ -29,6 +29,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/inventory"
 	"github.com/blisspixel/nemalo/internal/jobs"
 	"github.com/blisspixel/nemalo/internal/library"
+	"github.com/blisspixel/nemalo/internal/safeio"
 )
 
 // Options configure one server. Scopes are the only directories tool paths may
@@ -761,8 +762,17 @@ func (s scope) path(p string) (string, error) {
 		return "", refused
 	}
 	resolved, err := filepath.EvalSymlinks(clean)
-	if err != nil || !within(s.roots, resolved) {
+	if err != nil || !containsRoot(s.roots, resolved) {
 		return "", refused
 	}
 	return resolved, nil
+}
+
+func containsRoot(roots []string, p string) bool {
+	for _, root := range roots {
+		if safeio.Contains(root, p) {
+			return true
+		}
+	}
+	return false
 }

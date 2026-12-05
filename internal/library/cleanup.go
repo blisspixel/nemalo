@@ -292,56 +292,11 @@ func samePath(a, b string) bool {
 	return a == b || (strings.EqualFold(a, b) && sameImportSource(a, b))
 }
 
-// overlapping reports whether either directory contains the other. Both paths
-// are compared as given and as resolved through links, junctions, and short
-// names (case-insensitively where the platform's filesystems usually are), and
-// each existing ancestor of one is compared by identity with the other.
+// overlapping reports whether either directory contains the other. Comparison
+// is Contains in both directions: path text, links, case on Windows and macOS,
+// and file identity.
 func overlapping(a, b string) bool {
-	ca, cb := canonicalPath(a), canonicalPath(b)
-	return withinPath(a, b) || withinPath(b, a) || withinPath(ca, cb) || withinPath(cb, ca) ||
-		ancestorIs(a, b) || ancestorIs(b, a) || ancestorIs(ca, cb) || ancestorIs(cb, ca)
-}
-
-// canonicalPath resolves the longest existing prefix of p and keeps the rest.
-func canonicalPath(p string) string {
-	p = filepath.Clean(p)
-	rest := ""
-	for q := p; ; {
-		if r, err := filepath.EvalSymlinks(q); err == nil {
-			if rest == "" {
-				return r
-			}
-			return filepath.Join(r, rest)
-		}
-		parent := filepath.Dir(q)
-		if parent == q {
-			return p
-		}
-		rest = filepath.Join(filepath.Base(q), rest)
-		q = parent
-	}
-}
-
-func withinPath(root, target string) bool {
-	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-		root, target = strings.ToLower(root), strings.ToLower(target)
-	}
-	return within(root, target)
-}
-
-func ancestorIs(root, p string) bool {
-	ri, err := os.Stat(root)
-	if err != nil {
-		return false
-	}
-	for q := p; ; q = filepath.Dir(q) {
-		if qi, err := os.Stat(q); err == nil && os.SameFile(ri, qi) {
-			return true
-		}
-		if filepath.Dir(q) == q {
-			return false
-		}
-	}
+	return safeio.Contains(a, b) || safeio.Contains(b, a)
 }
 
 // linksWork creates and links a probe file in dir under root and removes both.

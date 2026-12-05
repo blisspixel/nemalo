@@ -559,6 +559,11 @@ Busy, corrupt, linked, oversized, or unexpected control state fails explicitly.
 Do not remove a lock file to bypass another process. Preserve malformed state for
 review; automatic repair/truncation is unavailable. The initialization journal
 does not provide content import, publication, or cleanup recovery.
+Export, bookmark export, a catalog file, and acquire refuse a destination inside
+`.nemalo`, including a path that reaches it through a link. Import refuses a
+source that reaches the library through a link. The comparison uses file
+identity and, on Windows and macOS, ignores case
+([decision 0121](decisions/0121-path-containment.md)).
 
 Writes sync journal files. Directory-entry power-loss persistence and network
 filesystem coordination are not guaranteed. See the

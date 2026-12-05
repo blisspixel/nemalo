@@ -17,6 +17,10 @@
 - A job records `cancel_requested` once. A thousand later cancel calls do
   not grow the journal. A full progress journal remains readable
   (decision 0120).
+- Export, bookmark export, catalog fetch, and acquire refuse a destination
+  inside a library control directory, including through a link. Import
+  refuses a source reached through a link into the library. The library
+  stays initialized (decision 0121).
 
 ## 0.1.0-alpha.32
 

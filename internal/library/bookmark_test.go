@@ -252,6 +252,41 @@ func TestBookmarkTailRecoveryAndClosedFailures(t *testing.T) {
 	}
 }
 
+func TestBookmarkExportThroughALibraryLinkStaysInitialized(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnableBookmarks(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveBookmark(ctx, root, testLocation(1, 2, 3)); err != nil {
+		t.Fatal(err)
+	}
+	direct := filepath.Join(root, ".nemalo", "marks.json")
+	if _, err := ExportBookmarks(ctx, root, direct); err == nil || !strings.Contains(err.Error(), "outside .nemalo") {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(direct); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("bookmark export wrote into .nemalo", err)
+	}
+	link := filepath.Join(t.TempDir(), "control")
+	if err := os.Symlink(filepath.Join(root, ".nemalo"), link); err != nil {
+		t.Skip("symlinks unavailable", err)
+	}
+	out := filepath.Join(link, "marks.json")
+	if _, err := ExportBookmarks(ctx, root, out); err == nil || !strings.Contains(err.Error(), "outside .nemalo") {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".nemalo", "marks.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("bookmark export wrote into .nemalo", err)
+	}
+	if state, err := LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
+		t.Fatal(state, err)
+	}
+}
+
 func TestBookmarkExportImport(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()

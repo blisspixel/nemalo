@@ -15,6 +15,20 @@ import (
 	"time"
 )
 
+func TestCatalogFetchRefusesAControlDirectory(t *testing.T) {
+	control := filepath.Join(t.TempDir(), ".nemalo")
+	if err := os.Mkdir(control, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(control, "pg_catalog.csv")
+	if _, err := FetchCatalog(context.Background(), output); err == nil || !strings.Contains(err.Error(), "control directory") {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("catalog fetch created a control file", err)
+	}
+}
+
 // flakyCatalog serves a catalog with Last-Modified, as gutenberg.org does,
 // through http.ServeContent, which answers Range and If-Range. The first
 // drops full or ranged responses are cut after cut bytes.

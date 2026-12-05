@@ -428,6 +428,9 @@ func fetchCatalog(ctx context.Context, output, rawURL string, client *http.Clien
 	if !filepath.IsAbs(output) {
 		return result, errors.New("catalog output must be an absolute path")
 	}
+	if safeio.HasElement(output, ".nemalo") {
+		return result, errors.New("catalog output must be outside a library control directory")
+	}
 	if _, err := os.Lstat(output); err == nil {
 		return result, errors.New("catalog output already exists")
 	} else if !errors.Is(err, os.ErrNotExist) {

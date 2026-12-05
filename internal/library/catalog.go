@@ -309,8 +309,7 @@ func openDestination(directory, file string) (parent *os.Root, abs string, err e
 			return parent, "", errors.New("destination relationship changed while opening")
 		}
 	}
-	rel, relErr := filepath.Rel(physicalRoot, filepath.Join(physicalParent, filepath.Base(abs)))
-	if relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if safeio.Contains(physicalRoot, filepath.Join(physicalParent, filepath.Base(abs))) {
 		return parent, "", errors.New("catalog output must be outside the inventoried root")
 	}
 	if _, checkErr := parent.Lstat(filepath.Base(abs)); checkErr == nil {

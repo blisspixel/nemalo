@@ -140,6 +140,9 @@ func AcquireRecording(ctx context.Context, provider Provider, request RecordingR
 	if err != nil {
 		return result, err
 	}
+	if safeio.HasElement(abs, ".nemalo") {
+		return result, errors.New("output must be outside a library control directory")
+	}
 	request.Output = abs
 	parentPath, base := filepath.Dir(abs), filepath.Base(abs)
 	parentMissing := false

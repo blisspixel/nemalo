@@ -405,7 +405,7 @@ func probeMP4Tables(ctx context.Context, r interface {
 		if e.offset < 0 || e.offset > size || e.size > size-e.offset {
 			m.Findings = appendOnce(m.Findings, MP4SamplesOutsideFile)
 		}
-		inMedia := within(declaredMedia, e.mp4Location)
+		inMedia := locationInside(declaredMedia, e.mp4Location)
 		switch {
 		case !inMedia && e.audio:
 			m.Findings = appendOnce(m.Findings, MP4SamplesOutsideMediaData)
@@ -1158,7 +1158,7 @@ func toMs(units uint64, scale uint32) int64 {
 	return int64(q)
 }
 
-func within(regions []Region, e mp4Location) bool {
+func locationInside(regions []Region, e mp4Location) bool {
 	for _, r := range regions {
 		if e.offset >= r.Start && e.offset <= r.End && e.size <= r.End-e.offset {
 			return true

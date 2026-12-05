@@ -642,6 +642,35 @@ func mustRead(t *testing.T, path string) []byte {
 
 var _ assessment.Scanner = cleanScan{}
 
+func TestImportRefusesASourceReachedThroughALink(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	direct := writeEPUB(t, root)
+	if _, err := Import(ctx, ImportRequest{Library: root, Source: direct}); err == nil || !strings.Contains(err.Error(), "outside the library") {
+		t.Fatal(err)
+	}
+	if state, err := LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
+		t.Fatal(state, err)
+	}
+	alias := filepath.Join(t.TempDir(), "library")
+	if err := os.Symlink(root, alias); err != nil {
+		t.Skip("symlinks unavailable", err)
+	}
+	source := writeEPUBParagraph(t, alias, "Through a link")
+	if _, err := Import(ctx, ImportRequest{Library: root, Source: source}); err == nil || !strings.Contains(err.Error(), "outside the library") {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".nemalo", operationsName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("linked source wrote an import", err)
+	}
+	if state, err := LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
+		t.Fatal(state, err)
+	}
+}
+
 // An import that would not fit is refused before any journal entry or copy.
 func TestImportRefusesWhatWouldNotFit(t *testing.T) {
 	ctx := context.Background()

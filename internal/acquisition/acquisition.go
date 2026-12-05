@@ -242,12 +242,15 @@ func acquireOnce(ctx context.Context, provider Provider, request Request) (resul
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	if request.Resume {
-		return resumeAcquire(ctx, outer, provider, request, result)
-	}
 	abs, err := filepath.Abs(request.Output)
 	if err != nil {
 		return result, err
+	}
+	if safeio.HasElement(abs, ".nemalo") {
+		return result, errors.New("output must be outside a library control directory")
+	}
+	if request.Resume {
+		return resumeAcquire(ctx, outer, provider, request, result)
 	}
 	parentPath, base := filepath.Dir(abs), filepath.Base(abs)
 	// A missing parent is created only after the source evaluation succeeds,

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/blisspixel/nemalo/internal/discovery"
+	"github.com/blisspixel/nemalo/internal/library"
 )
 
 func TestAcquireSupportedEPUBAndAudioUseSharedChecks(t *testing.T) {
@@ -99,6 +100,44 @@ func (p *fixtureProvider) Download(context.Context, discovery.OfferedFile) (*htt
 func request(t *testing.T) Request {
 	t.Helper()
 	return Request{SourceID: "archive:demo", File: "folder/book.PDF", Output: filepath.Join(t.TempDir(), "packet"), MaxBytes: 1000}
+}
+
+func TestAcquireRefusesALibraryControlDirectory(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := library.Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	control := filepath.Join(root, ".nemalo")
+	before, err := os.ReadDir(control)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, r := fixture(), request(t)
+	r.Output = filepath.Join(control, "pkt")
+	result, err := Acquire(ctx, p, r)
+	if err == nil || result.Complete || !strings.Contains(err.Error(), "control directory") || p.evaluations != 0 {
+		t.Fatal(result, err, p.evaluations)
+	}
+	after, err := os.ReadDir(control)
+	if err != nil || len(after) != len(before) {
+		t.Fatal("acquire wrote into .nemalo", after, err)
+	}
+	if state, err := library.LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
+		t.Fatal(state, err)
+	}
+	link := filepath.Join(t.TempDir(), "control")
+	if err := os.Symlink(control, link); err != nil {
+		t.Log("symlink unavailable", err)
+		return
+	}
+	r.Output = filepath.Join(link, "pkt")
+	if _, err := Acquire(ctx, p, r); err == nil || !strings.Contains(err.Error(), "control directory") || p.evaluations != 0 {
+		t.Fatal(err, p.evaluations)
+	}
+	if state, err := library.LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
+		t.Fatal(state, err)
+	}
 }
 
 func TestAcquireStopsBeforeBytesWhenTheSourceRefuses(t *testing.T) {

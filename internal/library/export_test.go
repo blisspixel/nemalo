@@ -111,6 +111,44 @@ func TestExportRefusesDamagedOrUnknownHoldings(t *testing.T) {
 	}
 }
 
+func TestExportRefusesTheControlDirectory(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	book := importUnscanned(t, root, "Export")[0]
+	control := filepath.Join(root, ".nemalo")
+	before, err := os.ReadDir(control)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Export(ctx, ExportRequest{Library: root, AssetID: book.AssetID, Directory: control}); err == nil || !strings.Contains(err.Error(), "outside .nemalo") {
+		t.Fatal(err)
+	}
+	if state, err := LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
+		t.Fatal(state, err)
+	}
+	after, err := os.ReadDir(control)
+	if err != nil || len(after) != len(before) {
+		t.Fatal("export wrote into .nemalo", after, err)
+	}
+	link := filepath.Join(t.TempDir(), "control")
+	if err := os.Symlink(control, link); err != nil {
+		t.Log("symlink unavailable", err)
+		return
+	}
+	if _, err := Export(ctx, ExportRequest{Library: root, AssetID: book.AssetID, Directory: link}); err == nil || !strings.Contains(err.Error(), "outside .nemalo") {
+		t.Fatal(err)
+	}
+	if state, err := LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
+		t.Fatal(state, err)
+	}
+	if again, err := os.ReadDir(control); err != nil || len(again) != len(before) {
+		t.Fatal("export through a link wrote into .nemalo", again, err)
+	}
+}
+
 func TestExportStemIsAPortableName(t *testing.T) {
 	hash := strings.Repeat("ab", 32)
 	for title, want := range map[string]string{

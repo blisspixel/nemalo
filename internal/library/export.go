@@ -72,6 +72,9 @@ func Export(ctx context.Context, request ExportRequest) (ExportResult, error) {
 	if err != nil {
 		return r, err
 	}
+	if safeio.Contains(filepath.Join(root, ".nemalo"), shown) {
+		return r, errors.New("export destination must be outside .nemalo")
+	}
 	dest, err := safeio.OpenResolvedRoot(shown)
 	if err != nil {
 		return r, fmt.Errorf("export destination: %w", err)

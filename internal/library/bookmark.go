@@ -678,7 +678,7 @@ func writeBookmarkFile(directory, output string, state BookmarkState) error {
 	if err != nil {
 		return err
 	}
-	if within(filepath.Join(absLib, ".nemalo"), absOut) {
+	if safeio.Contains(filepath.Join(absLib, ".nemalo"), absOut) {
 		return errors.New("bookmark export must be created outside .nemalo")
 	}
 	parent, base := filepath.Dir(absOut), filepath.Base(absOut)
