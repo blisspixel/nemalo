@@ -205,7 +205,8 @@ func TestHelpAndVersion(t *testing.T) {
 	}
 	for _, args := range [][]string{{"version"}, {"--version"}} {
 		code, out, _ := execute(t, args, nil)
-		if code != 0 || !strings.HasPrefix(out, "nemalo "+Version) {
+		page := "Release page: " + buildinfo.ReleasePage(Version) + "\n"
+		if code != 0 || !strings.HasPrefix(out, "nemalo "+Version) || !strings.Contains(out, page) || strings.Count(out, "\n") != 2 {
 			t.Fatal(args, code, out)
 		}
 	}
@@ -226,7 +227,7 @@ func TestHelpAndVersion(t *testing.T) {
 		Command       string             `json:"command"`
 		Data          buildinfo.Identity `json:"data"`
 	}
-	if err := json.Unmarshal([]byte(out), &result); err != nil || code != 0 || result.SchemaVersion != 1 || result.Command != "version" || result.Data.Version != Version || !strings.HasPrefix(result.Data.Go, "go") || !strings.Contains(result.Data.Platform, "/") {
+	if err := json.Unmarshal([]byte(out), &result); err != nil || code != 0 || result.SchemaVersion != 1 || result.Command != "version" || result.Data.Version != Version || result.Data.ReleaseURL != buildinfo.ReleasePage(Version) || !strings.HasPrefix(result.Data.Go, "go") || !strings.Contains(result.Data.Platform, "/") {
 		t.Fatal(code, out, err)
 	}
 	if Run(context.Background(), []string{"version"}, io.Discard, io.Discard) != 0 {
@@ -271,7 +272,7 @@ func TestInspectAndDoctor(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	code, out, _ = execute(t, []string{"doctor"}, nil)
-	if code != 0 || !strings.Contains(out, "Nemalo doctor: ") || !strings.Contains(out, "Release: "+Version) || !strings.Contains(out, "Descriptor bridge: ") || !strings.Contains(out, "nemalo doctor --json") || strings.Contains(out, "{") {
+	if code != 0 || !strings.Contains(out, "Nemalo doctor: ") || !strings.Contains(out, "Release: "+Version) || !strings.Contains(out, "Descriptor bridge: ") || !strings.Contains(out, "nemalo doctor --json") || strings.Contains(out, "{") || strings.Contains(out, "Release page") {
 		t.Fatal(code, out)
 	}
 	code, _, _ = execute(t, []string{"tui"}, nil)

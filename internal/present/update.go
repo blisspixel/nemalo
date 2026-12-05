@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/blisspixel/nemalo/internal/release"
 )
 
@@ -34,7 +35,21 @@ func Update(r release.Report) string {
 	field(&b, "Archive", Line(r.Archive))
 	field(&b, "Archive SHA-256", Line(r.ArchiveSHA256))
 	field(&b, "Binary SHA-256", Line(r.BinarySHA256))
+	field(&b, "Release page", Line(releasePage(r)))
 	return b.String()
+}
+
+func releasePage(r release.Report) string {
+	if r.ReleaseURL != "" {
+		return r.ReleaseURL
+	}
+	version := r.Published
+	if r.Action == "rolled_back" {
+		version = ""
+	} else if version == "" {
+		version = r.Current
+	}
+	return buildinfo.ReleasePage(version)
 }
 
 func writeCurrency(b *strings.Builder, r release.Report) {

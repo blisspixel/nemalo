@@ -638,6 +638,7 @@ internal/app.Doctor release.commit_time string ,omitempty
 internal/app.Doctor release.go string
 internal/app.Doctor release.modified bool ,omitempty
 internal/app.Doctor release.platform string
+internal/app.Doctor release.release_url string
 internal/app.Doctor release.version string
 internal/app.Doctor scanner_recommendation string
 internal/app.Doctor scanner_setup string
@@ -866,6 +867,7 @@ internal/buildinfo.Identity commit_time string ,omitempty
 internal/buildinfo.Identity go string
 internal/buildinfo.Identity modified bool ,omitempty
 internal/buildinfo.Identity platform string
+internal/buildinfo.Identity release_url string
 internal/buildinfo.Identity version string
 internal/cli.Envelope command string
 internal/cli.Envelope data any ,omitempty
@@ -2920,4 +2922,5 @@ internal/release.Report newer bool
 internal/release.Report path string ,omitempty
 internal/release.Report previous string ,omitempty
 internal/release.Report published string ,omitempty
+internal/release.Report release_url string ,omitempty
 internal/release.Report running string ,omitempty

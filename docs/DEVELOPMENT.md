@@ -1230,9 +1230,10 @@ paths, any configured library, review folder, and catalog, the recommended
 scanner and its signature age, the descriptor bridge, optional tools, and a
 `Next:` line for each thing that needs action. `doctor --json` is the full
 report. Doctor does not use the network. `nemalo version` prints the same
-release identity, including the commit, commit time, Go version, and platform
-in `--json`. `nemalo update --check` asks whether a newer published release
-exists and downloads nothing. `nemalo update` installs that release after
+release identity, including the commit, commit time, Go version, platform,
+and release page in `--json`. Text prints that page too. `nemalo update --check`
+asks whether a newer published release exists, prints that page, and downloads
+nothing. `nemalo update` installs that release after
 the published SHA-256 matches, and keeps one previous executable.
 `nemalo update --rollback` restores it. The downloaded file is not executed
 ([decision 0115](decisions/0115-checksum-checked-self-update.md)). Before

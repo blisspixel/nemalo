@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/charmbracelet/x/term"
 )
 
@@ -437,8 +436,9 @@ Without --allow-write, tools are read-only; stdout carries protocol only.
 `,
 	"version": `nemalo version, nemalo --version [--json]
   Show this release, and the commit, commit time, Go version, and platform
-  when the build recorded them. --json is that identity. This command does
-  not use the network.
+  when the build recorded them. --json is that identity, including the
+  release page. Text prints that page too. This command does not use the
+  network. The page is https://github.com/blisspixel/nemalo/releases
 `,
 	"update": `nemalo update [--check | --rollback | --version TAG] [--json]
   Install the newest published release for this platform after its SHA-256
@@ -448,6 +448,8 @@ Without --allow-write, tools are read-only; stdout carries protocol only.
   previous executable kept beside this one. A source build with uncommitted
   changes is left in place until --version is set. The running process
   keeps the build it started as. The downloaded file is not executed.
+  Text and --json name the release page. --rollback names the releases
+  index, because the restored file was not executed.
   Set GITHUB_TOKEN to raise GitHub's API limit; it is sent only to
   api.github.com.
 `,
@@ -464,11 +466,6 @@ func topics() string {
 	}
 	sort.Strings(names)
 	return strings.Join(names, ", ")
-}
-
-// versionLine is the release, with the source commit when the build recorded one.
-func versionLine() string {
-	return buildinfo.Current(Version).Line()
 }
 
 // writeHelp writes help text wrapped to the terminal width, or 80 columns

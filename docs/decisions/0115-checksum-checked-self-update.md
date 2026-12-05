@@ -8,12 +8,15 @@ not change a persisted library format. The behavior ships in
 
 `nemalo version` reports the release embedded in the executable, the source
 commit and commit time when the Go toolchain recorded them, the Go version,
-and the platform. Text stays one line: `nemalo VERSION`, plus a 12-character
-commit when one was recorded. `version --json` is that identity. The command
-does not use the network.
+and the platform. Text is `nemalo VERSION`, plus a 12-character commit when
+one was recorded, then the release page. `version --json` is that identity,
+including the page. The command does not use the network. A release tag
+links to `https://github.com/blisspixel/nemalo/releases/tag/vVERSION`. An
+empty or unsafe version links to the releases index.
 
 `nemalo doctor` stays offline. Its summary and `--json` include the same
-release identity. Tool availability remains separate from scan evidence.
+release identity. The summary does not print the release page. Tool
+availability remains separate from scan evidence.
 
 `nemalo update` is the only self-update. There is no automatic check, no
 telemetry, and no MCP tool. The command is explicit consent to use the
@@ -39,8 +42,10 @@ resolved first, so the link keeps pointing at its target. The new file is
 written exclusively, mode 0755, and synced. One previous regular file is
 kept, named `nemalo.previous` or `nemalo.previous.exe`. `--rollback` swaps
 that file back and does not report the restored release, because the file
-was not executed. The process that performed the rename keeps running the
-build it started as.
+was not executed. Text and `--json` name the release page. A known release
+links to its tag. `--rollback` links to the releases index, because the
+restored file was not executed. The process that performed the rename keeps
+running the build it started as.
 
 A source build with uncommitted changes is not replaced when its release
 equals the published release. `--version TAG` is the explicit replace.

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"runtime"
 	"time"
+
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 )
 
 // UsageError is a rejected update invocation. The command exits 2.
@@ -41,6 +43,7 @@ type Report struct {
 	Archive       string `json:"archive,omitempty"`
 	ArchiveSHA256 string `json:"archive_sha256,omitempty"`
 	BinarySHA256  string `json:"binary_sha256,omitempty"`
+	ReleaseURL    string `json:"release_url,omitempty"`
 }
 
 // Run checks or installs one published release, or restores the retained copy.
@@ -68,7 +71,7 @@ func (s *Source) Run(ctx context.Context, req Request, now time.Time) (Report, e
 		report.Action = "rolled_back"
 		report.Changed = true
 		report.Previous = previous
-		return report, nil
+		return withPage(report), nil
 	}
 	if !Valid(req.Current) {
 		return Report{}, errors.New("invalid release version")
@@ -94,9 +97,20 @@ func (s *Source) Run(ctx context.Context, req Request, now time.Time) (Report, e
 		if !req.Check {
 			report.Action = "current"
 		}
-		return report, nil
+		return withPage(report), nil
 	}
 	return s.install(ctx, report, published)
+}
+
+func withPage(report Report) Report {
+	version := report.Published
+	if report.Action == "rolled_back" {
+		version = ""
+	} else if version == "" {
+		version = report.Current
+	}
+	report.ReleaseURL = buildinfo.ReleasePage(version)
+	return report
 }
 
 func (s *Source) install(ctx context.Context, report Report, version string) (Report, error) {
@@ -121,5 +135,5 @@ func (s *Source) install(ctx context.Context, report Report, version string) (Re
 	report.Archive = name
 	report.ArchiveSHA256 = sum
 	report.BinarySHA256 = hex.EncodeToString(digest[:])
-	return report, nil
+	return withPage(report), nil
 }

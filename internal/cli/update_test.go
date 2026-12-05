@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/blisspixel/nemalo/internal/app"
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/blisspixel/nemalo/internal/config"
 	"github.com/blisspixel/nemalo/internal/release"
 )
@@ -56,7 +57,7 @@ func TestUpdateCheckDoesNotNeedALibrary(t *testing.T) {
 		}
 		return ""
 	}, func() (config.Paths, error) { return config.Paths{}, errors.New("no paths") }, nil)
-	if code != 0 || errOut.Len() != 0 || !strings.Contains(out.String(), "Nothing was downloaded") || strings.Contains(out.String(), "Installed") {
+	if code != 0 || errOut.Len() != 0 || !strings.Contains(out.String(), "Nothing was downloaded") || strings.Contains(out.String(), "Installed") || !strings.Contains(out.String(), "Release page: "+buildinfo.ReleasePage(Version)+"\n") {
 		t.Fatal(code, out.String(), errOut.String())
 	}
 	got, err := os.ReadFile(target)
@@ -84,7 +85,7 @@ func TestUpdateRollbackRestoresThePreviousFile(t *testing.T) {
 	var out, errOut bytes.Buffer
 	code := Execute(context.Background(), []string{"update", "--rollback"}, &out, &errOut, app.New(), func(string) string { return "" }, func() (config.Paths, error) { return config.Paths{}, errors.New("no paths") }, nil)
 	text := out.String()
-	if code != 0 || errOut.Len() != 0 || !strings.Contains(text, "was not executed") || strings.Contains(text, "Installed") {
+	if code != 0 || errOut.Len() != 0 || !strings.Contains(text, "was not executed") || strings.Contains(text, "Installed") || !strings.Contains(text, "Release page: "+buildinfo.ReleasePage("")+"\n") || strings.Contains(text, "/releases/tag/") {
 		t.Fatal(code, text, errOut.String())
 	}
 	got, err := os.ReadFile(target)
@@ -130,7 +131,7 @@ func TestUpdateInstallsAChecksummedRelease(t *testing.T) {
 	})
 	var out, errOut bytes.Buffer
 	code := Execute(context.Background(), []string{"update", "--version", "0.1.0-alpha.1"}, &out, &errOut, app.New(), func(string) string { return "" }, func() (config.Paths, error) { return config.Paths{}, errors.New("no paths") }, nil)
-	if code != 0 || !strings.Contains(out.String(), "Installed 0.1.0-alpha.1.") || !strings.Contains(out.String(), "until you start it again") || !strings.Contains(out.String(), art.SHA256) {
+	if code != 0 || !strings.Contains(out.String(), "Installed 0.1.0-alpha.1.") || !strings.Contains(out.String(), "until you start it again") || !strings.Contains(out.String(), art.SHA256) || !strings.Contains(out.String(), "Release page: "+buildinfo.ReleasePage("0.1.0-alpha.1")+"\n") {
 		t.Fatal(code, out.String(), errOut.String())
 	}
 	got, err := os.ReadFile(target)

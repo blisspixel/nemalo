@@ -37,7 +37,8 @@ See [the installer decision](decisions/0013-release-installer-scripts.md).
 An installed executable can replace itself with `nemalo update`. That command
 uses the same release choice and SHA-256 check, then keeps one previous file
 beside the executable. `nemalo update --check` only reports whether a newer
-release is published. `nemalo update --rollback` restores the previous file.
+release is published and prints its page. `nemalo update --rollback` restores
+the previous file and prints the releases index.
 The downloaded file is not executed. `GITHUB_TOKEN` is sent only to
 `api.github.com`. See [decision 0115](decisions/0115-checksum-checked-self-update.md).
 

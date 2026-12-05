@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 )
 
 func TestMain(m *testing.M) {
@@ -269,7 +271,7 @@ func TestCheckDoesNotDownloadAndCurrentBuildStays(t *testing.T) {
 	srv := releaseList(t, "0.1.0-alpha.31")
 	defer srv.Close()
 	report, err := testSource(t, srv, "").Run(context.Background(), Request{Current: "0.1.0-alpha.31", Modified: true, Target: target, Check: true}, time.Now())
-	if err != nil || report.Action != "check" || report.Newer || report.Changed || !report.Modified || mustRead(t, target) != "local" {
+	if err != nil || report.Action != "check" || report.Newer || report.Changed || !report.Modified || report.ReleaseURL != buildinfo.ReleasePage("0.1.0-alpha.31") || mustRead(t, target) != "local" {
 		t.Fatal(report, err)
 	}
 	report, err = testSource(t, srv, "").Run(context.Background(), Request{Current: "0.1.0-alpha.31", Modified: true, Target: target}, time.Now())
@@ -277,7 +279,7 @@ func TestCheckDoesNotDownloadAndCurrentBuildStays(t *testing.T) {
 		t.Fatal(report, err)
 	}
 	report, err = testSource(t, srv, "").Run(context.Background(), Request{Current: "0.1.0-alpha.32", Target: target}, time.Now())
-	if err != nil || report.Action != "current" || report.Newer || report.Changed {
+	if err != nil || report.Action != "current" || report.Newer || report.Changed || report.ReleaseURL != buildinfo.ReleasePage("0.1.0-alpha.31") {
 		t.Fatal(report, err)
 	}
 }
@@ -305,7 +307,7 @@ func TestInstallVerifiesThenReplaces(t *testing.T) {
 	}))
 	defer srv.Close()
 	report, err := testSource(t, srv, "secret").Run(context.Background(), Request{Current: "0.1.0-alpha.1", Running: "nemalo 0.1.0-alpha.1", Target: target, Version: "0.1.0-alpha.2"}, time.Now())
-	if err != nil || report.Action != "installed" || !report.Changed || !report.Newer || report.Published != "0.1.0-alpha.2" || report.Archive != name || report.ArchiveSHA256 != sum {
+	if err != nil || report.Action != "installed" || !report.Changed || !report.Newer || report.Published != "0.1.0-alpha.2" || report.Archive != name || report.ArchiveSHA256 != sum || report.ReleaseURL != buildinfo.ReleasePage("0.1.0-alpha.2") {
 		t.Fatal(report, err)
 	}
 	if mustRead(t, target) != string(payload) || mustRead(t, report.Previous) != "before" {
@@ -316,7 +318,7 @@ func TestInstallVerifiesThenReplaces(t *testing.T) {
 		t.Fatal(report.BinarySHA256)
 	}
 	older, err := testSource(t, srv, "").Run(context.Background(), Request{Current: "0.1.0-alpha.9", Target: target, Version: "v0.1.0-alpha.2"}, time.Now())
-	if err != nil || older.Newer || older.Published != "0.1.0-alpha.2" || !older.Changed {
+	if err != nil || older.Newer || older.Published != "0.1.0-alpha.2" || !older.Changed || older.ReleaseURL != buildinfo.ReleasePage("0.1.0-alpha.2") {
 		t.Fatal(older, err)
 	}
 }
@@ -345,7 +347,7 @@ func TestNewerReleaseIsInstalled(t *testing.T) {
 	}))
 	defer srv.Close()
 	report, err := testSource(t, srv, "").Run(context.Background(), Request{Current: "0.1.0-alpha.1", Running: "nemalo 0.1.0-alpha.1", Target: target}, time.Now())
-	if err != nil || report.Action != "installed" || !report.Newer || !report.Changed || report.Published != "0.1.0-alpha.2" || report.ArchiveSHA256 != sum {
+	if err != nil || report.Action != "installed" || !report.Newer || !report.Changed || report.Published != "0.1.0-alpha.2" || report.ArchiveSHA256 != sum || report.ReleaseURL != buildinfo.ReleasePage("0.1.0-alpha.2") {
 		t.Fatal(report, err)
 	}
 	if mustRead(t, target) != string(payload) || mustRead(t, report.Previous) != "old" {
@@ -354,17 +356,35 @@ func TestNewerReleaseIsInstalled(t *testing.T) {
 }
 
 func TestUpdateUsageIsExclusive(t *testing.T) {
-	_, err := (&Source{}).Run(context.Background(), Request{Check: true, Rollback: true, Current: "0.1.0"}, time.Now())
+	report, err := (&Source{}).Run(context.Background(), Request{Check: true, Rollback: true, Current: "0.1.0"}, time.Now())
 	var usage UsageError
-	if !errors.As(err, &usage) {
+	if !errors.As(err, &usage) || report.ReleaseURL != "" {
+		t.Fatal(err, report.ReleaseURL)
+	}
+	report, err = (&Source{}).Run(context.Background(), Request{Current: "0.1.0", Version: "latest"}, time.Now())
+	if !errors.As(err, &usage) || report.ReleaseURL != "" {
+		t.Fatal(err, report.ReleaseURL)
+	}
+	if report, err := (&Source{}).Run(context.Background(), Request{Current: "latest"}, time.Now()); err == nil || report.ReleaseURL != "" {
+		t.Fatal("invalid current accepted", err, report.ReleaseURL)
+	}
+}
+
+func TestRollbackNamesTheReleasesIndex(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, exeName())
+	if err := os.WriteFile(target, []byte("current"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, err = (&Source{}).Run(context.Background(), Request{Current: "0.1.0", Version: "latest"}, time.Now())
-	if !errors.As(err, &usage) {
+	if err := os.WriteFile(PreviousPath(target), []byte("previous"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (&Source{}).Run(context.Background(), Request{Current: "latest"}, time.Now()); err == nil {
-		t.Fatal("invalid current accepted")
+	report, err := (&Source{}).Run(context.Background(), Request{Current: "0.1.0-alpha.32", Target: target, Rollback: true}, time.Now())
+	if err != nil || report.Action != "rolled_back" || report.ReleaseURL != buildinfo.ReleasePage("") || strings.Contains(report.ReleaseURL, "/tag/") {
+		t.Fatal(report, err)
+	}
+	if mustRead(t, target) != "previous" {
+		t.Fatal(mustRead(t, target))
 	}
 }
 

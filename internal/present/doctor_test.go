@@ -13,7 +13,7 @@ import (
 
 func TestDoctorIsAShortSummaryThatNamesWhatNeedsAction(t *testing.T) {
 	days, updated := 12, time.Date(2026, 10, 6, 6, 0, 0, 0, time.UTC)
-	stale := app.Doctor{Platform: "linux/amd64", Go: "go1.27.2", Release: &buildinfo.Identity{Version: "0.1.0-alpha.32", Commit: "abcdef0123456789", Modified: true}, Paths: config.Paths{Config: "/c/config.json", State: "/s", Cache: "/k"}, Config: config.Config{Library: "/srv/My Books"},
+	stale := app.Doctor{Platform: "linux/amd64", Go: "go1.27.2", Release: &buildinfo.Identity{Version: "0.1.0-alpha.32", Commit: "abcdef0123456789", Modified: true, ReleaseURL: buildinfo.ReleasePage("0.1.0-alpha.32")}, Paths: config.Paths{Config: "/c/config.json", State: "/s", Cache: "/k"}, Config: config.Config{Library: "/srv/My Books"},
 		Capabilities: []app.Capability{{Name: "clamscan", Available: true, Recommended: true}, {Name: "MpCmdRun.exe"}, {Name: "7z", Use: "optional future archive adapter"}, {Name: "descriptor_bridge", Available: true}},
 		Signatures:   &scanner.Signatures{Tool: "clamav", Status: "stale", Version: "28000", Updated: &updated, AgeDays: &days, Advice: "Update signatures with freshclam."}}
 	out := Doctor(stale)
@@ -22,7 +22,7 @@ func TestDoctorIsAShortSummaryThatNamesWhatNeedsAction(t *testing.T) {
 			t.Fatalf("missing %q in\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "MpCmdRun") || strings.Contains(out, "{") || strings.Count(out, "\n") > 14 {
+	if strings.Contains(out, "MpCmdRun") || strings.Contains(out, "{") || strings.Contains(out, "Release page") || strings.Contains(out, "github.com") || strings.Count(out, "\n") > 14 {
 		t.Fatal("not a short summary for this platform", out)
 	}
 	missing := app.Doctor{Platform: "linux/amd64", ScannerSetup: "Install ClamAV: sudo pacman -S clamav",

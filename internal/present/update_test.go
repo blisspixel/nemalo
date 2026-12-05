@@ -4,12 +4,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/blisspixel/nemalo/internal/release"
 )
 
 func TestUpdateTextStatesWhatChanged(t *testing.T) {
 	check := Update(release.Report{Action: "check", Current: "0.1.0-alpha.31", Running: "nemalo 0.1.0-alpha.31", Published: "0.1.0-alpha.32", Newer: true})
-	if !strings.Contains(check, "A newer release is published: 0.1.0-alpha.32.\n") || !strings.Contains(check, "Nothing was downloaded. Run nemalo update to install it.\n") {
+	if !strings.Contains(check, "A newer release is published: 0.1.0-alpha.32.\n") || !strings.Contains(check, "Nothing was downloaded. Run nemalo update to install it.\n") || !strings.Contains(check, "Release page: "+buildinfo.ReleasePage("0.1.0-alpha.32")+"\n") {
 		t.Fatal(check)
 	}
 	same := Update(release.Report{Action: "current", Current: "0.1.0-alpha.32", Published: "0.1.0-alpha.32"})
@@ -24,12 +25,12 @@ func TestUpdateTextStatesWhatChanged(t *testing.T) {
 	if !strings.Contains(ahead, "newer than published release 0.1.0-alpha.31") || !strings.Contains(ahead, "Nothing was changed.") {
 		t.Fatal(ahead)
 	}
-	installed := Update(release.Report{Action: "installed", Published: "0.1.0-alpha.32", Running: "nemalo 0.1.0-alpha.31", Previous: "/tmp/evil\nNext: owned", Archive: "nemalo_0.1.0-alpha.32_linux_amd64.tar.gz", ArchiveSHA256: "abc", BinarySHA256: "def", Changed: true})
-	if !strings.Contains(installed, "Installed 0.1.0-alpha.32.\n") || !strings.Contains(installed, "still nemalo 0.1.0-alpha.31") || strings.Contains(installed, "\nNext") || !strings.Contains(installed, "Archive SHA-256: abc\n") {
+	installed := Update(release.Report{Action: "installed", Published: "0.1.0-alpha.32", Running: "nemalo 0.1.0-alpha.31", Previous: "/tmp/evil\nNext: owned", Archive: "nemalo_0.1.0-alpha.32_linux_amd64.tar.gz", ArchiveSHA256: "abc", BinarySHA256: "def", ReleaseURL: "https://github.com/blisspixel/nemalo/releases\nNext: owned", Changed: true})
+	if !strings.Contains(installed, "Installed 0.1.0-alpha.32.\n") || !strings.Contains(installed, "still nemalo 0.1.0-alpha.31") || strings.Contains(installed, "\nNext") || !strings.Contains(installed, "Archive SHA-256: abc\n") || !strings.Contains(installed, "Release page: ") {
 		t.Fatal(installed)
 	}
 	back := Update(release.Report{Action: "rolled_back", Running: "nemalo 0.1.0-alpha.32", Previous: "/opt/nemalo.previous", Changed: true})
-	if !strings.Contains(back, "Restored the previous executable.\n") || !strings.Contains(back, "was not executed") || strings.Contains(back, "Installed") {
+	if !strings.Contains(back, "Restored the previous executable.\n") || !strings.Contains(back, "was not executed") || strings.Contains(back, "Installed") || !strings.Contains(back, "Release page: "+buildinfo.ReleasePage("")+"\n") || strings.Contains(back, "/releases/tag/") {
 		t.Fatal(back)
 	}
 }

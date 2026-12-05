@@ -224,10 +224,11 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		if flags.NArg() != 0 {
 			return write(nil, errors.New("version takes no arguments"), 2)
 		}
+		id := buildinfo.Current(Version)
 		if *jsonMode {
-			return write(buildinfo.Current(Version), nil, 0)
+			return write(id, nil, 0)
 		}
-		if _, err := fmt.Fprintln(out, versionLine()); err != nil {
+		if _, err := fmt.Fprintf(out, "%s\nRelease page: %s\n", id.Line(), present.Line(id.ReleaseURL)); err != nil {
 			return 1
 		}
 		return 0

@@ -192,8 +192,9 @@ all of these.
 
 As of 2026-12-05, stages 1 to 4 are accepted, stage 5 is complete except for
 person-run checks and the TUI design wave below, and stage 6 is in progress.
-Source `v0.1.0-alpha.32` reports the release from `version` and `doctor`, and
-`update` installs one published archive after the installer checksum check
+Source `v0.1.0-alpha.32` reports the release from `version` and `doctor`,
+prints its release page, and `update` installs one published archive after
+the installer checksum check
 ([92](https://github.com/blisspixel/nemalo/issues/92),
 [decision 0115](docs/decisions/0115-checksum-checked-self-update.md)).
 `v0.1.0-alpha.31` from `768ae3c` remains a published prerelease. It fixes
@@ -356,8 +357,8 @@ Next, in order, and why:
 
 The next implementation waves do not gate that candidate. The current wave
 is [92](https://github.com/blisspixel/nemalo/issues/92): `version` and
-`doctor` report this release, and `update` installs one checksum-checked
-published archive
+`doctor` report this release, `version` and `update` name its release page,
+and `update` installs one checksum-checked published archive
 ([decision 0115](docs/decisions/0115-checksum-checked-self-update.md)).
 It does not change a library. Person-gated work stays ahead of the
 candidate, in this order: TUI observations
