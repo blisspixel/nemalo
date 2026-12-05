@@ -12,9 +12,9 @@ No telemetry or required AI service.
 
 ![Nemalo browsing library holdings](docs/images/tui-holdings.png)
 
-## Status
+## What it does
 
-**Early development, not 1.0.** Current source capabilities include:
+Nemalo is a usable local library for books, ebooks, and audiobooks. This source can:
 
 - Discover and evaluate books through Open Library, Internet Archive and a local
   Gutenberg catalog; acquire selected ebooks, explicit arXiv and PMC paper
@@ -34,10 +34,9 @@ No telemetry or required AI service.
 - Return exact cited evidence and recorded citation metadata, including explicit
   TUI reports, with source identities, range bounds, gaps and unknown fields retained.
 
-Published prereleases may lag the source tree. Checks provide limited evidence,
-never a safety or completeness guarantee. Interface work and release gates
-remain unfinished; stage acceptance is recorded in the linked roadmap and issues.
-See [capabilities and limits](docs/DEVELOPMENT.md), the [roadmap](ROADMAP.md), and
+A published release can be a commit behind this tree. A check reports the
+measurements it made. See the [command guide](docs/DEVELOPMENT.md), the
+[roadmap](ROADMAP.md), and
 [published releases](https://github.com/blisspixel/nemalo/releases).
 
 ## Install

@@ -11,8 +11,9 @@ Read `README.md`, the relevant milestone in `ROADMAP.md`,
 Consult `docs/SOURCES.md` for provider contracts and `docs/AGENT-INTEGRATION.md`
 for MCP/plugin boundaries. `docs/RESEARCH.md` records evaluated patterns.
 
-This is an early Go application, not 1.0. Read `docs/DEVELOPMENT.md` for implemented
-commands and boundaries. No Python source, runtime, build, or tests belong here.
+Read `docs/DEVELOPMENT.md` for implemented commands and boundaries. Describe what
+the current library does. Do not introduce it as early, unfinished, or not 1.0.
+No Python source, runtime, build, or tests belong here.
 Source and configuration outrank stale prose. Distinguish planned, implemented,
 tested, and shipped behavior. Never infer support from a roadmap or a cross-build.
 

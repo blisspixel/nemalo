@@ -1,6 +1,6 @@
 # Development and operation
 
-Nemalo is an early Go CLI/TUI application. Go 1.27.4 is pinned in `go.mod`.
+Nemalo is a Go command-line and terminal library. Go 1.27.4 is pinned in `go.mod`.
 The launcher may download that patched toolchain when the local Go installation is
 older; this does not replace the system installation. No Python or Node runtime is
 needed for the application, tests, or first-party tooling.

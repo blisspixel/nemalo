@@ -1,9 +1,8 @@
 # Security policy
 
-Nemalo is an early Go library and discovery application, not 1.0. Include the
-prerelease version or exact commit, operating system and affected command in a
-report. Identify whether it concerns current source or a published executable;
-they can differ. No long-term support or response-time commitment is established.
+Include the version or exact commit, operating system, and affected command in
+a report. Identify whether it concerns current source or a published executable;
+they can differ. No response-time commitment is established.
 
 ## Reporting a vulnerability
 

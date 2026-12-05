@@ -19,6 +19,7 @@
   page. `--rollback` names the releases index, because the restored file
   was not executed. `GITHUB_TOKEN` is sent only to api.github.com
   (decision 0115).
+- The introduction describes the current library and what it does.
 
 ## 0.1.0-alpha.31
 
@@ -222,7 +223,7 @@
   PMC selection and retain interrupted PMC/arXiv packets without offering resume.
 - Native CI and installer checks now cover every shipped architecture: Linux,
   macOS and Windows on amd64 and arm64. Windows arm64 has no Go race detector.
-  This is an alpha release; person-run host/accessibility acceptance remains open.
+  Person-run host and accessibility acceptance remains open.
 
 ## 0.1.0-alpha.18
 
@@ -328,7 +329,7 @@
 
 ## 0.1.0-alpha.17
 
-Seventeenth native prerelease. This remains an early library, not 1.0. The roadmap now orders the remaining 1.0 work by dependency and brings cited evidence for agent-led reading before 1.0 ([decision 0048](docs/decisions/0048-cited-evidence-before-1-0.md)). Holdings relate by the identifiers their sources declare, collections of exact selections are resolved against the library and acquired idempotently, and 7z archives and split sets can be cleaned up after import.
+Seventeenth native prerelease. The roadmap now orders the remaining 1.0 work by dependency and brings cited evidence for agent-led reading before 1.0 ([decision 0048](docs/decisions/0048-cited-evidence-before-1-0.md)). Holdings relate by the identifiers their sources declare, collections of exact selections are resolved against the library and acquired idempotently, and 7z archives and split sets can be cleaned up after import.
 
 - Collections, related holdings, and 7z cleanup were reviewed adversarially before release; the fixes are listed below.
 - `library cleanup` moves 7z archives, and split 7z sets as one entry, when every member is held and 7-Zip lists the archive with no comment, offset, or tail and with its header and packed sizes filling the file; restore and purge handle a set volume by volume. A RAR stays, since it can carry blocks no listing accounts for. A ZIP now moves only when its entries and directory cover every byte, and a ZIP or 7z member marked as a directory that holds data is reported and keeps its archive ([decision 0051](docs/decisions/0051-cleanup-of-7z-and-split-sets.md)).
@@ -338,7 +339,7 @@ Seventeenth native prerelease. This remains an early library, not 1.0. The roadm
 
 ## 0.1.0-alpha.16
 
-Sixteenth native prerelease. This remains an early library, not 1.0. One explicit arXiv paper version can be evaluated and acquired, MCP servers run long work as durable jobs that a terminal can read and cancel, split 7z and RAR volume sets are read whole, and recordings of one reading are related by narration.
+Sixteenth native prerelease. One explicit arXiv paper version can be evaluated and acquired, MCP servers run long work as durable jobs that a terminal can read and cancel, split 7z and RAR volume sets are read whole, and recordings of one reading are related by narration.
 
 - The volume sets, jobs, and arXiv provider were reviewed adversarially before release. A RAR comment can no longer stand in for 7-Zip's volume count, a split 7z must end exactly where its volumes end, and a set in a folder holding `!/` is reported as failed with every volume. A job cancelled from another process while queued does not start. A `Retry-After` from arXiv only delays later requests, one shared client holds one connection per host, and a versioned arXiv answer naming another version is refused.
 - `evaluate arxiv:ID[vN]` resolves one arXiv paper version (an unversioned identifier to the latest), with its title, authors, dates, DOI, category, and a PDF length the host declares; the license arXiv records for the latest version is applied only to that version. `acquire arxiv:IDvN --file IDvN.pdf` downloads that PDF from export.arxiv.org, checked against the declared length, then assessed, scanned, and imported like any PDF. Every arXiv request keeps arXiv's pace of one every three seconds ([decision 0047](docs/decisions/0047-arxiv-selected-versions.md); issue 19).
@@ -352,7 +353,7 @@ Sixteenth native prerelease. This remains an early library, not 1.0. One explici
 
 ## 0.1.0-alpha.15
 
-Fifteenth native prerelease. This remains an early library, not 1.0. Held cleanup copies can be purged once the library holds the same verified bytes, audio can be decoded in full by an installed FFmpeg, RAR and 7z archives are read through an installed 7-Zip, and every source can be searched at once.
+Fifteenth native prerelease. Held cleanup copies can be purged once the library holds the same verified bytes, audio can be decoded in full by an installed FFmpeg, RAR and 7z archives are read through an installed 7-Zip, and every source can be searched at once.
 
 - The RAR and 7z reader was reviewed adversarially before release. 7-Zip is now held to the handler the file's signature names, so a tar or cpio renamed `.rar` is refused; links stated by a `Mode` or link key, members without a CRC, and names that are also folders are not extracted; a hex attribute word no longer makes a book look like a folder; and one archive has a single extraction deadline and at most 1,000 runs. A `--decode` or `--epubcheck` that does not apply is named in the report.
 - `search QUERY --source all` searches Open Library and Internet Archive at once, and the local Gutenberg catalog when one is configured, each by relevance in its own section with its own status. A source that fails or is not configured says why without hiding the others, results are not ranked against each other, and the search fails only when no source completed.
@@ -365,7 +366,7 @@ Fifteenth native prerelease. This remains an early library, not 1.0. Held cleanu
 
 ## 0.1.0-alpha.14
 
-Fourteenth native prerelease. This remains an early library, not 1.0. M4B audiobooks and M4A tracks join the checked formats, single-file audiobooks up to 2 GiB can be acquired and held, a ClamAV limit is no longer mistaken for a detection, and EPUBs with only font obfuscation are readable.
+Fourteenth native prerelease. M4B audiobooks and M4A tracks join the checked formats, single-file audiobooks up to 2 GiB can be acquired and held, a ClamAV limit is no longer mistaken for a detection, and EPUBs with only font obfuscation are readable.
 
 - The MP4 sample table reader was reviewed adversarially before release. A second sample size table that crashed the probe, protection hidden by box order or a second sample description, empty samples that skipped placement checks, a chapter track that could allocate over 100 MiB from a tiny file, and a 64-bit size overflow are fixed, each with a regression test.
 - M4B audiobooks and M4A tracks can be checked, imported, ingested, acquired from Archive with `acquire --file`, and listed with `library list --format m4b`. Their sample tables are read without loading or decoding audio, and every sample must lie inside the file: a cut-short download, misplaced or overlapping samples, a fragmented file, or protected audio keeps it in review, and protection is an access restriction. With a clean scan such a file is `checked`. `content units --representation mp4-audio/1` and the TUI list the timing and the QuickTime or Nero chapters; a player gets the file through `library open`. A library that holds an M4B or M4A needs this version or newer ([decision 0039](docs/decisions/0039-mp4-audio-samples.md)).
@@ -379,7 +380,7 @@ Fourteenth native prerelease. This remains an early library, not 1.0. M4B audiob
 
 ## 0.1.0-alpha.13
 
-Thirteenth native prerelease. This remains an early library, not 1.0. PDFs and MP3s can now be checked, agents can import through a previewed plan, LibriVox readers are credited per track, and downloads, catalogs, and the journal recover from interrupted transfers, full disks, and torn writes.
+Thirteenth native prerelease. PDFs and MP3s can now be checked, agents can import through a previewed plan, LibriVox readers are credited per track, and downloads, catalogs, and the journal recover from interrupted transfers, full disks, and torn writes.
 
 - Evaluating a LibriVox item on Archive reads the LibriVox project its call number names. When the project names the item back and its sections match the tracks by count and declared length, each track is credited with its readers; acquisition and ingest keep them, and `library recordings` lists them as narrators. Otherwise no reader is credited ([decision 0035](docs/decisions/0035-librivox-readers.md)).
 - A file request that fails before any body, with a transport error or a 429 or 5xx answer, is sent again up to three times in all, honoring a short `Retry-After`.
@@ -398,7 +399,7 @@ Thirteenth native prerelease. This remains an early library, not 1.0. PDFs and M
 
 ## 0.1.0-alpha.12
 
-Twelfth native prerelease. This remains an early library, not 1.0. Closes issues 20 through 35.
+Twelfth native prerelease. Closes issues 20 through 35.
 
 - The reader flows a hard-wrapped EPUB paragraph, such as every Project Gutenberg paragraph, as one paragraph. Only a block end gets a blank row and the paragraph hold in word mode. An explicit line break, as in verse, keeps its line. `epub-text/2` and `epub-nav/1` ranges now list these structural line feeds in `breaks`; the text, its offsets, and representation identities are unchanged. Closes issue 23.
 - Gutenberg search results show the catalog's Type and Issued date, such as `Text, issued 1998-06-01` or `Sound, issued 2007-02-03`, in the CLI and TUI, and as `media_type` and `issued` in JSON. A text and its recordings no longer look identical. Closes issue 24.
@@ -420,7 +421,7 @@ Twelfth native prerelease. This remains an early library, not 1.0. Closes issues
 
 ## 0.1.0-alpha.11
 
-Eleventh native prerelease. This remains an early library, not 1.0.
+Eleventh native prerelease.
 
 - The installers choose the highest semantic version among published releases. The GitHub releases list does not put that version first. After 0.1.0-alpha.10 was published, the first list item was still v0.1.0-alpha.9
   ([decision 0013](docs/decisions/0013-release-installer-scripts.md)).
@@ -429,7 +430,7 @@ Eleventh native prerelease. This remains an early library, not 1.0.
 
 ## 0.1.0-alpha.10
 
-Tenth native prerelease. This remains an early library, not 1.0.
+Tenth native prerelease.
 
 - Acquire one selected Project Gutenberg EPUB. `evaluate gutenberg:NUMBER --files` fetches one bibliographic record from gutenberg.pglaf.org and lists the files that record names. `acquire gutenberg:NUMBER --file NAME --output NEW_DIRECTORY` downloads one of `N.epub.noimages`, `N.epub.images`, or `N.epub3.images` into untrusted intake. The record has no checksum. A declared extent that differs from the response length is recorded, and the transfer checks the response length. Other formats are listed and not downloaded. Search still reads only the local catalog. There is no Gutenberg MCP tool
   ([decision 0029](docs/decisions/0029-gutenberg-selected-epub.md)).
@@ -437,7 +438,7 @@ Tenth native prerelease. This remains an early library, not 1.0.
 
 ## 0.1.0-alpha.9
 
-Ninth native prerelease. This remains an early library, not 1.0. Closes issues 11, 12, 13, 14, 15, 16, 17, and 18.
+Ninth native prerelease. Closes issues 11, 12, 13, 14, 15, 16, 17, and 18.
 
 - Search and evaluate a local Project Gutenberg catalog. `catalog fetch gutenberg --output FILE` downloads the official CSV. Search does not contact gutenberg.org, ranks results on this machine, and lists no ebook files
   ([decision 0028](docs/decisions/0028-gutenberg-local-catalog.md)).
@@ -450,7 +451,7 @@ Ninth native prerelease. This remains an early library, not 1.0. Closes issues 1
 
 ## 0.1.0-alpha.8
 
-Eighth native prerelease. This remains an early library, not 1.0. Closes issues 9 and 10.
+Eighth native prerelease. Closes issues 9 and 10.
 
 - `nemalo read` and `p` or `s` in TUI Read open a full-screen reader for EPUB
   and PDF text: pages sized to the terminal, or one word at a time with
@@ -479,7 +480,7 @@ Eighth native prerelease. This remains an early library, not 1.0. Closes issues 
 
 ## 0.1.0-alpha.7
 
-Seventh native prerelease. This remains an early library, not 1.0.
+Seventh native prerelease.
 
 - `library check LIBRARY` (MCP `library_check`; TUI Audit with a library folder)
   verifies the whole library read-only: stored and held bytes, untracked and
@@ -503,7 +504,7 @@ Seventh native prerelease. This remains an early library, not 1.0.
 
 ## 0.1.0-alpha.6
 
-Sixth native prerelease. This remains an early library, not 1.0. Closes issues 1 and 2.
+Sixth native prerelease. Closes issues 1 and 2.
 
 - PDF pages and text: `--representation pdf-text/1` reads one unit per physical
   page with its printed page label, text in content-stream order, and located
@@ -522,7 +523,7 @@ Sixth native prerelease. This remains an early library, not 1.0. Closes issues 1
 
 ## 0.1.0-alpha.5
 
-Fifth native prerelease. This remains an early library, not 1.0.
+Fifth native prerelease.
 
 - List and search a managed library: `library list LIBRARY` with `--query`,
   `--format`, and `--status checked|review`, in the TUI Holdings operation, and
@@ -553,7 +554,7 @@ Fifth native prerelease. This remains an early library, not 1.0.
 
 ## 0.1.0-alpha.4
 
-Fourth native prerelease. This remains an early library, not 1.0.
+Fourth native prerelease.
 
 - Index MP3 frames with `--representation mpeg-audio/1`: probed sample rate,
   channels, frames, and encoded duration, kept separate from declared info-frame
@@ -573,7 +574,7 @@ Fourth native prerelease. This remains an early library, not 1.0.
 
 ## 0.1.0-alpha.3
 
-Third native prerelease. This remains an early library, not 1.0. It resolves
+Third native prerelease. It resolves
 issues 3 through 8.
 
 - Accept Internet Archive downloads redirected to `eu` data nodes, beside `us`
@@ -617,7 +618,7 @@ detection pattern is covered by synthetic tests, not a live detection.
 
 ## 0.1.0-alpha.2
 
-Second native prerelease. This remains an early library, not 1.0.
+Second native prerelease.
 
 - Import one assessed EPUB, PDF, MP3, or completed intake packet into an
   initialized library. Preview writes nothing. `checked` requires a passed EPUB
@@ -638,7 +639,7 @@ runs on Ubuntu, macOS, and Windows. It does not boot Omarchy.
 
 ## 0.1.0-alpha.1
 
-First native prerelease. This is an early library/discovery foundation, not 1.0.
+First native release of the local library and discovery commands.
 
 - Search Open Library and Archive, evaluate source assets, and acquire selected
   Archive EPUB/PDF/MP3 files into provenance-bearing untrusted intake packets.

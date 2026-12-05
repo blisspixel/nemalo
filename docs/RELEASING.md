@@ -1,8 +1,8 @@
 # Release process
 
-Nemalo currently uses prereleases. A tag or archive does not establish 1.0 support
-or complete the roadmap. Release notes must distinguish implemented behavior,
-native validation, cross-built artifacts, and remaining limits.
+Releases are versioned builds of the current library. A tag records the commit
+that was tested. Release notes name what that build does, which checks ran,
+and what remains on the roadmap.
 
 ## Verification and packaging
 

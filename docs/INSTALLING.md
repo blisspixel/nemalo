@@ -1,8 +1,8 @@
 # Installation
 
-Nemalo is an early Go CLI/TUI application for Linux, macOS and Windows.
-Published prereleases may lag the current source. Review the
-[implemented capabilities and limits](DEVELOPMENT.md) before handling a library.
+Nemalo is a local library for books, ebooks, and audiobooks on Linux, macOS,
+and Windows. Install a published release below, or build this source. The
+[command guide](DEVELOPMENT.md) lists what the current version does.
 
 ## Native releases
 
