@@ -14,9 +14,10 @@ on:
 permissions:
   contents: read
 
+# A later dispatch waits. It does not cancel the run already started.
 concurrency:
   group: fuzz-${{ github.ref }}
-  cancel-in-progress: true
+  queue: max
 
 jobs:
   fuzz:

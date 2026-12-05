@@ -16,6 +16,9 @@ and what remains on the roadmap.
    At that commit, dispatch `installed-tools.yml` and `fuzz.yml` (every parser
    fuzz target, two minutes each by default) and require both to pass; read
    their logs rather than relying on the status alone.
+   A later push or dispatch on the same ref queues behind that run. It does not
+   cancel it. A cancelled run is not a pass
+   ([decision 0116](decisions/0116-release-gate-runs-are-not-cancelled.md)).
 4. From the clean committed checkout, run:
 
    ```sh

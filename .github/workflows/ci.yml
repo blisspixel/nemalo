@@ -8,9 +8,10 @@ on:
 permissions:
   contents: read
 
+# A later push or dispatch waits. It does not cancel the run already started.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  queue: max
 
 jobs:
   # Every architecture a release ships runs natively (decision 0099): Linux
