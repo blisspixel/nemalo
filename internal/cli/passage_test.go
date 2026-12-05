@@ -45,6 +45,9 @@ func TestContentSearchFindsAPassageAndRejectsBadUse(t *testing.T) {
 	if code != 0 || stderr != "" || !strings.Contains(out, "Passage search: matches found") || !strings.Contains(out, "Complete: yes") || !strings.Contains(out, "kelpwort") || strings.Contains(out, "Kelpwort stays") || strings.Contains(out, "Continue with:") {
 		t.Fatal(code, out, stderr)
 	}
+	if !strings.Contains(out, "Next: nemalo content read ") || !strings.Contains(out, "--root ") || !strings.Contains(out, "--asset "+book.AssetID) || !strings.Contains(out, "--cursor ") || strings.Contains(out, "Read with --cursor") {
+		t.Fatal(out)
+	}
 	if _, err := os.Stat(filepath.Join(root, ".nemalo", "bookmarks.jsonl")); !os.IsNotExist(err) {
 		t.Fatal("search wrote a bookmark", err)
 	}
@@ -59,8 +62,8 @@ func TestContentSearchFindsAPassageAndRejectsBadUse(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &env); err != nil {
 		t.Fatal(err)
 	}
-	if env.Error != "" || env.Data.SchemaVersion != 1 || env.Data.Status != "matches_found" || !env.Data.Complete || len(env.Data.Hits) != 1 || !strings.Contains(env.Data.Hits[0].Excerpt, "kelpwort") || env.Data.Hits[0].AssetID != book.AssetID {
-		t.Fatal(env.Data.Status, env.Data.Hits, env.Error)
+	if env.Error != "" || env.Data.SchemaVersion != 1 || env.Data.Status != "matches_found" || !env.Data.Complete || len(env.Data.Hits) != 1 || !strings.Contains(env.Data.Hits[0].Excerpt, "kelpwort") || env.Data.Hits[0].AssetID != book.AssetID || strings.Contains(out, "Next:") {
+		t.Fatal(env.Data.Status, env.Data.Hits, env.Error, out)
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()

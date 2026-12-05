@@ -37,8 +37,12 @@ func Passages(r app.PassageResult) string {
 		}
 		fmt.Fprintf(&b, "  %s | bytes %d..%d\n", where, h.Start, h.End)
 		field(&b, "  Excerpt", Line(h.Excerpt))
+		// A bare cursor is not a command: content read also needs the catalog,
+		// root, and asset. Quote the whole line the same way as other next steps.
 		if h.Cursor != "" {
-			fmt.Fprintf(&b, "  Read with --cursor %s\n", h.Cursor)
+			if c := command("nemalo", "content", "read", r.Library, "--root", r.Library, "--asset", h.AssetID, "--cursor", h.Cursor); c != "" {
+				b.WriteString("  Next: " + c + "\n")
+			}
 		}
 	}
 	if len(r.Coverage) > 0 {

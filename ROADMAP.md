@@ -192,8 +192,12 @@ all of these.
 
 As of 2026-12-04, stages 1 to 4 are accepted, stage 5 is complete except for
 person-run checks and the TUI design wave below, and stage 6 is in progress.
-`v0.1.0-alpha.30` is published from `07168e7`, which passed hosted CI on all
-six shipped targets. `main` is the only branch. The bounded
+`v0.1.0-alpha.31` fixes three reports against the published alpha.30
+executable: `content search` prints a complete `content read` command,
+provider refusals name the host and any retry time, and a rate-limited
+install names the GitHub reset and `GITHUB_TOKEN`. `v0.1.0-alpha.30` remains
+published from `07168e7`, which passed hosted CI on all six shipped targets.
+`main` is the only branch. The bounded
 PMC provider wave is delivered in
 [`0.1.0-alpha.19`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.19),
 with its acceptance and publication receipt in

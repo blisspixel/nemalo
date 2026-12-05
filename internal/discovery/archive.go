@@ -205,7 +205,7 @@ type Evaluation struct {
 	Classes        []string          `json:"loc_classes,omitempty"`
 	LandingPage    string            `json:"landing_page"`
 	MetadataURL    string            `json:"metadata_url"`
-	CheckedAt      time.Time         `json:"checked_at"`
+	CheckedAt      time.Time         `json:"checked_at,omitzero"`
 	MetadataSHA256 string            `json:"metadata_sha256"`
 	Access         string            `json:"access_status"`
 	Restrictions   map[string]string `json:"restriction_evidence"`

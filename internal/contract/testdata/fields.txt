@@ -20,7 +20,7 @@ internal/acquisition.Intent schema_version int
 internal/acquisition.Intent selection discovery.Evaluation
 internal/acquisition.Intent selection.access_status string
 internal/acquisition.Intent selection.bookshelves []string ,omitempty
-internal/acquisition.Intent selection.checked_at time.Time
+internal/acquisition.Intent selection.checked_at time.Time ,omitzero
 internal/acquisition.Intent selection.complete bool
 internal/acquisition.Intent selection.creators []string
 internal/acquisition.Intent selection.dates []string
@@ -223,7 +223,7 @@ internal/acquisition.Result intent.schema_version int
 internal/acquisition.Result intent.selection discovery.Evaluation
 internal/acquisition.Result intent.selection.access_status string
 internal/acquisition.Result intent.selection.bookshelves []string ,omitempty
-internal/acquisition.Result intent.selection.checked_at time.Time
+internal/acquisition.Result intent.selection.checked_at time.Time ,omitzero
 internal/acquisition.Result intent.selection.complete bool
 internal/acquisition.Result intent.selection.creators []string
 internal/acquisition.Result intent.selection.dates []string
@@ -354,7 +354,7 @@ internal/acquisition.recordingIntent schema_version int
 internal/acquisition.recordingIntent selection discovery.Evaluation
 internal/acquisition.recordingIntent selection.access_status string
 internal/acquisition.recordingIntent selection.bookshelves []string ,omitempty
-internal/acquisition.recordingIntent selection.checked_at time.Time
+internal/acquisition.recordingIntent selection.checked_at time.Time ,omitzero
 internal/acquisition.recordingIntent selection.complete bool
 internal/acquisition.recordingIntent selection.creators []string
 internal/acquisition.recordingIntent selection.dates []string
@@ -1513,7 +1513,7 @@ internal/content.pcmCursor representation_id string
 internal/content.pcmCursor schema_version int
 internal/discovery.Evaluation access_status string
 internal/discovery.Evaluation bookshelves []string ,omitempty
-internal/discovery.Evaluation checked_at time.Time
+internal/discovery.Evaluation checked_at time.Time ,omitzero
 internal/discovery.Evaluation complete bool
 internal/discovery.Evaluation creators []string
 internal/discovery.Evaluation dates []string

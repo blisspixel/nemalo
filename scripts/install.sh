@@ -24,6 +24,46 @@ err() {
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
+lookup_hint='pass --version VERSION (see https://github.com/blisspixel/nemalo/releases), or set GITHUB_TOKEN'
+
+# rate_limit_err reports HTTP 403 or 429 from api.github.com. The reset
+# header is a unix time. A missing or unreadable header adds no duration.
+rate_limit_err() {
+  reset=$(awk '
+    BEGIN { value = "" }
+    {
+      line = tolower($0)
+      gsub(/\r/, "", line)
+      sub(/^[[:space:]]+/, "", line)
+      if (line ~ /^x-ratelimit-reset:[[:space:]]*[0-9]+[[:space:]]*$/) {
+        sub(/^x-ratelimit-reset:[[:space:]]*/, "", line)
+        sub(/[[:space:]]*$/, "", line)
+        value = line
+      }
+    }
+    END { print value }
+  ' "$1" 2>/dev/null || true)
+  detail=""
+  if printf '%s' "$reset" | grep -Eq '^[0-9]+$'; then
+    now=$(date +%s 2>/dev/null || true)
+    if printf '%s' "$now" | grep -Eq '^[0-9]+$'; then
+      left=$((reset - now))
+      if [ "$left" -ge 0 ]; then
+        mins=$(((left + 59) / 60))
+        if [ "$mins" -lt 1 ]; then
+          mins=1
+        fi
+        unit=minutes
+        if [ "$mins" -eq 1 ]; then
+          unit=minute
+        fi
+        detail=" (resets in about $mins $unit)"
+      fi
+    fi
+  fi
+  err "GitHub's API rate limit for this network is used up$detail" "$lookup_hint"
+}
+
 usage() {
   echo "usage: install.sh [--version VERSION] [--dir DIRECTORY] [--uninstall]"
 }
@@ -121,22 +161,65 @@ sha256() {
   fi
 }
 
-# api_fetch downloads one GitHub API URL. A GITHUB_TOKEN, when set, is sent
-# only to api.github.com and only through curl's header stdin. It returns 22
-# for an HTTP error, like fetch.
+# api_fetch downloads one GitHub API URL to $2 and writes response headers to
+# $2.headers. A GITHUB_TOKEN, when set, is sent only to api.github.com and only
+# through curl's header stdin, so the token is never a process argument. It
+# returns 0 on HTTP 200 with a body, 22 on another HTTP status, and 1 when the
+# connection fails three times. HTTP 403 and 429 exit with the rate-limit
+# message and are not retried. The archive download still uses fetch.
 api_fetch() {
   case "$1" in
     https://api.github.com/*) ;;
     *) err "refusing a non-API URL" ;;
   esac
-  if [ -n "${GITHUB_TOKEN:-}" ] && have curl; then
-    rm -f "$2"
-    printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" |
-      curl -fsSL --proto '=https' --tlsv1.2 -H @- "$1" -o "$2" || return $?
-    [ -s "$2" ] || return 22
-    return 0
-  fi
-  fetch "$1" "$2"
+  api_attempt=1
+  while :; do
+    rm -f "$2" "$2.headers"
+    api_status=0
+    api_code=""
+    if have curl; then
+      if [ -n "${GITHUB_TOKEN:-}" ]; then
+        api_code=$(printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" |
+          curl -sS --proto '=https' --tlsv1.2 --connect-timeout 20 \
+            -D "$2.headers" -H @- -o "$2" -w '%{http_code}' "$1") || api_status=$?
+      else
+        api_code=$(curl -sS --proto '=https' --tlsv1.2 --connect-timeout 20 \
+          -D "$2.headers" -o "$2" -w '%{http_code}' "$1") || api_status=$?
+      fi
+    elif have wget; then
+      wget -S --https-only --timeout=20 --tries=1 -O "$2" "$1" 2>"$2.headers" || api_status=$?
+      api_code=$(awk '
+        {
+          line = tolower($0)
+          gsub(/\r/, "", line)
+          sub(/^[[:space:]]+/, "", line)
+          if (line ~ /^http\/[0-9.]+ [0-9][0-9][0-9]/) {
+            split(line, parts, " ")
+            code = parts[2]
+          }
+        }
+        END { print code }
+      ' "$2.headers" 2>/dev/null || true)
+    else
+      err "curl or wget is required"
+    fi
+    api_code=$(printf '%s' "$api_code" | tr -cd '0-9')
+    if [ "$api_code" = "200" ] && [ -s "$2" ]; then
+      return 0
+    fi
+    if [ "$api_code" = "403" ] || [ "$api_code" = "429" ]; then
+      rate_limit_err "$2.headers"
+    fi
+    case "$api_code" in
+      ""|000) ;;
+      *) return 22 ;;
+    esac
+    if [ "$api_attempt" -ge 3 ]; then
+      return 1
+    fi
+    sleep $((api_attempt * 2))
+    api_attempt=$((api_attempt + 1))
+  done
 }
 
 # A full or missing temporary folder falls back to ~/.cache.
@@ -155,13 +238,8 @@ if [ -z "$VERSION" ]; then
   # A list that names no release is asked for again, twice: the list API has
   # briefly answered with none while releases existed.
   for attempt in 1 2 3; do
-  if [ -n "${GITHUB_TOKEN:-}" ] && have curl; then
-    printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" |
-      curl -fsSL --proto '=https' --tlsv1.2 -H @- \
-        "https://api.github.com/repos/$REPO/releases?per_page=100" -o "$work/releases.json"
-  else
-    fetch "https://api.github.com/repos/$REPO/releases?per_page=100" "$work/releases.json"
-  fi || err "could not query the release list" "pass --version VERSION to skip the lookup"
+  api_fetch "https://api.github.com/repos/$REPO/releases?per_page=100" "$work/releases.json" ||
+    err "could not query the release list" "$lookup_hint"
   VERSION=$(awk '
     function numcmp(a, b, aa, bb) {
       aa = a
@@ -328,7 +406,7 @@ if [ -z "$VERSION" ]; then
       ' "$work/tags.json") || err "could not read the tag list" "pass --version VERSION to skip the lookup"
       break
     fi
-    [ "$attempt" = 3 ] && err "could not query the tag list" "pass --version VERSION to skip the lookup"
+    [ "$attempt" = 3 ] && err "could not query the tag list" "$lookup_hint"
     sleep "$((attempt * 2))"
   done
   [ "$tagged" != "TOO_MANY" ] || err "the tag list is too long to choose a version" "pass --version VERSION"
@@ -340,7 +418,7 @@ if [ -z "$VERSION" ]; then
         break
       fi
       if [ "$status" -ne 0 ]; then
-        [ "$attempt" = 3 ] && err "could not confirm release $tagged" "pass --version VERSION to skip the lookup"
+        [ "$attempt" = 3 ] && err "could not confirm release $tagged" "$lookup_hint"
         sleep "$((attempt * 2))"
         continue
       fi

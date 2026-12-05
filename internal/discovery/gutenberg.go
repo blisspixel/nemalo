@@ -526,8 +526,13 @@ func downloadCatalog(ctx context.Context, client *http.Client, rawURL string, f 
 				return n, nil, continued, errors.New("the catalog source continued with a different range than " + want + "; nothing was kept")
 			}
 		default:
+			host := requestHost(rawURL)
+			err := providerStatus(host, resp.StatusCode, resp.Header.Get("Retry-After"), resp.Body)
 			resp.Body.Close()
-			return n, nil, continued, fmt.Errorf("catalog returned HTTP %d", resp.StatusCode)
+			if host == "www.gutenberg.org" {
+				err = fmt.Errorf("%w Records and pinned EPUBs are requested from gutenberg.pglaf.org.", err)
+			}
+			return n, nil, continued, err
 		}
 		if total > maxCatalogBytes {
 			resp.Body.Close()

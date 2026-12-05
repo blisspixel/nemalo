@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.31
+
+- `content search` prints, for each hit, the `content read` command with the
+  library, `--root`, `--asset`, and `--cursor`. `--json` is unchanged. MCP
+  `content_search` requires both `library` and `query`.
+- A provider HTTP failure names the host. A Gutenberg catalog response that
+  says the site is down for maintenance includes that reason and the
+  `Retry-After` interval, and says records and pinned EPUBs are requested
+  from gutenberg.pglaf.org. An HTTP 403 whose body says the address is not
+  allowed says the host refused this network address. Other 403 responses
+  say the host refused the request. A zero `checked_at` is omitted.
+- `install.sh` and `install.ps1` report HTTP 403 or 429 from a release or
+  tag lookup as GitHub's API rate limit, including the reset interval when
+  `x-ratelimit-reset` is a unix time. The hint names the releases page and
+  `GITHUB_TOKEN`. The token is still sent only to api.github.com and is not
+  printed (decision 0013).
+
 ## 0.1.0-alpha.30
 
 - On Windows, WezTerm 20240203 and any build before nightly

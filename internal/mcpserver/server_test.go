@@ -384,8 +384,41 @@ func TestContentSearchThroughMCPMatchesTheService(t *testing.T) {
 	if direct.Status != "matches_found" || len(direct.Hits) != 1 || direct.Hits[0].AssetID != imported.AssetID || !jsonEqual(a, b) {
 		t.Fatalf("MCP search differs from the service\n%s\n%s", want, got)
 	}
-	if res, env := call(t, session, "content_search", map[string]any{"library": root}); !res.IsError || !strings.Contains(env["error"].(string), "query is required") {
-		t.Fatal("missing query accepted", env)
+	listed, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var required []string
+	for _, tool := range listed.Tools {
+		if tool.Name != "content_search" {
+			continue
+		}
+		raw, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var schema struct {
+			Required []string `json:"required"`
+		}
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			t.Fatal(err, string(raw))
+		}
+		required = schema.Required
+	}
+	if !slices.Equal(required, []string{"library", "query"}) {
+		t.Fatal(required)
+	}
+	// A missing query is a tool error, including when the SDK rejects it
+	// before the handler. That result has no structured envelope.
+	for _, args := range []map[string]any{{"library": root}, {"library": root, "query": ""}} {
+		rejected, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "content_search", Arguments: args})
+		if err != nil || rejected == nil || !rejected.IsError {
+			t.Fatal("missing query accepted", err, rejected)
+		}
+		blob, _ := json.Marshal(rejected)
+		if !strings.Contains(string(blob), "query") {
+			t.Fatal(string(blob))
+		}
 	}
 	outside := t.TempDir()
 	missing := filepath.Join(root, "missing-collection.json")

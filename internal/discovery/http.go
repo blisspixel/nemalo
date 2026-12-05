@@ -171,11 +171,12 @@ func (p *metadataClient) getJSONOnce(ctx context.Context, endpoint string, targe
 		if resp.StatusCode == 429 || resp.StatusCode == 503 {
 			p.deferRetry(resp.Header.Get("Retry-After"), time.Now())
 		}
+		err := providerStatus(u.Hostname(), resp.StatusCode, resp.Header.Get("Retry-After"), resp.Body)
 		switch resp.StatusCode {
 		case 429, 500, 502, 503, 504:
-			return true, fmt.Errorf("catalog returned HTTP %d", resp.StatusCode)
+			return true, err
 		}
-		return false, fmt.Errorf("catalog returned HTTP %d", resp.StatusCode)
+		return false, err
 	}
 	contentType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if err != nil || (contentType != "application/json" && !(strings.HasPrefix(contentType, "application/") && strings.HasSuffix(contentType, "+json"))) {
@@ -199,6 +200,99 @@ func (p *metadataClient) deferRetry(raw string, now time.Time) {
 	p.mu.Lock()
 	p.next = maxTime(p.next, until)
 	p.mu.Unlock()
+}
+
+// statusBodyLimit is how much of an error page may be inspected for a fixed
+// phrase. The bytes themselves are never copied into the error.
+const statusBodyLimit = 4096
+
+// providerStatus names the host Nemalo requested, the HTTP status, and, only
+// when the bounded body supports it, maintenance or an address refusal.
+// Retry-After is reported and is not waited for here.
+func providerStatus(host string, status int, retryAfter string, body io.Reader) error {
+	if host == "" {
+		host = "the source"
+	}
+	snippet := strings.ToLower(readBounded(body, statusBodyLimit))
+	maintenance := strings.Contains(snippet, "down for maintenance")
+	addressRefused := strings.Contains(snippet, "address") && strings.Contains(snippet, "not allowed")
+	phrase := retryPhrase(retryAfter)
+	var msg string
+	switch status {
+	case http.StatusServiceUnavailable:
+		reason := ""
+		if maintenance {
+			reason = ", maintenance"
+		}
+		msg = fmt.Sprintf("%s is unavailable (HTTP %d%s)", host, status, reason)
+	case http.StatusForbidden:
+		if addressRefused {
+			msg = host + " refused this network address (HTTP 403)"
+		} else {
+			msg = host + " refused the request (HTTP 403)"
+		}
+	case http.StatusTooManyRequests:
+		msg = fmt.Sprintf("%s asked this client to slow down (HTTP 429)", host)
+	default:
+		msg = fmt.Sprintf("%s returned HTTP %d", host, status)
+	}
+	if phrase != "" {
+		msg += ". " + phrase
+	} else if !strings.HasSuffix(msg, ".") {
+		msg += "."
+	}
+	return errors.New(msg)
+}
+
+func readBounded(r io.Reader, n int64) string {
+	if r == nil {
+		return ""
+	}
+	b, _ := io.ReadAll(io.LimitReader(r, n))
+	return string(b)
+}
+
+// retryPhrase reports a Retry-After delay. An integer number of seconds is a
+// duration; an HTTP date is UTC RFC3339. Anything else is omitted.
+func retryPhrase(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if seconds, err := strconv.ParseInt(raw, 10, 64); err == nil && seconds >= 0 {
+		return "It asked clients to retry after " + formatRetryDelay(seconds) + "."
+	}
+	if date, err := http.ParseTime(raw); err == nil {
+		return "It asked clients to retry after " + date.UTC().Format(time.RFC3339) + "."
+	}
+	return ""
+}
+
+func formatRetryDelay(seconds int64) string {
+	switch {
+	case seconds >= 3600 && seconds%3600 == 0:
+		return counted(seconds/3600, "hour")
+	case seconds >= 60 && seconds%60 == 0:
+		return counted(seconds/60, "minute")
+	default:
+		return counted(seconds, "second")
+	}
+}
+
+func counted(n int64, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
+}
+
+// requestHost is the host of a URL this process chose to request.
+func requestHost(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }
 
 // retryUntil reads a Retry-After value, in seconds or as an HTTP date; an

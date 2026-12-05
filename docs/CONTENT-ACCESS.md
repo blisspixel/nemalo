@@ -68,7 +68,8 @@ selected holdings for whole words in `epub-text/2` documents and `pdf-text/1`
 pages, offline, with no index. Words match by Unicode simple case fold:
 `I` matches `i`, `İ` does not match `i`, and `ß` does not match `ss`. Every
 word must occur in the same document or page. One hit is that unit. Its
-cursor opens the passage with `content read`. The search continuation is a
+cursor opens the passage with `content read`. The text report prints that
+command with the catalog, root, asset, and cursor. The search continuation is a
 separate token. `complete` false is not an unqualified not-found. Search
 writes nothing and records no reading.
 

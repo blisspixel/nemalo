@@ -344,7 +344,7 @@ that has that file needs this version or newer to open its control directory.
   --format all|epub|pdf|mp3|m4b|m4a  --status all|checked|review
   --language TAG  --limit 1-20 (default 10)  --cursor TOKEN continues
   --holding sha256:HASH may be repeated, or --collection FILE, not both.
-  A hit's cursor opens that passage with content read. Nothing is written.
+  Each hit prints the content read command for that passage. Nothing is written.
 nemalo content units CATALOG --root DIRECTORY --asset sha256:HASH
   List supported reading-order documents or PDF pages, offline.
 nemalo content navigation CATALOG --root DIRECTORY --asset sha256:HASH

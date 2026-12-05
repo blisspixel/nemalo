@@ -602,8 +602,9 @@ nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --speed
 `content locate`. Locate is exact and case-sensitive in one asset. Search
 uses Unicode simple case fold, requires every word in the same EPUB
 document or PDF page, and returns one hit for that unit. `--cursor`
-continues the search. A hit cursor is separate and opens the passage with
-`content read`. Audio is reported and not opened. There is no index.
+continues the search. A hit cursor is separate, and the text report prints
+the `content read` command with the catalog, root, asset, and cursor. Audio
+is reported and not opened. There is no index.
 `complete` false is not an unqualified not-found.
 
 `read` opens the terminal reader (decision 0025) on EPUB or PDF text: pages

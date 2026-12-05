@@ -67,3 +67,12 @@ still reads one page of up to 100 releases. It also reads one page of up to
 non-draft release. A bare tag, a draft, and a failed confirmation leave the
 list choice unchanged. A full tag page fails closed. The token rule is
 unchanged.
+
+2026-12-04. HTTP 403 or 429 from the release list, the tag list, or the by-tag
+confirmation says GitHub's API rate limit for this network is used up. When
+`x-ratelimit-reset` is a unix time that has not passed, the message says about
+how many minutes remain. The hint names `--version` or `-Version`, the releases
+page, and `GITHUB_TOKEN`. The token is still sent only to `api.github.com`,
+through curl's header stdin or PowerShell's header table, and is never printed.
+Those statuses are not retried. Other lookup failures keep a generic message
+and the same hint. Selection, pinning, checksums, and uninstall are unchanged.

@@ -51,7 +51,8 @@ records whether an earlier page already matched, so the last page of a
 search that found hits stays `matches_found`. A digest mismatch is
 `stale_selection` before an out-of-range index is rejected. A hit cursor
 opens that passage with `content read` and must not be combined with a
-non-zero unit. Each request opens at most eight text holdings and returns
+non-zero unit. The text report prints that command, including the catalog,
+root, asset, and cursor. `--json` does not. Each request opens at most eight text holdings and returns
 at most 20 hits (default 10). `PassageResult` and `PassageHit` are schema
 1. The unexported continuation record is a contract root because it carries
 `schema_version`, as the content cursors do. `PassageCoverage` has no

@@ -523,7 +523,7 @@ type listInput struct {
 
 type passageInput struct {
 	Library      string   `json:"library" jsonschema:"an initialized library directory inside a configured scope"`
-	Query        string   `json:"query,omitempty" jsonschema:"words to find, 1-1000 bytes; a word is letters and numbers only"`
+	Query        string   `json:"query" jsonschema:"words to find, 1-1000 bytes; a word is letters and numbers only"`
 	Format       string   `json:"format,omitempty" jsonschema:"all (default), epub, pdf, mp3, m4b, or m4a"`
 	Status       string   `json:"status,omitempty" jsonschema:"all (default), checked, or review"`
 	Language     string   `json:"language,omitempty" jsonschema:"base language tag or code such as en"`

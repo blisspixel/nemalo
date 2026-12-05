@@ -27,6 +27,11 @@ on Windows to pin a release, and `--uninstall` or `-Uninstall` to remove it.
 Checksums establish consistency with the published checksum file. You can inspect
 the scripts before executing them or download the archive and checksum file from
 [GitHub Releases](https://github.com/blisspixel/nemalo/releases).
+On a shared network, an unauthenticated lookup can reach GitHub's API rate
+limit. Set `GITHUB_TOKEN` to a token that can read this public repository; the
+scripts send it only to `api.github.com` and do not put it in a process
+argument or print it. A limited lookup names the reset time when GitHub sends
+one, and `--version` or `-Version` selects a release without that lookup.
 See [the installer decision](decisions/0013-release-installer-scripts.md).
 
 ## Build from source

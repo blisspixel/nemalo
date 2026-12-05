@@ -26,6 +26,61 @@ function Fail([string]$Message, [string]$Hint = "") {
     throw "nemalo install: $Message"
 }
 
+$LookupHint = "pass -Version VERSION (see https://github.com/blisspixel/nemalo/releases), or set GITHUB_TOKEN"
+
+function Get-ResponseStatus($ErrorRecord) {
+    foreach ($ex in @($ErrorRecord.Exception, $ErrorRecord.Exception.InnerException)) {
+        if ($null -eq $ex) { continue }
+        if ($ex.PSObject.Properties["Response"] -and $null -ne $ex.Response) {
+            try { return [int]$ex.Response.StatusCode } catch {}
+        }
+        $prop = $ex.PSObject.Properties["StatusCode"]
+        if ($prop -and $null -ne $prop.Value -and "$($prop.Value)" -ne "") {
+            try { return [int]$prop.Value } catch {}
+        }
+    }
+    # PowerShell 7 can hide the response object and leave only this sentence.
+    $text = [string]$ErrorRecord.Exception
+    if ($text -match 'status code does not indicate success:\s*(\d{3})') { return [int]$Matches[1] }
+    return $null
+}
+
+function Get-ResponseHeader($Response, [string]$Name) {
+    if ($null -eq $Response) { return "" }
+    try {
+        $value = $Response.Headers[$Name]
+        if ($value) { return [string]$value }
+    } catch {}
+    try {
+        $values = $null
+        if ($Response.Headers.TryGetValues($Name, [ref]$values) -and $values) {
+            return [string]$values[0]
+        }
+    } catch {}
+    return ""
+}
+
+# Format-GitHubRateLimit reports HTTP 403 or 429 from api.github.com. The
+# reset header is a unix time. A missing or unreadable header adds no duration.
+function Format-GitHubRateLimit($Response) {
+    $suffix = ""
+    $reset = Get-ResponseHeader $Response "X-RateLimit-Reset"
+    if ($reset -match '^[0-9]+$') {
+        try {
+            $when = [DateTimeOffset]::FromUnixTimeSeconds([int64]$reset)
+            $left = $when.ToUnixTimeSeconds() - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            if ($left -ge 0) {
+                $minutes = [int][Math]::Ceiling($left / 60.0)
+                if ($minutes -lt 1) { $minutes = 1 }
+                $unit = "minutes"
+                if ($minutes -eq 1) { $unit = "minute" }
+                $suffix = " (resets in about $minutes $unit)"
+            }
+        } catch {}
+    }
+    return "GitHub's API rate limit for this network is used up$suffix"
+}
+
 function Compare-VersionNumber([string]$A, [string]$B) {
     $A = $A.TrimStart("0")
     $B = $B.TrimStart("0")
@@ -154,7 +209,11 @@ if (-not $Version) {
             # release is its own object; a nested array would hide every tag.
             $releases = @(Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/$Repo/releases?per_page=100" | ForEach-Object { $_ })
         } catch {
-            Fail "could not query the release list" "pass -Version VERSION to skip the lookup"
+            $status = Get-ResponseStatus $_
+            if ($status -eq 403 -or $status -eq 429) {
+                Fail (Format-GitHubRateLimit $_.Exception.Response) $LookupHint
+            }
+            Fail "could not query the release list" $LookupHint
         }
         if ($releases.Count -ge 100) {
             Fail "the release list is too long to choose a version" "pass -Version VERSION"
@@ -178,7 +237,11 @@ if (-not $Version) {
         try {
             $tags = @(Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/$Repo/tags?per_page=100" | ForEach-Object { $_ })
         } catch {
-            if ($attempt -eq 3) { Fail "could not query the tag list" "pass -Version VERSION to skip the lookup" }
+            $status = Get-ResponseStatus $_
+            if ($status -eq 403 -or $status -eq 429) {
+                Fail (Format-GitHubRateLimit $_.Exception.Response) $LookupHint
+            }
+            if ($attempt -eq 3) { Fail "could not query the tag list" $LookupHint }
             Start-Sleep -Seconds (2 * $attempt)
             continue
         }
@@ -198,10 +261,12 @@ if (-not $Version) {
                 $one = Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/$Repo/releases/tags/v$tagged"
                 break
             } catch {
-                $status = $null
-                if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+                $status = Get-ResponseStatus $_
                 if ($status -eq 404) { $one = $null; break }
-                if ($attempt -eq 3) { Fail "could not confirm release $tagged" "pass -Version VERSION to skip the lookup" }
+                if ($status -eq 403 -or $status -eq 429) {
+                    Fail (Format-GitHubRateLimit $_.Exception.Response) $LookupHint
+                }
+                if ($attempt -eq 3) { Fail "could not confirm release $tagged" $LookupHint }
                 Start-Sleep -Seconds (2 * $attempt)
             }
         }
