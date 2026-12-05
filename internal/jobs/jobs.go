@@ -365,7 +365,8 @@ func (s *Store) run(ctx context.Context, id string, r *running, run Run) {
 	var last time.Time
 	reports := 0
 	report := func(p Progress) {
-		// Progress is journaled at most once a second and a thousand times.
+		// A report is recorded at most every two seconds, and at most
+		// maxProgress times. Later reports stay with the running job.
 		if time.Since(last) < progressGap || reports >= maxProgress {
 			return
 		}
@@ -578,6 +579,11 @@ func (s *Store) append(id string, r record, sync bool) error {
 	appendMu.Lock()
 	defer appendMu.Unlock()
 	name := s.journal(fileID(id))
+	// One cancel line is enough. Further requests must not grow a journal the
+	// reader would then refuse.
+	if r.Event == "cancel_requested" && hasCancel(name) {
+		return nil
+	}
 	if info, err := os.Lstat(name); err == nil && info.Size()+int64(len(line))+1 > maxJournal && r.Event == "progress" {
 		return nil
 	}
@@ -595,6 +601,25 @@ func (s *Store) append(id string, r record, sync bool) error {
 		serr = f.Sync()
 	}
 	return errors.Join(werr, serr, f.Close())
+}
+
+func hasCancel(name string) bool {
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return false
+	}
+	for _, line := range bytes.Split(data, []byte{'\n'}) {
+		if len(line) == 0 {
+			continue
+		}
+		var probe struct {
+			Event string `json:"event"`
+		}
+		if json.Unmarshal(line, &probe) == nil && probe.Event == "cancel_requested" {
+			return true
+		}
+	}
+	return false
 }
 
 // dropTornTail removes an unterminated last line, as a crash mid-write

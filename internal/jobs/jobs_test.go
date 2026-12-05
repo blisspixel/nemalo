@@ -570,6 +570,100 @@ func marker(word string) {
 	_, _ = syscall.Write(syscall.Stdout, []byte(word+"\n"))
 }
 
+func TestRepeatedCancelAddsOneJournalLine(t *testing.T) {
+	s, dir := open(t, 1, 1)
+	started, release := make(chan struct{}), make(chan struct{})
+	job, err := s.Start("demo", map[string]string{}, func(ctx context.Context, _ func(Progress)) (any, error) {
+		close(started)
+		<-release
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("job did not start")
+	}
+	for i := 0; i < 1000; i++ {
+		if _, err := s.Cancel(job.ID); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if n := countEvents(t, filepath.Join(dir, fileID(job.ID)+".jsonl"), "cancel_requested"); n != 1 {
+		t.Fatal(n)
+	}
+	close(release)
+	if j := waitFinal(t, s, job.ID); j.Status != Cancelled {
+		t.Fatal(j.Status)
+	}
+}
+
+func TestFullProgressJournalStaysReadable(t *testing.T) {
+	s, dir := open(t, 1, 0)
+	id := "job:" + strings.Repeat("ab", 16)
+	if err := s.append(id, record{Event: Queued, Kind: "demo", Request: json.RawMessage(`{}`)}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.append(id, record{Event: Running}, false); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxProgress; i++ {
+		if err := s.append(id, record{Event: "progress", Progress: &Progress{Phase: "transfer", Done: int64(i), Total: maxProgress, Unit: "bytes"}}, false); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if err := s.append(id, record{Event: "cancel_requested"}, false); err != nil || s.append(id, record{Event: "cancel_requested"}, false) != nil {
+		t.Fatal(err)
+	}
+	if err := s.append(id, record{Event: "finished", Status: Succeeded}, true); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, fileID(id)+".jsonl")
+	if n := countEvents(t, name, "cancel_requested"); n != 1 {
+		t.Fatal("cancels", n)
+	}
+	if n := countEvents(t, name, "progress"); n != maxProgress {
+		t.Fatal("progress", n)
+	}
+	if _, err := s.read(id); err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	obs, err := Observe(context.Background(), dir, func(j JournalJob, integrity string) error {
+		if j.ID != id || integrity != "complete" || j.Status != Succeeded || j.Progress == nil || j.Progress.Done != maxProgress-1 {
+			t.Fatalf("%+v %s", j.Progress, integrity)
+		}
+		seen++
+		return nil
+	})
+	if err != nil || seen != 1 || !obs.Complete || len(obs.Problems) != 0 {
+		t.Fatal(err, seen, obs)
+	}
+}
+
+func countEvents(t *testing.T, name, event string) int {
+	t.Helper()
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, line := range bytes.Split(data, []byte{'\n'}) {
+		var probe struct {
+			Event string `json:"event"`
+		}
+		if json.Unmarshal(line, &probe) == nil && probe.Event == event {
+			n++
+		}
+	}
+	return n
+}
+
 func readMarker(r io.Reader) string {
 	done := make(chan string, 1)
 	go func() {

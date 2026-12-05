@@ -14,6 +14,9 @@
 - A release download retries only a transport failure or HTTP 500, 502,
   503, or 504. A refused redirect or a response over its size limit is
   returned on the first attempt (decision 0115).
+- A job records `cancel_requested` once. A thousand later cancel calls do
+  not grow the journal. A full progress journal remains readable
+  (decision 0120).
 
 ## 0.1.0-alpha.32
 
