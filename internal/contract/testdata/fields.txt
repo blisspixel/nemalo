@@ -632,6 +632,13 @@ internal/app.Doctor paths.cache string
 internal/app.Doctor paths.config string
 internal/app.Doctor paths.state string
 internal/app.Doctor platform string
+internal/app.Doctor release *buildinfo.Identity ,omitempty
+internal/app.Doctor release.commit string ,omitempty
+internal/app.Doctor release.commit_time string ,omitempty
+internal/app.Doctor release.go string
+internal/app.Doctor release.modified bool ,omitempty
+internal/app.Doctor release.platform string
+internal/app.Doctor release.version string
 internal/app.Doctor scanner_recommendation string
 internal/app.Doctor scanner_setup string
 internal/app.Doctor security_status string
@@ -854,6 +861,12 @@ internal/assessment.Report findings []string
 internal/assessment.Report limitations []string
 internal/assessment.Report sha256 string
 internal/assessment.Report status string
+internal/buildinfo.Identity commit string ,omitempty
+internal/buildinfo.Identity commit_time string ,omitempty
+internal/buildinfo.Identity go string
+internal/buildinfo.Identity modified bool ,omitempty
+internal/buildinfo.Identity platform string
+internal/buildinfo.Identity version string
 internal/cli.Envelope command string
 internal/cli.Envelope data any ,omitempty
 internal/cli.Envelope error string ,omitempty
@@ -2896,3 +2909,15 @@ internal/mcpserver.ProviderCapabilities operations[].reason string ,omitempty
 internal/mcpserver.ProviderCapabilities operations[].selection string ,omitempty
 internal/mcpserver.ProviderCapabilities operations[].state string
 internal/mcpserver.ProviderCapabilities schema_version int
+internal/release.Report action string
+internal/release.Report archive string ,omitempty
+internal/release.Report archive_sha256 string ,omitempty
+internal/release.Report binary_sha256 string ,omitempty
+internal/release.Report changed bool
+internal/release.Report current string
+internal/release.Report modified bool ,omitempty
+internal/release.Report newer bool
+internal/release.Report path string ,omitempty
+internal/release.Report previous string ,omitempty
+internal/release.Report published string ,omitempty
+internal/release.Report running string ,omitempty

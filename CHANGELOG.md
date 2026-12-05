@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.32
+
+- `nemalo version` reports the release, source commit, commit time, Go
+  version, and platform. `version --json` is that identity. Text output
+  stays `nemalo VERSION` plus the commit when the build recorded one.
+- `nemalo doctor` names that release on its own line and in `--json`.
+  Doctor stays offline. Whether a newer release exists is
+  `nemalo update --check`.
+- `nemalo update` installs the newest published release for this platform
+  after `SHA256SUMS` matches, and keeps one previous executable beside it.
+  `--check` only looks up the release. `--version TAG` installs that
+  published release. `--rollback` restores the previous file. The
+  downloaded file is not executed. `GITHUB_TOKEN` is sent only to
+  api.github.com (decision 0115).
+
 ## 0.1.0-alpha.31
 
 - `content search` prints, for each hit, the `content read` command with the

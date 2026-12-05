@@ -190,13 +190,16 @@ all of these.
 
 ## Current position and next steps
 
-As of 2026-12-04, stages 1 to 4 are accepted, stage 5 is complete except for
+As of 2026-12-05, stages 1 to 4 are accepted, stage 5 is complete except for
 person-run checks and the TUI design wave below, and stage 6 is in progress.
-`v0.1.0-alpha.31` fixes three reports against the published alpha.30
-executable: `content search` prints a complete `content read` command,
-provider refusals name the host and any retry time, and a rate-limited
-install names the GitHub reset and `GITHUB_TOKEN`. `v0.1.0-alpha.30` remains
-published from `07168e7`, which passed hosted CI on all six shipped targets.
+Source `v0.1.0-alpha.32` reports the release from `version` and `doctor`, and
+`update` installs one published archive after the installer checksum check
+([92](https://github.com/blisspixel/nemalo/issues/92),
+[decision 0115](docs/decisions/0115-checksum-checked-self-update.md)).
+`v0.1.0-alpha.31` from `768ae3c` remains a published prerelease. It fixes
+three reports against alpha.30: `content search` prints a complete
+`content read` command, provider refusals name the host and any retry time,
+and a rate-limited install names the GitHub reset and `GITHUB_TOKEN`.
 `main` is the only branch. The bounded
 PMC provider wave is delivered in
 [`0.1.0-alpha.19`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.19),
@@ -351,7 +354,21 @@ Next, in order, and why:
    and every shipped architecture runs native CI
    ([decision 0099](docs/decisions/0099-native-ci-for-every-shipped-architecture.md)).
 
-The next implementation waves do not gate that candidate. One OAPEN
+The next implementation waves do not gate that candidate. The current wave
+is [92](https://github.com/blisspixel/nemalo/issues/92): `version` and
+`doctor` report this release, and `update` installs one checksum-checked
+published archive
+([decision 0115](docs/decisions/0115-checksum-checked-self-update.md)).
+It does not change a library. Person-gated work stays ahead of the
+candidate, in this order: TUI observations
+([65](https://github.com/blisspixel/nemalo/issues/65), including
+[70](https://github.com/blisspixel/nemalo/issues/70) and
+[72](https://github.com/blisspixel/nemalo/issues/72)), then person-run
+checks ([62](https://github.com/blisspixel/nemalo/issues/62)), then the
+Linux playtest ([87](https://github.com/blisspixel/nemalo/issues/87)),
+then the candidate
+([63](https://github.com/blisspixel/nemalo/issues/63)) last.
+One OAPEN
 ORIGINAL file through the existing durable acquisition job is implemented
 ([81](https://github.com/blisspixel/nemalo/issues/81),
 [decision 0113](docs/decisions/0113-mcp-oapen-file.md)). Gutenberg, arXiv,
@@ -362,7 +379,7 @@ selected EPUB and PDF text ships in `0.1.0-alpha.29`
 no network, and no index. It does not expand the 1.0 gates.
 [Issue 87](https://github.com/blisspixel/nemalo/issues/87) stays open until a
 person reruns that Linux sitting on a published archive. The fixes for issues
-82, 83, and 86 shipped in `0.1.0-alpha.27` and remain in `0.1.0-alpha.30`.
+82, 83, and 86 shipped in `0.1.0-alpha.27` and remain in `0.1.0-alpha.32`.
 
 Settled and not repeated: the Windows library suite time comes from 24,821
 real 7-Zip reader processes per run, deliberate boundaries that Windows starts

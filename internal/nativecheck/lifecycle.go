@@ -45,12 +45,15 @@ func (s *suite) lifecycle() {
 	}
 	intakeBefore, sourceBefore := s.snapshot("intake"), s.snapshot("source")
 	lib, src := s.path("library"), s.path(source)
-	var version string
+	var version struct {
+		Version string `json:"version"`
+	}
 	s.call("version", 0, &version, "version")
-	s.require(version != "", "version was empty")
+	s.require(version.Version != "", "version was empty")
 	var doctor struct {
 		Security     string                           `json:"security_status"`
 		Config       struct{ Library, Review string } `json:"configuration"`
+		Release      struct{ Version string }         `json:"release"`
 		Capabilities []struct {
 			Name      string `json:"name"`
 			Available bool   `json:"available"`
@@ -58,6 +61,7 @@ func (s *suite) lifecycle() {
 	}
 	s.call("doctor", 0, &doctor, "doctor")
 	s.require(doctor.Security == "not_scanned" && doctor.Config.Library == "" && doctor.Config.Review == "", "doctor loaded an unrelated library or claimed scanning")
+	s.require(doctor.Release.Version != "", "doctor omitted the release")
 	scanners := map[string]bool{}
 	for _, capability := range doctor.Capabilities {
 		if capability.Name == "clamscan" || capability.Name == "MpCmdRun.exe" {

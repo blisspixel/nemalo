@@ -3,10 +3,10 @@ package cli
 import (
 	"io"
 	"os"
-	"runtime/debug"
 	"sort"
 	"strings"
 
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/charmbracelet/x/term"
 )
 
@@ -25,7 +25,7 @@ Keep      library init, import, ingest, list, audit, check, cleanup,
           narration, citation, snapshot, status
 Read      read LIBRARY --root LIBRARY --asset sha256:HASH,
           content units, navigation, pages, read, locate, search, bookmark
-Tools     tui, doctor, mcp serve, jobs, version
+Tools     tui, doctor, mcp serve, jobs, version, update
 
 First book: catalog fetch gutenberg, search, evaluate --files, acquire,
 library init, library import --apply, read. Each step prints the next.
@@ -46,10 +46,11 @@ var commandHelp = map[string]string{
   magnifiers.
 `,
 	"doctor": `nemalo doctor [--json]
-  Report paths, configuration, the recommended scanner and its signature age,
-  the directory descriptor bridge, and optional tools, with a Next line for
-  each thing that needs action. --json is the full report. Nothing is
-  executed or installed, and tool availability is not scan evidence.
+  Report this release, paths, configuration, the recommended scanner and
+  its signature age, the directory descriptor bridge, and optional tools,
+  with a Next line for each thing that needs action. --json is the full
+  report. Nothing is executed or installed, and tool availability is not
+  scan evidence. Whether a newer release exists is nemalo update --check.
 `,
 	"search": `nemalo search QUERY [options]
   Search a selected catalog. Open Library, Internet Archive and OpenAlex use
@@ -434,8 +435,21 @@ Options:
 
 Without --allow-write, tools are read-only; stdout carries protocol only.
 `,
-	"version": `nemalo version, nemalo --version
-  Show the version, and the commit when built from a source checkout.
+	"version": `nemalo version, nemalo --version [--json]
+  Show this release, and the commit, commit time, Go version, and platform
+  when the build recorded them. --json is that identity. This command does
+  not use the network.
+`,
+	"update": `nemalo update [--check | --rollback | --version TAG] [--json]
+  Install the newest published release for this platform after its SHA-256
+  matches the published checksum file, or report that this release is
+  current. --check only looks up the release. --version TAG installs that
+  published release, including an older one. --rollback restores the one
+  previous executable kept beside this one. A source build with uncommitted
+  changes is left in place until --version is set. The running process
+  keeps the build it started as. The downloaded file is not executed.
+  Set GITHUB_TOKEN to raise GitHub's API limit; it is sent only to
+  api.github.com.
 `,
 	"help": `nemalo help [COMMAND]
   Show the overview, or one command's options and limits.
@@ -452,29 +466,9 @@ func topics() string {
 	return strings.Join(names, ", ")
 }
 
-// versionLine is the version, with the source commit when the build
-// recorded one.
+// versionLine is the release, with the source commit when the build recorded one.
 func versionLine() string {
-	line := "nemalo " + Version
-	if info, ok := debug.ReadBuildInfo(); ok {
-		revision, modified := "", false
-		for _, s := range info.Settings {
-			switch s.Key {
-			case "vcs.revision":
-				revision = s.Value
-			case "vcs.modified":
-				modified = s.Value == "true"
-			}
-		}
-		if len(revision) >= 12 {
-			line += " (" + revision[:12]
-			if modified {
-				line += ", modified"
-			}
-			line += ")"
-		}
-	}
-	return line
+	return buildinfo.Current(Version).Line()
 }
 
 // writeHelp writes help text wrapped to the terminal width, or 80 columns

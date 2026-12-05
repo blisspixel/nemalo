@@ -26,6 +26,7 @@ const module = "github.com/blisspixel/nemalo/"
 var unversioned = []string{
 	"internal/config.Config",
 	"internal/app.Doctor", "internal/assessment.Report", "internal/inventory.Report",
+	"internal/buildinfo.Identity", "internal/release.Report",
 	"internal/discovery.Evaluation", "internal/discovery.Page",
 	"internal/library.Audit", "internal/library.Page", "internal/library.ManagedAudit", "internal/library.ExportResult",
 	"internal/library.State", "internal/library.Bookmark", "internal/library.BookmarkState",

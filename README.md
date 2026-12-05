@@ -78,7 +78,9 @@ nemalo read ~/books --root ~/books --asset sha256:HASH
 an uninitialized folder, and a download folder that is not an intake packet
 name the command that continues. `read` needs a terminal; without one it names
 `content read`. `content search` finds whole words in that library. Run
-`nemalo doctor` for scanner setup, `nemalo tui` for the terminal interface,
+`nemalo doctor` for scanner setup, `nemalo version` for this release,
+`nemalo update --check` to ask whether a newer published release exists,
+`nemalo tui` for the terminal interface,
 and `nemalo help COMMAND` for options and limits. Local intake stays offline;
 explicit provider requests use the network.
 

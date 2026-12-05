@@ -14,6 +14,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/acquisition"
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/assessment"
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/blisspixel/nemalo/internal/config"
 	"github.com/blisspixel/nemalo/internal/content"
 	"github.com/blisspixel/nemalo/internal/discovery"
@@ -23,13 +24,14 @@ import (
 	"github.com/blisspixel/nemalo/internal/mcpserver"
 	"github.com/blisspixel/nemalo/internal/present"
 	"github.com/blisspixel/nemalo/internal/reader"
+	"github.com/blisspixel/nemalo/internal/release"
 	"github.com/blisspixel/nemalo/internal/textsafe"
 	"github.com/blisspixel/nemalo/internal/tui"
 	"github.com/charmbracelet/x/term"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const Version = "0.1.0-alpha.31"
+const Version = "0.1.0-alpha.32"
 
 type Envelope struct {
 	SchemaVersion int    `json:"schema_version"`
@@ -89,6 +91,9 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	jsonMode := flags.Bool("json", false, "structured output")
+	updateCheck := flags.Bool("check", false, "report whether a newer release is published")
+	updateRollback := flags.Bool("rollback", false, "restore the previous executable")
+	updateVersion := flags.String("version", "", "published release to install")
 	plain := flags.Bool("plain", false, "linear terminal layout without panels")
 	configFile := flags.String("config", env("NEMALO_CONFIG"), "configuration file")
 	libraryDir := flags.String("library", "", "explicit library directory")
@@ -220,12 +225,15 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 			return write(nil, errors.New("version takes no arguments"), 2)
 		}
 		if *jsonMode {
-			return write(Version, nil, 0)
+			return write(buildinfo.Current(Version), nil, 0)
 		}
 		if _, err := fmt.Fprintln(out, versionLine()); err != nil {
 			return 1
 		}
 		return 0
+	}
+	if command == "update" {
+		return runUpdate(ctx, env, write, *updateCheck, *updateRollback, *updateVersion, flags.NArg())
 	}
 	if command == "content" && action == "capabilities" {
 		if flags.NArg() != 0 {
@@ -822,7 +830,10 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		if flags.NArg() != 0 {
 			return write(nil, errors.New("doctor takes no arguments"), 2)
 		}
-		return write(service.Doctor(p, c, app.Lookup), nil, 0)
+		report := service.Doctor(p, c, app.Lookup)
+		id := buildinfo.Current(Version)
+		report.Release = &id
+		return write(report, nil, 0)
 	case "collection":
 		switch {
 		case action == "diff" && flags.NArg() == 2:
@@ -1112,6 +1123,9 @@ func flagApplies(command, action, name string) bool {
 	if command == "version" {
 		return false
 	}
+	if command == "update" {
+		return name == "check" || name == "rollback" || name == "version"
+	}
 	if command == "bookmark" {
 		switch action {
 		case "save":
@@ -1280,6 +1294,8 @@ func started(data any) bool {
 	switch v := data.(type) {
 	case nil:
 		return false
+	case release.Report:
+		return v.Changed
 	case acquisition.Result:
 		return v.Output != "" || v.Transfer.Bytes > 0
 	case library.State:
@@ -1300,6 +1316,9 @@ func printData(out io.Writer, data any) error {
 	switch value := data.(type) {
 	case app.Doctor:
 		_, err := io.WriteString(out, present.Doctor(value))
+		return err
+	case release.Report:
+		_, err := io.WriteString(out, present.Update(value))
 		return err
 	case acquisition.Result:
 		_, err := io.WriteString(out, present.Acquisition(value))

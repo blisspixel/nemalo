@@ -168,12 +168,12 @@ func TestToolIsolationRefusalPrecedesLibraryInitialization(t *testing.T) {
 	for _, capabilities := range []string{`[{"name":"clamscan","available":false},{"name":"MpCmdRun.exe","available":true}]`, `[{"name":"clamscan","available":false}]`} {
 		s := testSuite(t, func(_ context.Context, in invocation) reply {
 			if in.args[0] == "version" {
-				return reply{exit: 0, stdout: []byte(`{"schema_version":1,"command":"version","data":"v"}`)}
+				return reply{exit: 0, stdout: []byte(`{"schema_version":1,"command":"version","data":{"version":"v"}}`)}
 			}
 			if in.args[0] != "doctor" {
 				t.Fatal("tool isolation refusal still launched an application operation", in.args)
 			}
-			return reply{exit: 0, stdout: []byte(`{"schema_version":1,"command":"doctor","data":{"security_status":"not_scanned","configuration":{},"capabilities":` + capabilities + `}}`)}
+			return reply{exit: 0, stdout: []byte(`{"schema_version":1,"command":"doctor","data":{"security_status":"not_scanned","configuration":{},"release":{"version":"v"},"capabilities":` + capabilities + `}}`)}
 		})
 		s.lifecycle()
 		if s.err == nil || len(s.result.Commands) != 2 || s.lastOutput.Name != "doctor" || !strings.Contains(s.lastOutput.Stdout, "capabilities") {

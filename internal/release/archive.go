@@ -1,4 +1,5 @@
-// Package release creates reproducible native-binary archives and checksums.
+// Package release creates reproducible native-binary archives and checksums,
+// and installs one published archive after checking its checksum.
 package release
 
 import (

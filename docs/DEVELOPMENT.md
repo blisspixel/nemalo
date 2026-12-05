@@ -48,7 +48,7 @@ three hosted OSes. See
 
 ## Current operations
 
-`help`, `version`, `doctor`, `search`, `evaluate`, `catalog fetch`, `acquire`, `inspect`, `check`, `library snapshot`,
+`help`, `version`, `update`, `doctor`, `search`, `evaluate`, `catalog fetch`, `acquire`, `inspect`, `check`, `library snapshot`,
 `library list`, `library audit`, `library check`, `library import`, `library ingest`, `library cleanup`, `library restore`, `library purge`,
 `library rescan`, `library recordings`, `library related`, `library narration`, `library citation`,
 `collection status`, `collection diff`, `collection acquire`,
@@ -1225,10 +1225,17 @@ XDG variables are absent. Relative environment paths are rejected. Reading confi
 and running `doctor` do not create these directories. `doctor` also reports whether
 the directory descriptor bridge is present. That is `/proc/self/fd` on Linux and
 `/dev/fd` on macOS. It does not execute a scanner or create a hard link.
-Like every other command, `doctor` prints a short text summary: paths, any
-configured library, review folder, and catalog, the recommended scanner and its
-signature age, the descriptor bridge, optional tools, and a `Next:` line for
-each thing that needs action. `doctor --json` is the full report. Before
+Like every other command, `doctor` prints a short text summary: this release,
+paths, any configured library, review folder, and catalog, the recommended
+scanner and its signature age, the descriptor bridge, optional tools, and a
+`Next:` line for each thing that needs action. `doctor --json` is the full
+report. Doctor does not use the network. `nemalo version` prints the same
+release identity, including the commit, commit time, Go version, and platform
+in `--json`. `nemalo update --check` asks whether a newer published release
+exists and downloads nothing. `nemalo update` installs that release after
+the published SHA-256 matches, and keeps one previous executable.
+`nemalo update --rollback` restores it. The downloaded file is not executed
+([decision 0115](decisions/0115-checksum-checked-self-update.md)). Before
 0.1.0-alpha.12, `doctor` printed that JSON object by default.
 
 ## Omarchy

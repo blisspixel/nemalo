@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/blisspixel/nemalo/internal/assessment"
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/blisspixel/nemalo/internal/config"
 	"github.com/blisspixel/nemalo/internal/content"
 	"github.com/blisspixel/nemalo/internal/discovery"
@@ -634,6 +635,7 @@ type Capability struct {
 type Doctor struct {
 	Platform               string              `json:"platform"`
 	Go                     string              `json:"go"`
+	Release                *buildinfo.Identity `json:"release,omitempty"`
 	Paths                  config.Paths        `json:"paths"`
 	Config                 config.Config       `json:"configuration"`
 	Security               string              `json:"security_status"`

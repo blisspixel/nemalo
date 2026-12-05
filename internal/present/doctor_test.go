@@ -6,17 +6,18 @@ import (
 	"time"
 
 	"github.com/blisspixel/nemalo/internal/app"
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/blisspixel/nemalo/internal/config"
 	"github.com/blisspixel/nemalo/internal/scanner"
 )
 
 func TestDoctorIsAShortSummaryThatNamesWhatNeedsAction(t *testing.T) {
 	days, updated := 12, time.Date(2026, 10, 6, 6, 0, 0, 0, time.UTC)
-	stale := app.Doctor{Platform: "linux/amd64", Go: "go1.27.2", Paths: config.Paths{Config: "/c/config.json", State: "/s", Cache: "/k"}, Config: config.Config{Library: "/srv/My Books"},
+	stale := app.Doctor{Platform: "linux/amd64", Go: "go1.27.2", Release: &buildinfo.Identity{Version: "0.1.0-alpha.32", Commit: "abcdef0123456789", Modified: true}, Paths: config.Paths{Config: "/c/config.json", State: "/s", Cache: "/k"}, Config: config.Config{Library: "/srv/My Books"},
 		Capabilities: []app.Capability{{Name: "clamscan", Available: true, Recommended: true}, {Name: "MpCmdRun.exe"}, {Name: "7z", Use: "optional future archive adapter"}, {Name: "descriptor_bridge", Available: true}},
 		Signatures:   &scanner.Signatures{Tool: "clamav", Status: "stale", Version: "28000", Updated: &updated, AgeDays: &days, Advice: "Update signatures with freshclam."}}
 	out := Doctor(stale)
-	for _, want := range []string{"Nemalo doctor: linux/amd64, go1.27.2\n", "Library: /srv/My Books\n", "Scanner: ClamAV (clamscan) is installed; signatures stale, version 28000, updated 2026-10-06 (12 day(s) ago)\n", "Descriptor bridge: available\n", "Optional: 7z not installed (future archive adapter)\n", "Next: Update signatures with freshclam.\n", "nemalo doctor --json"} {
+	for _, want := range []string{"Nemalo doctor: linux/amd64, go1.27.2\n", "Release: 0.1.0-alpha.32 (abcdef012345, modified)\n", "Library: /srv/My Books\n", "Scanner: ClamAV (clamscan) is installed; signatures stale, version 28000, updated 2026-10-06 (12 day(s) ago)\n", "Descriptor bridge: available\n", "Optional: 7z not installed (future archive adapter)\n", "Next: Update signatures with freshclam.\n", "nemalo doctor --json"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in\n%s", want, out)
 		}
@@ -32,7 +33,12 @@ func TestDoctorIsAShortSummaryThatNamesWhatNeedsAction(t *testing.T) {
 			t.Fatalf("missing %q in\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "Review folder") || strings.Contains(out, "Gutenberg catalog") {
+	if strings.Contains(out, "Review folder") || strings.Contains(out, "Gutenberg catalog") || strings.Contains(out, "Release:") {
 		t.Fatal("empty configuration shown", out)
+	}
+	blank := missing
+	blank.Release = &buildinfo.Identity{}
+	if strings.Contains(Doctor(blank), "Release:") {
+		t.Fatal("blank release line")
 	}
 }

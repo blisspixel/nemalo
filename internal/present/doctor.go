@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/blisspixel/nemalo/internal/app"
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 )
 
 // Doctor summarizes the environment in a few rows: paths, configuration, the
@@ -14,6 +15,9 @@ import (
 func Doctor(d app.Doctor) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Nemalo doctor: %s, %s\n", Line(d.Platform), Line(d.Go))
+	if d.Release != nil && d.Release.Version != "" {
+		field(&b, "Release", releaseText(*d.Release))
+	}
 	field(&b, "Config file", Exact(d.Paths.Config))
 	field(&b, "State", Exact(d.Paths.State))
 	field(&b, "Cache", Exact(d.Paths.Cache))
@@ -79,6 +83,18 @@ func Doctor(d app.Doctor) string {
 	}
 	b.WriteString("Tool availability is not scan evidence. The full report is nemalo doctor --json.\n")
 	return b.String()
+}
+
+func releaseText(id buildinfo.Identity) string {
+	text := id.Version
+	if len(id.Commit) >= 12 {
+		text += " (" + id.Commit[:12]
+		if id.Modified {
+			text += ", modified"
+		}
+		text += ")"
+	}
+	return Line(text)
 }
 
 func scannerLabel(name string) string {

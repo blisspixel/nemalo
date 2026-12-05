@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/blisspixel/nemalo/internal/app"
+	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/blisspixel/nemalo/internal/config"
 	"github.com/blisspixel/nemalo/internal/discovery"
 	"github.com/blisspixel/nemalo/internal/pdftext/pdftest"
@@ -188,7 +189,7 @@ func TestHelpAndVersion(t *testing.T) {
 			t.Fatal(args, code, out)
 		}
 	}
-	for _, command := range []string{"tui", "doctor", "search", "evaluate", "catalog", "acquire", "inspect", "check", "library", "collection", "bookmark", "content", "read", "mcp", "version", "help"} {
+	for _, command := range []string{"tui", "doctor", "search", "evaluate", "catalog", "acquire", "inspect", "check", "library", "collection", "bookmark", "content", "read", "mcp", "version", "update", "help"} {
 		code, out, _ := execute(t, []string{"help", command}, nil)
 		if code != 0 || out == "" {
 			t.Fatal("no help for", command)
@@ -220,8 +221,12 @@ func TestHelpAndVersion(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	code, out, _ = execute(t, []string{"version", "--json"}, nil)
-	var result Envelope
-	if err := json.Unmarshal([]byte(out), &result); err != nil || code != 0 || result.SchemaVersion != 1 || result.Command != "version" {
+	var result struct {
+		SchemaVersion int                `json:"schema_version"`
+		Command       string             `json:"command"`
+		Data          buildinfo.Identity `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil || code != 0 || result.SchemaVersion != 1 || result.Command != "version" || result.Data.Version != Version || !strings.HasPrefix(result.Data.Go, "go") || !strings.Contains(result.Data.Platform, "/") {
 		t.Fatal(code, out, err)
 	}
 	if Run(context.Background(), []string{"version"}, io.Discard, io.Discard) != 0 {
@@ -262,11 +267,11 @@ func TestInspectAndDoctor(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	code, out, _ = execute(t, []string{"doctor", "--json"}, nil)
-	if code != 0 || !strings.Contains(out, `"capabilities"`) {
+	if code != 0 || !strings.Contains(out, `"capabilities"`) || !strings.Contains(out, `"release"`) || !strings.Contains(out, Version) {
 		t.Fatal(code, out)
 	}
 	code, out, _ = execute(t, []string{"doctor"}, nil)
-	if code != 0 || !strings.Contains(out, "Nemalo doctor: ") || !strings.Contains(out, "Descriptor bridge: ") || !strings.Contains(out, "nemalo doctor --json") || strings.Contains(out, "{") {
+	if code != 0 || !strings.Contains(out, "Nemalo doctor: ") || !strings.Contains(out, "Release: "+Version) || !strings.Contains(out, "Descriptor bridge: ") || !strings.Contains(out, "nemalo doctor --json") || strings.Contains(out, "{") {
 		t.Fatal(code, out)
 	}
 	code, _, _ = execute(t, []string{"tui"}, nil)
@@ -276,7 +281,7 @@ func TestInspectAndDoctor(t *testing.T) {
 }
 
 func TestUsageAndConfigurationFailures(t *testing.T) {
-	for _, args := range [][]string{{"unknown"}, {"version", "extra"}, {"doctor", "extra"}, {"search"}, {"search", "books", "--limit=0"}, {"search", "books", "--offset=-1"}, {"inspect"}, {"inspect", "a", "b"}, {"tui", "--json"}, {"tui", "extra"}, {"search", "--limit"}, {"search", "--bad"}, {"doctor", "--library=relative"}, {"doctor", "--config=missing"}, {"search", "x", "--hashes"}, {"doctor", "--limit=2"}, {"version", "--library=x"}} {
+	for _, args := range [][]string{{"unknown"}, {"version", "extra"}, {"doctor", "extra"}, {"search"}, {"search", "books", "--limit=0"}, {"search", "books", "--offset=-1"}, {"inspect"}, {"inspect", "a", "b"}, {"tui", "--json"}, {"tui", "extra"}, {"search", "--limit"}, {"search", "--bad"}, {"doctor", "--library=relative"}, {"doctor", "--config=missing"}, {"search", "x", "--hashes"}, {"doctor", "--limit=2"}, {"version", "--library=x"}, {"update", "extra"}, {"update", "--check", "--rollback"}, {"update", "--version", "latest"}, {"update", "--library", "x"}} {
 		code, _, _ := execute(t, args, nil)
 		if code != 2 {
 			t.Fatalf("%v: exit %d", args, code)
