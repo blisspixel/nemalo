@@ -60,7 +60,8 @@ not printed and not sent on a download. A refused redirect does not include
 the redirect URL. HTTP 403 or 429 from the API is the rate limit, with the
 reset interval when GitHub sends a future unix time, and is not retried.
 Transport failures and HTTP 500, 502, 503, and 504 are retried up to three
-times.
+times. A refused redirect, a response over its size limit, and cancellation
+are not transport failures. Each is returned on the first attempt.
 
 The installed shell scripts are unchanged. They still replace the
 executable without keeping a previous file.

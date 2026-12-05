@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- A configuration fault names the file. JSON syntax and type faults also
+  name the line and column. A truncated file says the file ended before
+  the JSON object finished, and is not described as a closed connection.
+  `doctor` still runs and the next line is to edit that file
+  (decision 0118).
+- `content units`, `content read`, `content navigation`, `content search`,
+  `library list`, and `library check` name `nemalo library init PATH` when
+  the folder is not an initialized library. A failed list does not print
+  `Matching holdings: 0` (decision 0119).
+- A release download retries only a transport failure or HTTP 500, 502,
+  503, or 504. A refused redirect or a response over its size limit is
+  returned on the first attempt (decision 0115).
+
 ## 0.1.0-alpha.32
 
 - `nemalo version` reports the release, source commit, commit time, Go

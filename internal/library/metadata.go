@@ -79,7 +79,7 @@ func withManagedHolding(ctx context.Context, directory, assetID string, use func
 	state, err := LibraryStatus(ctx, abs)
 	if err != nil || state.Status != "initialized" {
 		if err == nil {
-			err = errors.New("content library is not initialized")
+			err = &NotInitialized{Directory: directory, Detail: "content library is not initialized"}
 		}
 		return err
 	}

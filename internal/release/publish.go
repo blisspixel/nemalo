@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/blisspixel/nemalo/internal/transfer"
 )
 
 // errRedirect is returned instead of the redirect URL. A refused hop can
@@ -81,6 +83,11 @@ func (s *Source) get(ctx context.Context, rawURL string, limit int) (int, http.H
 	for attempt := 1; attempt <= 3; attempt++ {
 		status, header, body, err := s.once(ctx, rawURL, limit)
 		if err != nil {
+			// Decision 0115: only a transport failure is worth another try.
+			// A refused redirect, a body over the limit, and cancellation are not.
+			if !transfer.Transient(err) {
+				return 0, nil, nil, err
+			}
 			last = err
 		} else {
 			switch status {

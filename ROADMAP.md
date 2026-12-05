@@ -197,6 +197,12 @@ prints its release page, and `update` installs one published archive after
 the installer checksum check
 ([92](https://github.com/blisspixel/nemalo/issues/92),
 [decision 0115](docs/decisions/0115-checksum-checked-self-update.md)).
+A release download retries only a transport failure or HTTP 500, 502, 503,
+or 504. `doctor` reports a configuration file it cannot load, and content
+and library commands on an uninitialized folder name `library init`
+([99](https://github.com/blisspixel/nemalo/issues/99),
+[101](https://github.com/blisspixel/nemalo/issues/101),
+[108](https://github.com/blisspixel/nemalo/issues/108)).
 `v0.1.0-alpha.31` from `768ae3c` remains a published prerelease. It fixes
 three reports against alpha.30: `content search` prints a complete
 `content read` command, provider refusals name the host and any retry time,
@@ -355,12 +361,12 @@ Next, in order, and why:
    and every shipped architecture runs native CI
    ([decision 0099](docs/decisions/0099-native-ci-for-every-shipped-architecture.md)).
 
-The next implementation waves do not gate that candidate. The current wave
-is [92](https://github.com/blisspixel/nemalo/issues/92): `version` and
-`doctor` report this release, `version` and `update` name its release page,
-and `update` installs one checksum-checked published archive
+The next implementation waves do not gate that candidate. Issue
+[92](https://github.com/blisspixel/nemalo/issues/92) shipped in source
+`v0.1.0-alpha.32`: `version` and `doctor` report this release, and `update`
+installs one checksum-checked published archive
 ([decision 0115](docs/decisions/0115-checksum-checked-self-update.md)).
-It does not change a library. Person-gated work stays ahead of the
+The bug reports filed after it are the work underway. Person-gated work stays ahead of the
 candidate, in this order: TUI observations
 ([65](https://github.com/blisspixel/nemalo/issues/65), including
 [70](https://github.com/blisspixel/nemalo/issues/70) and

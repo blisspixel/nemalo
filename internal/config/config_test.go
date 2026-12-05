@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -165,8 +167,46 @@ func TestConfigurationSchemaVersion(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := Load(file, true, environment(nil), Config{})
-		if (err != nil) != newer || newer && !strings.Contains(err.Error(), "not supported") {
+		if (err != nil) != newer || newer && !strings.Contains(err.Error(), file) || newer && !strings.Contains(err.Error(), "not supported") {
 			t.Errorf("%s: %v", body, err)
 		}
+	}
+}
+
+func TestConfigurationFaultNamesTheFileAndPosition(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "config.json")
+	truncated := `{"library": "lib"`
+	if err := os.WriteFile(file, []byte(truncated), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(file, true, environment(nil), Config{})
+	if err == nil || errors.Is(err, io.ErrUnexpectedEOF) || !strings.Contains(err.Error(), file+":1:") || !strings.Contains(err.Error(), "the file ended before the JSON object finished") || strings.Contains(err.Error(), "connection") || strings.Contains(err.Error(), "unexpected EOF") {
+		t.Fatal(err)
+	}
+	body := "{\n\"library\": \"x\",\n}\n"
+	if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Load(file, true, environment(nil), Config{})
+	if err == nil || !strings.Contains(err.Error(), file+":3:1:") || !strings.Contains(err.Error(), "invalid character") || strings.Contains(err.Error(), "connection") {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(`{"unknown":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Load(file, true, environment(nil), Config{})
+	if err == nil || !strings.Contains(err.Error(), file) || !strings.Contains(err.Error(), "unknown") || strings.Contains(err.Error(), "connection") {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(`{"library":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Load(file, true, environment(nil), Config{})
+	if err == nil || !strings.Contains(err.Error(), file+":1:") || !strings.Contains(err.Error(), "library") || strings.Contains(err.Error(), "connection") {
+		t.Fatal(err)
+	}
+	if _, err = Load(filepath.Join(dir, "missing.json"), true, environment(nil), Config{}); err == nil || !strings.Contains(err.Error(), "missing.json") || !strings.Contains(err.Error(), "does not exist") || strings.Contains(err.Error(), "connection") {
+		t.Fatal(err)
 	}
 }

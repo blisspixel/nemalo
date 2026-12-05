@@ -26,6 +26,12 @@ func Doctor(d app.Doctor) string {
 	field(&b, "Gutenberg catalog", Exact(d.Config.GutenbergCatalog))
 	field(&b, "On detection", words(d.Config.OnDetection))
 	var action []string
+	if d.ConfigFault != "" {
+		fmt.Fprintf(&b, "Config: %s\n", Line(d.ConfigFault))
+		if d.Paths.Config != "" {
+			action = append(action, "edit "+Exact(d.Paths.Config))
+		}
+	}
 	optional := []string{}
 	for _, c := range d.Capabilities {
 		switch {

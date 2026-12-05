@@ -45,6 +45,21 @@ var ErrPlanChanged = errors.New("the source, its assessment, or the library chan
 // initialized library. Nothing was written.
 var ErrNeedsInit = errors.New("library import requires an initialized library; run library init on this explicit directory")
 
+// NotInitialized means a command needed an initialized library and found
+// another control state. Directory is the path the caller passed, before
+// this package cleans it. Detail keeps that command's own sentence.
+type NotInitialized struct {
+	Directory string
+	Detail    string
+}
+
+func (e *NotInitialized) Error() string {
+	if e == nil || e.Detail == "" {
+		return "library is not initialized"
+	}
+	return e.Detail
+}
+
 // NotAnIntakePacket means a folder has no receipt.json, so it is not an
 // acquisition packet. File is the one importable file at the top of the
 // folder, or empty when there is not exactly one.

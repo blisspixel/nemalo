@@ -41,4 +41,14 @@ func TestDoctorIsAShortSummaryThatNamesWhatNeedsAction(t *testing.T) {
 	if strings.Contains(Doctor(blank), "Release:") {
 		t.Fatal("blank release line")
 	}
+	if strings.Contains(out, "Config:") {
+		t.Fatal("config fault shown without one", out)
+	}
+	faulted := missing
+	faulted.Paths.Config = "/c/config.json"
+	faulted.ConfigFault = "/c/config.json:1:16: the file ended before the JSON object finished"
+	out = Doctor(faulted)
+	if !strings.Contains(out, "Config: /c/config.json:1:16: the file ended before the JSON object finished\n") || !strings.Contains(out, "Next: edit /c/config.json\n") || strings.Contains(out, "connection") {
+		t.Fatal(out)
+	}
 }

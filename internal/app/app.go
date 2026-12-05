@@ -633,11 +633,14 @@ type Capability struct {
 }
 
 type Doctor struct {
-	Platform               string              `json:"platform"`
-	Go                     string              `json:"go"`
-	Release                *buildinfo.Identity `json:"release,omitempty"`
-	Paths                  config.Paths        `json:"paths"`
-	Config                 config.Config       `json:"configuration"`
+	Platform string              `json:"platform"`
+	Go       string              `json:"go"`
+	Release  *buildinfo.Identity `json:"release,omitempty"`
+	Paths    config.Paths        `json:"paths"`
+	Config   config.Config       `json:"configuration"`
+	// ConfigFault is set when the configuration file could not be read.
+	// Doctor still reports the rest of the environment.
+	ConfigFault            string              `json:"config_fault,omitempty"`
 	Security               string              `json:"security_status"`
 	ScannerRecommendation  string              `json:"scanner_recommendation"`
 	ScannerSetup           string              `json:"scanner_setup"`

@@ -282,7 +282,7 @@ func TestInspectAndDoctor(t *testing.T) {
 }
 
 func TestUsageAndConfigurationFailures(t *testing.T) {
-	for _, args := range [][]string{{"unknown"}, {"version", "extra"}, {"doctor", "extra"}, {"search"}, {"search", "books", "--limit=0"}, {"search", "books", "--offset=-1"}, {"inspect"}, {"inspect", "a", "b"}, {"tui", "--json"}, {"tui", "extra"}, {"search", "--limit"}, {"search", "--bad"}, {"doctor", "--library=relative"}, {"doctor", "--config=missing"}, {"search", "x", "--hashes"}, {"doctor", "--limit=2"}, {"version", "--library=x"}, {"update", "extra"}, {"update", "--check", "--rollback"}, {"update", "--version", "latest"}, {"update", "--library", "x"}} {
+	for _, args := range [][]string{{"unknown"}, {"version", "extra"}, {"doctor", "extra"}, {"search"}, {"search", "books", "--limit=0"}, {"search", "books", "--offset=-1"}, {"inspect"}, {"inspect", "a", "b"}, {"tui", "--json"}, {"tui", "extra"}, {"search", "--limit"}, {"search", "--bad"}, {"search", "x", "--hashes"}, {"doctor", "--limit=2"}, {"version", "--library=x"}, {"update", "extra"}, {"update", "--check", "--rollback"}, {"update", "--version", "latest"}, {"update", "--library", "x"}} {
 		code, _, _ := execute(t, args, nil)
 		if code != 2 {
 			t.Fatalf("%v: exit %d", args, code)
@@ -305,6 +305,82 @@ func TestUsageAndConfigurationFailures(t *testing.T) {
 		return nil
 	}); code != 2 || !strings.Contains(errOut.String(), "tui requires an interactive terminal") {
 		t.Fatal(code, out.String(), errOut.String())
+	}
+}
+
+func TestDoctorReportsABrokenConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(file, []byte(`{"library": "lib"`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr := execute(t, []string{"doctor", "--config", file}, nil)
+	if code != 0 || !strings.Contains(out, file) || !strings.Contains(out, "ended before the JSON object finished") || strings.Contains(out, "connection") || strings.Contains(stderr, "connection") || !strings.Contains(out, "Next: edit ") || !strings.Contains(out, file) {
+		t.Fatal(code, out, stderr)
+	}
+	code, out, stderr = execute(t, []string{"doctor", "--config", file, "--json"}, nil)
+	if code != 0 || !strings.Contains(out, `"config_fault"`) || !strings.Contains(out, "ended before the JSON object finished") || strings.Contains(out, "connection") || strings.Contains(out, "unexpected EOF") || strings.Contains(stderr, "Next:") {
+		t.Fatal(code, out, stderr)
+	}
+	broken := filepath.Join(dir, "comma.json")
+	if err := os.WriteFile(broken, []byte("{\n\"library\": \"x\",\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr = execute(t, []string{"library", "status", dir, "--config", broken}, nil)
+	if code != 2 || !strings.Contains(stderr, broken+":3:1:") || strings.Contains(stderr, "connection") {
+		t.Fatal(code, stderr)
+	}
+	unknown := filepath.Join(dir, "unknown.json")
+	if err := os.WriteFile(unknown, []byte(`{"unknown":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr = execute(t, []string{"check", file, "--config", unknown}, nil)
+	if code != 2 || !strings.Contains(stderr, unknown) || !strings.Contains(stderr, "unknown") || strings.Contains(stderr, "connection") {
+		t.Fatal(code, stderr)
+	}
+	if err := os.WriteFile(file, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = execute(t, []string{"doctor", "--config", file, "--library", "relative"}, nil)
+	if code != 0 || !strings.Contains(out, file) || !strings.Contains(out, "must be absolute") || !strings.Contains(out, "Next: edit ") {
+		t.Fatal(code, out)
+	}
+	code, out, _ = execute(t, []string{"doctor", "--config", filepath.Join(dir, "missing.json")}, nil)
+	if code != 0 || !strings.Contains(out, "does not exist") || !strings.Contains(out, "missing.json") || strings.Contains(out, "connection") {
+		t.Fatal(code, out)
+	}
+}
+
+func TestUninitializedLibraryNamesInit(t *testing.T) {
+	dir := t.TempDir()
+	asset := "sha256:" + strings.Repeat("ab", 32)
+	want := present.NextLibraryInit(dir)
+	if want == "" {
+		t.Fatal("path is not shell-safe")
+	}
+	for _, args := range [][]string{
+		{"content", "units", dir, "--root", dir, "--asset", asset},
+		{"content", "read", dir, "--root", dir, "--asset", asset},
+		{"content", "navigation", dir, "--root", dir, "--asset", asset},
+		{"content", "search", "--library", dir, "--query", "heron"},
+		{"library", "list", dir},
+		{"library", "check", dir},
+	} {
+		code, out, stderr := execute(t, args, nil)
+		if code == 0 || !strings.Contains(stderr, want) || strings.Contains(out, "Matching holdings") {
+			t.Fatalf("%v code %d\n%s\n%s", args, code, out, stderr)
+		}
+		if args[0] == "library" && args[1] == "check" && strings.Contains(out, "Check:") {
+			t.Fatal(out)
+		}
+	}
+	code, out, stderr := execute(t, []string{"library", "list", dir, "--json"}, nil)
+	if code == 0 || strings.Contains(stderr, "Next:") || strings.Contains(out, "Matching holdings") || !strings.Contains(out, "initialized") {
+		t.Fatal(code, out, stderr)
+	}
+	code, out, stderr = execute(t, []string{"content", "search", "--library", dir, "--query", "heron", "--json"}, nil)
+	if code != 2 || strings.Contains(stderr, "Next:") || strings.Contains(out, "Next:") || !strings.Contains(out, "initialized") {
+		t.Fatal(code, out, stderr)
 	}
 }
 

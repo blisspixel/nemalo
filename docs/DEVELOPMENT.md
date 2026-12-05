@@ -1228,7 +1228,12 @@ the directory descriptor bridge is present. That is `/proc/self/fd` on Linux and
 Like every other command, `doctor` prints a short text summary: this release,
 paths, any configured library, review folder, and catalog, the recommended
 scanner and its signature age, the descriptor bridge, optional tools, and a
-`Next:` line for each thing that needs action. `doctor --json` is the full
+`Next:` line for each thing that needs action. A file that cannot be loaded
+does not stop `doctor`: the summary names the file and, for JSON, the line
+and column, and the next line is `edit` that file
+([decision 0118](decisions/0118-configuration-faults.md)). Other commands
+still exit 2 with that same sentence. A truncated file is not described as
+a closed connection. `doctor --json` is the full
 report. Doctor does not use the network. `nemalo version` prints the same
 release identity, including the commit, commit time, Go version, platform,
 and release page in `--json`. Text prints that page too. `nemalo update --check`

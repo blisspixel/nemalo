@@ -70,7 +70,7 @@ func CheckLibrary(ctx context.Context, directory string) (r LibraryCheck, err er
 		return r, err
 	}
 	if state.Status != "initialized" {
-		return r, fmt.Errorf("check requires an initialized library; control state is %q", state.Status)
+		return r, &NotInitialized{Directory: directory, Detail: fmt.Sprintf("check requires an initialized library; control state is %q", state.Status)}
 	}
 	r.LibraryID = state.LibraryID
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)

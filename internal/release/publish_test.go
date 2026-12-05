@@ -224,6 +224,70 @@ func TestLookupRetriesAServerError(t *testing.T) {
 	}
 }
 
+func TestOversizedReleaseBodyIsNotRetried(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		_, _ = io.WriteString(w, strings.Repeat("x", 8))
+	}))
+	defer srv.Close()
+	_, _, _, err := testSource(t, srv, "").get(context.Background(), srv.URL+"/file", 3)
+	if err == nil || hits != 1 || !strings.Contains(err.Error(), "response exceeds the size limit") {
+		t.Fatal(hits, err)
+	}
+}
+
+func TestRefusedRedirectIsNotRetried(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.Redirect(w, r, "https://example.com/file?secret=tokenvalue", http.StatusFound)
+	}))
+	defer srv.Close()
+	_, _, _, err := testSource(t, srv, "secret").get(context.Background(), srv.URL+"/file", 100)
+	if !errors.Is(err, errRedirect) || hits != 1 || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "example.com") {
+		t.Fatal(hits, err)
+	}
+}
+
+func TestServiceUnavailableIsRetriedThreeTimes(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	_, _, _, err := testSource(t, srv, "").get(context.Background(), srv.URL+"/file", 100)
+	if err == nil || hits != 3 || !strings.Contains(err.Error(), "HTTP 503") {
+		t.Fatal(hits, err)
+	}
+}
+
+func TestTransientReleaseFailureIsRetried(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `[]`)
+	}))
+	defer srv.Close()
+	src := testSource(t, srv, "")
+	inner := src.Client.Transport
+	src.Client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		hits++
+		if hits == 1 {
+			return nil, io.ErrUnexpectedEOF
+		}
+		return inner.RoundTrip(r)
+	})
+	status, _, body, err := src.get(context.Background(), srv.URL+"/repos/blisspixel/nemalo/releases", 1000)
+	if err != nil || hits != 2 || status != http.StatusOK || string(body) != "[]" {
+		t.Fatal(hits, status, err, string(body))
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func TestOffHostRedirectIsRefusedWithoutItsURL(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://example.com/file?secret=tokenvalue", http.StatusFound)

@@ -2,6 +2,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,6 +77,34 @@ func DefaultPaths() (Paths, error) {
 	return PlatformPaths(runtime.GOOS, home, os.Getenv)
 }
 
+// Error is a fault in the configuration file or a value layered onto it.
+// It names the file. A JSON syntax or type fault also names the 1-based
+// line and column. It does not wrap io.ErrUnexpectedEOF, so a truncated
+// file is not described as a closed connection.
+type Error struct {
+	Path   string
+	Line   int
+	Column int
+	Detail string
+}
+
+func (e *Error) Error() string {
+	if e == nil || e.Detail == "" {
+		return "configuration error"
+	}
+	if e.Line > 0 {
+		return fmt.Sprintf("%s:%d:%d: %s", e.Path, e.Line, e.Column, e.Detail)
+	}
+	if e.Path == "" {
+		return e.Detail
+	}
+	return e.Path + ": " + e.Detail
+}
+
+func configFault(path, detail string) error {
+	return &Error{Path: path, Detail: detail}
+}
+
 // Load applies file < environment < flags. An explicitly named missing file is an error.
 func Load(path string, explicit bool, env func(string) string, overrides Config) (Config, error) {
 	var c Config
@@ -84,29 +113,39 @@ func Load(path string, explicit bool, env func(string) string, overrides Config)
 		defer f.Close()
 		info, statErr := f.Stat()
 		if statErr != nil {
-			return c, statErr
+			return c, configFault(path, "could not read the file")
 		}
 		if !info.Mode().IsRegular() || info.Size() > maxConfigBytes {
-			return c, errors.New("configuration must be a regular file no larger than 64 KiB")
+			return c, configFault(path, "configuration must be a regular file no larger than 64 KiB")
 		}
-		dec := json.NewDecoder(io.LimitReader(f, maxConfigBytes+1))
+		raw, err := io.ReadAll(io.LimitReader(f, maxConfigBytes+1))
+		if err != nil {
+			return c, configFault(path, "could not read the file")
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
 		var object *Config
 		if err := dec.Decode(&object); err != nil {
-			return c, fmt.Errorf("decode configuration: %w", err)
+			return c, jsonFault(path, raw, err)
 		}
 		if object == nil {
-			return c, errors.New("configuration must be a JSON object")
+			return c, configFault(path, "configuration must be a JSON object")
 		}
 		c = *object
 		if err := dec.Decode(new(any)); err != io.EOF {
-			return c, errors.New("configuration must contain exactly one JSON object")
+			return c, configFault(path, "configuration must contain exactly one JSON object")
 		}
 		if c.SchemaVersion < 0 || c.SchemaVersion > 1 {
-			return c, fmt.Errorf("configuration schema_version %d is not supported; it may come from a newer Nemalo", c.SchemaVersion)
+			return c, configFault(path, fmt.Sprintf("configuration schema_version %d is not supported; it may come from a newer Nemalo", c.SchemaVersion))
 		}
 	} else if explicit || !errors.Is(err, os.ErrNotExist) {
-		return c, fmt.Errorf("open configuration: %w", err)
+		detail := "could not open the file"
+		if errors.Is(err, os.ErrNotExist) {
+			detail = "the file does not exist"
+		} else if errors.Is(err, os.ErrPermission) {
+			detail = "permission denied"
+		}
+		return c, configFault(path, detail)
 	}
 	if v := env("NEMALO_LIBRARY"); v != "" {
 		c.Library = v
@@ -126,24 +165,69 @@ func Load(path string, explicit bool, env func(string) string, overrides Config)
 	if overrides.GutenbergCatalog != "" {
 		c.GutenbergCatalog = overrides.GutenbergCatalog
 	}
-	for _, path := range []string{c.Library, c.Review} {
-		if path != "" && !filepath.IsAbs(path) {
-			return c, errors.New("library and review paths must be absolute")
+	for _, value := range []string{c.Library, c.Review} {
+		if value != "" && !filepath.IsAbs(value) {
+			return c, configFault(path, "library and review paths must be absolute")
 		}
 	}
 	if c.GutenbergCatalog != "" && !filepath.IsAbs(c.GutenbergCatalog) {
-		return c, errors.New("gutenberg catalog path must be absolute")
+		return c, configFault(path, "gutenberg catalog path must be absolute")
 	}
 	if c.OnDetection != "" && c.OnDetection != "quarantine" && c.OnDetection != "delete" {
-		return c, errors.New("on_detection must be quarantine or delete")
+		return c, configFault(path, "on_detection must be quarantine or delete")
 	}
 	if c.Covers != "" && c.Covers != "on" && c.Covers != "off" {
-		return c, errors.New("covers must be on or off")
+		return c, configFault(path, "covers must be on or off")
 	}
 	if c.Library != "" && c.Review != "" && (within(c.Library, c.Review) || within(c.Review, c.Library)) {
-		return c, errors.New("library and review directories must not overlap")
+		return c, configFault(path, "library and review directories must not overlap")
 	}
 	return c, nil
+}
+
+// jsonFault names the file and, when the decoder reports one, the position.
+// The returned error does not wrap err.
+func jsonFault(path string, raw []byte, err error) error {
+	var syn *json.SyntaxError
+	if errors.As(err, &syn) {
+		line, col := jsonPosition(raw, syn.Offset)
+		return &Error{Path: path, Line: line, Column: col, Detail: syn.Error()}
+	}
+	var typ *json.UnmarshalTypeError
+	if errors.As(err, &typ) {
+		line, col := jsonPosition(raw, typ.Offset)
+		name := typ.Field
+		if name == "" {
+			name = "value"
+		}
+		return &Error{Path: path, Line: line, Column: col, Detail: name + " is a " + typ.Value + ", expected " + typ.Type.String()}
+	}
+	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+		line, col := jsonPosition(raw, int64(len(raw))+1)
+		return &Error{Path: path, Line: line, Column: col, Detail: "the file ended before the JSON object finished"}
+	}
+	return configFault(path, err.Error())
+}
+
+// jsonPosition converts a 1-based encoding/json byte offset into a line and column.
+func jsonPosition(raw []byte, offset int64) (int, int) {
+	if offset <= 0 {
+		return 1, 1
+	}
+	index := offset - 1
+	if index > int64(len(raw)) {
+		index = int64(len(raw))
+	}
+	line, col := 1, 1
+	for i := int64(0); i < index; i++ {
+		if raw[i] == '\n' {
+			line++
+			col = 1
+			continue
+		}
+		col++
+	}
+	return line, col
 }
 
 func within(parent, child string) bool {

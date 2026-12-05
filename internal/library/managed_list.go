@@ -76,7 +76,7 @@ func FindManagedFiltered(ctx context.Context, directory string, f ManagedFilter)
 		return p, err
 	}
 	if state.Status != "initialized" {
-		return p, errors.New("holdings require an initialized library; run library init on this explicit directory")
+		return p, &NotInitialized{Directory: directory, Detail: "holdings require an initialized library; run library init on this explicit directory"}
 	}
 	p.LibraryID = state.LibraryID
 	control, _, err := openControl(root, false)

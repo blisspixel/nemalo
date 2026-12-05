@@ -618,6 +618,7 @@ internal/app.Doctor capabilities[].name string
 internal/app.Doctor capabilities[].recommended bool ,omitempty
 internal/app.Doctor capabilities[].use string
 internal/app.Doctor checksum_recommendation string
+internal/app.Doctor config_fault string ,omitempty
 internal/app.Doctor configuration config.Config
 internal/app.Doctor configuration.covers string ,omitempty
 internal/app.Doctor configuration.gutenberg_catalog string ,omitempty

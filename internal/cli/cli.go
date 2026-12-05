@@ -254,8 +254,13 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		*configFile = p.Config
 	}
 	c, err := config.Load(*configFile, explicit, env, config.Config{Library: *libraryDir, Review: *review, GutenbergCatalog: *catalogPath})
+	var configFault string
 	if err != nil {
-		return write(nil, err, 2)
+		// doctor is the command that diagnoses a bad config, so it still runs.
+		if command != "doctor" {
+			return write(nil, err, 2)
+		}
+		configFault = err.Error()
 	}
 	if service.Quarantine == "" && p.State != "" {
 		service.Quarantine = filepath.Join(p.State, "quarantine")
@@ -352,7 +357,9 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 				if data.Status == "cancelled" {
 					return write(data, err, 1)
 				}
-				return write(nil, err, 2)
+				code := write(nil, err, 2)
+				hint(uninitializedHint(err, *libraryDir))
+				return code
 			}
 			return write(data, nil, 0)
 		}
@@ -401,7 +408,9 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		}
 		r, err := service.Content(ctx, contentRequest)
 		if err != nil {
-			return write(r, err, 1)
+			code := write(r, err, 1)
+			hint(uninitializedHint(err, flags.Arg(0)))
+			return code
 		}
 		return write(r, nil, 0)
 	case "read":
@@ -587,7 +596,9 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 			}
 			data, err := service.CheckLibrary(ctx, flags.Arg(0))
 			if err != nil {
-				return write(data, err, 1)
+				code := write(data, err, 1)
+				hint(uninitializedHint(err, flags.Arg(0)))
+				return code
 			}
 			return write(data, nil, 0)
 		}
@@ -696,7 +707,9 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 			if info, statErr := os.Lstat(flags.Arg(0)); statErr == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
 				r, err := service.ManagedHoldingsFiltered(ctx, flags.Arg(0), library.ManagedFilter{Query: *query, Format: *format, Status: *holdingStatus, Language: *languageFilter, Limit: *limit, Offset: *offset})
 				if err != nil {
-					return write(r, err, 1)
+					code := write(r, err, 1)
+					hint(uninitializedHint(err, flags.Arg(0)))
+					return code
 				}
 				return write(r, nil, 0)
 			}
@@ -834,6 +847,7 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		report := service.Doctor(p, c, app.Lookup)
 		id := buildinfo.Current(Version)
 		report.Release = &id
+		report.ConfigFault = configFault
 		return write(report, nil, 0)
 	case "collection":
 		switch {
@@ -1309,8 +1323,25 @@ func started(data any) bool {
 		// A failed retrieval clears its text and references; its status is in
 		// the error and in --json.
 		return false
+	case library.ManagedPage:
+		// A list that never reached an initialized library has no id. Printing
+		// it would show "Matching holdings: 0" for a command that failed.
+		return v.LibraryID != ""
+	case library.LibraryCheck:
+		return v.LibraryID != ""
 	}
 	return true
+}
+
+// uninitializedHint is the init command for a folder that is not a library.
+// directory is the path the person typed. Human output only; the caller
+// passes the result to hint.
+func uninitializedHint(err error, directory string) string {
+	var gap *library.NotInitialized
+	if err == nil || directory == "" || !errors.As(err, &gap) {
+		return ""
+	}
+	return present.NextLibraryInit(directory)
 }
 
 func printData(out io.Writer, data any) error {
