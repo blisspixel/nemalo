@@ -73,7 +73,8 @@ nemalo library import ~/books ~/intake/pride --apply
 nemalo read ~/books --root ~/books --asset sha256:HASH
 ```
 
-`import` prints the read command with the book's real hash. A missing library,
+In PowerShell, use a folder such as `$env:USERPROFILE\books` in place of
+`~/books`. `import` prints the read command with the book's real hash. A missing library,
 an uninitialized folder, and a download folder that is not an intake packet
 name the command that continues. `read` needs a terminal; without one it names
 `content read`. `content search` finds whole words in that library. Run

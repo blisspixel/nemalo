@@ -15,7 +15,8 @@
   after `SHA256SUMS` matches, and keeps one previous executable beside it.
   `--check` only looks up the release. `--version TAG` installs that
   published release. `--rollback` restores the previous file. The
-  downloaded file is not executed. Text and `--json` name the release
+  downloaded file is not executed. A newer local build names the published
+  tag to install. Text and `--json` name the release
   page. `--rollback` names the releases index, because the restored file
   was not executed. `GITHUB_TOKEN` is sent only to api.github.com
   (decision 0115).

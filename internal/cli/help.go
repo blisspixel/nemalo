@@ -445,8 +445,8 @@ Without --allow-write, tools are read-only; stdout carries protocol only.
   matches the published checksum file, or report that this release is
   current. --check only looks up the release. --version TAG installs that
   published release, including an older one. --rollback restores the one
-  previous executable kept beside this one. A source build with uncommitted
-  changes is left in place until --version is set. The running process
+  previous executable kept beside this one. A newer source build, or one
+  with uncommitted changes, stays until --version TAG. The running process
   keeps the build it started as. The downloaded file is not executed.
   Text and --json name the release page. --rollback names the releases
   index, because the restored file was not executed.

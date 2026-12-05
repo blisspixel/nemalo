@@ -50,7 +50,7 @@ running the build it started as.
 A source build with uncommitted changes is not replaced when its release
 equals the published release. `--version TAG` is the explicit replace.
 A local release newer than the published release is not downgraded unless
-`--version` is set.
+`--version` is set. The message names that published tag.
 
 Downloads use HTTPS only, on `github.com`, `api.github.com`,
 `objects.githubusercontent.com`, `release-assets.githubusercontent.com`,

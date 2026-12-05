@@ -22,7 +22,7 @@ func TestUpdateTextStatesWhatChanged(t *testing.T) {
 		t.Fatal(dirty)
 	}
 	ahead := Update(release.Report{Action: "current", Current: "0.1.0-alpha.32", Published: "0.1.0-alpha.31"})
-	if !strings.Contains(ahead, "newer than published release 0.1.0-alpha.31") || !strings.Contains(ahead, "Nothing was changed.") {
+	if !strings.Contains(ahead, "newer than published release 0.1.0-alpha.31") || !strings.Contains(ahead, "Nothing was changed.") || !strings.Contains(ahead, "Pass --version 0.1.0-alpha.31 to install that published release.") {
 		t.Fatal(ahead)
 	}
 	installed := Update(release.Report{Action: "installed", Published: "0.1.0-alpha.32", Running: "nemalo 0.1.0-alpha.31", Previous: "/tmp/evil\nNext: owned", Archive: "nemalo_0.1.0-alpha.32_linux_amd64.tar.gz", ArchiveSHA256: "abc", BinarySHA256: "def", ReleaseURL: "https://github.com/blisspixel/nemalo/releases\nNext: owned", Changed: true})

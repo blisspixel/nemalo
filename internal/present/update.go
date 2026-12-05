@@ -67,7 +67,7 @@ func writeCurrency(b *strings.Builder, r release.Report) {
 		fmt.Fprintf(b, "%s Pass --version %s to replace this file.\n", done, Line(r.Published))
 	case r.Published != "" && r.Published != r.Current:
 		fmt.Fprintf(b, "This release %s is newer than published release %s.\n", Line(r.Current), Line(r.Published))
-		fmt.Fprintf(b, "%s Pass --version to install a published release.\n", done)
+		fmt.Fprintf(b, "%s Pass --version %s to install that published release.\n", done, Line(r.Published))
 	default:
 		published := r.Published
 		if published == "" {
