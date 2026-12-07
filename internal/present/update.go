@@ -32,6 +32,7 @@ func Update(r release.Report) string {
 		}
 	}
 	field(&b, "Previous", Exact(r.Previous))
+	field(&b, "Warning", Line(r.Warning))
 	field(&b, "Archive", Line(r.Archive))
 	field(&b, "Archive SHA-256", Line(r.ArchiveSHA256))
 	field(&b, "Binary SHA-256", Line(r.BinarySHA256))

@@ -26,7 +26,12 @@ const bookmarkTailSlack = maxRecord
 // failed append keeps the previous records; production uses 1 MiB.
 var maxBookmarkBytes = 1 << 20
 
-const bookmarkDurability = "bookmark journal synced on writes; directory-entry power-loss durability depends on the filesystem"
+func bookmarkDurability() string {
+	if safeio.DirSyncSupported() {
+		return "bookmark journal and directory entries synced on writes"
+	}
+	return "bookmark journal synced on writes; directory-entry power-loss durability depends on the filesystem"
+}
 
 // ErrBookmarksNotEnabled means this library has no bookmark journal.
 // Enable is the only operation that creates one.
@@ -363,7 +368,7 @@ func stateFrom(abs, libraryID string, view bookmarkView) BookmarkState {
 		list = append(list, mark)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].AssetID < list[j].AssetID })
-	return BookmarkState{Library: abs, LibraryID: libraryID, Enabled: view.enabled, Bookmarks: list, Durability: bookmarkDurability}
+	return BookmarkState{Library: abs, LibraryID: libraryID, Enabled: view.enabled, Bookmarks: list, Durability: bookmarkDurability()}
 }
 
 func readBookmarkPrefix(root *os.Root) ([]byte, error) {

@@ -584,6 +584,8 @@ func (s *Store) append(id string, r record, sync bool) error {
 	if r.Event == "cancel_requested" && hasCancel(name) {
 		return nil
 	}
+	_, statErr := os.Lstat(name)
+	created := errors.Is(statErr, os.ErrNotExist)
 	if info, err := os.Lstat(name); err == nil && info.Size()+int64(len(line))+1 > maxJournal && r.Event == "progress" {
 		return nil
 	}
@@ -600,7 +602,12 @@ func (s *Store) append(id string, r record, sync bool) error {
 	if sync {
 		serr = f.Sync()
 	}
-	return errors.Join(werr, serr, f.Close())
+	cerr := f.Close()
+	var dirErr error
+	if created && werr == nil && serr == nil && cerr == nil {
+		dirErr = safeio.SyncDirPath(s.dir)
+	}
+	return errors.Join(werr, serr, cerr, dirErr)
 }
 
 func hasCancel(name string) bool {

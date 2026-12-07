@@ -4,10 +4,20 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+
+	"github.com/blisspixel/nemalo/internal/safeio"
+)
+
+// Test hooks for injecting rename/link failures without altering normal paths.
+var (
+	replaceRename = os.Rename
+	replaceLink   = os.Link
 )
 
 // PreviousPath is the one retained copy beside the executable.
@@ -18,9 +28,19 @@ func PreviousPath(target string) string {
 	return filepath.Join(dir, stem+".previous"+ext)
 }
 
+func rollbackHoldingPath(target string) string {
+	dir, base := filepath.Split(target)
+	ext := filepath.Ext(base)
+	stem := strings.TrimSuffix(base, ext)
+	return filepath.Join(dir, stem+".rollback"+ext)
+}
+
 // Install replaces target with payload and keeps the previous regular file.
-// The rename stays in target's directory. A symlink target is refused; the
-// caller resolves a link before calling.
+// On Unix, target is hard-linked (or copied) to previous and then replaced in
+// one atomic rename followed by a directory sync, so target always resolves to
+// an executable. On Windows, a running executable cannot be renamed over in one
+// step, so target is moved to previous and the new file is renamed into place.
+// A symlink target is refused; the caller resolves a link before calling.
 func Install(target string, payload []byte) (previous string, err error) {
 	if len(payload) == 0 || len(payload) > maxMember {
 		return "", errors.New("replacement executable has an unexpected size")
@@ -42,61 +62,140 @@ func Install(target string, payload []byte) (previous string, err error) {
 		_ = os.Remove(temp)
 		return "", err
 	}
-	if err := os.Rename(target, previous); err != nil {
-		_ = os.Remove(temp)
-		return "", err
-	}
-	if err := os.Rename(temp, target); err != nil {
-		if undo := os.Rename(previous, target); undo != nil {
-			return "", errors.Join(err, undo)
+	if runtime.GOOS == "windows" {
+		if err := installTwoStep(target, temp, previous); err != nil {
+			return "", err
 		}
-		_ = os.Remove(temp)
+		return previous, nil
+	}
+	if err := installAtomic(target, temp, previous); err != nil {
 		return "", err
 	}
 	return previous, nil
 }
 
+// installAtomic preserves target at previous via hard link (falling back to a
+// synced copy) and replaces target in a single rename, then syncs the directory.
+func installAtomic(target, temp, previous string) error {
+	if err := linkOrCopy(target, previous); err != nil {
+		_ = os.Remove(temp)
+		return err
+	}
+	if err := replaceRename(temp, target); err != nil {
+		_ = os.Remove(temp)
+		return err
+	}
+	return safeio.SyncDirPath(filepath.Dir(target))
+}
+
+// installTwoStep moves target aside before renaming temp into place. Used on
+// Windows, where replacing a running executable in place is not permitted.
+func installTwoStep(target, temp, previous string) error {
+	if err := replaceRename(target, previous); err != nil {
+		_ = os.Remove(temp)
+		return err
+	}
+	if err := replaceRename(temp, target); err != nil {
+		if undo := replaceRename(previous, target); undo != nil {
+			return errors.Join(err, undo)
+		}
+		_ = os.Remove(temp)
+		return err
+	}
+	return safeio.SyncDirPath(filepath.Dir(target))
+}
+
 // Rollback swaps target with the retained previous file. Doing it again
-// returns to the bytes that were current.
-func Rollback(target string) (previous string, err error) {
+// returns to the bytes that were current. If an earlier rollback swapped
+// target but could not rename its holding file to previous, Rollback recovers
+// that holding file so a subsequent rollback still works. Once target has been
+// swapped, a failure moving the displaced copy into previous succeeds with a
+// non-empty warning rather than reporting a failed rollback.
+func Rollback(target string) (previous, warning string, err error) {
 	info, err := os.Lstat(target)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return "", errors.New("the executable is not a regular file")
+		return "", "", errors.New("the executable is not a regular file")
 	}
 	previous = PreviousPath(target)
+	holding := rollbackHoldingPath(target)
+	dir := filepath.Dir(target)
 	old, err := os.Lstat(previous)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return "", errors.New("there is no previous executable beside this one")
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", "", err
 		}
-		return "", err
+		// Recover a displaced copy left behind if a prior rollback's final
+		// rename from holding to previous failed.
+		held, holdErr := os.Lstat(holding)
+		if holdErr != nil || held.Mode()&os.ModeSymlink != 0 || !held.Mode().IsRegular() {
+			return "", "", errors.New("there is no previous executable beside this one")
+		}
+		if err := replaceRename(holding, previous); err != nil {
+			return "", "", err
+		}
+		if err := safeio.SyncDirPath(dir); err != nil {
+			return "", "", err
+		}
+		old, err = os.Lstat(previous)
+		if err != nil {
+			return "", "", err
+		}
 	}
 	if old.Mode()&os.ModeSymlink != 0 || !old.Mode().IsRegular() {
-		return "", errors.New("the previous executable is not a regular file")
+		return "", "", errors.New("the previous executable is not a regular file")
 	}
-	dir, base := filepath.Split(target)
-	ext := filepath.Ext(base)
-	stem := strings.TrimSuffix(base, ext)
-	holding := filepath.Join(dir, stem+".rollback"+ext)
 	if err := removeRegular(holding); err != nil {
-		return "", err
+		return "", "", err
 	}
-	if err := os.Rename(target, holding); err != nil {
-		return "", err
-	}
-	if err := os.Rename(previous, target); err != nil {
-		if undo := os.Rename(holding, target); undo != nil {
-			return "", errors.Join(err, undo)
+	if runtime.GOOS == "windows" {
+		if err := replaceRename(target, holding); err != nil {
+			return "", "", err
 		}
-		return "", err
+		if err := replaceRename(previous, target); err != nil {
+			if undo := replaceRename(holding, target); undo != nil {
+				return "", "", errors.Join(err, undo)
+			}
+			return "", "", err
+		}
+	} else {
+		if err := linkOrCopy(target, holding); err != nil {
+			return "", "", err
+		}
+		if err := replaceRename(previous, target); err != nil {
+			_ = os.Remove(holding)
+			return "", "", err
+		}
 	}
-	if err := os.Rename(holding, previous); err != nil {
-		return "", err
+	_ = safeio.SyncDirPath(dir)
+	if err := replaceRename(holding, previous); err != nil {
+		return holding, fmt.Sprintf("the executable was restored, but moving the displaced copy to %s failed (%v); it remains at %s for a later rollback", previous, err, holding), nil
 	}
-	return previous, nil
+	if err := safeio.SyncDirPath(dir); err != nil {
+		return previous, fmt.Sprintf("the executable was restored, but syncing %s failed (%v)", dir, err), nil
+	}
+	return previous, "", nil
+}
+
+func linkOrCopy(src, dst string) error {
+	if err := replaceLink(src, dst); err == nil {
+		return nil
+	}
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	tmp, err := writeExclusive(filepath.Dir(dst), filepath.Base(dst), raw)
+	if err != nil {
+		return err
+	}
+	if err := replaceRename(tmp, dst); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func writeExclusive(dir, base string, payload []byte) (string, error) {

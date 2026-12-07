@@ -4,8 +4,6 @@ package acquisition
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -168,6 +166,13 @@ type Alternative struct {
 // ErrDetected reports that the installed scanner flagged the downloaded bytes.
 var ErrDetected = errors.New("antivirus reported a detection; the download was not kept as intake")
 
+func acquisitionDurability() string {
+	if safeio.DirSyncSupported() {
+		return "files_and_directory_synced"
+	}
+	return "files_synced_directory_entries_filesystem_dependent"
+}
+
 // Acquire resolves metadata anew, reserves a new directory atomically, syncs
 // intent before requesting bytes, scans the verified bytes when a scanner is
 // supplied, and creates the receipt last. Existing output is never opened for
@@ -229,7 +234,7 @@ func continuable(ctx context.Context, provider Provider, r Result, err error) bo
 }
 
 func acquireOnce(ctx context.Context, provider Provider, request Request) (result Result, err error) {
-	result = Result{SchemaVersion: 1, Status: "not_started", Antivirus: "not_scanned", Durability: "files_synced_directory_entries_filesystem_dependent"}
+	result = Result{SchemaVersion: 1, Status: "not_started", Antivirus: "not_scanned", Durability: acquisitionDurability()}
 	if err := request.Validate(); err != nil {
 		return result, err
 	}
@@ -694,6 +699,9 @@ func writeRecord(root *os.Root, name string, value any) error {
 	if err := root.Link(pending, name); err != nil {
 		return err
 	}
+	if err := safeio.SyncDir(root); err != nil {
+		return err
+	}
 	return root.Remove(pending)
 }
 
@@ -710,32 +718,6 @@ func sameContent(root *os.Root, name string, file *os.File) error {
 		return errors.New("intake content path was replaced during acquisition")
 	}
 	return nil
-}
-
-// lockOutput holds an operating system lock named by the output folder for
-// one acquisition, so two acquisitions, from jobs or terminals, never write
-// one packet at once. The lock lives in the temporary folder, not in or
-// beside the packet, and the system releases it however the process ends.
-// The file is never removed, so every acquisition into one folder locks the
-// same file (decision 0108).
-func lockOutput(output string) (func(), error) {
-	abs, err := filepath.Abs(output)
-	if err != nil {
-		return nil, err
-	}
-	sum := sha256.Sum256([]byte(filepath.Clean(abs)))
-	f, err := os.OpenFile(filepath.Join(os.TempDir(), "nemalo-acquire-"+hex.EncodeToString(sum[:16])+".lock"), os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("lock the output folder: %w", err)
-	}
-	if err := safeio.TryLock(f, true); err != nil {
-		_ = f.Close()
-		if errors.Is(err, safeio.ErrLocked) {
-			return nil, errors.New("another acquisition is writing this output folder; wait for it to finish or stop it first")
-		}
-		return nil, err
-	}
-	return func() { _ = safeio.Unlock(f); _ = f.Close() }, nil
 }
 
 // transferDeadline bounds metadata, transfer, and local checks, with

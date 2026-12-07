@@ -407,6 +407,9 @@ func restoreFile(ctx context.Context, store, src *os.Root, held string, f Cleanu
 			}
 			return "blocked", nil
 		}
+		if err := safeio.SyncSubdir(src, filepath.Dir(filepath.FromSlash(f.Path))); err != nil {
+			return "", err
+		}
 		if err := cleanupStep("linked"); err != nil {
 			return "", err
 		}

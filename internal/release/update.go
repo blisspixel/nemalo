@@ -44,6 +44,7 @@ type Report struct {
 	ArchiveSHA256 string `json:"archive_sha256,omitempty"`
 	BinarySHA256  string `json:"binary_sha256,omitempty"`
 	ReleaseURL    string `json:"release_url,omitempty"`
+	Warning       string `json:"warning,omitempty"`
 }
 
 // Run checks or installs one published release, or restores the retained copy.
@@ -64,13 +65,14 @@ func (s *Source) Run(ctx context.Context, req Request, now time.Time) (Report, e
 		return Report{}, UsageError{"update accepts only one of --check, --rollback, and --version"}
 	}
 	if req.Rollback {
-		previous, err := Rollback(req.Target)
+		previous, warning, err := Rollback(req.Target)
 		if err != nil {
 			return report, err
 		}
 		report.Action = "rolled_back"
 		report.Changed = true
 		report.Previous = previous
+		report.Warning = warning
 		return withPage(report), nil
 	}
 	if !Valid(req.Current) {

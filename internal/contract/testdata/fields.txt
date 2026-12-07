@@ -2925,3 +2925,4 @@ internal/release.Report previous string ,omitempty
 internal/release.Report published string ,omitempty
 internal/release.Report release_url string ,omitempty
 internal/release.Report running string ,omitempty
+internal/release.Report warning string ,omitempty

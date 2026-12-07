@@ -342,6 +342,9 @@ func (a *Acquirer) acquireAsset(ctx context.Context, root *os.Root, id string, a
 	if err := root.Rename(name+".partial", name); err != nil {
 		return receipt, n, err
 	}
+	if err := safeio.SyncDir(root); err != nil {
+		return receipt, n, err
+	}
 	data, err := json.MarshalIndent(receipt, "", "  ")
 	if err != nil {
 		return receipt, n, err
@@ -352,5 +355,6 @@ func (a *Acquirer) acquireAsset(ctx context.Context, root *os.Root, id string, a
 	}
 	_, writeErr := out.Write(append(data, '\n'))
 	syncErr, closeErr := out.Sync(), out.Close()
-	return receipt, n, errors.Join(writeErr, syncErr, closeErr)
+	dirSyncErr := safeio.SyncDir(root)
+	return receipt, n, errors.Join(writeErr, syncErr, closeErr, dirSyncErr)
 }

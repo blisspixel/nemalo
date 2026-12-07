@@ -523,6 +523,9 @@ func moveFile(ctx context.Context, store, src *os.Root, final string, f CleanupF
 		if err := store.Link(partial, filepath.FromSlash(final)); err != nil {
 			return "", fmt.Errorf("publish holding copy: %w", err)
 		}
+		if err := safeio.SyncSubdir(store, filepath.Dir(filepath.FromSlash(final))); err != nil {
+			return "", err
+		}
 		if err := cleanupStep("linked"); err != nil {
 			return "", err
 		}
@@ -1168,6 +1171,9 @@ func writeManifest(store *os.Root, m cleanupManifest) (string, error) {
 	}
 	_, writeErr := f.Write(data)
 	if err := errors.Join(writeErr, f.Sync(), f.Close()); err != nil {
+		return "", err
+	}
+	if err := safeio.SyncSubdir(store, filepath.FromSlash(dir)); err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(data)

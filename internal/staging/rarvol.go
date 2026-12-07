@@ -136,6 +136,9 @@ func snapshotRARSet(ctx context.Context, exe string, src *os.Root, names []strin
 			return "", "", err
 		}
 	}
+	if err := safeio.SyncDir(dst); err != nil {
+		return "", "", err
+	}
 	archive := filepath.Join(dir, rarSnapshotName(old, 0))
 	args := []string{"l", "-slt", "-t" + kind, noPassword}
 	if proof != nil {
