@@ -190,9 +190,9 @@ all of these.
 
 ## Current position and next steps
 
-As of 2026-12-06, stages 1 to 4 are accepted, stage 5 is complete except for
+As of 2026-12-07, stages 1 to 4 are accepted, stage 5 is complete except for
 person-run checks and the TUI design wave below, and stage 6 is in progress.
-Source `v0.1.0-alpha.33` adds directory syncing on Unix publish/journal writes
+Source `v0.1.0` adds directory syncing on Unix publish/journal writes
 ([110](https://github.com/blisspixel/nemalo/issues/110)), atomic Unix
 self-update and resilient `--rollback`
 ([107](https://github.com/blisspixel/nemalo/issues/107)), per-user resolved
@@ -227,7 +227,7 @@ configuration/init/retry/cancel/path-containment fixes
 [108](https://github.com/blisspixel/nemalo/issues/108),
 [112](https://github.com/blisspixel/nemalo/issues/112)), and replaces
 deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
-`v0.1.0-alpha.32` remains the newest published prerelease until `v0.1.0-alpha.33`
+`v0.1.0-alpha.32` remains the newest published release until `v0.1.0`
 passes its hosted gates and is published. `main` is the only branch. The bounded
 PMC provider wave is delivered in
 [`0.1.0-alpha.19`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.19),

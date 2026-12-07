@@ -84,7 +84,10 @@ func epub(t *testing.T, dir, body string) string {
 // managedLibrary returns an initialized library holding one EPUB, and its asset.
 func managedLibrary(t *testing.T) (string, string) {
 	t.Helper()
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := library.Initialize(context.Background(), root); err != nil {
 		t.Fatal(err)
 	}
@@ -553,7 +556,10 @@ func pagedLibrary(t *testing.T) (string, string) {
 	if err := os.WriteFile(source, buf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := library.Initialize(context.Background(), root); err != nil {
 		t.Fatal(err)
 	}

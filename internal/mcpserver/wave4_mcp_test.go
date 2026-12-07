@@ -18,7 +18,10 @@ import (
 
 func TestMCPContentReadUnitsOptionAndCrossUnits(t *testing.T) {
 	ctx := context.Background()
-	lib := t.TempDir()
+	lib, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := library.Initialize(ctx, lib); err != nil {
 		t.Fatal(err)
 	}
