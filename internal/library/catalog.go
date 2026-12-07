@@ -365,7 +365,14 @@ func Save(ctx context.Context, file string, s *Snapshot) (err error) {
 	if err := parent.Link(tmp, name); err != nil {
 		return fmt.Errorf("exclusive snapshot publication: %w", err)
 	}
+	if err := safeio.SyncDir(parent); err != nil {
+		return err
+	}
 	s.Output = abs
-	s.Durability = "file_synced; directory entry power-loss durability depends on filesystem"
+	if safeio.DirSyncSupported() {
+		s.Durability = "file_and_directory_synced"
+	} else {
+		s.Durability = "file_synced; directory entry power-loss durability depends on filesystem"
+	}
 	return nil
 }

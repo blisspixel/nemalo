@@ -181,7 +181,7 @@ func Import(ctx context.Context, request ImportRequest) (ImportResult, error) {
 }
 
 func importLibrary(ctx context.Context, request ImportRequest, stage importStage) (result ImportResult, err error) {
-	result = ImportResult{SchemaVersion: 1, ApplyRequested: request.Apply, Library: request.Library, Source: request.Source, Titles: []string{}, Languages: []string{}, Findings: []string{}, Limitations: importLimitations(), Durability: "file_synced; directory entry power-loss durability depends on filesystem"}
+	result = ImportResult{SchemaVersion: 1, ApplyRequested: request.Apply, Library: request.Library, Source: request.Source, Titles: []string{}, Languages: []string{}, Findings: []string{}, Limitations: importLimitations(), Durability: importDurability()}
 	if request.Library == "" || request.Source == "" {
 		return result, errors.New("library import requires an initialized library directory and a source file or intake packet")
 	}
@@ -294,7 +294,7 @@ func assessPlan(ctx context.Context, result ImportResult, source selected, reque
 }
 
 func finish(ctx context.Context, control *control, store *os.Root, libraryID string, events []operation, lines []Holding, source selected, request ImportRequest, stage importStage, resume bool) (ImportResult, error) {
-	result := ImportResult{SchemaVersion: 1, ApplyRequested: request.Apply, Library: request.Library, Source: request.Source, SourceKind: source.kind, LibraryID: libraryID, Titles: []string{}, Languages: []string{}, Findings: []string{}, Limitations: importLimitations(), Durability: "file_synced; directory entry power-loss durability depends on filesystem", Resumed: resume}
+	result := ImportResult{SchemaVersion: 1, ApplyRequested: request.Apply, Library: request.Library, Source: request.Source, SourceKind: source.kind, LibraryID: libraryID, Titles: []string{}, Languages: []string{}, Findings: []string{}, Limitations: importLimitations(), Durability: importDurability(), Resumed: resume}
 	libraryRoot, err := filepath.Abs(request.Library)
 	if err != nil {
 		return result, err
@@ -783,6 +783,9 @@ func materialize(ctx context.Context, root *os.Root, source, rel string, size in
 			if err := root.Link(partial, final); err != nil {
 				return err
 			}
+			if err := safeio.SyncSubdir(root, filepath.Dir(final)); err != nil {
+				return err
+			}
 			if err := root.Remove(partial); err != nil {
 				return err
 			}
@@ -812,6 +815,9 @@ func materialize(ctx context.Context, root *os.Root, source, rel string, size in
 		return err
 	}
 	if err := root.Link(partial, final); err != nil {
+		return err
+	}
+	if err := safeio.SyncSubdir(root, filepath.Dir(final)); err != nil {
 		return err
 	}
 	if err := root.Remove(partial); err != nil {
@@ -1128,8 +1134,10 @@ func appendCanonical(ctx context.Context, control *control, name string, max int
 	}
 	info, err := control.root.Lstat(name)
 	flags := os.O_RDWR
+	created := false
 	if errors.Is(err, os.ErrNotExist) {
 		flags |= os.O_CREATE | os.O_EXCL
+		created = true
 	} else if err != nil {
 		return err
 	} else if info.Size()+int64(len(data)) > int64(max) {
@@ -1165,7 +1173,13 @@ func appendCanonical(ctx context.Context, control *control, name string, max int
 	if _, err = writeFault("journal", f).Write(data); err != nil {
 		return err
 	}
-	return f.Sync()
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	if created {
+		return safeio.SyncDir(control.root)
+	}
+	return nil
 }
 
 // oneImportableFile returns the only regular EPUB, PDF, MP3, M4B, or M4A
@@ -1215,13 +1229,24 @@ func runStage(stage importStage, name string) error {
 	return stage(name)
 }
 
+func importDurability() string {
+	if safeio.DirSyncSupported() {
+		return "file_and_directory_synced"
+	}
+	return "file_synced; directory entry power-loss durability depends on filesystem"
+}
+
 func importLimitations() []string {
+	durabilityNote := "File and directory entries are synced on writes where supported by the operating system."
+	if !safeio.DirSyncSupported() {
+		durabilityNote = "File sync is required. Directory-entry durability across power loss depends on the filesystem."
+	}
 	return []string{
 		"Import copies the assessed bytes and preserves the source. Nothing is deleted.",
 		"checked requires an EPUB, a PDF whose page tree was walked and whose active content was fully examined and empty, an MP3 whose frames were indexed without damage or truncation, or an M4B or M4A whose every sample was located inside its media data, with limited checks passed and a scan that reported no detections. Other results stay in review.",
 		"Review is not a safety guarantee. PDF page content, audio decoding, archive extraction, and cleanup are not part of this operation.",
 		"An EPUB package identifier is recorded evidence. It does not merge files or assign a recording or track.",
-		"File sync is required. Directory-entry durability across power loss depends on the filesystem.",
+		durabilityNote,
 	}
 }
 

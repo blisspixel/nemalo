@@ -80,8 +80,15 @@ func (c *control) close() error {
 	return errors.Join(unlockState(c.lock), c.lock.Close(), c.root.Close())
 }
 
+func stateDurability() string {
+	if safeio.DirSyncSupported() {
+		return "journal files and directory entries synced on writes"
+	}
+	return "journal files synced on writes; directory-entry power-loss durability depends on filesystem"
+}
+
 func stateReport(root string) State {
-	return State{Root: root, Status: "not_initialized", Durability: "journal files synced on writes; directory-entry power-loss durability depends on filesystem"}
+	return State{Root: root, Status: "not_initialized", Durability: stateDurability()}
 }
 
 // LibraryStatus reads only .nemalo and uses a shared nonblocking OS lock. It does
@@ -184,6 +191,9 @@ func initialize(ctx context.Context, directory string, checkpoint func(string) e
 	if created {
 		e := journalEvent{SchemaVersion: 1, Sequence: 1, LibraryID: newStateID("library"), OperationID: newStateID("operation"), Event: "initialization_started", At: time.Now().UTC()}
 		if err = appendEvent(ctx, c, f, e); err != nil {
+			return report, err
+		}
+		if err = safeio.SyncDir(c.root); err != nil {
 			return report, err
 		}
 		events = []journalEvent{e}
@@ -352,6 +362,9 @@ func openControl(directory string, write bool) (*control, bool, error) {
 		if err = parent.Mkdir(".nemalo", 0700); err != nil {
 			return nil, false, err
 		}
+		if err = safeio.SyncDir(parent); err != nil {
+			return nil, false, err
+		}
 		created = true
 	} else if err != nil {
 		return nil, false, err
@@ -389,6 +402,13 @@ func openControl(directory string, write bool) (*control, bool, error) {
 		_ = lock.Close()
 		_ = root.Close()
 		return nil, false, err
+	}
+	if created {
+		if err = safeio.SyncDir(root); err != nil {
+			_ = lock.Close()
+			_ = root.Close()
+			return nil, false, err
+		}
 	}
 	return &control{root, lock}, created, nil
 }

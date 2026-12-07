@@ -119,7 +119,7 @@ const (
 // has a receipt. A detection stops the recording. Nothing is removed: a failed
 // track packet is retained and a resumed run uses a new name (0003-2).
 func AcquireRecording(ctx context.Context, provider Provider, request RecordingRequest) (result RecordingResult, err error) {
-	result = RecordingResult{SchemaVersion: 1, Status: "not_started", SourceID: request.SourceID, Format: request.Format, Tracks: []RecordingTrack{}, Durability: "files_synced_directory_entries_filesystem_dependent", Limitations: []string{
+	result = RecordingResult{SchemaVersion: 1, Status: "not_started", SourceID: request.SourceID, Format: request.Format, Tracks: []RecordingTrack{}, Durability: acquisitionDurability(), Limitations: []string{
 		"Track order, titles, and durations are source declarations and are not checked against the audio.",
 		"Each track is untrusted intake. A no-detection scan is not proof of safety, and rights are not resolved per file.",
 		"A partial recording is retained for review. Resume keeps completed tracks; an interrupted track is retained and fetched again under a new name.",
@@ -290,7 +290,7 @@ func AcquireRecording(ctx context.Context, provider Provider, request RecordingR
 			trackCtx, cancel := context.WithTimeout(ctx, transferBudget(*p.file.Bytes))
 			req := Request{SourceID: request.SourceID, File: p.file.Name, Output: filepath.Join(abs, p.packet), MaxBytes: *p.file.Bytes, NoScan: request.NoScan, OnDetection: request.OnDetection, Quarantine: request.Quarantine, Scanner: request.Scanner,
 				Recording: &p.position}
-			initial := Result{SchemaVersion: 1, Status: "not_started", Antivirus: "not_scanned", Durability: "files_synced_directory_entries_filesystem_dependent"}
+			initial := Result{SchemaVersion: 1, Status: "not_started", Antivirus: "not_scanned", Durability: acquisitionDurability()}
 			var state *packetState
 			var transferred Result
 			transferErr := ErrResumeRefused
