@@ -5,12 +5,12 @@ go 1.27.4
 require (
 	charm.land/bubbles/v2 v2.2.2
 	charm.land/bubbletea/v2 v2.2.0
+	charm.land/cvt v1.0.0
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/conpty v0.2.0
 	github.com/charmbracelet/x/term v0.2.2
-	github.com/charmbracelet/x/vt v0.1.1
 	github.com/creack/pty v1.1.24
 	github.com/digitorus/pdf v0.3.0
 	github.com/google/jsonschema-go v0.4.3

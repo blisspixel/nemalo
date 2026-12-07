@@ -63,3 +63,12 @@ Already current and unchanged: `colorprofile` v0.4.3, `conpty` v0.2.0,
 pins above. Indirect modules moved only where minimum version selection
 required it, including `xo/terminfo` v1.3.1 and `golang.org/x/oauth2`
 v0.38.0.
+
+## Amendment, 2026-12-06: replace deprecated `x/vt` with `charm.land/cvt`
+
+`github.com/charmbracelet/x/vt` was deprecated in v0.1.2 in favor of
+`charm.land/cvt`. `internal/nativecheck` now imports `charm.land/cvt` v1.0.0
+with no behavior change. Go 1.27.4, the GitHub Actions SHAs (`checkout` v7.0.1,
+`setup-go` v7.1.0, `attest` v4.2.2, `upload-artifact` v7.0.2), the pinned
+verification tools, and all other direct modules were rechecked on 2026-12-06
+and remain at their newest stable releases.

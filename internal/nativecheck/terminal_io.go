@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 )
 
 const (
@@ -44,7 +44,7 @@ type terminalSession struct {
 	cancel                                                 context.CancelFunc
 	process                                                terminalProcess
 	mu                                                     sync.Mutex
-	emulator                                               *vt.Emulator
+	emulator                                               *cvt.Emulator
 	replyClose                                             io.Closer
 	raw                                                    []byte
 	rawRead                                                int
@@ -93,7 +93,7 @@ func newTerminalSession(parent context.Context, in invocation, limit int, start 
 		return nil, errors.New("invalid terminal output allowance")
 	}
 	ctx, cancel := context.WithTimeout(parent, terminalDeadline)
-	e := vt.NewEmulator(116, 36)
+	e := cvt.NewEmulator(116, 36)
 	e.SetScrollbackSize(1)
 	closer, ok := e.InputPipe().(io.Closer)
 	if !ok {
