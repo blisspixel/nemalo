@@ -400,19 +400,49 @@ const (
 // names; one failure does not stop the others.
 func CheckManyInRoot(ctx context.Context, root *os.Root, names []string, options []Options, av Scanner) ([]Report, []error) {
 	reports, errs := make([]Report, len(names)), make([]error, len(names))
+	_ = CheckManyInRootBatches(ctx, root, names, options, av, func(i int, r Report, err error) error {
+		reports[i], errs[i] = r, err
+		return nil
+	})
+	return reports, errs
+}
+
+// CheckManyInRootBatches assesses names in batches like CheckManyInRoot and
+// delivers each finished report to onResult as soon as its batch completes.
+// If ctx ends before all names are scanned, remaining items are reported with
+// ctx.Err() without starting further scanner batches. Returning a non-nil error
+// from onResult stops further batches and returns that error.
+func CheckManyInRootBatches(ctx context.Context, root *os.Root, names []string, options []Options, av Scanner, onResult func(index int, report Report, err error) error) error {
 	if len(options) != len(names) {
-		for i := range errs {
-			reports[i], errs[i] = incompleteReport(root, names[i]), errors.New("one assessment option set is required per file")
+		for i, name := range names {
+			if err := onResult(i, incompleteReport(root, name), errors.New("one assessment option set is required per file")); err != nil {
+				return err
+			}
 		}
-		return reports, errs
+		return nil
 	}
 	if av == nil {
 		av = scanner.New()
 	}
 	batch, indexes, bytes := []*prepared{}, []int{}, int64(0)
-	flush := func() {
+	releaseBatch := func(cancelErr error) error {
+		var cbErr error
+		for i, p := range batch {
+			k := indexes[i]
+			_ = p.release()
+			if cbErr == nil {
+				cbErr = onResult(k, incompleteReport(root, names[k]), cancelErr)
+			}
+		}
+		batch, indexes, bytes = batch[:0], indexes[:0], 0
+		return cbErr
+	}
+	flush := func() error {
 		if len(batch) == 0 {
-			return
+			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return releaseBatch(err)
 		}
 		files := make([]string, len(batch))
 		for i, p := range batch {
@@ -422,6 +452,7 @@ func CheckManyInRoot(ctx context.Context, root *os.Root, names []string, options
 		if many, ok := av.(BatchScanner); ok {
 			results = many.ScanMany(ctx, files)
 		}
+		var cbErr error
 		for i, p := range batch {
 			result := scanner.Result{Status: "incomplete", ExitCode: -1}
 			if len(results) == len(batch) {
@@ -430,18 +461,35 @@ func CheckManyInRoot(ctx context.Context, root *os.Root, names []string, options
 				result = av.Scan(ctx, p.snapshot)
 			}
 			k := indexes[i]
+			var rep Report
+			var repErr error
 			if err := p.bindScan(ctx, result); err != nil {
-				reports[k], errs[k] = p.report, err
+				rep, repErr = p.report, err
 			} else {
-				reports[k], errs[k] = p.finish()
+				rep, repErr = p.finish()
 			}
 			if err := p.release(); err != nil {
-				reports[k].Status, errs[k] = "incomplete", errors.Join(errs[k], err)
+				rep.Status, repErr = "incomplete", errors.Join(repErr, err)
+			}
+			if cbErr == nil {
+				cbErr = onResult(k, rep, repErr)
 			}
 		}
 		batch, indexes, bytes = batch[:0], indexes[:0], 0
+		return cbErr
 	}
 	for i, name := range names {
+		if err := ctx.Err(); err != nil {
+			if cbErr := releaseBatch(err); cbErr != nil {
+				return cbErr
+			}
+			for j := i; j < len(names); j++ {
+				if cbErr := onResult(j, incompleteReport(root, names[j]), err); cbErr != nil {
+					return cbErr
+				}
+			}
+			return nil
+		}
 		pctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		p, err := prepare(pctx, root, name, options[i])
 		cancel()
@@ -451,25 +499,34 @@ func CheckManyInRoot(ctx context.Context, root *os.Root, names []string, options
 		}
 		switch {
 		case p == nil:
-			reports[i], errs[i] = incompleteReport(root, name), err
+			if cbErr := onResult(i, incompleteReport(root, name), err); cbErr != nil {
+				_ = releaseBatch(cbErr)
+				return cbErr
+			}
 			continue
 		case err != nil || !options[i].Scan:
-			reports[i], errs[i] = p.report, err
+			rep, repErr := p.report, err
 			if err == nil {
-				reports[i], errs[i] = p.finish()
+				rep, repErr = p.finish()
 			}
 			if releaseErr := p.release(); releaseErr != nil {
-				reports[i].Status, errs[i] = "incomplete", errors.Join(errs[i], releaseErr)
+				rep.Status, repErr = "incomplete", errors.Join(repErr, releaseErr)
+			}
+			if cbErr := onResult(i, rep, repErr); cbErr != nil {
+				_ = releaseBatch(cbErr)
+				return cbErr
 			}
 			continue
 		}
 		if len(batch) == maxBatchFiles || bytes+p.n > maxBatchBytes {
-			flush()
+			if cbErr := flush(); cbErr != nil {
+				_ = p.release()
+				return cbErr
+			}
 		}
 		batch, indexes, bytes = append(batch, p), append(indexes, i), bytes+p.n
 	}
-	flush()
-	return reports, errs
+	return flush()
 }
 
 func safeExtension(name string) string {

@@ -2696,6 +2696,8 @@ internal/library.RescanResult library string
 internal/library.RescanResult library_id string ,omitempty
 internal/library.RescanResult limitations []string
 internal/library.RescanResult promoted int
+internal/library.RescanResult recorded int ,omitempty
+internal/library.RescanResult remaining int ,omitempty
 internal/library.RescanResult scanned []RescanItem
 internal/library.RescanResult scanned[].after string ,omitempty
 internal/library.RescanResult scanned[].after_reason string ,omitempty
