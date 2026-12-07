@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/term"
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 )
 
 func terminalHelperInvocation(t *testing.T, mode string) invocation {
@@ -293,7 +293,7 @@ func TestTerminalProcessOutputAndInputLimits(t *testing.T) {
 }
 
 func TestTerminalScreenUsesCurrentCells(t *testing.T) {
-	e := vt.NewEmulator(40, 24)
+	e := cvt.NewEmulator(40, 24)
 	defer e.Close()
 	s := &terminalSession{emulator: e}
 	for _, value := range []string{"old evidence", "\x1b[2J\x1b[Hcurrent evidence"} {

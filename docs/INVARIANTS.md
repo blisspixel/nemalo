@@ -1,0 +1,152 @@
+# Subsystem invariants and decision index
+
+This reference records subsystem boundaries and decision constraints moved out
+of `AGENTS.md` so instruction files stay concise. Source, tests, and the linked
+decision records in `docs/decisions/` remain authoritative.
+
+## Application seams
+
+- Shared operations live in `internal/app`; CLI, JSON, TUI, and MCP call those
+  services and share `internal/present`. Never move domain policy into a TUI
+  update handler or duplicate it for MCP.
+- Provider networking is in `internal/discovery`; read-only root-scoped
+  inventory is in `internal/inventory`; configuration is in `internal/config`;
+  verification logic is tested in `internal/verify`.
+- `internal/safeio` owns capability-bound roots and existing-file opens;
+  `internal/textsafe` owns JSON and generated-prose escaping (decision 0008).
+  Preserve parent aliases, opened-identity checks, lifetime compressed-reader
+  budgets, and parse-equivalent escaping; never reopen a validated pathname for
+  later sensitive use.
+
+## Inventory, providers, and acquisition
+
+- Inventory reads no file bodies by default. `inspect --par2` (decision 0059)
+  opts into bounded metadata reads through the same opened handle and budgets as
+  hashes. Set IDs and filenames remain declarations, packet MD5 is format
+  evidence only, protected files are never opened from declared names, and
+  recovery material stays preserved.
+- Provider adapters share the metadata HTTP client in `internal/discovery`
+  (decision 0005): fixed hosts, checked direct destinations, bounded JSON, and
+  quota handling. Source evaluation is declaration evidence, never file rights,
+  safety, or write authorization.
+- Gutenberg search and catalog evaluation read a local `pg_catalog.csv`
+  (decision 0028); do not query `www.gutenberg.org` or download ebook bodies
+  from it. `catalog fetch gutenberg` downloads that CSV. `evaluate --files` and
+  `acquire gutenberg:NUMBER --file NAME` fetch one bibliographic record and one
+  pinned EPUB from `gutenberg.pglaf.org` only (decision 0029), with no host
+  fallback and no Gutenberg MCP tool.
+- arXiv (decision 0047): explicit `arxiv:IDvN` only, `export.arxiv.org` and
+  `oaipmh.arxiv.org` only, one request every three seconds, no search or MCP
+  tool, and a latest-version license never applies to an older version.
+- Collections (decision 0050) are user files of exact selections; holdings are
+  their only resolved record, and `collection acquire` reuses the acquire
+  service per item.
+- Bounded collection harness (`internal/collection`, `cmd/collection`,
+  `collections/foundations.json`): keep downloaded validation content and local
+  reports outside the checkout. Reuse shared transfer and assessment blocks
+  rather than growing a second policy.
+- Selected acquisition (`internal/acquisition`) shares `internal/transfer` and
+  the checked file HTTP adapter (decision 0007): fresh evaluation, exact
+  selection, exclusive packets, synced intent, retained failures, and untrusted
+  status. Recordings reuse packet code per track (decision 0018) and only reuse
+  a receipt-complete rehashed track. Byte resume (decision 0023) continues only
+  matching strong-ETag bytes and verifies the whole file.
+
+## Assessment, scanners, and managed library state
+
+- File/container checks live in `internal/assessment`; installed antivirus lives
+  in `internal/scanner` (decision 0012). Keep measured facts, semantic
+  completeness, scanner opt-in, cloud-policy disclosure, and snapshot/hash
+  binding separate; no remediation, and missing/incomplete scans are never
+  clean. Do not use `clamdscan`: daemon limits can report a partially scanned
+  file as OK.
+- Portable snapshots, holdings, audits, library identity/init/status, and OS
+  locks live in `internal/library` (decisions 0004, 0006). Keep explicit audit
+  roots, exclusive outside-root outputs, all duplicate locations, retained
+  corrupt state, canonical records, and OS-held locks. The initialization
+  journal stays two records; managed operations use intent/completed pairs, and
+  every writer completes a trailing rescan intent before its own work. Never
+  remove a lock file to release an active writer.
+- User narration statements live in `.nemalo/narrations.jsonl` (decision 0055):
+  exact held recording selections and `recording-bytes/1` identities with one
+  synced declaration or withdrawal fact. Keep user assertions, provider evidence
+  (LibriVox-only), and byte equality distinct; writes require a preview plan.
+- `library check` (decision 0024) is read-only and never repairs.
+- Readers and players receive verified copies (`library open`/`export`), never
+  stored files, launched only via `internal/launch` argument arrays
+  (decision 0016).
+
+## Archive staging, cleanup, and purge proofs
+
+- Archive extraction lives in `internal/staging` (decisions 0017, 0043, 0046,
+  0056, 0057, 0058): flat indexed staging names, never member paths; RAR and 7z
+  only through an installed 7-Zip by exact name to stdout; one archive staged at
+  a time; account for every member and every entry beside a packet; ingest
+  reuses Import without claiming archive-wide atomicity.
+- Shared `assessment.OpenZIP` bounds directory parsing, ZIP64 count-driven
+  preallocation, and lifetime compressed reads; retain EPUB's tighter budgets.
+- Nested intake (`staging.ExtractTree`, decision 0058) enforces four archive
+  levels and shared budgets across failed attempts, reader work, diagnostic
+  stdout/stderr, subprocess calls, and deadlines, with exact chain provenance
+  distinct from literal `!/` names.
+- Source cleanup (`library/cleanup.go`, `restore.go`, decision 0022) moves only
+  held, verified bytes via verified copy, hard-link publish, then source
+  removal; resumes from the recorded manifest; never replaces on restore.
+  `library/purge.go` (decision 0041) removes held copies through its own
+  previewed plan and manifest; receipts and intents stay.
+- Every cleanup proof requires complete physical/output coverage, verified held
+  leaves, exact source snapshot bindings, shared 16 MiB proof-read and 64 GiB
+  source-hash budgets, fresh whole-source purge re-verification, and immutable
+  partial recovery. Unknown proofs retain bytes; known malformed bindings stop
+  before any independent removal; raw restore never replaces targets.
+- Versioned proof IDs keep their exact scopes:
+  - Plain ZIP: `staging.ZIPAccounted` (decision 0060).
+  - Split ZIP byte chunks and disk segments: `zip-stream/1`, `zip-segments/1`
+    (decisions 0061, 0062).
+  - Nested ZIP/7z trees and all new 7z moves: `archive-tree/1` (decisions 0051,
+    0063, 0065).
+  - Standalone RAR5 and RAR4: `rar5-frames/1`, `rar4-frames/1` (decisions 0064,
+    0066, 0067, 0068, 0069, 0070).
+  - Trees with covered standalone RAR nodes: `archive-tree/2` (decisions 0071,
+    0072).
+  - Modern root RAR5 and RAR4 volume sets: `rar5-set/1`, `rar4-set/1`
+    (decisions 0073, 0074, 0075, 0076).
+  - Old-name root RAR4 and RAR5 volume sets: `rar4-old-set/1`, `rar5-old-set/1`
+    (decisions 0077, 0078, 0079).
+  - Nested volume-set trees: `archive-tree/3` (decisions 0080, 0082).
+  - Historical RAR-named or unversioned 7z entries without a supported proof
+    cannot resume cleanup or purge; retain their bytes for restore.
+
+## Content access, terminal reading, and MCP
+
+- Source-bound retrieval lives in `internal/content` (see
+  `docs/CONTENT-ACCESS.md`). Preserve stateless offline reads, exact-byte and
+  extractor-bound references, explicit unsupported units, no silent continuation
+  skips, and no inferred consumption.
+- Default EPUB representation is `epub-text/2` (decision 0011); derive plain
+  text from the structured extractor, keep earlier representations selectable
+  and continuations valid, and allocate a new extractor ID when rules change.
+- Declared EPUB contents are `epub-nav/1` (decision 0026); do not add a heading
+  level to `epub-structure/1` part kinds.
+- Terminal reader is `internal/reader` (layout and pacing only, no I/O or state,
+  decision 0025). Explicit bookmarks are `.nemalo/bookmarks.jsonl` (decision
+  0027), written only by bookmark commands and never exposed via MCP.
+- PDF parsing is `internal/pdftext` (`pdf-text/1`, decision 0021): stay within
+  parser budgets and guards; unmapped codes are gaps, never guesses.
+- MP3 frame indexing is `internal/audio` (`mpeg-audio/1`, decision 0015). M4B
+  and M4A sample tables use `audio.ProbeMP4` (`mp4-audio/1`, decision 0039) and
+  verified packet access (`mp4-audio/2`, decisions 0083, 0085).
+- Optional full decode is `internal/decode` over installed FFmpeg (decisions
+  0042, 0086): `check --decode`, explicit `mp4-pcm/1 --decode`, and MCP
+  `content_decode_units`/`content_decode_read` only with `--allow-decode`. Never
+  decode implicitly in import, acquisition, TUI, or default content paths.
+- `internal/mcpserver` (decision 0014) calls `internal/app`, returns CLI data in
+  its envelope, and scopes every path. Write tools require `--allow-write`; long
+  operations run as durable jobs in `internal/jobs` (decision 0045) with an OS
+  lock and shared admission lock. Catalog tools are on unless `--no-network` or
+  config `"network": false`; `--allow-network` forces them on (decision 0111).
+- Plugin packages in `plugins/nemalo/` (decision 0019) invoke `nemalo` from
+  PATH, bundle nothing, share one skill, and match `internal/cli.Version`.
+- Decision 0081 applies only to owned coverage-counter scratch after child exit
+  and required merge/publication; never use it for application sources, stores,
+  or recovery fixtures.
