@@ -256,6 +256,7 @@ func Rescan(r library.RescanResult) string {
 func ManagedHoldings(p library.ManagedPage) string {
 	var b strings.Builder
 	field(&b, "Library", Line(p.LibraryID))
+	field(&b, "Path", Exact(p.Library))
 	fmt.Fprintf(&b, "Matching holdings: %d, from offset %d\n", p.Total, p.Offset)
 	if p.Language != "" {
 		fmt.Fprintf(&b, "Language: %s", Line(p.Language))
@@ -344,6 +345,7 @@ func Ingest(r library.IngestResult) string {
 func Related(r library.RelatedResult) string {
 	var b strings.Builder
 	field(&b, "Library", Line(r.LibraryID))
+	field(&b, "Path", Exact(r.Library))
 	field(&b, "Holding", Line(r.Holding))
 	fmt.Fprintf(&b, "Related groups: %d, from offset %d\n", r.Total, r.Offset)
 	for _, g := range r.Groups {
@@ -371,6 +373,7 @@ func Related(r library.RelatedResult) string {
 func Recordings(r library.RecordingsResult) string {
 	var b strings.Builder
 	field(&b, "Library", Line(r.LibraryID))
+	field(&b, "Path", Exact(r.Library))
 	fmt.Fprintf(&b, "Recordings: %d\n", len(r.Recordings))
 	for _, m := range r.Recordings {
 		complete := "incomplete"
@@ -594,6 +597,7 @@ func LibraryCheck(r library.LibraryCheck) string {
 		state = "needs attention"
 	}
 	field(&b, "Library", Line(r.LibraryID))
+	field(&b, "Path", Exact(r.Library))
 	fmt.Fprintf(&b, "Check: %s\nHoldings: %d | verified: %d | checked: %d | unverified: %d\n", state, r.Holdings, r.Verified, r.Checked, r.Unverified)
 	reasons := make([]string, 0, len(r.Review))
 	for reason := range r.Review {
@@ -676,6 +680,7 @@ func CollectionStatus(r library.CollectionStatusResult) string {
 	field(&b, "Collection file", Line(r.Collection))
 	field(&b, "Collection SHA-256", Line(r.SHA256))
 	field(&b, "Library", Line(r.LibraryID))
+	field(&b, "Path", Exact(r.Library))
 	fmt.Fprintf(&b, "Items: %d | held %d | in review %d | recording incomplete %d | not held %d\n", len(r.Items), r.Held, r.InReview, r.Incomplete, r.NotHeld)
 	for _, it := range r.Items {
 		fmt.Fprintf(&b, "\n%s %s\n", words(it.Status), collectionItem(it.Item))

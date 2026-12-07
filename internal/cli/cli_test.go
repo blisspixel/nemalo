@@ -338,10 +338,10 @@ func TestDoctorReportsABrokenConfiguration(t *testing.T) {
 	if code != 2 || !strings.Contains(stderr, unknown) || !strings.Contains(stderr, "unknown") || strings.Contains(stderr, "connection") {
 		t.Fatal(code, stderr)
 	}
-	if err := os.WriteFile(file, []byte(`{}`), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(`{"library":"relative"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code, out, _ = execute(t, []string{"doctor", "--config", file, "--library", "relative"}, nil)
+	code, out, _ = execute(t, []string{"doctor", "--config", file}, nil)
 	if code != 0 || !strings.Contains(out, file) || !strings.Contains(out, "must be absolute") || !strings.Contains(out, "Next: edit ") {
 		t.Fatal(code, out)
 	}
@@ -379,7 +379,7 @@ func TestUninitializedLibraryNamesInit(t *testing.T) {
 		t.Fatal(code, out, stderr)
 	}
 	code, out, stderr = execute(t, []string{"content", "search", "--library", dir, "--query", "heron", "--json"}, nil)
-	if code != 2 || strings.Contains(stderr, "Next:") || strings.Contains(out, "Next:") || !strings.Contains(out, "initialized") {
+	if code != 1 || strings.Contains(stderr, "Next:") || strings.Contains(out, "Next:") || !strings.Contains(out, "initialized") || !strings.Contains(out, `"error_code":"not_initialized"`) {
 		t.Fatal(code, out, stderr)
 	}
 }
