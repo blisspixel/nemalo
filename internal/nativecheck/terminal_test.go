@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/term"
 	"charm.land/cvt"
+	"github.com/charmbracelet/x/term"
 )
 
 func terminalHelperInvocation(t *testing.T, mode string) invocation {

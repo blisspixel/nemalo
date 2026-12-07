@@ -146,8 +146,7 @@ func Rescan(ctx context.Context, request RescanRequest) (result RescanResult, er
 	defer cancel()
 	// Record each batch as soon as it finishes so a later deadline expiry or
 	// cancellation preserves every completed batch instead of discarding it.
-	var recordErr error
-	recordErr = assessment.CheckManyInRootBatches(scanCtx, store, names, options, request.Scanner, func(i int, raw assessment.Report, checkErr error) error {
+	recordErr := assessment.CheckManyInRootBatches(scanCtx, store, names, options, request.Scanner, func(i int, raw assessment.Report, checkErr error) error {
 		h := candidates[i]
 		item := RescanItem{AssetID: h.ID, Path: h.Path, Format: h.Format, Before: h.Status, BeforeReason: h.Reason}
 		if (checkErr != nil && (errors.Is(checkErr, context.DeadlineExceeded) || errors.Is(checkErr, context.Canceled))) ||
