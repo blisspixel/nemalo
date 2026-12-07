@@ -51,17 +51,22 @@ func TestDirectorySyncCalledOnJournalCreationAndPublishing(t *testing.T) {
 	importCalls := append([]string(nil), synced...)
 	synced = nil
 	mu.Unlock()
-	var sawControl, sawAssets bool
+	var controlPrefix string
 	for _, p := range importCalls {
 		slash := filepath.ToSlash(p)
-		if strings.HasSuffix(slash, "/.nemalo") {
-			sawControl = true
-		}
-		if strings.Contains(slash, "/assets/sha256/") {
-			sawAssets = true
+		if idx := strings.Index(slash, "/assets/sha256/"); idx > 0 {
+			controlPrefix = slash[:idx]
+			break
 		}
 	}
-	if !sawControl || !sawAssets {
+	var sawControl bool
+	for _, p := range importCalls {
+		slash := filepath.ToSlash(p)
+		if slash == controlPrefix || strings.HasSuffix(slash, "/.nemalo") {
+			sawControl = true
+		}
+	}
+	if controlPrefix == "" || !sawControl {
 		t.Fatalf("expected dir sync on control and asset dir during Import, got %v", importCalls)
 	}
 

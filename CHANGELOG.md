@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-alpha.33
+## 0.1.0
 
 - A configuration fault names the file. JSON syntax and type faults also
   name the line and column. A truncated file says the file ended before
