@@ -102,7 +102,7 @@ ordered units, structured text, parts, and resolved declarations before attachin
 derived cursor strings. Source byte ranges and resource hashes are included.
 Original XML and resources remain additionally bound to the exact parent bytes.
 
-Existing 32 MiB parent, 512-unit, 8 MiB total-text, 4..65536-byte chunk, 2048-byte
+Existing 32 MiB parent, 2048-unit, 8 MiB total-text, 4..65536-byte chunk, 2048-byte
 cursor, 1 MiB result, and cooperative 15-second limits remain. Structured access
 adds 8 MiB per XHTML member/resource, depth 256, 1024 parts per unit, 16384 total
 parts, and 32 MiB encoded representation-hash input. An oversized descriptor result

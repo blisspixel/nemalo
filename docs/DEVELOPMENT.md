@@ -565,8 +565,9 @@ source that reaches the library through a link. The comparison uses file
 identity and, on Windows and macOS, ignores case
 ([decision 0121](decisions/0121-path-containment.md)).
 
-Writes sync journal files. Directory-entry power-loss persistence and network
-filesystem coordination are not guaranteed. See the
+Writes sync journal files and, on Unix, sync parent directories after atomic
+publish and journal creation. On Windows directory sync is not supported, and
+network filesystem coordination is not guaranteed. See the
 [state decision](decisions/0006-library-control-state.md) for the full boundaries.
 The TUI's State operation reads on Enter; F7 reviews initialization before a
 second Enter writes. Ctrl+N sets one source and F8 reviews import. That review
@@ -1210,8 +1211,12 @@ Configuration is an optional strict JSON object with an optional `schema_version
 library paths must be absolute and must not overlap. Unknown fields, multiple JSON
 values, nonregular files, and files over 64 KiB are rejected. `mcp serve` adds the
 configured library and review folders to its scopes, Gutenberg search and
-evaluation read the configured catalog, and acquire names the library in its
-next step; init and status still require their own explicit directory.
+evaluation read the configured catalog, acquire names the library in its next
+step, and library, content, bookmark, collection, and jobs commands fall back
+to the configured library when omitted (`library init` still requires an
+explicit directory unless configured via `--library` or config). CLI `--library`
+resolves relative paths to absolute paths before loading config, and managed
+library directories imply `--root` for `content` and `read` commands.
 
 Precedence: file, then `NEMALO_LIBRARY`/`NEMALO_REVIEW`/`NEMALO_GUTENBERG_CATALOG`,
 then command flags.

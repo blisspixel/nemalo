@@ -468,7 +468,7 @@ consumption remain unknown. See the
   size/hash required, and checked after an offset read.
 - Container: shared assessment parser, 2 MiB ZIP metadata-read budget, 10,000
   members, 32 MiB/member, 128 MiB declared expansion, CRC/length checks.
-- Extraction: at most 512 units, 8 MiB total extracted text, UTF-8 XHTML with XML
+- Extraction: at most 2048 units, 8 MiB total extracted text, UTF-8 XHTML with XML
   structural checks, and bounded tokenizer buffers. No fallback conversion/OCR.
 - Response: 4-65,536 text bytes per request (default 4096), at most 1 MiB result
   JSON, cursors at most 2048 bytes, and bounded escaped diagnostics.

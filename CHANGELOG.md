@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.33
 
 - A configuration fault names the file. JSON syntax and type faults also
   name the line and column. A truncated file says the file ended before
@@ -21,6 +21,46 @@
   inside a library control directory, including through a link. Import
   refuses a source reached through a link into the library. The library
   stays initialized (decision 0121).
+- Directory entries are synced on Linux and macOS after publishing renames,
+  hard-link publications, and new journal files (`safeio.SyncDir`).
+  Windows keeps file sync and documents its directory-entry limit.
+- `nemalo update` replaces the executable atomically on Unix (hard-link or
+  copy to `.previous`, single rename over target, directory sync) and keeps
+  the two-step rename only on Windows. `nemalo update --rollback` reports
+  success with a warning if moving the displaced copy to `.previous` fails
+  after swapping the executable, and a subsequent `--rollback` still recovers
+  it.
+- Acquisition output locks now live in a per-user `0700` subfolder, verify
+  lock ownership, and key on the canonical resolved directory identity so
+  symlinks, junctions, and case aliases take the same lock.
+- `library rescan --apply` records each completed scanner batch to the
+  journal immediately under a bounded write context so deadline expiry or
+  cancellation keeps every finished batch and reports `recorded` and
+  `remaining` counts.
+- Content retrieval raises the EPUB reading-order ceiling to 2048 units,
+  names the budget, limit, and observed count in text and JSON errors,
+  flags unreadable EPUBs in `check` and `library import` preview, and
+  reports all extraction budgets in `content capabilities`.
+- `content read` adds `--units all|selected|none` (and MCP `units` /
+  `include_units`), `--cross-units` with per-unit `ranges`, `--end-at break`,
+  cursor-carried `--max-bytes` and reading mode, and a runnable continuation
+  command in text mode.
+- `bookmark save` accepts `--cursor TOKEN` without requiring separate
+  representation, representation-id, unit, and offset flags.
+- `internal/cli` uses per-command flag sets and short handlers generated
+  from one command/flag specification, rejecting unrelated flags (such as
+  `inspect --max-bytes`), printing per-action help with numeric ranges, and
+  rendering `content capabilities` as human text without `--json`.
+- Library, bookmark, and content commands fall back to `--library`,
+  `NEMALO_LIBRARY`, or `config.json` `"library"`, resolve relative
+  `--library` paths like positionals, imply `--root` for managed library
+  directories, and report the library path in use.
+- CLI `--json` envelopes add `action`, `status`, `error_code`, and
+  `error_message`, and `content search` uses exit 1 for operational
+  failures consistently with other commands.
+- `internal/nativecheck` replaces deprecated `github.com/charmbracelet/x/vt`
+  with `charm.land/cvt` v1.0.0. `AGENTS.md` adopts the shared baseline v1
+  block alongside a one-line `CLAUDE.md`.
 
 ## 0.1.0-alpha.32
 

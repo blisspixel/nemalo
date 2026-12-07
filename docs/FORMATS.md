@@ -64,7 +64,30 @@ refusal, gates compatibility there.
 
 ## Envelopes
 
-- CLI `--json`: `{"schema_version":1,"command":...,"data":...,"error":...}`.
+- CLI `--json`: `{"schema_version":1,"command":...,"action":...,"status":"ok"|"error","data":...,"error":...,"error_code":...,"error_message":...}`.
+  `action`, `status`, `error_code`, and `error_message` are additive within
+  schema version 1; `error` retains the raw error string while `error_message`
+  carries the plain single-line sentence.
+- CLI `error_code` values:
+
+  | Code | Exit | Meaning |
+  | --- | --- | --- |
+  | `invalid_usage` | 2 | Unknown command/action, bad flag, missing/extra argument, or out-of-range flag |
+  | `config_error` | 2 | Unreadable, malformed, or invalid configuration file or setting |
+  | `terminal_required` | 2 | `tui` or `read` invoked without an interactive terminal |
+  | `missing_library` | 1 | Explicit or configured library directory does not exist |
+  | `not_initialized` | 1 | Directory exists but has not been initialized with `library init` |
+  | `not_found` | 1 | Missing file, asset, bookmark, job, or release |
+  | `invalid_cursor` | 1 or 2 | Malformed, mismatched, or stale continuation or reference token |
+  | `budget_exceeded` | 1 | Content, inventory, or transfer limit exceeded |
+  | `unsupported` | 1 | Unsupported format, representation, or extraction |
+  | `changed_source` | 1 | Source/stored bytes changed or preview plan digest no longer matches |
+  | `busy` | 1 | Library or acquisition lock held by another process |
+  | `needs_review` | 1 | Corrupt control state, review findings, or unverified state |
+  | `cancelled` | 1 | Caller cancellation or operation deadline reached |
+  | `network_error` | 1 | Provider HTTP, transport, or rate-limit failure |
+  | `permission_denied` | 1 | Filesystem permission or scope/containment refusal |
+  | `operation_failed` | 1 | Other operational failure |
 - MCP tools: `{"schema_version":1,"tool":...,"data":...,"error":...}`
   ([0014](decisions/0014-read-only-mcp-server.md)). Capabilities report the
   executable version, which plugin manifests repeat, and `providers`
@@ -80,7 +103,7 @@ refusal, gates compatibility there.
 | Kind | Identifiers |
 | --- | --- |
 | Representations and extractors | `epub-text/1` (`nemalo.epub.text/1`), `epub-text/2` default (`nemalo.epub.text/2`), `epub-structure/1` and `epub-source/1` (`nemalo.epub.structure/1`), `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1` (`nemalo.mpeg.frames/1`), `mp4-audio/1` (`nemalo.mp4.samples/2`), `mp4-audio/2` (`nemalo.mp4.packets/1`), `mp4-pcm/1` (`nemalo.ffmpeg.pcm/1`). See [content access](CONTENT-ACCESS.md). |
-| Continuations | Content cursor (base64url JSON, version 1; no `representation` means `epub-text/1`), `mp4pcm1:` decoded-audio cursor, `nemaloevidence1:` evidence reference |
+| Continuations | Content cursor (base64url JSON, version 1; no `representation` means `epub-text/1`; optional `max_bytes`, `cross_units`, `end_at`), `mp4pcm1:` decoded-audio cursor, `nemaloevidence1:` evidence reference |
 | Result schemas | `nemalo-evidence/1`, `nemalo-citation/1`, `holding-metadata/1`, `recording-manifest/1`, `recording-bytes/1`, `nemalo-job-snapshot/1`, `user_declaration/1` |
 | Plan digests | `nemalo-import-plan/2`, `nemalo-purge-plan/1` and `/2`, `nemalo-archive-leaves/1`, `narration-plan/1`, `collection-acquire/1`; the cleanup plan digest has no tag and its construction is frozen, because manifests record it |
 | Cleanup proofs | `archive-tree/1`, `/2`, `/3`, `rar5-frames/1`, `rar4-frames/1`, `rar5-set/1`, `rar4-set/1`, `rar5-old-set/1`, `rar4-old-set/1`, `zip-stream/1`, `zip-segments/1`. Unknown proofs retain bytes. See [architecture](ARCHITECTURE.md). |

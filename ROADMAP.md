@@ -190,33 +190,45 @@ all of these.
 
 ## Current position and next steps
 
-As of 2026-12-05, stages 1 to 4 are accepted, stage 5 is complete except for
+As of 2026-12-06, stages 1 to 4 are accepted, stage 5 is complete except for
 person-run checks and the TUI design wave below, and stage 6 is in progress.
-Source `v0.1.0-alpha.32` reports the release from `version` and `doctor`,
-prints its release page, and `update` installs one published archive after
-the installer checksum check
-([92](https://github.com/blisspixel/nemalo/issues/92),
-[decision 0115](docs/decisions/0115-checksum-checked-self-update.md)).
-A release download retries only a transport failure or HTTP 500, 502, 503,
-or 504. `doctor` reports a configuration file it cannot load, and content
-and library commands on an uninitialized folder name `library init`
+Source `v0.1.0-alpha.33` adds directory syncing on Unix publish/journal writes
+([110](https://github.com/blisspixel/nemalo/issues/110)), atomic Unix
+self-update and resilient `--rollback`
+([107](https://github.com/blisspixel/nemalo/issues/107)), per-user resolved
+acquisition locks ([109](https://github.com/blisspixel/nemalo/issues/109)),
+incremental batch recording in `library rescan --apply`
+([104](https://github.com/blisspixel/nemalo/issues/104)), named content
+budgets with a 2048-unit EPUB ceiling and readability reporting
+([95](https://github.com/blisspixel/nemalo/issues/95)), compact
+`--units selected|none` and MCP `include_units`
+([96](https://github.com/blisspixel/nemalo/issues/96)), cross-unit
+continuation with cursor-carried `--max-bytes`, `--end-at break`, and runnable
+continuations ([97](https://github.com/blisspixel/nemalo/issues/97)),
+cursor-only `bookmark save`
+([103](https://github.com/blisspixel/nemalo/issues/103)), configured library
+fallback across library/content/bookmark commands
+([98](https://github.com/blisspixel/nemalo/issues/98)), machine-readable CLI
+JSON `error_code`/`action`/`status` fields and consistent exit codes
+([100](https://github.com/blisspixel/nemalo/issues/100)), per-action help with
+numeric ranges and human-readable `content capabilities`
+([102](https://github.com/blisspixel/nemalo/issues/102)), per-command CLI flag
+sets ([111](https://github.com/blisspixel/nemalo/issues/111)), and the shared
+`AGENTS.md` baseline with one-line `CLAUDE.md`
+([113](https://github.com/blisspixel/nemalo/issues/113)). It also carries
+attested release archive packaging via `release.yml`
+([94](https://github.com/blisspixel/nemalo/issues/94),
+[decision 0117](docs/decisions/0117-attested-release-archives.md)),
+configuration/init/retry/cancel/path-containment fixes
 ([99](https://github.com/blisspixel/nemalo/issues/99),
 [101](https://github.com/blisspixel/nemalo/issues/101),
-[108](https://github.com/blisspixel/nemalo/issues/108)).
-A job records one cancel line, and a full progress journal stays readable
-([106](https://github.com/blisspixel/nemalo/issues/106),
-[decision 0120](docs/decisions/0120-job-journal-cancel-lines.md)).
-Export, bookmark export, catalog fetch, and acquire refuse a destination
-inside `.nemalo`, and import refuses a source reached through a link into
-the library
-([105](https://github.com/blisspixel/nemalo/issues/105),
-[112](https://github.com/blisspixel/nemalo/issues/112),
-[decision 0121](docs/decisions/0121-path-containment.md)).
-`v0.1.0-alpha.31` from `768ae3c` remains a published prerelease. It fixes
-three reports against alpha.30: `content search` prints a complete
-`content read` command, provider refusals name the host and any retry time,
-and a rate-limited install names the GitHub reset and `GITHUB_TOKEN`.
-`main` is the only branch. The bounded
+[105](https://github.com/blisspixel/nemalo/issues/105),
+[106](https://github.com/blisspixel/nemalo/issues/106),
+[108](https://github.com/blisspixel/nemalo/issues/108),
+[112](https://github.com/blisspixel/nemalo/issues/112)), and replaces
+deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
+`v0.1.0-alpha.32` remains the newest published prerelease until `v0.1.0-alpha.33`
+passes its hosted gates and is published. `main` is the only branch. The bounded
 PMC provider wave is delivered in
 [`0.1.0-alpha.19`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.19),
 with its acceptance and publication receipt in

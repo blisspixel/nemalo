@@ -27,7 +27,7 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
-const Version = "0.1.0-alpha.32"
+const Version = "0.1.0-alpha.33"
 
 type Envelope struct {
 	SchemaVersion int    `json:"schema_version"`
