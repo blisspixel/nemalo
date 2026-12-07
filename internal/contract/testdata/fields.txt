@@ -148,6 +148,7 @@ internal/acquisition.Result checks.access_restrictions []string ,omitempty
 internal/acquisition.Result checks.conformance string
 internal/acquisition.Result checks.content_review string
 internal/acquisition.Result checks.epub *EPUBFacts ,omitempty
+internal/acquisition.Result checks.epub.content_readability string ,omitempty
 internal/acquisition.Result checks.epub.expanded_bytes uint64
 internal/acquisition.Result checks.epub.identifiers []EPUBIdentifier
 internal/acquisition.Result checks.epub.identifiers[].package_unique bool ,omitempty
@@ -779,6 +780,7 @@ internal/assessment.Report checks.access_restrictions []string ,omitempty
 internal/assessment.Report checks.conformance string
 internal/assessment.Report checks.content_review string
 internal/assessment.Report checks.epub *EPUBFacts ,omitempty
+internal/assessment.Report checks.epub.content_readability string ,omitempty
 internal/assessment.Report checks.epub.expanded_bytes uint64
 internal/assessment.Report checks.epub.identifiers []EPUBIdentifier
 internal/assessment.Report checks.epub.identifiers[].package_unique bool ,omitempty
@@ -915,6 +917,7 @@ internal/collection.Report results[].assets[].checks.access_restrictions []strin
 internal/collection.Report results[].assets[].checks.conformance string
 internal/collection.Report results[].assets[].checks.content_review string
 internal/collection.Report results[].assets[].checks.epub *EPUBFacts ,omitempty
+internal/collection.Report results[].assets[].checks.epub.content_readability string ,omitempty
 internal/collection.Report results[].assets[].checks.epub.expanded_bytes uint64
 internal/collection.Report results[].assets[].checks.epub.identifiers []EPUBIdentifier
 internal/collection.Report results[].assets[].checks.epub.identifiers[].package_unique bool ,omitempty
@@ -977,6 +980,18 @@ internal/config.Config network *bool ,omitempty
 internal/config.Config on_detection string ,omitempty
 internal/config.Config review string ,omitempty
 internal/config.Config schema_version int ,omitempty
+internal/content.Capabilities budgets *ExtractionBudgets ,omitempty
+internal/content.Capabilities budgets.max_chunk_bytes int
+internal/content.Capabilities budgets.max_epub_units int
+internal/content.Capabilities budgets.max_input_bytes int64
+internal/content.Capabilities budgets.max_managed_input_bytes int64
+internal/content.Capabilities budgets.max_request_unit int
+internal/content.Capabilities budgets.max_result_bytes int
+internal/content.Capabilities budgets.max_structured_parts int
+internal/content.Capabilities budgets.max_total_text_bytes int
+internal/content.Capabilities budgets.min_chunk_bytes int
+internal/content.Capabilities budgets.mp4_request_deadline_seconds int
+internal/content.Capabilities budgets.request_deadline_seconds int
 internal/content.Capabilities consumption_state string
 internal/content.Capabilities default_representation string
 internal/content.Capabilities max_result_bytes int
@@ -1072,6 +1087,10 @@ internal/content.Result audio_range.stopped_at_gap bool
 internal/content.Result breaks []Break ,omitempty
 internal/content.Result breaks[].kind string
 internal/content.Result breaks[].offset int
+internal/content.Result budget *BudgetDetail ,omitempty
+internal/content.Result budget.budget string
+internal/content.Result budget.limit int64
+internal/content.Result budget.observed int64
 internal/content.Result catalog_id string ,omitempty
 internal/content.Result continuation string ,omitempty
 internal/content.Result coverage *Coverage ,omitempty
@@ -1486,6 +1505,17 @@ internal/content.Result range_end.schema_version int
 internal/content.Result range_end.start int
 internal/content.Result range_end.unit int
 internal/content.Result range_status string ,omitempty
+internal/content.Result ranges []Locator ,omitempty
+internal/content.Result ranges[].asset_id string
+internal/content.Result ranges[].end int
+internal/content.Result ranges[].extractor string
+internal/content.Result ranges[].member string ,omitempty
+internal/content.Result ranges[].offset_unit string ,omitempty
+internal/content.Result ranges[].page_label string ,omitempty
+internal/content.Result ranges[].representation_id string
+internal/content.Result ranges[].schema_version int
+internal/content.Result ranges[].start int
+internal/content.Result ranges[].unit int
 internal/content.Result representation string ,omitempty
 internal/content.Result representation_id string ,omitempty
 internal/content.Result resource *ResourceData ,omitempty
@@ -1513,7 +1543,10 @@ internal/content.Result units[].parts int ,omitempty
 internal/content.Result units[].text_bytes int
 internal/content.Result unsupported_units []int ,omitempty
 internal/content.cursor asset_id string
+internal/content.cursor cross_units bool ,omitempty
+internal/content.cursor end_at string ,omitempty
 internal/content.cursor extractor string
+internal/content.cursor max_bytes int ,omitempty
 internal/content.cursor member string ,omitempty
 internal/content.cursor member_sha256 string ,omitempty
 internal/content.cursor offset int
@@ -1843,6 +1876,7 @@ internal/library.Catalog assets[].health.checks.access_restrictions []string ,om
 internal/library.Catalog assets[].health.checks.conformance string
 internal/library.Catalog assets[].health.checks.content_review string
 internal/library.Catalog assets[].health.checks.epub *EPUBFacts ,omitempty
+internal/library.Catalog assets[].health.checks.epub.content_readability string ,omitempty
 internal/library.Catalog assets[].health.checks.epub.expanded_bytes uint64
 internal/library.Catalog assets[].health.checks.epub.identifiers []EPUBIdentifier
 internal/library.Catalog assets[].health.checks.epub.identifiers[].package_unique bool ,omitempty
@@ -2135,6 +2169,7 @@ internal/library.ImportResult applied bool
 internal/library.ImportResult apply_requested bool ,omitempty
 internal/library.ImportResult asset_id string ,omitempty
 internal/library.ImportResult bytes int64 ,omitempty
+internal/library.ImportResult content_readability string ,omitempty
 internal/library.ImportResult durability string
 internal/library.ImportResult findings []string
 internal/library.ImportResult format string ,omitempty
@@ -2259,6 +2294,7 @@ internal/library.IngestResult items[].import.applied bool
 internal/library.IngestResult items[].import.apply_requested bool ,omitempty
 internal/library.IngestResult items[].import.asset_id string ,omitempty
 internal/library.IngestResult items[].import.bytes int64 ,omitempty
+internal/library.IngestResult items[].import.content_readability string ,omitempty
 internal/library.IngestResult items[].import.durability string
 internal/library.IngestResult items[].import.findings []string
 internal/library.IngestResult items[].import.format string ,omitempty
@@ -2457,6 +2493,7 @@ internal/library.Page assets[].health.checks.access_restrictions []string ,omite
 internal/library.Page assets[].health.checks.conformance string
 internal/library.Page assets[].health.checks.content_review string
 internal/library.Page assets[].health.checks.epub *EPUBFacts ,omitempty
+internal/library.Page assets[].health.checks.epub.content_readability string ,omitempty
 internal/library.Page assets[].health.checks.epub.expanded_bytes uint64
 internal/library.Page assets[].health.checks.epub.identifiers []EPUBIdentifier
 internal/library.Page assets[].health.checks.epub.identifiers[].package_unique bool ,omitempty
@@ -2875,6 +2912,18 @@ internal/library.purgeManifest library_id string
 internal/library.purgeManifest plan_digest string
 internal/library.purgeManifest schema_version int
 internal/mcpserver.Capabilities content content.Capabilities
+internal/mcpserver.Capabilities content.budgets *ExtractionBudgets ,omitempty
+internal/mcpserver.Capabilities content.budgets.max_chunk_bytes int
+internal/mcpserver.Capabilities content.budgets.max_epub_units int
+internal/mcpserver.Capabilities content.budgets.max_input_bytes int64
+internal/mcpserver.Capabilities content.budgets.max_managed_input_bytes int64
+internal/mcpserver.Capabilities content.budgets.max_request_unit int
+internal/mcpserver.Capabilities content.budgets.max_result_bytes int
+internal/mcpserver.Capabilities content.budgets.max_structured_parts int
+internal/mcpserver.Capabilities content.budgets.max_total_text_bytes int
+internal/mcpserver.Capabilities content.budgets.min_chunk_bytes int
+internal/mcpserver.Capabilities content.budgets.mp4_request_deadline_seconds int
+internal/mcpserver.Capabilities content.budgets.request_deadline_seconds int
 internal/mcpserver.Capabilities content.consumption_state string
 internal/mcpserver.Capabilities content.default_representation string
 internal/mcpserver.Capabilities content.max_result_bytes int

@@ -121,6 +121,9 @@ type ImportResult struct {
 	// RecoveredRescan reports completion of an earlier operation, separately
 	// from whether this import was applied or refused.
 	RecoveredRescan bool `json:"recovered_rescan,omitempty"`
+	// ContentReadability is non-empty when an EPUB exceeds a content-retrieval
+	// budget so preview and apply callers see it before attempting content read.
+	ContentReadability string `json:"content_readability,omitempty"`
 }
 
 type selected struct {
@@ -703,6 +706,9 @@ func fillReport(result *ImportResult, report assessment.Report) {
 		result.AssetID = "sha256:" + report.SHA256
 	}
 	result.Antivirus = report.Antivirus.Status
+	if report.Checks.EPUB != nil && report.Checks.EPUB.ContentReadability != "" {
+		result.ContentReadability = report.Checks.EPUB.ContentReadability
+	}
 	if report.Findings != nil {
 		result.Findings = append([]string{}, report.Findings...)
 	}

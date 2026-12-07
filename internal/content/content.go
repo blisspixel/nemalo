@@ -34,7 +34,7 @@ var requestDeadline = 15 * time.Second
 
 const maxManagedInput = 256 << 20
 const maxText = 8 << 20
-const maxUnits = 512
+const maxUnits = MaxEPUBUnits
 
 // maxRequestUnit bounds a requested unit: an EPUB reading-order document or a
 // zero-based PDF physical page index.
@@ -76,6 +76,18 @@ type Request struct {
 	// Evidence is opt-in application-service augmentation of a managed read.
 	Evidence          bool
 	EvidenceReference string
+	// UnitsMode controls whether a read returns all units ("", "all"), only
+	// the unit(s) covered by the read ("selected"), or omits units ("none").
+	UnitsMode string
+	// CrossUnits allows one text read to continue across consecutive readable
+	// units up to MaxBytes. Unsupported units still stop the chunk explicitly.
+	CrossUnits bool
+	// EndAt optionally adjusts a mid-unit chunk end ("break" stops at the last
+	// structural break or whitespace boundary that fits).
+	EndAt string
+	// MaxBytesExplicit records whether the caller explicitly specified MaxBytes,
+	// so cursor-only continuations can keep the size carried in the cursor.
+	MaxBytesExplicit bool
 }
 
 func (r Request) Validate() error {
@@ -128,6 +140,18 @@ func (r Request) Validate() error {
 	if r.Label != "" && (len(r.Label) > maxNavLabel || !utf8.ValidString(r.Label) || r.Representation != "epub-page-list/1" || r.Cursor != "" || r.UnitsOnly || r.Unit != 0) {
 		return errors.New("label is valid UTF-8 of at most 256 bytes and applies only to an epub-page-list/1 read, without a cursor or unit")
 	}
+	if r.UnitsMode != "" && r.UnitsMode != "all" && r.UnitsMode != "selected" && r.UnitsMode != "none" {
+		return errors.New("units mode must be all, selected, or none")
+	}
+	if r.UnitsOnly && r.UnitsMode != "" && r.UnitsMode != "all" {
+		return errors.New("units mode applies only to reads, not units listings")
+	}
+	if r.EndAt != "" && r.EndAt != "break" {
+		return errors.New("end-at must be break")
+	}
+	if r.CrossUnits && (r.UnitsOnly || r.Find != "" || r.Resource || r.Part != "" || r.Navigation != "" || r.Label != "" || (r.Representation != "" && r.Representation != "epub-text/2" && r.Representation != "epub-text/1" && r.Representation != "pdf-text/1")) {
+		return errors.New("cross-units applies only to epub-text/2, epub-text/1, or pdf-text/1 reads")
+	}
 	return nil
 }
 
@@ -176,6 +200,8 @@ type Result struct {
 	Units            []Unit        `json:"units,omitempty"`
 	Text             string        `json:"text,omitempty"`
 	Locator          *Locator      `json:"locator,omitempty"`
+	Ranges           []Locator     `json:"ranges,omitempty"`
+	Budget           *BudgetDetail `json:"budget,omitempty"`
 	Continuation     string        `json:"continuation,omitempty"`
 	EndOfUnit        bool          `json:"end_of_unit"`
 	EndOfSource      bool          `json:"end_of_source"`
@@ -223,6 +249,9 @@ type cursor struct {
 	Part             string `json:"part,omitempty"`
 	Member           string `json:"member,omitempty"`
 	MemberSHA256     string `json:"member_sha256,omitempty"`
+	MaxBytes         int    `json:"max_bytes,omitempty"`
+	CrossUnits       bool   `json:"cross_units,omitempty"`
+	EndAt            string `json:"end_at,omitempty"`
 }
 
 func parseCursor(token string) (cursor, error) {
@@ -235,7 +264,7 @@ func parseCursor(token string) (cursor, error) {
 		return c, err
 	}
 	canonical, err := json.Marshal(c)
-	if err != nil || !bytes.Equal(b, canonical) || base64.RawURLEncoding.EncodeToString(b) != token || c.SchemaVersion != 1 || c.Unit < 0 || c.Unit >= maxRequestUnit || c.Offset < 0 || c.Offset > maxText {
+	if err != nil || !bytes.Equal(b, canonical) || base64.RawURLEncoding.EncodeToString(b) != token || c.SchemaVersion != 1 || c.Unit < 0 || c.Unit >= maxRequestUnit || c.Offset < 0 || c.Offset > maxText || (c.MaxBytes != 0 && (c.MaxBytes < 4 || c.MaxBytes > 65536)) || (c.EndAt != "" && c.EndAt != "break") {
 		return c, errors.New("invalid continuation schema or fields")
 	}
 	return c, nil
@@ -266,8 +295,13 @@ func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (resul
 	// Failed or cancelled retrieval must not leak a usable-looking partial result.
 	defer func() {
 		if err != nil {
+			var be *budgetError
+			if errors.As(err, &be) {
+				d := be.detail
+				result.Budget = &d
+			}
 			err = diagnosticError{err}
-			result.Text, result.Continuation, result.Locator = "", "", nil
+			result.Text, result.Continuation, result.Locator, result.Ranges = "", "", nil, nil
 			result.Units = nil
 			result.Parts, result.Coverage, result.Resource, result.Gaps = nil, nil, nil, nil
 			result.Audio, result.AudioRange, result.Matches, result.MP4 = nil, nil, nil, nil
@@ -368,6 +402,7 @@ func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (resul
 			return result, errors.New("continuation belongs to another asset or extractor")
 		}
 		req.Unit, req.Offset = continuation.Unit, continuation.Offset
+		applyCursorOptions(&req, continuation)
 	}
 	data, err := resolveSource(ctx, req, &result)
 	if err != nil {
@@ -383,10 +418,13 @@ func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (resul
 	packagePath := ""
 	checks, err := assessment.VisitEPUB(ctx, bytes.NewReader(data), int64(len(data)), func(d assessment.EPUBDocument) error {
 		if len(units) >= maxUnits {
-			return errBudget
+			return newBudgetError("units", maxUnits, int64(len(units)+1))
 		}
-		if len(d.Package) > 4096 || len(d.Path) > 4096 {
-			return errBudget
+		if len(d.Package) > 4096 {
+			return newBudgetError("package_path_bytes", 4096, int64(len(d.Package)))
+		}
+		if len(d.Path) > 4096 {
+			return newBudgetError("member_path_bytes", 4096, int64(len(d.Path)))
 		}
 		if d.Index != len(units) {
 			return errUnsupported
@@ -460,25 +498,55 @@ func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (resul
 			result.Status = "unsupported_extraction"
 			return result, errUnsupported
 		}
-		text := texts[req.Unit]
-		end := min(len(text), req.Offset+req.MaxBytes)
-		for end < len(text) && !utf8.RuneStart(text[end]) {
-			end--
+		var buf strings.Builder
+		var ranges []Locator
+		lastUnit, lastEnd := req.Unit, req.Offset
+		uOff := req.Offset
+		for u := req.Unit; u < len(texts); u++ {
+			if u > req.Unit {
+				if !req.CrossUnits || units[u].Extraction != "supported_plain_text" {
+					break
+				}
+			}
+			rem := req.MaxBytes - buf.Len()
+			if rem <= 0 {
+				break
+			}
+			text := texts[u]
+			end := utf8Bound(text, uOff, rem)
+			if req.EndAt == "break" && end < len(text) {
+				end = trimEndAtBreak(text, nil, uOff, end)
+			}
+			if u > req.Unit && end == uOff && len(text) > 0 {
+				break
+			}
+			buf.WriteString(text[uOff:end])
+			ranges = append(ranges, Locator{SchemaVersion: 1, AssetID: req.AssetID, Extractor: Extractor, RepresentationID: result.RepresentationID, Unit: u, Start: uOff, End: end})
+			lastUnit, lastEnd = u, end
+			uOff = 0
+			if end < len(text) || !req.CrossUnits {
+				break
+			}
 		}
-		result.Text = text[req.Offset:end]
-		result.Locator = &Locator{SchemaVersion: 1, AssetID: req.AssetID, Extractor: Extractor, RepresentationID: result.RepresentationID, Unit: req.Unit, Start: req.Offset, End: end}
-		result.EndOfUnit, result.EndOfSource = end == len(text), end == len(text) && req.Unit == len(texts)-1
+		result.Text = buf.String()
+		firstLoc := ranges[0]
+		result.Locator = &firstLoc
+		if req.CrossUnits {
+			result.Ranges = ranges
+		}
+		result.EndOfUnit, result.EndOfSource = lastEnd == len(texts[lastUnit]), lastEnd == len(texts[lastUnit]) && lastUnit == len(texts)-1
 		result.Status = "complete_range"
 		if !result.EndOfUnit {
 			result.Status = "partial_range"
 		}
 		if !result.EndOfSource {
-			nextUnit, nextOffset := req.Unit, end
+			nextUnit, nextOffset := lastUnit, lastEnd
 			if result.EndOfUnit {
-				nextUnit, nextOffset = req.Unit+1, 0
+				nextUnit, nextOffset = lastUnit+1, 0
 			}
-			result.Continuation = encodeCursor(cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: Extractor, RepresentationID: result.RepresentationID, Unit: nextUnit, Offset: nextOffset})
+			result.Continuation = encodeCursor(cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: Extractor, RepresentationID: result.RepresentationID, Unit: nextUnit, Offset: nextOffset, MaxBytes: req.MaxBytes, CrossUnits: req.CrossUnits, EndAt: req.EndAt})
 		}
+		applyUnitsMode(&result, req.UnitsMode, req.Unit, lastUnit)
 	}
 	encoded, err := json.Marshal(result)
 	if err != nil {
@@ -486,7 +554,7 @@ func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (resul
 	}
 	if len(encoded) > 1<<20 {
 		result.Status = "budget_exceeded"
-		return result, errBudget
+		return result, newBudgetError("result_bytes", 1<<20, int64(len(encoded)))
 	}
 	if err = ctx.Err(); err != nil {
 		result.Status = "cancelled"

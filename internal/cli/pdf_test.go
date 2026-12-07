@@ -48,7 +48,7 @@ func TestContentReadsAndLocatesPDFPages(t *testing.T) {
 	if code, out := run(append([]string{"content", "units"}, common...)...); code != 0 || !strings.Contains(out, "Pages: 3") || !strings.Contains(out, "label i ") || !strings.Contains(out, "label 2 ") {
 		t.Fatal("units", code, out)
 	}
-	if code, out := run(append([]string{"content", "read"}, append(common, "--unit", "1")...)...); code != 0 || !strings.Contains(out, "Page index 1 (zero-based) | printed label 1 |") || !strings.Contains(out, "The method is described here.") || !strings.Contains(out, "Continue with: --cursor") {
+	if code, out := run(append([]string{"content", "read"}, append(common, "--unit", "1")...)...); code != 0 || !strings.Contains(out, "Page index 1 (zero-based) | printed label 1 |") || !strings.Contains(out, "The method is described here.") || !strings.Contains(out, "Continue with: nemalo content read ") || !strings.Contains(out, "--cursor ") {
 		t.Fatal("read", code, out)
 	}
 	code, out = run(append([]string{"content", "locate"}, append(common, "--text", "method")...)...)

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -70,6 +71,7 @@ func getTextV2(ctx context.Context, req Request, result Result) (Result, error) 
 			return result, errors.New("continuation belongs to another asset, extractor, or representation")
 		}
 		req.Unit, req.Offset = c.Unit, c.Offset
+		applyCursorOptions(&req, c)
 	}
 	documents, _, err := loadEPUBText(ctx, req, &result)
 	if err != nil {
@@ -163,7 +165,7 @@ func viewTextV2(documents []document) (textV2View, error) {
 		return v, err
 	}
 	if len(encoded) > 32<<20 {
-		return v, errBudget
+		return v, newBudgetError("encoded_representation_bytes", 32<<20, int64(len(encoded)))
 	}
 	hash := sha256.Sum256(encoded)
 	v.id = "sha256:" + hex.EncodeToString(hash[:])
@@ -184,37 +186,71 @@ func readTextV2Range(ctx context.Context, req Request, result Result, v textV2Vi
 		result.Status = "unsupported_extraction"
 		return result, errUnsupported
 	}
-	text := texts[unit]
-	end := min(len(text), offset+req.MaxBytes)
-	for end < len(text) && !utf8.RuneStart(text[end]) {
-		end--
-	}
-	result.Text = text[offset:end]
-	result.Locator = &Locator{SchemaVersion: 1, AssetID: req.AssetID, Extractor: TextExtractorV2, RepresentationID: v.id, Unit: unit, Start: offset, End: end, Member: units[unit].Member, OffsetUnit: "utf8_bytes"}
-	result.EndOfUnit, result.EndOfSource = end == len(text), end == len(text) && unit == len(texts)-1
-	result.Status = "complete_range"
-	result.Breaks = rangeBreaks(text, v.documents[unit].breaks, offset, end)
+	var buf strings.Builder
+	var ranges []Locator
+	result.Gaps = []Gap{}
+	result.Breaks = []Break{}
 	result.Coverage = &Coverage{Text: "complete_selected_range", KnownGaps: []string{}, ReferencedOutsideRange: []string{}, Unknown: []string{"CSS visibility, rendered layout, accessibility quality, and semantic completeness are not established."}}
+	lastUnit, lastEnd := unit, offset
+	uOff := offset
+	for u := unit; u < len(texts); u++ {
+		if u > unit {
+			if !req.CrossUnits || units[u].Extraction == "unsupported_document" {
+				break
+			}
+		}
+		rem := req.MaxBytes - buf.Len()
+		if rem <= 0 {
+			break
+		}
+		text := texts[u]
+		end := utf8Bound(text, uOff, rem)
+		if req.EndAt == "break" && end < len(text) {
+			end = trimEndAtBreak(text, v.documents[u].breaks, uOff, end)
+		}
+		if u > unit && end == uOff && len(text) > 0 {
+			break
+		}
+		buf.WriteString(text[uOff:end])
+		ranges = append(ranges, Locator{SchemaVersion: 1, AssetID: req.AssetID, Extractor: TextExtractorV2, RepresentationID: v.id, Unit: u, Start: uOff, End: end, Member: units[u].Member, OffsetUnit: "utf8_bytes"})
+		result.Breaks = append(result.Breaks, rangeBreaks(text, v.documents[u].breaks, uOff, end)...)
+		unitEnd := end == len(text)
+		// A zero-width gap belongs to the range that starts at its offset, or to the
+		// final range of the unit, so consecutive ranges disclose each gap exactly once.
+		for _, g := range gaps[u] {
+			if (g.Offset >= uOff && g.Offset < end) || (g.Offset == end && unitEnd) {
+				result.Gaps = append(result.Gaps, g)
+				result.Coverage.KnownGaps = append(result.Coverage.KnownGaps, g.Part)
+			}
+		}
+		lastUnit, lastEnd = u, end
+		uOff = 0
+		if !unitEnd || !req.CrossUnits {
+			break
+		}
+	}
+	result.Text = buf.String()
+	firstLoc := ranges[0]
+	result.Locator = &firstLoc
+	if req.CrossUnits {
+		result.Ranges = ranges
+	}
+	result.EndOfUnit, result.EndOfSource = lastEnd == len(texts[lastUnit]), lastEnd == len(texts[lastUnit]) && lastUnit == len(texts)-1
+	result.Status = "complete_range"
 	if !result.EndOfUnit {
 		result.Status = "partial_range"
 		result.Coverage.Text = "bounded_selected_range"
 	}
-	// A zero-width gap belongs to the range that starts at its offset, or to the
-	// final range of the unit, so consecutive ranges disclose each gap exactly once.
-	result.Gaps = []Gap{}
-	for _, g := range gaps[unit] {
-		if (g.Offset >= offset && g.Offset < end) || (g.Offset == end && result.EndOfUnit) {
-			result.Gaps = append(result.Gaps, g)
-			result.Coverage.KnownGaps = append(result.Coverage.KnownGaps, g.Part)
-			result.Coverage.Text = "known_extraction_gaps"
-		}
+	if len(result.Coverage.KnownGaps) > 0 {
+		result.Coverage.Text = "known_extraction_gaps"
 	}
 	if !result.EndOfSource {
-		nextUnit, nextOffset := unit, end
+		nextUnit, nextOffset := lastUnit, lastEnd
 		if result.EndOfUnit {
-			nextUnit, nextOffset = unit+1, 0
+			nextUnit, nextOffset = lastUnit+1, 0
 		}
-		result.Continuation = encodeCursor(cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: TextExtractorV2, RepresentationID: v.id, Unit: nextUnit, Offset: nextOffset, Representation: "epub-text/2"})
+		result.Continuation = encodeCursor(cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: TextExtractorV2, RepresentationID: v.id, Unit: nextUnit, Offset: nextOffset, Representation: "epub-text/2", MaxBytes: req.MaxBytes, CrossUnits: req.CrossUnits, EndAt: req.EndAt})
 	}
+	applyUnitsMode(&result, req.UnitsMode, unit, lastUnit)
 	return finishStructured(ctx, result)
 }
