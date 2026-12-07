@@ -394,7 +394,7 @@ func TestUnsupportedUnitsAreNeverSilentlySkipped(t *testing.T) {
 }
 
 func TestUnitBudgetAndNonEPUB(t *testing.T) {
-	bodies := make([]string, 513)
+	bodies := make([]string, maxUnits+1)
 	for i := range bodies {
 		bodies[i] = "Text"
 	}

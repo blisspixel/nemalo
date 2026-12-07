@@ -37,6 +37,7 @@ func getPDFText(ctx context.Context, req Request, result Result) (Result, error)
 			return result, errors.New("continuation belongs to another asset, extractor, or representation")
 		}
 		req.Unit, req.Offset = c.Unit, c.Offset
+		applyCursorOptions(&req, c)
 	}
 	data, err := resolveSource(ctx, req, &result)
 	if err != nil {
@@ -104,37 +105,68 @@ func getPDFText(ctx context.Context, req Request, result Result) (Result, error)
 		result.Status = "invalid_request"
 		return result, errors.New("page or UTF-8 byte offset is outside the extracted source")
 	}
-	text := texts[req.Unit]
-	end := min(len(text), req.Offset+req.MaxBytes)
-	for end < len(text) && !utf8.RuneStart(text[end]) {
-		end--
-	}
-	result.Text = text[req.Offset:end]
-	result.Locator = &Locator{SchemaVersion: 1, AssetID: req.AssetID, Extractor: pdftext.Extractor, RepresentationID: result.RepresentationID, Unit: req.Unit, Start: req.Offset, End: end, OffsetUnit: "utf8_bytes", PageLabel: units[req.Unit].PageLabel}
-	result.EndOfUnit, result.EndOfSource = end == len(text), end == len(text) && req.Unit == len(texts)-1
-	result.Status = "complete_range"
+	var buf strings.Builder
+	var ranges []Locator
+	result.Gaps = []Gap{}
 	result.Coverage = &Coverage{Text: "complete_selected_range", KnownGaps: []string{}, ReferencedOutsideRange: []string{}, Unknown: []string{"Column reading order, layout, and text inside images are not established."}}
+	lastUnit, lastEnd := req.Unit, req.Offset
+	uOff := req.Offset
+	for u := req.Unit; u < len(texts); u++ {
+		if u > req.Unit && !req.CrossUnits {
+			break
+		}
+		rem := req.MaxBytes - buf.Len()
+		if rem <= 0 {
+			break
+		}
+		text := texts[u]
+		end := utf8Bound(text, uOff, rem)
+		if req.EndAt == "break" && end < len(text) {
+			end = trimEndAtBreak(text, nil, uOff, end)
+		}
+		if u > req.Unit && end == uOff && len(text) > 0 {
+			break
+		}
+		buf.WriteString(text[uOff:end])
+		ranges = append(ranges, Locator{SchemaVersion: 1, AssetID: req.AssetID, Extractor: pdftext.Extractor, RepresentationID: result.RepresentationID, Unit: u, Start: uOff, End: end, OffsetUnit: "utf8_bytes", PageLabel: units[u].PageLabel})
+		unitEnd := end == len(text)
+		// As for EPUB, a zero-width gap belongs to the range that starts at its
+		// offset, or to the last range of the page, so each is disclosed once.
+		for _, g := range gaps[u] {
+			if (g.Offset >= uOff && g.Offset < end) || (g.Offset == end && unitEnd) {
+				result.Gaps = append(result.Gaps, g)
+				result.Coverage.KnownGaps = append(result.Coverage.KnownGaps, g.Part)
+			}
+		}
+		lastUnit, lastEnd = u, end
+		uOff = 0
+		if !unitEnd || !req.CrossUnits {
+			break
+		}
+	}
+	result.Text = buf.String()
+	firstLoc := ranges[0]
+	result.Locator = &firstLoc
+	if req.CrossUnits {
+		result.Ranges = ranges
+	}
+	result.EndOfUnit, result.EndOfSource = lastEnd == len(texts[lastUnit]), lastEnd == len(texts[lastUnit]) && lastUnit == len(texts)-1
+	result.Status = "complete_range"
 	if !result.EndOfUnit {
 		result.Status = "partial_range"
 		result.Coverage.Text = "bounded_selected_range"
 	}
-	// As for EPUB, a zero-width gap belongs to the range that starts at its
-	// offset, or to the last range of the page, so each is disclosed once.
-	result.Gaps = []Gap{}
-	for _, g := range gaps[req.Unit] {
-		if (g.Offset >= req.Offset && g.Offset < end) || (g.Offset == end && result.EndOfUnit) {
-			result.Gaps = append(result.Gaps, g)
-			result.Coverage.KnownGaps = append(result.Coverage.KnownGaps, g.Part)
-			result.Coverage.Text = "known_extraction_gaps"
-		}
+	if len(result.Coverage.KnownGaps) > 0 {
+		result.Coverage.Text = "known_extraction_gaps"
 	}
 	if !result.EndOfSource {
-		nextUnit, nextOffset := req.Unit, end
+		nextUnit, nextOffset := lastUnit, lastEnd
 		if result.EndOfUnit {
-			nextUnit, nextOffset = req.Unit+1, 0
+			nextUnit, nextOffset = lastUnit+1, 0
 		}
-		result.Continuation = encodeCursor(cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: pdftext.Extractor, RepresentationID: result.RepresentationID, Unit: nextUnit, Offset: nextOffset, Representation: "pdf-text/1"})
+		result.Continuation = encodeCursor(cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: pdftext.Extractor, RepresentationID: result.RepresentationID, Unit: nextUnit, Offset: nextOffset, Representation: "pdf-text/1", MaxBytes: req.MaxBytes, CrossUnits: req.CrossUnits, EndAt: req.EndAt})
 	}
+	applyUnitsMode(&result, req.UnitsMode, req.Unit, lastUnit)
 	return finishStructured(ctx, result)
 }
 

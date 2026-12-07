@@ -696,6 +696,9 @@ func classifyPassage(parent context.Context, got content.Result, err error) (out
 	case got.Status == "missing_asset" || errors.Is(err, os.ErrNotExist):
 		return "missing", "missing_asset", nil
 	case got.Status == "budget_exceeded" || errors.Is(err, context.DeadlineExceeded):
+		if got.Budget != nil {
+			return "budget", fmt.Sprintf("%s %d exceeds limit %d", got.Budget.Budget, got.Budget.Observed, got.Budget.Limit), nil
+		}
 		return "budget", "budget_exceeded", nil
 	case got.Status == "cancelled":
 		return "budget", "content_deadline", nil

@@ -145,6 +145,9 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 	flags.IntVar(&contentRequest.Offset, "text-offset", 0, "zero-based UTF-8 text byte offset")
 	flags.IntVar(&contentRequest.MaxBytes, "max-bytes", 4096, "maximum returned text or selected resource/audio bytes")
 	flags.StringVar(&contentRequest.Cursor, "cursor", "", "source-bound continuation token")
+	flags.StringVar(&contentRequest.UnitsMode, "units", "", "units manifest in read responses: all, selected, or none")
+	flags.BoolVar(&contentRequest.CrossUnits, "cross-units", false, "continue a text read across consecutive readable units up to --max-bytes")
+	flags.StringVar(&contentRequest.EndAt, "end-at", "", "adjust mid-unit chunk end: break stops at the last structural break or whitespace")
 	flags.StringVar(&contentRequest.Representation, "representation", "", "negotiated content representation; a continuation selects its own")
 	flags.StringVar(&contentRequest.Part, "part", "", "exact source part ID")
 	flags.StringVar(&contentRequest.Navigation, "navigation", "", "epub-nav/1 source: nav-doc or ncx")
@@ -180,13 +183,13 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 			}
 		} else if err != nil {
 			if started(data) {
-				if outputErr := printData(out, data); outputErr != nil {
+				if outputErr := printDataFor(out, data, contentRequest.Catalog, contentRequest.Root); outputErr != nil {
 					return 1
 				}
 			}
 			_, _ = fmt.Fprintf(errOut, "nemalo: %s\n", present.Error(err))
 		} else {
-			if encodeErr := printData(out, data); encodeErr != nil {
+			if encodeErr := printDataFor(out, data, contentRequest.Catalog, contentRequest.Root); encodeErr != nil {
 				return 1
 			}
 		}
@@ -392,6 +395,7 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		if action == "resource" {
 			contentRequest.Representation, contentRequest.Resource = "epub-structure/1", true
 		}
+		contentRequest.MaxBytesExplicit = visited(flags, "max-bytes")
 		if err := contentRequest.Validate(); err != nil {
 			return write(nil, err, 2)
 		}
@@ -434,6 +438,7 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 			return write(nil, fmt.Errorf("--rate must be %d through %d words per minute", reader.MinRate, reader.MaxRate), 2)
 		}
 		contentRequest.Catalog, contentRequest.Root = flags.Arg(0), *auditRoot
+		contentRequest.MaxBytesExplicit = visited(flags, "max-bytes")
 		if err := contentRequest.Validate(); err != nil {
 			return write(nil, err, 2)
 		}
@@ -787,8 +792,8 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 			data, err := service.ListBookmarks(ctx, lib)
 			return fail(data, err)
 		case "save":
-			if contentRequest.AssetID == "" || contentRequest.Representation == "" || *representationID == "" {
-				return write(nil, errors.New("use bookmark save LIBRARY --asset sha256:HASH --representation ID --representation-id sha256:HASH --unit N --text-offset N [--cursor TOKEN]"), 2)
+			if contentRequest.Cursor == "" && (contentRequest.AssetID == "" || contentRequest.Representation == "" || *representationID == "") {
+				return write(nil, errors.New("use bookmark save LIBRARY --asset sha256:HASH --cursor TOKEN (or --representation ID --representation-id sha256:HASH --unit N --text-offset N)"), 2)
 			}
 			data, err := service.SaveBookmark(ctx, app.BookmarkSave{
 				Library: lib, AssetID: contentRequest.AssetID, Representation: contentRequest.Representation,
@@ -1199,6 +1204,9 @@ func flagApplies(command, action, name string) bool {
 		if name == "max-bytes" || name == "cursor" {
 			return action != "units"
 		}
+		if name == "units" || name == "cross-units" || name == "end-at" {
+			return action == "read"
+		}
 		return (action == "read" || action == "source") && (name == "part" || name == "unit" || name == "text-offset") || (action == "read" && (name == "sample" || name == "packet" || name == "pcm-sample"))
 	}
 	if command == "library" {
@@ -1345,6 +1353,10 @@ func uninitializedHint(err error, directory string) string {
 }
 
 func printData(out io.Writer, data any) error {
+	return printDataFor(out, data, "", "")
+}
+
+func printDataFor(out io.Writer, data any, catalog, root string) error {
 	switch value := data.(type) {
 	case app.Doctor:
 		_, err := io.WriteString(out, present.Doctor(value))
@@ -1449,7 +1461,7 @@ func printData(out io.Writer, data any) error {
 		_, err := io.WriteString(out, present.Passages(value))
 		return err
 	case content.Result:
-		_, err := io.WriteString(out, present.ContentCommand(value))
+		_, err := io.WriteString(out, present.ContentCommandFor(value, catalog, root))
 		return err
 	case library.BookmarkState:
 		_, err := io.WriteString(out, present.Bookmarks(value))

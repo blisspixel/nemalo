@@ -593,6 +593,10 @@ type contentInput struct {
 	Label             string `json:"label,omitempty" jsonschema:"exact declared page label for an epub-page-list/1 read, such as iv; several markers with one label are listed as candidates"`
 	MaxBytes          int    `json:"max_bytes,omitempty" jsonschema:"bytes to return, 4-65536, default 4096"`
 	Cursor            string `json:"cursor,omitempty" jsonschema:"continuation or reference cursor exactly as returned; not combinable with unit or text_offset"`
+	Units             string `json:"units,omitempty" jsonschema:"units manifest in read responses: all (default), selected, or none"`
+	IncludeUnits      *bool  `json:"include_units,omitempty" jsonschema:"set false to omit the units manifest from read responses (same as units=none)"`
+	CrossUnits        bool   `json:"cross_units,omitempty" jsonschema:"continue a text read across consecutive readable units up to max_bytes"`
+	EndAt             string `json:"end_at,omitempty" jsonschema:"set to break to stop a mid-unit chunk at the last structural break or whitespace boundary that fits"`
 	Part              string `json:"part,omitempty" jsonschema:"exact structured part ID such as id:note-1; structured and source reads only"`
 	Sample            int64  `json:"sample,omitempty" jsonschema:"encoded sample where an mpeg-audio/1 read starts"`
 	Packet            *int   `json:"packet,omitempty" jsonschema:"zero-based original packet for an mp4-audio/2 read; not combinable with units, a cursor or another representation"`
@@ -680,7 +684,18 @@ func contentRequest(s scope, in contentInput, operation string) (content.Request
 	if err != nil {
 		return content.Request{}, err
 	}
-	req := content.Request{SchemaVersion: 1, Catalog: catalog, Root: root, AssetID: in.Asset, Unit: in.Unit, Offset: in.TextOffset, MaxBytes: defaultInt(in.MaxBytes, 4096), Cursor: in.Cursor, Representation: in.Representation, Part: in.Part, Sample: in.Sample, Packet: in.Packet, PCMSample: in.PCMSample, Navigation: in.Navigation, Label: in.Label, Evidence: in.Evidence, EvidenceReference: in.EvidenceReference}
+	unitsMode := in.Units
+	if in.IncludeUnits != nil {
+		mapped := "all"
+		if !*in.IncludeUnits {
+			mapped = "none"
+		}
+		if unitsMode != "" && unitsMode != mapped {
+			return content.Request{}, errors.New("units and include_units disagree")
+		}
+		unitsMode = mapped
+	}
+	req := content.Request{SchemaVersion: 1, Catalog: catalog, Root: root, AssetID: in.Asset, Unit: in.Unit, Offset: in.TextOffset, MaxBytes: defaultInt(in.MaxBytes, 4096), MaxBytesExplicit: in.MaxBytes > 0, Cursor: in.Cursor, Representation: in.Representation, Part: in.Part, Sample: in.Sample, Packet: in.Packet, PCMSample: in.PCMSample, Navigation: in.Navigation, Label: in.Label, Evidence: in.Evidence, EvidenceReference: in.EvidenceReference, UnitsMode: unitsMode, CrossUnits: in.CrossUnits, EndAt: in.EndAt}
 	switch operation {
 	case "decode_units", "decode_read":
 		if req.Representation != "" && req.Representation != content.PCMRepresentation {

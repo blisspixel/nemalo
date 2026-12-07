@@ -101,7 +101,7 @@ func TestContentCLIContract(t *testing.T) {
 		t.Fatal(code, out)
 	}
 	code, out, _ = execute(t, []string{"content", "read", catalog, "--root", root, "--asset", s.Catalog.Assets[0].ID, "--max-bytes", "4"}, nil)
-	if code != 0 || !strings.Contains(out, "Continue with: --cursor ") {
+	if code != 0 || !strings.Contains(out, "Continue with: nemalo content read ") || !strings.Contains(out, "--cursor ") {
 		t.Fatal(code, out)
 	}
 	code, out, _ = execute(t, []string{"content", "units", catalog, "--root", root, "--asset", s.Catalog.Assets[0].ID}, nil)

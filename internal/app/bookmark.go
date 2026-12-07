@@ -62,7 +62,33 @@ func (s Service) ImportBookmarks(ctx context.Context, directory, input string, r
 
 // SaveBookmark checks the location against the current bytes, then records it.
 // A mismatch writes nothing and does not substitute the representation id.
+// When Cursor is supplied without the four explicit fields, they are derived
+// from the cursor and re-checked against the current source bytes.
 func (s Service) SaveBookmark(ctx context.Context, request BookmarkSave) (library.Bookmark, error) {
+	if request.Cursor != "" {
+		assetID, rep, repID, unit, offset, err := content.DecodeBookmarkCursor(request.Cursor)
+		if err != nil {
+			return library.Bookmark{}, err
+		}
+		if request.AssetID == "" {
+			request.AssetID = assetID
+		} else if request.AssetID != assetID {
+			return library.Bookmark{}, errors.New("bookmark cursor belongs to a different asset")
+		}
+		if request.Representation == "" {
+			request.Representation = rep
+		} else if request.Representation != rep {
+			return library.Bookmark{}, errors.New("bookmark cursor belongs to a different representation")
+		}
+		if request.RepresentationID == "" {
+			request.RepresentationID = repID
+			if request.Unit == 0 && request.Offset == 0 {
+				request.Unit, request.Offset = unit, offset
+			}
+		} else if request.RepresentationID != repID {
+			return library.Bookmark{}, errors.New("bookmark cursor representation identity does not match --representation-id")
+		}
+	}
 	if !readingRepresentation(request.Representation) {
 		return library.Bookmark{}, errors.New("this representation cannot be saved as a bookmark")
 	}

@@ -17,6 +17,9 @@ import (
 func Content(r content.Result) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Source access: %s\n", words(r.Status))
+	if r.Budget != nil {
+		fmt.Fprintf(&b, "Budget exceeded: %s %d exceeds limit %d\n", words(r.Budget.Budget), r.Budget.Observed, r.Budget.Limit)
+	}
 	field(&b, "Asset", Line(r.AssetID))
 	field(&b, "Representation", Line(r.Representation))
 	if e := r.Evidence; e != nil {
@@ -37,7 +40,14 @@ func Content(r content.Result) string {
 	if r.Representation == "epub-page-list/1" {
 		writePages(&b, r)
 	}
-	if r.Locator != nil {
+	if len(r.Ranges) > 1 {
+		first, last := r.Ranges[0], r.Ranges[len(r.Ranges)-1]
+		if r.Representation == "pdf-text/1" {
+			fmt.Fprintf(&b, "Pages %d..%d (%d ranges, %d bytes, %s)\n", first.Unit, last.Unit, len(r.Ranges), len(r.Text), words(offsetUnit(&first)))
+		} else {
+			fmt.Fprintf(&b, "Units %d..%d (%d ranges, %d bytes, %s)\n", first.Unit, last.Unit, len(r.Ranges), len(r.Text), words(offsetUnit(&first)))
+		}
+	} else if r.Locator != nil {
 		if r.Representation == "pdf-text/1" {
 			fmt.Fprintf(&b, "Page index %d (zero-based) | printed label %s | bytes %d..%d (%s)\n", r.Locator.Unit, pageLabel(r.Locator.PageLabel), r.Locator.Start, r.Locator.End, words(offsetUnit(r.Locator)))
 		} else if r.Representation == content.MP4PacketRepresentation {
@@ -157,8 +167,24 @@ func Content(r content.Result) string {
 
 // ContentCommand adds what a command-line caller needs to continue explicitly.
 func ContentCommand(r content.Result) string {
+	return ContentCommandFor(r, "", "")
+}
+
+// ContentCommandFor prints a runnable continuation command when catalog, root,
+// and asset are known, falling back to --cursor TOKEN when called without paths.
+func ContentCommandFor(r content.Result, catalog, root string) string {
 	s := Content(r)
 	if r.Continuation != "" {
+		if catalog != "" && root != "" && r.AssetID != "" {
+			args := []string{"nemalo", "content", "read", catalog, "--root", root, "--asset", r.AssetID, "--cursor", r.Continuation}
+			if r.Representation == content.PCMRepresentation {
+				args = append(args, "--representation", content.PCMRepresentation, "--decode")
+			}
+			if c := command(args...); c != "" {
+				s += "Continue with: " + c + "\n"
+				return s
+			}
+		}
 		s += fmt.Sprintf("Continue with: --cursor %s\n", r.Continuation)
 	}
 	return s

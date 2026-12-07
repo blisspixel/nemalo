@@ -131,6 +131,7 @@ func Import(r library.ImportResult) string {
 		}
 	}
 	field(&b, "Antivirus", words(r.Antivirus))
+	field(&b, "Readable through content", Line(r.ContentReadability))
 	notes(&b, "Finding", r.Findings)
 	notes(&b, "Limitation", r.Limitations)
 	field(&b, "Durability", words(r.Durability))

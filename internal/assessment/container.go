@@ -27,6 +27,10 @@ import (
 
 var ErrLimit = errors.New("container inspection limit exceeded")
 
+// MaxContentEPUBUnits is the reading-order document ceiling enforced by
+// content retrieval. Kept in sync with content.MaxEPUBUnits.
+const MaxContentEPUBUnits = 2048
+
 type Checks struct {
 	Signature          string     `json:"signature"`
 	ZIPCRC             string     `json:"zip_crc"`
@@ -86,6 +90,9 @@ type EPUBFacts struct {
 	// ObfuscatedFonts are font members scrambled with the IDPF or Adobe font
 	// obfuscation algorithm. That is not DRM; the text is unaffected.
 	ObfuscatedFonts []string `json:"obfuscated_fonts,omitempty"`
+	// ContentReadability is non-empty when an EPUB exceeds a content-retrieval
+	// budget even though its container checks passed.
+	ContentReadability string `json:"content_readability,omitempty"`
 }
 
 // EPUBIdentifier is one package identifier string. It is not a work, edition,
@@ -541,6 +548,9 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 	}
 	if c.EPUB.TextCharacters == 0 {
 		c.Warnings = append(c.Warnings, "no measured body text in HTML reading order; may be image-based or unsupported")
+	}
+	if c.EPUB.ReadingOrderDocuments > MaxContentEPUBUnits {
+		c.EPUB.ContentReadability = fmt.Sprintf("no (%d reading-order documents > %d limit)", c.EPUB.ReadingOrderDocuments, MaxContentEPUBUnits)
 	}
 	c.EPUBPackage = "container_manifest_spine_checked"
 	c.ContentReview = "limited_token_indicators_only"

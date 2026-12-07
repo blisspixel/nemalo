@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net/url"
 	"path"
@@ -95,6 +94,7 @@ func getStructured(ctx context.Context, req Request, result Result) (Result, err
 			return result, errors.New("reference belongs to another asset or representation")
 		}
 		req.Unit, req.Offset, req.Part = c.Unit, c.Offset, c.Part
+		applyCursorOptions(&req, c)
 	}
 	if req.Resource && (req.Cursor == "" || c.Member == "") {
 		result.Status = "invalid_request"
@@ -177,8 +177,17 @@ func loadDocuments(ctx context.Context, req Request, c cursor, data []byte, tole
 	totalText, totalParts := 0, 0
 	packagePath := ""
 	visit := func(source assessment.EPUBDocument) error {
-		if len(documents) >= maxUnits || len(source.Path) > 4096 || len(source.Package) > 4096 || len(source.Data) > maxText {
-			return errBudget
+		if len(documents) >= maxUnits {
+			return newBudgetError("units", maxUnits, int64(len(documents)+1))
+		}
+		if len(source.Path) > 4096 {
+			return newBudgetError("member_path_bytes", 4096, int64(len(source.Path)))
+		}
+		if len(source.Package) > 4096 {
+			return newBudgetError("package_path_bytes", 4096, int64(len(source.Package)))
+		}
+		if len(source.Data) > maxText {
+			return newBudgetError("document_bytes", maxText, int64(len(source.Data)))
 		}
 		if source.Index != len(documents) || (packagePath != "" && source.Package != packagePath) {
 			return errUnsupported
@@ -205,8 +214,8 @@ func loadDocuments(ctx context.Context, req Request, c cursor, data []byte, tole
 		}
 		totalText += len(d.text)
 		totalParts += len(d.parts)
-		if totalParts > 16384 {
-			return fmt.Errorf("%w: more than 16384 parts in this EPUB", errBudget)
+		if totalParts > maxStructuredParts {
+			return newBudgetError("parts", maxStructuredParts, int64(totalParts))
 		}
 		d.unit.Index, d.unit.Kind, d.unit.Package, d.unit.Member, d.unit.Linear, d.unit.TextBytes = source.Index, "epub_reading_order_document", source.Package, source.Path, linear, len(d.text)
 		d.unit.Parts = len(d.parts)
@@ -338,7 +347,7 @@ func readStructuredRange(ctx context.Context, req Request, result Result, d docu
 	result.EndOfUnit = end == len(text)
 	result.EndOfSource = result.EndOfUnit && req.Unit == len(result.Units)-1
 	if end < limit || (!result.EndOfSource && req.Part == "") {
-		next := cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: structuredExtractor, RepresentationID: result.RepresentationID, Unit: req.Unit, Offset: end, Representation: req.Representation, Part: req.Part}
+		next := cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: structuredExtractor, RepresentationID: result.RepresentationID, Unit: req.Unit, Offset: end, Representation: req.Representation, Part: req.Part, MaxBytes: req.MaxBytes}
 		if end == limit {
 			next.Unit++
 			next.Offset = 0
@@ -382,6 +391,7 @@ func readStructuredRange(ctx context.Context, req Request, result Result, d docu
 			}
 		}
 	}
+	applyUnitsMode(&result, req.UnitsMode, req.Unit, req.Unit)
 	return finishStructured(ctx, result)
 }
 
@@ -396,7 +406,7 @@ func finishStructured(ctx context.Context, result Result) (Result, error) {
 	}
 	if len(b) > 1<<20 {
 		result.Status = "budget_exceeded"
-		return result, errBudget
+		return result, newBudgetError("result_bytes", 1<<20, int64(len(b)))
 	}
 	return result, nil
 }

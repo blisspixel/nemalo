@@ -17,6 +17,7 @@ func Health(r assessment.Report) string {
 	field(&b, "Antivirus", words(r.Antivirus.Status))
 	if e := r.Checks.EPUB; e != nil {
 		fmt.Fprintf(&b, "EPUB: %d reading-order HTML documents, %d images, %d non-whitespace body text characters, %d expanded bytes\nPages: unknown (EPUB has no universal fixed page count)\n", e.ReadingOrderDocuments, e.Images, e.TextCharacters, e.ExpandedBytes)
+		field(&b, "Readable through content", Line(e.ContentReadability))
 		field(&b, "Title", list(e.Titles))
 		field(&b, "Language", list(e.Languages))
 	}
