@@ -44,6 +44,8 @@ type RescanResult struct {
 	Promoted      int          `json:"promoted"`
 	Detections    int          `json:"detections"`
 	Incomplete    int          `json:"incomplete"`
+	Recorded      int          `json:"recorded,omitempty"`
+	Remaining     int          `json:"remaining,omitempty"`
 	Limitations   []string     `json:"limitations"`
 }
 
@@ -79,8 +81,6 @@ func Rescan(ctx context.Context, request RescanRequest) (result RescanResult, er
 		return result, errors.New("library rescan requires an initialized library; run library init on this explicit directory")
 	}
 	result.LibraryID = state.LibraryID
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
-	defer cancel()
 	store, err := safeio.OpenRoot(root)
 	if err != nil {
 		return result, err
@@ -142,25 +142,45 @@ func Rescan(ctx context.Context, request RescanRequest) (result RescanResult, er
 		result.Applied = request.Apply
 		return result, nil
 	}
-	reports, errs := assessment.CheckManyInRoot(ctx, store, names, options, request.Scanner)
-	for i, h := range candidates {
+	scanCtx, cancel := context.WithTimeout(ctx, rescanDeadline(candidates))
+	defer cancel()
+	// Record each batch as soon as it finishes so a later deadline expiry or
+	// cancellation preserves every completed batch instead of discarding it.
+	var recordErr error
+	recordErr = assessment.CheckManyInRootBatches(scanCtx, store, names, options, request.Scanner, func(i int, raw assessment.Report, checkErr error) error {
+		h := candidates[i]
 		item := RescanItem{AssetID: h.ID, Path: h.Path, Format: h.Format, Before: h.Status, BeforeReason: h.Reason}
-		report := normalizeFormat(reports[i], names[i])
+		if (checkErr != nil && (errors.Is(checkErr, context.DeadlineExceeded) || errors.Is(checkErr, context.Canceled))) ||
+			(scanCtx.Err() != nil && raw.Antivirus.Status != "no_detections_reported" && raw.Antivirus.Status != "findings") {
+			cause := checkErr
+			if cause == nil {
+				cause = scanCtx.Err()
+			}
+			item.Antivirus = raw.Antivirus.Status
+			item.Detail = "Rescan stopped before this holding finished: " + cause.Error() + ". Run library rescan again to continue."
+			result.Incomplete++
+			result.Remaining++
+			result.Scanned = append(result.Scanned, item)
+			return nil
+		}
+		report := normalizeFormat(raw, names[i])
 		item.Antivirus = report.Antivirus.Status
 		switch {
 		case report.SHA256 != h.SHA256 || report.Bytes != h.Bytes:
 			// Includes a missing or unreadable file. Audit reports it; rescan
 			// never records a status for bytes it did not scan.
 			item.Detail = "Stored bytes are missing or changed; run library audit. No status was recorded."
-			if errs[i] != nil {
-				item.Detail += " " + errs[i].Error()
+			if checkErr != nil {
+				item.Detail += " " + checkErr.Error()
 			}
 			result.Incomplete++
+			result.Remaining++
 		default:
 			status, reason, classErr := classify(report, true)
 			if classErr != nil {
 				item.Detail = classErr.Error()
 				result.Incomplete++
+				result.Remaining++
 				break
 			}
 			item.After, item.AfterReason = status, reason
@@ -173,17 +193,50 @@ func Rescan(ctx context.Context, request RescanRequest) (result RescanResult, er
 				item.Detail = "A scanner reported a detection. The stored file was left in place for review."
 			case report.Antivirus.Status != "no_detections_reported":
 				result.Incomplete++
+				result.Remaining++
 			}
 			if request.Apply && item.Changed {
-				if err = recordRescan(ctx, control, &events, h, status, reason); err != nil {
-					return result, err
+				// Use a fresh bounded write context so an expired scan deadline
+				// cannot discard results from a batch that already finished.
+				writeCtx, writeCancel := context.WithTimeout(context.WithoutCancel(scanCtx), 30*time.Second)
+				err := recordRescan(writeCtx, control, &events, h, status, reason)
+				writeCancel()
+				if err != nil {
+					return err
 				}
+				result.Recorded++
 			}
 		}
 		result.Scanned = append(result.Scanned, item)
+		return nil
+	})
+	if recordErr != nil {
+		return result, recordErr
 	}
 	result.Applied = request.Apply
+	if err := scanCtx.Err(); err != nil {
+		return result, err
+	}
 	return result, nil
+}
+
+// rescanDeadline derives a generous default deadline from candidate count and
+// total size (at least 30 minutes, scaled for large libraries, capped at 4 hours).
+// Any shorter caller deadline still applies through context.WithTimeout.
+func rescanDeadline(candidates []Holding) time.Duration {
+	var totalBytes int64
+	for _, h := range candidates {
+		totalBytes += max(h.Bytes, 0)
+	}
+	batches := (len(candidates) + 31) / 32
+	d := 2*time.Minute*time.Duration(batches) + time.Minute*time.Duration(totalBytes/(256<<20))
+	if d < 30*time.Minute {
+		d = 30 * time.Minute
+	}
+	if d > 4*time.Hour {
+		d = 4 * time.Hour
+	}
+	return d
 }
 
 // recordRescan journals one status change: intent, holding line, completion.

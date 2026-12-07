@@ -214,6 +214,9 @@ func Rescan(r library.RescanResult) string {
 	field(&b, "Library", Exact(r.Library))
 	field(&b, "Library ID", Line(r.LibraryID))
 	fmt.Fprintf(&b, "Scanned: %d | Promoted to checked: %d | Detections: %d | Incomplete: %d\n", len(r.Scanned), r.Promoted, r.Detections, r.Incomplete)
+	if r.Recorded > 0 || r.Remaining > 0 {
+		fmt.Fprintf(&b, "Recorded: %d | Remaining: %d\n", r.Recorded, r.Remaining)
+	}
 	for _, item := range r.Scanned {
 		after := statusWithReason(item.After, item.AfterReason)
 		if item.After == "" {

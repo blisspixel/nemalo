@@ -431,3 +431,77 @@ func TestPendingRescanMustDescribeItsHolding(t *testing.T) {
 		t.Fatal("a mismatched intent was written")
 	}
 }
+
+type blockingSecondBatchScan struct {
+	batches *[]int
+	calls   int
+}
+
+func (b *blockingSecondBatchScan) Scan(ctx context.Context, path string) scanner.Result {
+	return b.ScanMany(ctx, []string{path})[0]
+}
+
+func (b *blockingSecondBatchScan) ScanMany(ctx context.Context, files []string) []scanner.Result {
+	b.calls++
+	*b.batches = append(*b.batches, len(files))
+	out := make([]scanner.Result, len(files))
+	if b.calls == 2 {
+		<-ctx.Done()
+		for i := range out {
+			out[i] = scanner.Result{Status: "incomplete", ExitCode: -1}
+		}
+		return out
+	}
+	for i := range out {
+		out[i] = scanner.Result{Status: "no_detections_reported"}
+	}
+	return out
+}
+
+func TestRescanRecordsCompletedBatchBeforeDeadlineExpires(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	paragraphs := make([]string, 33)
+	for i := range paragraphs {
+		paragraphs[i] = "Holding " + strings.Repeat("a", i+1)
+	}
+	importUnscanned(t, root, paragraphs...)
+
+	var firstBatches []int
+	av := &blockingSecondBatchScan{batches: &firstBatches}
+	runCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	first, err := Rescan(runCtx, RescanRequest{Library: root, Apply: true, Scanner: av})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected deadline exceeded on second batch, got err=%v result=%+v", err, first)
+	}
+	if first.Promoted != 32 || first.Recorded != 32 || first.Incomplete != 1 || first.Remaining != 1 || !first.Applied {
+		t.Fatalf("expected 32 promoted/recorded and 1 incomplete/remaining, got %+v", first)
+	}
+	if len(firstBatches) != 2 || firstBatches[0] != 32 || firstBatches[1] != 1 {
+		t.Fatalf("unexpected batches: %v", firstBatches)
+	}
+	if state, err := LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
+		t.Fatalf("library not initialized after deadline expiry: %+v %v", state, err)
+	}
+	page, err := FindManaged(ctx, root, "", "all", "checked", 100, 0)
+	if err != nil || page.Total != 32 {
+		t.Fatalf("expected 32 checked holdings recorded, got total=%d err=%v", page.Total, err)
+	}
+
+	// Second run must scan only the single remaining holding.
+	var secondBatches []int
+	second, err := Rescan(ctx, RescanRequest{Library: root, Apply: true, Scanner: batchScan{batches: &secondBatches}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Promoted != 1 || second.Recorded != 1 || second.Incomplete != 0 || second.Remaining != 0 || len(second.Scanned) != 1 {
+		t.Fatalf("expected 1 remaining holding promoted on second run, got %+v", second)
+	}
+	if len(secondBatches) != 1 || secondBatches[0] != 1 {
+		t.Fatalf("expected second run to scan 1 holding in 1 batch, got %v", secondBatches)
+	}
+}
