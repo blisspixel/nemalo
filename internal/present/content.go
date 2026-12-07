@@ -20,6 +20,7 @@ func Content(r content.Result) string {
 	if r.Budget != nil {
 		fmt.Fprintf(&b, "Budget exceeded: %s %d exceeds limit %d\n", words(r.Budget.Budget), r.Budget.Observed, r.Budget.Limit)
 	}
+	field(&b, "Library", Exact(r.Library))
 	field(&b, "Asset", Line(r.AssetID))
 	field(&b, "Representation", Line(r.Representation))
 	if e := r.Evidence; e != nil {
@@ -188,6 +189,35 @@ func ContentCommandFor(r content.Result, catalog, root string) string {
 		s += fmt.Sprintf("Continue with: --cursor %s\n", r.Continuation)
 	}
 	return s
+}
+
+// Capabilities formats content retrieval representations and extraction budgets
+// for human terminal output without --json.
+func Capabilities(c content.Capabilities) string {
+	var b strings.Builder
+	b.WriteString("Content capabilities\n")
+	field(&b, "Default representation", Line(c.Default))
+	field(&b, "Consumption state", Line(c.ConsumptionState))
+	if c.Budgets != nil {
+		fmt.Fprintf(&b, "Budgets:\n")
+		fmt.Fprintf(&b, "  EPUB reading-order units: up to %d\n", c.Budgets.MaxEPUBUnits)
+		fmt.Fprintf(&b, "  Request unit index: 0-%d\n", c.Budgets.MaxRequestUnit)
+		fmt.Fprintf(&b, "  Chunk bytes: %d-%d (result JSON up to %d bytes)\n", c.Budgets.MinChunkBytes, c.Budgets.MaxChunkBytes, c.Budgets.MaxResultBytes)
+		fmt.Fprintf(&b, "  Extracted text: up to %d bytes | structured parts: up to %d\n", c.Budgets.MaxTotalTextBytes, c.Budgets.MaxStructuredParts)
+		fmt.Fprintf(&b, "  Input file: up to %d bytes (managed: %d bytes)\n", c.Budgets.MaxInputBytes, c.Budgets.MaxManagedInputBytes)
+		fmt.Fprintf(&b, "  Deadlines: %ds per text request, %ds per MP4 packet/decode request\n", c.Budgets.RequestDeadlineSeconds, c.Budgets.MP4RequestDeadlineSeconds)
+	}
+	b.WriteString("\nRepresentations:\n")
+	for _, rep := range c.Representations {
+		fmt.Fprintf(&b, "  %s (%s) [%s]\n    %s\n", Line(rep.ID), Line(rep.Extractor), strings.Join(rep.Operations, ", "), Line(rep.Description))
+	}
+	if len(c.Unsupported) > 0 {
+		b.WriteString("\nUnsupported:\n")
+		for _, item := range c.Unsupported {
+			fmt.Fprintf(&b, "  %s\n", Line(item))
+		}
+	}
+	return b.String()
 }
 
 // pageLabel is a printed PDF page label, or "none" when the page has none.

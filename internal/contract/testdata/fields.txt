@@ -872,10 +872,14 @@ internal/buildinfo.Identity modified bool ,omitempty
 internal/buildinfo.Identity platform string
 internal/buildinfo.Identity release_url string
 internal/buildinfo.Identity version string
+internal/cli.Envelope action string ,omitempty
 internal/cli.Envelope command string
 internal/cli.Envelope data any ,omitempty
 internal/cli.Envelope error string ,omitempty
+internal/cli.Envelope error_code string ,omitempty
+internal/cli.Envelope error_message string ,omitempty
 internal/cli.Envelope schema_version int
+internal/cli.Envelope status string ,omitempty
 internal/collection.Manifest resources []Resource
 internal/collection.Manifest resources[].assets []Asset
 internal/collection.Manifest resources[].assets[].contributors []string ,omitempty
@@ -1273,6 +1277,7 @@ internal/content.Result gaps[].image.source string
 internal/content.Result gaps[].offset int
 internal/content.Result gaps[].part string
 internal/content.Result gaps[].reason string
+internal/content.Result library string ,omitempty
 internal/content.Result limitations []string
 internal/content.Result locator *Locator ,omitempty
 internal/content.Result locator.asset_id string

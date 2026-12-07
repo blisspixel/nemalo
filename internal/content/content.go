@@ -193,6 +193,7 @@ type Result struct {
 	SchemaVersion    int           `json:"schema_version"`
 	Status           string        `json:"status"`
 	AssetID          string        `json:"asset_id"`
+	Library          string        `json:"library,omitempty"`
 	CatalogID        string        `json:"catalog_id,omitempty"`
 	SourcePath       string        `json:"source_path,omitempty"`
 	Extractor        string        `json:"extractor"`
@@ -261,7 +262,7 @@ func parseCursor(token string) (cursor, error) {
 		return c, errors.New("invalid continuation encoding")
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
-		return c, err
+		return c, errors.New("invalid continuation encoding")
 	}
 	canonical, err := json.Marshal(c)
 	if err != nil || !bytes.Equal(b, canonical) || base64.RawURLEncoding.EncodeToString(b) != token || c.SchemaVersion != 1 || c.Unit < 0 || c.Unit >= maxRequestUnit || c.Offset < 0 || c.Offset > maxText || (c.MaxBytes != 0 && (c.MaxBytes < 4 || c.MaxBytes > 65536)) || (c.EndAt != "" && c.EndAt != "break") {
@@ -644,6 +645,7 @@ func findManaged(ctx context.Context, req Request, result *Result) (string, libr
 		return "", library.Asset{}, err
 	}
 	result.CatalogID = libraryID
+	result.Library = catalog
 	result.SourcePath = asset.Locations[0].Path
 	return catalog, asset, nil
 }
