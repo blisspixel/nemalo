@@ -47,37 +47,44 @@ type ExportRequest struct {
 // is identified by its bytes. The copy is hashed while written and must equal
 // the holding before it is reported.
 func Export(ctx context.Context, request ExportRequest) (ExportResult, error) {
-	r := ExportResult{AssetID: request.AssetID, ReadOnly: request.ReadOnly, Limitations: []string{
-		"This is a copy. Changes a reader or player makes to it do not reach the library, and library audit does not watch it.",
-		"Opening a file in another application is not evidence of reading or listening.",
-	}}
 	if !validAssetID(request.AssetID) || request.Library == "" || request.Directory == "" {
-		return r, errors.New("export requires a library directory, an exact sha256: asset ID, and a destination directory")
+		return ExportResult{}, errors.New("export requires a library directory, an exact sha256: asset ID, and a destination directory")
 	}
 	root, err := filepath.Abs(request.Library)
 	if err != nil {
-		return r, err
-	}
-	h, libraryID, err := currentHolding(ctx, root, request.AssetID)
-	if err != nil {
-		return r, err
-	}
-	r.LibraryID, r.Format, r.SHA256, r.Bytes = libraryID, h.Format, h.SHA256, h.Bytes
-	if len(h.Titles) > 0 {
-		r.Title = h.Titles[0]
+		return ExportResult{}, err
 	}
 	// Reported paths use the requested directory: on Unix a root's Name() is a
 	// descriptor-bridge path that is not reusable after this call.
 	shown, err := filepath.Abs(request.Directory)
 	if err != nil {
-		return r, err
+		return ExportResult{}, err
 	}
 	if safeio.Contains(filepath.Join(root, ".nemalo"), shown) {
-		return r, errors.New("export destination must be outside .nemalo")
+		return ExportResult{}, errors.New("export destination must be outside .nemalo")
+	}
+	h, libraryID, err := currentHolding(ctx, root, request.AssetID)
+	if err != nil {
+		return ExportResult{}, err
+	}
+	r := ExportResult{
+		LibraryID: libraryID,
+		AssetID:   request.AssetID,
+		Format:    h.Format,
+		Bytes:     h.Bytes,
+		SHA256:    h.SHA256,
+		ReadOnly:  request.ReadOnly,
+		Limitations: []string{
+			"This is a copy. Changes a reader or player makes to it do not reach the library, and library audit does not watch it.",
+			"Opening a file in another application is not evidence of reading or listening.",
+		},
+	}
+	if len(h.Titles) > 0 {
+		r.Title = h.Titles[0]
 	}
 	dest, err := safeio.OpenResolvedRoot(shown)
 	if err != nil {
-		return r, fmt.Errorf("export destination: %w", err)
+		return ExportResult{}, fmt.Errorf("export destination: %w", err)
 	}
 	defer dest.Close()
 	stem := exportStem(r.Title, h.SHA256)
@@ -86,23 +93,24 @@ func Export(ctx context.Context, request ExportRequest) (ExportResult, error) {
 		if n > 1 {
 			name = fmt.Sprintf("%s-%d.%s", stem, n, h.Format)
 		}
-		r.Path = filepath.Join(shown, name)
+		copyPath := filepath.Join(shown, name)
 		if request.Reuse {
 			same, err := identical(ctx, dest, name, h)
 			if err == nil && same && request.ReadOnly {
 				// A reused copy is reported read-only only once it is: the mode
 				// is applied again, then the bytes are checked again after it.
 				if same, err = reuseReadOnly(ctx, dest, name, h); err != nil {
-					return r, err
+					return ExportResult{}, err
 				}
 			}
 			if err == nil && same {
+				r.Path = copyPath
 				r.Reused = true
 				return r, nil
 			} else if err == nil {
 				continue // A reader changed this copy; keep it and make another.
 			} else if !errors.Is(err, os.ErrNotExist) {
-				return r, err
+				return ExportResult{}, err
 			}
 		}
 		err := copyHolding(ctx, root, h, dest, name, request.ReadOnly)
@@ -110,14 +118,15 @@ func Export(ctx context.Context, request ExportRequest) (ExportResult, error) {
 			if request.Reuse {
 				continue
 			}
-			return r, fmt.Errorf("%s already exists; export never overwrites", name)
+			return ExportResult{}, fmt.Errorf("%s already exists; export never overwrites", name)
 		}
 		if err != nil {
-			return r, err
+			return ExportResult{}, err
 		}
+		r.Path = copyPath
 		return r, nil
 	}
-	return r, errors.New("too many changed copies of this holding in the destination; remove some first")
+	return ExportResult{}, errors.New("too many changed copies of this holding in the destination; remove some first")
 }
 
 // currentHolding returns the latest holding line under the shared reader lock.

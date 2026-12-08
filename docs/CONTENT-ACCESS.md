@@ -446,8 +446,14 @@ silently substituted. Selecting the actual end or beyond fails without an empty
 playable file.
 
 Preparation may need 2 GiB private disk, 4 GiB original-source reads, 2 GiB private
-revalidation and 8 GiB streamed PCM even for a small result. Metadata retains its
-shared 80 MiB allowance. At most three children use argument arrays, fixed
+revalidation and 8 GiB streamed PCM even for a small result. Because each
+`mp4-pcm/1` read decodes sequentially from the beginning to bind the slice to
+`full_pcm_sha256`, per-read wall time scales linearly with the whole source
+duration, and sequential reading through many small slices scales quadratically.
+The 8 GiB mono 16-bit PCM ceiling equals about 27.0 hours at 44.1 kHz (24.9 hours
+at 48 kHz, 54.1 hours at 22.05 kHz); longer M4B holdings remain indexable through
+`mp4-audio/1` and `mp4-audio/2` but cannot complete a full `mp4-pcm/1` decode.
+Metadata retains its shared 80 MiB allowance. At most three children use argument arrays, fixed
 mov/file-only input, explicitly disabled external data references/absolute paths
 and one decoder/filter thread. Version/probe/decode share 64 KiB of diagnostics;
 failing observed chunks are charged and cancel work. PCM has a separate streamed
@@ -466,6 +472,10 @@ consumption remain unknown. See the
 - Source: nonempty regular asset, at most 32 MiB for a snapshot and 256 MiB for
   a managed holding, or 2 GiB for `mp4-audio/1`, `mp4-audio/2` and `mp4-pcm/1`; exact
   size/hash required, and checked after an offset read.
+- Audio indexes: MP3 indexes at most 2,000,000 frames (about 14.5 hours at
+  44.1 kHz MPEG-1 or 22.05 kHz MPEG-2, binding before 256 MiB below 41.1 kbps).
+  MP4 indexes at most 8,000,000 packets and chunks (about 51.6 hours at 44.1 kHz
+  or 47.4 hours at 48 kHz AAC-LC, binding before 2 GiB below 92.5 kbps).
 - Container: shared assessment parser, 2 MiB ZIP metadata-read budget, 10,000
   members, 32 MiB/member, 128 MiB declared expansion, CRC/length checks.
 - Extraction: at most 2048 units, 8 MiB total extracted text, UTF-8 XHTML with XML

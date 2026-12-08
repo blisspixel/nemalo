@@ -18,9 +18,10 @@
   not grow the journal. A full progress journal remains readable
   (decision 0120).
 - Export, bookmark export, catalog fetch, and acquire refuse a destination
-  inside a library control directory, including through a link. Import
-  refuses a source reached through a link into the library. The library
-  stays initialized (decision 0121).
+  inside a library control directory, including through a link. Refused
+  `library export` prints no copy evidence. Import refuses a linked source with
+  a message naming the link and whether it resolves inside the library. The
+  library stays initialized (decision 0121).
 - Directory entries are synced on Linux and macOS after publishing renames,
   hard-link publications, and new journal files (`safeio.SyncDir`).
   Windows keeps file sync and documents its directory-entry limit.

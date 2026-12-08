@@ -190,9 +190,11 @@ all of these.
 
 ## Current position and next steps
 
-As of 2026-12-07, stages 1 to 4 are accepted, stage 5 is complete except for
-person-run checks and the TUI design wave below, and stage 6 is in progress.
-Source `v0.1.0` adds directory syncing on Unix publish/journal writes
+As of 2026-12-08, stages 1 to 4 are accepted, stage 5 is complete except for
+person-run checks and the TUI design observations below, and stage 6 is in
+progress. PR #115 merged into `main` (closing issues 95, 96, 97, 98, 100, 102,
+103, 104, 107, 109, 110, 111, and 113). Source `v0.1.0` now carries directory
+syncing on Unix publish/journal writes
 ([110](https://github.com/blisspixel/nemalo/issues/110)), atomic Unix
 self-update and resilient `--rollback`
 ([107](https://github.com/blisspixel/nemalo/issues/107)), per-user resolved
@@ -213,9 +215,11 @@ JSON `error_code`/`action`/`status` fields and consistent exit codes
 ([100](https://github.com/blisspixel/nemalo/issues/100)), per-action help with
 numeric ranges and human-readable `content capabilities`
 ([102](https://github.com/blisspixel/nemalo/issues/102)), per-command CLI flag
-sets ([111](https://github.com/blisspixel/nemalo/issues/111)), and the shared
+sets ([111](https://github.com/blisspixel/nemalo/issues/111)), the shared
 `AGENTS.md` baseline with one-line `CLAUDE.md`
-([113](https://github.com/blisspixel/nemalo/issues/113)). It also carries
+([113](https://github.com/blisspixel/nemalo/issues/113)), and clear containment
+refusal diagnostics on `library export` and linked `library import` sources
+([116](https://github.com/blisspixel/nemalo/issues/116)). It also carries
 attested release archive packaging via `release.yml`
 ([94](https://github.com/blisspixel/nemalo/issues/94),
 [decision 0117](docs/decisions/0117-attested-release-archives.md)),
@@ -233,6 +237,54 @@ PMC provider wave is delivered in
 [`0.1.0-alpha.19`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.19),
 with its acceptance and publication receipt in
 [64](https://github.com/blisspixel/nemalo/issues/64).
+
+### Planned engineering waves (pre-1.0 hardening)
+
+Following the quantitative review recorded in
+[RESEARCH.md](docs/RESEARCH.md#quantitative-review-of-audio-search-pacing-and-budgets-2026-12-08),
+automatable hardening runs in bounded waves on `main`, each finishing with green
+CI and updated documentation before moving to the next:
+
+1. **Wave 1 (containment diagnostics and documented limits):** Fix issue
+   [116](https://github.com/blisspixel/nemalo/issues/116) (no copy evidence on
+   refused `library export`; explicit link/containment diagnostics on refused
+   `library import`), document MP3/MP4 duration caps and `mp4-pcm/1` scaling in
+   [CONTENT-ACCESS.md](docs/CONTENT-ACCESS.md), and record the quantitative
+   review in [RESEARCH.md](docs/RESEARCH.md).
+2. **Wave 2 (audio index, preroll, and MP4 cursor checkpoints):** Flag large
+   unindexed post-audio MP3 regions for review instead of classifying them as
+   trailing tags, add sequential three-header resynchronization beyond 64 KiB,
+   add filterbank preroll for MPEG Layer I (2 frames) and Layer II (1 frame) in
+   `internal/audio`, and add periodic checkpoints to MP4 packet cursors.
+3. **Wave 3 (multilingual passage search, covering excerpts, and catalog
+   search):** Normalize passage search queries and text to NFC with an
+   original-byte offset map, treat combining marks (`M`) as word-internal with
+   extended grapheme boundaries, support unspaced scripts (`Han`, `Hiragana`,
+   `Katakana`, `Thai`, `Lao`, `Khmer`, `Myanmar`), select the minimal covering
+   window for multi-term excerpts while preserving pagination order, and upgrade
+   local Gutenberg catalog search to tokenized, accent-folded AND matching with
+   deterministic field-weighted ranking.
+4. **Wave 4 (pacing, transfer deadlines, strict SemVer, and linear-light
+   thumbnails):** Suppress false sentence pauses after common honorific
+   abbreviations and add character-based dwell for unspaced scripts in
+   `internal/reader`, budget transfer deadlines from declared file size when
+   known, align `release.Compare` with strict SemVer 2.0.0 validation, and
+   box-filter cover thumbnails in linear light with rounding.
+5. **Wave 5 (read-only library check coverage past 64 GiB):** Allow read-only
+   `library check` to continue across libraries larger than 64 GiB without
+   mutating the library journal (preserving decision 0024).
+
+Deferred to separate measurement and post-1.0 decisions: AAC preroll
+bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
+digests at import, and PAR2/parity repair. Person-gated release observations
+([65](https://github.com/blisspixel/nemalo/issues/65),
+[70](https://github.com/blisspixel/nemalo/issues/70),
+[72](https://github.com/blisspixel/nemalo/issues/72),
+[62](https://github.com/blisspixel/nemalo/issues/62),
+[87](https://github.com/blisspixel/nemalo/issues/87)) and maintainer tag
+publication/attestation ([94](https://github.com/blisspixel/nemalo/issues/94),
+[63](https://github.com/blisspixel/nemalo/issues/63)) remain separate from
+these engineering waves.
 
 The TUI design wave ([65](https://github.com/blisspixel/nemalo/issues/65)) runs
 before the release candidate, because it changes the terminal layout that the
