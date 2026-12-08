@@ -395,6 +395,116 @@ before any tool call, so the tool list, a holding read, and an out-of-scope
 refusal were not observed. The synthetic library's file hashes were
 unchanged. The Windows host stays open.
 
+On 2026-12-08, Claude Code 2.1.337 on Windows amd64 exercised `plugins/nemalo/`
+against the published `nemalo 0.1.0` (`08367985956c`) Windows amd64 executable
+(SHA-256 `a63f84a4482302078e64a46a9609d78a4554312cbd3a86a048309f9e2751d956`)
+and a fresh synthetic library holding one EPUB (`Cover Book`). The session used
+an isolated `CLAUDE_CONFIG_DIR`, an isolated `NEMALO_CONFIG` with
+`"network": false`, `--tools ""`, `--allowedTools "mcp__plugin_nemalo_nemalo__*"`,
+and a local loopback `127.0.0.1` Messages mock endpoint (`ANTHROPIC_BASE_URL`)
+so no cloud API call or spend occurred and the user's host configuration was not
+changed.
+
+- `claude plugin validate .` and `claude plugin validate ./plugins/nemalo` both
+  passed with the same advisory notes (no icon, no README marketplace install
+  line).
+- In the isolated `CLAUDE_CONFIG_DIR`, `claude plugin marketplace add` and
+  `claude plugin install nemalo@nemalo --config scope=...` installed and enabled
+  `nemalo@nemalo` at version `0.1.0`.
+- With `--plugin-dir` and `--settings` setting
+  `pluginConfigs.nemalo@inline.options.scope`, the host started
+  `plugin:nemalo:nemalo` and exposed exactly the 20 read-only local tools
+  (`mcp__plugin_nemalo_nemalo__*`), with no write, network, or decode tools.
+- Five actual MCP tool calls ran through the host: `nemalo_capabilities`
+  returned `version: "0.1.0"`, `read_only: true`, `network: false`, and 20
+  tools; `library_status` and `library_list` returned the synthetic library and
+  holding; `content_read` returned a 120-byte bounded `epub-text/2` range with a
+  continuation cursor; and `file_check` on an outside file returned a tool error
+  (`is_error: true`) stating the path is not inside the configured scopes.
+- A before/after SHA-256 listing of every file in the synthetic library was
+  unchanged.
+
+This establishes Windows Claude Code 2.1.337 plugin loading, stdio MCP
+execution, scope refusals, and version parity under an offline loopback model
+endpoint. macOS Claude Code remains unverified.
+
+### Agent Plugins host acceptance (Copilot CLI and Codex CLI)
+
+On 2026-12-08, two named Agent Plugins hosts on Windows amd64 exercised
+`plugins/nemalo/` against the published `nemalo 0.1.0` (`08367985956c`) Windows
+amd64 executable (SHA-256
+`a63f84a4482302078e64a46a9609d78a4554312cbd3a86a048309f9e2751d956`) and the same
+fresh synthetic EPUB library. Both sessions used isolated host config
+directories, left user host configuration unchanged, and drove tool calls
+offline through a local `127.0.0.1` OpenAI-compatible loopback mock endpoint
+with zero network spend while running the real host binaries, plugin loaders,
+and stdio MCP clients unmodified.
+
+- **GitHub Copilot CLI 1.0.121** (isolated `COPILOT_HOME` and
+  `COPILOT_CACHE_HOME`, `COPILOT_OFFLINE=true`, isolated `NEMALO_CONFIG` with
+  `"network": false`): `copilot plugin marketplace add` and
+  `copilot plugin install nemalo@nemalo` installed `nemalo@nemalo` (`0.1.0`)
+  with one skill and registered `nemalo mcp serve --transport stdio` from
+  `plugins/nemalo/mcp.json`. The session exposed exactly the 20 read-only local
+  tools (`nemalo-*`) with no write, network, or decode tools. Six actual MCP
+  calls succeeded through the host: `nemalo_capabilities` (`version: "0.1.0"`,
+  `read_only: true`, `network: false`), `library_status`, `library_list`,
+  `content_read` (`epub-text/2` partial range with continuation cursor),
+  `content_search` (`matches_found` with hit cursor), and `file_check` on an
+  outside file, which returned the out-of-scope refusal error. Before/after
+  synthetic library file hashes were unchanged.
+- **Codex CLI 0.173.0** (isolated `CODEX_HOME`): `codex plugin marketplace add`
+  and `codex plugin add nemalo@nemalo` installed `nemalo@nemalo` (`0.1.0`) into
+  `plugins/cache/nemalo/nemalo/0.1.0` and registered
+  `nemalo mcp serve --transport stdio`.
+  - Observation with `NEMALO_CONFIG` alone: Codex CLI 0.173.0 strips
+    `NEMALO_CONFIG` from plugin MCP child environments. With no platform
+    `config.json` configured, `nemalo` started with default read-only network
+    catalog tools (22 tools) and empty `scopes: []`, refusing every local path
+    call (`library_status`, `library_list`, `content_read`, `content_search`,
+    `file_check`) as outside configured scopes.
+  - Observation with an isolated platform `%APPDATA%\nemalo\config.json` setting
+    `"library"` and `"network": false`: Codex CLI exposed exactly the 20
+    read-only local tools under namespace `mcp__nemalo` (no write, network, or
+    decode tools), ran all six calls (`nemalo_capabilities` reporting
+    `version: "0.1.0"` and `read_only: true`, `library_status`, `library_list`,
+    `content_read`, `content_search`, and `file_check` returning the
+    out-of-scope refusal), and left synthetic library file hashes unchanged.
+
+These receipts cover GitHub Copilot CLI 1.0.121 and Codex CLI 0.173.0 on
+Windows amd64 with a loopback model provider. Interactive cloud sessions,
+Linux/macOS Agent Plugins hosts, and other launch clients (Cursor, Kiro, VS
+Code) remain separate observations.
+
+### Release v0.1.0 attestation and gates on 2026-12-08
+
+Release [`v0.1.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0)
+targets commit `08367985956c120177cf787a783f674e9bd4b41f` (`go1.27.4`,
+`CGO_ENABLED=0`).
+
+- Main gates at `08367985956c`:
+  [CI 48103643308](https://github.com/blisspixel/nemalo/actions/runs/48103643308)
+  (12/12 passed across Linux, macOS, and Windows on amd64 and arm64),
+  [CodeQL 48103644487](https://github.com/blisspixel/nemalo/actions/runs/48103644487),
+  [Installed tools 48103654622](https://github.com/blisspixel/nemalo/actions/runs/48103654622)
+  (3/3 passed with Defender/ClamAV, 7-Zip, and FFmpeg; logs inspected), and
+  [Fuzz 48103660937](https://github.com/blisspixel/nemalo/actions/runs/48103660937)
+  (26/26 targets passed at 2 minutes each, `failed=0`; logs inspected).
+- Tag-triggered
+  [Release package 48122743505](https://github.com/blisspixel/nemalo/actions/runs/48122743505)
+  built all six archives and recorded SLSA build provenance
+  [attestation 78215055](https://github.com/blisspixel/nemalo/attestations/78215055)
+  (7 subjects: six archives and `SHA256SUMS`). All six archive SHA-256 digests
+  and `BUILD.txt` matched a local clean tagged Windows amd64 `go run ./cmd/package`
+  build bit-for-bit before publication.
+- After publication, all seven attested assets downloaded from `v0.1.0` passed
+  `gh attestation verify <file> --repo blisspixel/nemalo`
+  (`https://slsa.dev/provenance/v1`, signer workflow
+  `release.yml@refs/tags/v0.1.0`, source digest `08367985956c120177cf787a783f674e9bd4b41f`).
+  Local `scripts/install.ps1` smokes passed against live `v0.1.0` unpinned
+  (PowerShell 7), pinned `-Version 0.1.0` (Windows PowerShell 5.1), and
+  `-Uninstall` on both. Issue 94 closed with that receipt.
+
 ### Installed-tool acceptance
 
 The `--installed-tools` mode in

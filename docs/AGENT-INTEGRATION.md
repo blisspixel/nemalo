@@ -250,16 +250,23 @@ Claude Code asks for one library folder at install and passes it as `--scope`;
 the configured library and review folders are added. Without an interactive
 prompt, supply it with `claude plugin install nemalo@nemalo --config
 scope=FOLDER`. A plugin loaded only with `--plugin-dir` has no stored folder.
-On Claude Code 2.1.334 a headless session reads that folder from settings at
-`pluginConfigs` `nemalo@inline.options.scope`; a scope placed directly under
-`nemalo@inline` is ignored and the server does not start. See the
-[host acceptance](VALIDATION.md#claude-code-host-acceptance). Agent Plugins has no user
-configuration, so that package runs `nemalo mcp serve` with Nemalo's configured
-folders. With no folder it can still search, because catalog tools are on by
-default. Library paths still need a scope. `--no-network` with no scope still
-refuses to start. Both run the installed
-`nemalo` executable from PATH. They bundle no binaries, run no installer, and
-fetch nothing themselves.
+On Claude Code 2.1.334 and 2.1.337 a headless session reads that folder from
+settings at `pluginConfigs` `nemalo@inline.options.scope`; a scope placed
+directly under `nemalo@inline` is ignored and the server does not start. See the
+[host acceptance](VALIDATION.md#claude-code-host-acceptance). Agent Plugins has
+no user configuration, so that package runs `nemalo mcp serve` with Nemalo's
+configured folders. Verified consuming hosts on Windows amd64 (GitHub Copilot
+CLI 1.0.121 and Codex CLI 0.173.0) install the package from the repository
+marketplace and run `nemalo mcp serve --transport stdio` from
+`plugins/nemalo/mcp.json`
+([Agent Plugins host acceptance](VALIDATION.md#agent-plugins-host-acceptance-copilot-cli-and-codex-cli)).
+Codex CLI 0.173.0 strips `NEMALO_CONFIG` from plugin MCP child environments, so
+local library paths under Codex should be configured in the platform
+`config.json` (or passed explicitly through host MCP settings). With no folder
+configured it can still search, because catalog tools are on by default. Library
+paths still need a scope. `--no-network` with no scope still refuses to start.
+Both run the installed `nemalo` executable from PATH. They bundle no binaries,
+run no installer, and fetch nothing themselves.
 
 Manifest versions equal the executable version and change with each release.
 Use fixed component paths and keep both MCP files on matching schema versions.
