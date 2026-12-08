@@ -129,3 +129,48 @@ func TestCheckLibraryReportsAPendingImport(t *testing.T) {
 		t.Fatal("uninitialized folder checked")
 	}
 }
+
+func TestCheckLibraryReadOnlyContinuationAcrossByteBudget(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	books := importUnscanned(t, root, "First", "Second", "Third")
+	// Set budget so only one holding fits per pass.
+	prev := checkByteBudget
+	checkByteBudget = books[0].Bytes + 100
+	t.Cleanup(func() { checkByteBudget = prev })
+
+	// Pass 1: verifies first holding, marks remaining 2 unverified, emits ResumeAfter.
+	r1, err := CheckLibrary(ctx, root)
+	if err == nil || r1.Healthy || r1.Holdings != 3 || r1.Verified != 1 || r1.Unverified != 2 || r1.ResumeAfter == "" {
+		t.Fatalf("pass 1: %+v %v", r1, err)
+	}
+	if len(r1.Next) == 0 || !strings.Contains(r1.Next[0], "--after "+r1.ResumeAfter) {
+		t.Fatalf("pass 1 next = %v, want --after %s", r1.Next, r1.ResumeAfter)
+	}
+
+	// Pass 2: resumes after pass 1 without flagging pass 1's asset as untracked.
+	r2, err := CheckLibraryFrom(ctx, root, r1.ResumeAfter)
+	if err == nil || r2.Healthy || r2.Holdings != 3 || r2.Verified != 1 || r2.Unverified != 1 || r2.ResumeAfter == "" || r2.StartAfter != r1.ResumeAfter {
+		t.Fatalf("pass 2: %+v %v", r2, err)
+	}
+	if kinds := issueKinds(r2); kinds["untracked"] != 0 {
+		t.Fatalf("pass 2 falsely flagged earlier holding untracked: %v", r2.Issues)
+	}
+
+	// Pass 3: finishes the final holding cleanly.
+	r3, err := CheckLibraryFrom(ctx, root, r2.ResumeAfter)
+	if err != nil || !r3.Healthy || r3.Holdings != 3 || r3.Verified != 1 || r3.Unverified != 0 || r3.ResumeAfter != "" {
+		t.Fatalf("pass 3: %+v %v", r3, err)
+	}
+
+	// Invalid and unknown --after IDs fail closed.
+	if _, err := CheckLibraryFrom(ctx, root, "bad-id"); err == nil {
+		t.Fatal("invalid --after accepted")
+	}
+	if _, err := CheckLibraryFrom(ctx, root, "sha256:"+strings.Repeat("0", 64)); err == nil {
+		t.Fatal("unknown --after accepted")
+	}
+}

@@ -135,9 +135,9 @@ func cmdLibraryAudit(rc *runCtx) int {
 func cmdLibraryCheck(rc *runCtx) int {
 	lib, ok := rc.resolveSingleLibrary("library check")
 	if !ok {
-		return rc.write(nil, errors.New("use library check [LIBRARY]"), 2)
+		return rc.write(nil, errors.New("use library check [LIBRARY] [--after sha256:HASH]"), 2)
 	}
-	data, err := rc.service.CheckLibrary(rc.ctx, lib)
+	data, err := rc.service.CheckLibraryFrom(rc.ctx, lib, rc.v.checkAfter)
 	if err != nil {
 		code := rc.write(data, err, 1)
 		rc.hint(uninitializedHint(err, lib))

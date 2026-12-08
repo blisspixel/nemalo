@@ -540,6 +540,11 @@ func (s Service) CheckLibrary(ctx context.Context, directory string) (library.Li
 	return library.CheckLibrary(ctx, directory)
 }
 
+// CheckLibraryFrom resumes read-only verification after startAfter.
+func (s Service) CheckLibraryFrom(ctx context.Context, directory, startAfter string) (library.LibraryCheck, error) {
+	return library.CheckLibraryFrom(ctx, directory, startAfter)
+}
+
 // Cleanup plans, or with a plan digest applies, moving held sources of a
 // folder into the library's recoverable holding area.
 func (s Service) Cleanup(ctx context.Context, request library.CleanupRequest) (library.CleanupResult, error) {

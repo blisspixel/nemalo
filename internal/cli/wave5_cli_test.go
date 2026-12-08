@@ -273,3 +273,23 @@ func TestRefusedExportPrintsNoCopyEvidence(t *testing.T) {
 		t.Fatalf("refused export stderr=%q, want outside .nemalo", errOut)
 	}
 }
+
+func TestLibraryCheckAfterFlagValidation(t *testing.T) {
+	lib := t.TempDir()
+	if code, _, errOut := execute(t, []string{"library", "init", lib}, nil); code != 0 {
+		t.Fatalf("init failed: %s", errOut)
+	}
+	book := writeEPUBWithChapters(t, t.TempDir(), "check.epub", []string{"Check content."})
+	imp, err := library.Import(context.Background(), library.ImportRequest{Library: lib, Source: book, Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := execute(t, []string{"library", "check", lib, "--after", imp.AssetID, "--json"}, nil)
+	if code != 0 || !strings.Contains(out, `"start_after":"`+imp.AssetID+`"`) {
+		t.Fatalf("check --after failed: code=%d out=%q err=%q", code, out, errOut)
+	}
+	code, _, errOut = execute(t, []string{"library", "check", lib, "--after", "not-an-id"}, nil)
+	if code != 1 || !strings.Contains(errOut, "sha256:") {
+		t.Fatalf("bad --after: code=%d err=%q", code, errOut)
+	}
+}

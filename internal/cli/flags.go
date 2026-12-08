@@ -63,6 +63,7 @@ type flagValues struct {
 	narrationFile    string
 	retractNarration string
 	cleanupID        string
+	checkAfter       string
 	stop             bool
 	resume           bool
 	maxRecording     int64
@@ -103,6 +104,7 @@ func newFlagValues(env func(string) string) *flagValues {
 // may override usage text when a flag has a command-specific meaning or range.
 var defaultFlagSpecs = map[string]flagSpec{
 	"json":                {name: "json", usage: "structured JSON output"},
+	"after":               {name: "after", arg: "sha256:HASH", usage: "resume read-only check after this holding asset ID"},
 	"config":              {name: "config", arg: "FILE", usage: "configuration file (default from platform path or NEMALO_CONFIG)"},
 	"library":             {name: "library", arg: "DIRECTORY", usage: "library directory (overrides NEMALO_LIBRARY and config.json)"},
 	"review":              {name: "review", arg: "DIRECTORY", usage: "review directory (overrides NEMALO_REVIEW and config.json)"},
@@ -273,6 +275,8 @@ func bindCoreFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 		fs.StringVar(&v.retractNarration, "retract", "", spec.usage)
 	case "cleanup":
 		fs.StringVar(&v.cleanupID, "cleanup", "", spec.usage)
+	case "after":
+		fs.StringVar(&v.checkAfter, "after", "", spec.usage)
 	case "stop":
 		fs.BoolVar(&v.stop, "stop", false, spec.usage)
 	case "resume":

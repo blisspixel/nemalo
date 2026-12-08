@@ -270,9 +270,11 @@ CI and updated documentation before moving to the next:
    `internal/reader`, budget transfer deadlines from declared file size when
    known, align `release.Compare` with strict SemVer 2.0.0 validation, and
    box-filter cover thumbnails in linear light with rounding.
-5. **Wave 5 (read-only library check coverage past 64 GiB):** Allow read-only
-   `library check` to continue across libraries larger than 64 GiB without
-   mutating the library journal (preserving decision 0024).
+5. **Wave 5 (done in source: read-only library check coverage past 64 GiB):** Allow
+   read-only `library check` to continue across libraries larger than 64 GiB
+   with `--after sha256:HASH` and `resume_after` without mutating the library
+   journal (preserving decision 0024), and scope `ci.yml` push triggers to
+   `main` and `v*` tags.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

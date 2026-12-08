@@ -42,6 +42,11 @@
   within the format cap. `release.Compare` and `buildinfo` enforce matching
   strict SemVer 2.0.0 validation (rejecting leading zeros and empty prerelease
   identifiers). Cover thumbnails box-filter in linear light with rounding.
+- `library check` adds read-only continuation (`--after sha256:HASH` and
+  additive `start_after`/`resume_after` fields) so libraries exceeding the
+  64 GiB per-run byte budget can be verified completely across passes without
+  mutating the library journal (decision 0024). CI push triggers now scope to
+  `main` and `v*` tags alongside `pull_request` and `workflow_dispatch`.
 - Directory entries are synced on Linux and macOS after publishing renames,
   hard-link publications, and new journal files (`safeio.SyncDir`).
   Windows keeps file sync and documents its directory-entry limit.
