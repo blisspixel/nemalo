@@ -28,6 +28,13 @@
   review instead of benign trailing notes, and adds filterbank preroll for
   MPEG Layer I (2 frames) and Layer II (1 frame). MP4 packet indexes record
   in-memory cursor checkpoints every 4096 packets to bound random-access seeks.
+- `content search` now matches NFC-normalized extended grapheme clusters so
+  combining marks (Devanagari, Arabic, Hebrew, NFD Latin) stay word-internal,
+  matches unspaced scripts (Han, Kana, Thai, Lao, Khmer, Myanmar) at grapheme
+  boundaries, and selects the minimal covering window for multi-term excerpts
+  while preserving original UTF-8 byte cursors. Local Project Gutenberg catalog
+  search now tokenizes queries with full case and diacritic folding and AND
+  matching across title, author, subjects, and bookshelves.
 - Directory entries are synced on Linux and macOS after publishing renames,
   hard-link publications, and new journal files (`safeio.SyncDir`).
   Windows keeps file sync and documents its directory-entry limit.

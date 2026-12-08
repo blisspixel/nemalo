@@ -2,11 +2,14 @@ package content
 
 import (
 	"errors"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/blisspixel/nemalo/internal/pdftext"
+	"github.com/rivo/uniseg"
+	"golang.org/x/text/unicode/norm"
 )
 
 // passageExcerptLimit is the maximum excerpt, in original UTF-8 bytes.
@@ -21,10 +24,11 @@ type PassageSpan struct {
 	Excerpt                  string
 }
 
-// ParsePassageQuery splits a query into whole words. Matching uses Unicode
-// simple case fold, so a repeated word is kept once, in its first spelling.
-// A token that contains anything other than letters or numbers is rejected:
-// punctuation is not an operator.
+// ParsePassageQuery splits a query into whole words. Matching uses canonical
+// NFC equivalence and Unicode simple case fold, so a repeated word is kept
+// once in its first spelling. A token must start with a letter or number and
+// contain only letters, numbers, and combining marks: punctuation is not an
+// operator.
 func ParsePassageQuery(query string) (string, []string, error) {
 	if !utf8.ValidString(query) {
 		return "", nil, errors.New("passage query must be valid UTF-8")
@@ -34,21 +38,39 @@ func ParsePassageQuery(query string) (string, []string, error) {
 		return "", nil, errors.New("passage query must be 1 to 1000 bytes")
 	}
 	var terms []string
+	var nfcTerms []string
 	for _, field := range strings.Fields(trimmed) {
+		first := true
 		for _, r := range field {
-			if !unicode.IsLetter(r) && !unicode.IsNumber(r) {
-				return "", nil, errors.New("a passage query word can contain only letters and numbers")
+			if first {
+				if !unicode.IsLetter(r) && !unicode.IsNumber(r) {
+					return "", nil, errors.New("a passage query word must start with a letter or number and contain only letters, numbers, and combining marks")
+				}
+				first = false
+				continue
+			}
+			if !passageWord(r) {
+				return "", nil, errors.New("a passage query word must start with a letter or number and contain only letters, numbers, and combining marks")
 			}
 		}
-		if passageSeen(terms, field) {
+		nfc := toNFC(field)
+		if passageSeen(nfcTerms, nfc) {
 			continue
 		}
 		terms = append(terms, field)
+		nfcTerms = append(nfcTerms, nfc)
 	}
 	if len(terms) == 0 {
 		return "", nil, errors.New("passage query must be 1 to 1000 bytes")
 	}
 	return trimmed, terms, nil
+}
+
+func toNFC(s string) string {
+	if norm.NFC.IsNormalString(s) {
+		return s
+	}
+	return norm.NFC.String(s)
 }
 
 func passageSeen(terms []string, field string) bool {
@@ -60,72 +82,177 @@ func passageSeen(terms []string, field string) bool {
 	return false
 }
 
-// MatchPassage reports whether every term occurs as a whole word in text.
-// The hit is the first occurrence of each term. Start and End cover those
-// occurrences in the original bytes.
+type passageCluster struct {
+	origStart, origEnd int
+	nfc                string
+	isWord             bool
+	unspaced           bool
+}
+
+func splitClusters(text string) []passageCluster {
+	g := uniseg.NewGraphemes(text)
+	clusters := make([]passageCluster, 0, len(text)/2+1)
+	for g.Next() {
+		from, to := g.Positions()
+		raw := text[from:to]
+		nfc := toNFC(raw)
+		r, _ := utf8.DecodeRuneInString(nfc)
+		clusters = append(clusters, passageCluster{
+			origStart: from,
+			origEnd:   to,
+			nfc:       nfc,
+			isWord:    passageWord(r),
+			unspaced:  isUnspacedScript(r),
+		})
+	}
+	return clusters
+}
+
+func isUnspacedScript(r rune) bool {
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar)
+}
+
+type termOccurrence struct {
+	start, end int
+	termIdx    int
+}
+
+// MatchPassage reports whether every term occurs in text. Matching operates on
+// NFC-normalized extended grapheme clusters using Unicode simple case fold.
+// Spaced scripts require whole-word boundaries; unspaced scripts (Han, Kana,
+// Thai, Lao, Khmer, Myanmar) allow matches at grapheme boundaries without
+// requiring spaces. When multiple terms match, Start and End select the
+// shortest covering window in original UTF-8 bytes (earliest on ties).
 func MatchPassage(text string, terms []string) (PassageSpan, bool) {
 	if text == "" || len(terms) == 0 || !utf8.ValidString(text) {
 		return PassageSpan{}, false
 	}
-	start, end := len(text), 0
-	for _, term := range terms {
-		at, stop, ok := findTerm(text, term)
-		if !ok {
+	clusters := splitClusters(text)
+	if len(clusters) == 0 {
+		return PassageSpan{}, false
+	}
+	var all []termOccurrence
+	for ti, term := range terms {
+		termClusters := splitClusters(term)
+		if len(termClusters) == 0 {
 			return PassageSpan{}, false
 		}
-		if at < start {
-			start = at
+		found := 0
+		for i := 0; i+len(termClusters) <= len(clusters); i++ {
+			if !leftBoundaryOK(clusters, i, termClusters[0]) {
+				continue
+			}
+			if !matchClusters(clusters[i:i+len(termClusters)], termClusters) {
+				continue
+			}
+			if !rightBoundaryOK(clusters, i+len(termClusters), termClusters[len(termClusters)-1]) {
+				continue
+			}
+			all = append(all, termOccurrence{
+				start:   clusters[i].origStart,
+				end:     clusters[i+len(termClusters)-1].origEnd,
+				termIdx: ti,
+			})
+			found++
+			// Single-term queries always pick the first occurrence.
+			if len(terms) == 1 {
+				break
+			}
 		}
-		if stop > end {
-			end = stop
+		if found == 0 {
+			return PassageSpan{}, false
 		}
 	}
+	start, end := bestCoveringWindow(all, len(terms))
 	excerptStart, excerptEnd, excerpt := passageExcerpt(text, start, end)
 	return PassageSpan{Start: start, End: end, ExcerptStart: excerptStart, ExcerptEnd: excerptEnd, Excerpt: excerpt}, true
 }
 
-func findTerm(text, term string) (int, int, bool) {
-	termRunes := []rune(term)
-	prev, hasPrev := rune(0), false
-	for i := 0; i < len(text); {
-		r, size := utf8.DecodeRuneInString(text[i:])
-		if size <= 0 {
-			return 0, 0, false
-		}
-		if !hasPrev || !passageWord(prev) {
-			if stop, ok := matchTerm(text, i, termRunes); ok {
-				return i, stop, true
-			}
-		}
-		prev, hasPrev = r, true
-		i += size
+func leftBoundaryOK(clusters []passageCluster, at int, first passageCluster) bool {
+	if at == 0 {
+		return true
 	}
-	return 0, 0, false
+	prev := clusters[at-1]
+	if !prev.isWord {
+		return true
+	}
+	return prev.unspaced && first.unspaced
 }
 
-func matchTerm(text string, at int, term []rune) (int, bool) {
-	i := at
-	for _, want := range term {
-		if i >= len(text) {
-			return 0, false
-		}
-		r, size := utf8.DecodeRuneInString(text[i:])
-		if size <= 0 || !foldEqualRune(r, want) {
-			return 0, false
-		}
-		i += size
+func rightBoundaryOK(clusters []passageCluster, after int, last passageCluster) bool {
+	if after >= len(clusters) {
+		return true
 	}
-	if i < len(text) {
-		r, size := utf8.DecodeRuneInString(text[i:])
-		if size > 0 && passageWord(r) {
-			return 0, false
+	next := clusters[after]
+	if !next.isWord {
+		return true
+	}
+	return next.unspaced && last.unspaced
+}
+
+func matchClusters(window, want []passageCluster) bool {
+	for i := range want {
+		if window[i].nfc == want[i].nfc {
+			continue
+		}
+		if !foldEqual(window[i].nfc, want[i].nfc) {
+			return false
 		}
 	}
-	return i, true
+	return true
+}
+
+func bestCoveringWindow(all []termOccurrence, numTerms int) (int, int) {
+	if numTerms == 1 {
+		return all[0].start, all[0].end
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].start != all[j].start {
+			return all[i].start < all[j].start
+		}
+		if all[i].end != all[j].end {
+			return all[i].end < all[j].end
+		}
+		return all[i].termIdx < all[j].termIdx
+	})
+	counts := make([]int, numTerms)
+	latestEnd := make([]int, numTerms)
+	covered := 0
+	bestStart, bestEnd := 0, 0
+	haveBest := false
+	left := 0
+	for right := 0; right < len(all); right++ {
+		occ := all[right]
+		if counts[occ.termIdx] == 0 {
+			covered++
+		}
+		counts[occ.termIdx]++
+		latestEnd[occ.termIdx] = occ.end
+		for covered == numTerms {
+			winStart := all[left].start
+			winEnd := 0
+			for _, e := range latestEnd {
+				if e > winEnd {
+					winEnd = e
+				}
+			}
+			if !haveBest || (winEnd-winStart) < (bestEnd-bestStart) {
+				bestStart, bestEnd = winStart, winEnd
+				haveBest = true
+			}
+			drop := all[left]
+			counts[drop.termIdx]--
+			if counts[drop.termIdx] == 0 {
+				covered--
+			}
+			left++
+		}
+	}
+	return bestStart, bestEnd
 }
 
 func passageWord(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsNumber(r)
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r)
 }
 
 // foldEqual reports Unicode simple case-fold equality. It does not expand a
