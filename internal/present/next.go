@@ -31,8 +31,16 @@ func ShellArg(s string) (string, bool) {
 		if runtime.GOOS == "windows" && (r == '\u2018' || r == '\u2019' || r == '\u201a' || r == '\u201b') {
 			return "", false
 		}
-		if safe && !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-:+@%=,", r) || (r == '\\' && runtime.GOOS == "windows")) {
-			safe = false
+		if safe {
+			isSafeChar := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
+			if runtime.GOOS == "windows" {
+				isSafeChar = isSafeChar || strings.ContainsRune("/._-:+=", r) || r == '\\'
+			} else {
+				isSafeChar = isSafeChar || strings.ContainsRune("/._-:+@%=,", r)
+			}
+			if !isSafeChar {
+				safe = false
+			}
 		}
 	}
 	switch {

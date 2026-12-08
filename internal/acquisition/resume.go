@@ -75,7 +75,12 @@ func resumeAcquire(ctx, outer context.Context, started time.Time, provider Provi
 	if err != nil {
 		return result, err
 	}
-	parent, err := safeio.OpenResolvedRoot(filepath.Dir(abs))
+	parent, _, err := safeio.OpenResolvedRootChecked(filepath.Dir(abs), func(resolved string) error {
+		if safeio.HasElement(resolved, ".nemalo") {
+			return errors.New("output must be outside a library control directory")
+		}
+		return nil
+	})
 	if err != nil {
 		return result, err
 	}

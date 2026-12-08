@@ -444,8 +444,9 @@ bounds when integrating public packet access.
 ## Full sequential decoded-range feasibility
 
 Reviewed 2026-10-23 for the user-approved
-[explicit decoded-access design](decisions/0086-explicit-decoded-mp4-access.md).
-The application feature remains unimplemented. The
+[explicit decoded-access design](decisions/0086-explicit-decoded-mp4-access.md)
+(since implemented as `mp4-pcm/1` and accepted in stage 3; see
+[CONTENT-ACCESS.md](CONTENT-ACCESS.md)). The
 [sample-count trimming contract](https://ffmpeg.org/ffmpeg-filters.html#atrim)
 distinguishes counted samples from timestamps. A full sequential decoder-output
 stream permits direct sample-byte selection without relying on packet-count
@@ -486,7 +487,7 @@ access, passage search, local Gutenberg search, RSVP pacing, transfer
 deadlines, library check coverage, release-version comparison, and cover
 thumbnail code established the following engineering decisions:
 
-- **Adopted into upcoming engineering waves (no schema break):**
+- **Adopted into pre-1.0 engineering waves (Waves 1 to 8, implemented in source; no schema break):**
   - **MP3 unindexed trailing regions and sequential resynchronization:** a
     damaged block longer than the 64 KiB resync window previously caused the
     remaining frames to be classified as a trailing region (note only). Only

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blisspixel/nemalo/internal/acquisition"
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/content"
 	"github.com/blisspixel/nemalo/internal/discovery"
@@ -125,5 +126,28 @@ func TestShellArgAndContentTerminalEscapingHardening(t *testing.T) {
 	rendered := ContentCommandFor(res, "", "")
 	if strings.ContainsAny(rendered, "\x1b\x00") {
 		t.Fatalf("control bytes leaked into ContentCommandFor:\n%s", rendered)
+	}
+	// Windows PowerShell must quote @ splatting, --% stop-parsing, and , array splitting.
+	if runtime.GOOS == "windows" {
+		for _, special := range []string{"@args", "--%", `C:\a,C:\b`} {
+			got, ok := ShellArg(special)
+			if !ok || !strings.HasPrefix(got, "'") || !strings.HasSuffix(got, "'") {
+				t.Fatalf("Windows ShellArg did not quote %q: got=%q ok=%v", special, got, ok)
+			}
+		}
+	}
+	// PassagesFor preserves active filters in the continuation command.
+	pRes := app.PassageResult{
+		Status: "matches_found", Query: "whale", Library: "/lib", Continuation: "tok123",
+	}
+	pReq := app.PassageRequest{Library: "/lib", Query: "whale", Format: "epub", Status: "checked", Language: "en"}
+	pOut := PassagesFor(pRes, pReq)
+	if !strings.Contains(pOut, "--format epub") || !strings.Contains(pOut, "--status checked") || !strings.Contains(pOut, "--language en") || !strings.Contains(pOut, "--cursor tok123") {
+		t.Fatalf("PassagesFor dropped filters in continuation:\n%s", pOut)
+	}
+	// RecordingFor substitutes configured library into Next: ingest command.
+	recOut := RecordingFor(acquisition.RecordingResult{Status: "complete", Complete: true, Output: "/intake/rec"}, "/my/lib")
+	if !strings.Contains(recOut, "Next: nemalo library ingest /my/lib /intake/rec --apply") {
+		t.Fatalf("RecordingFor did not substitute library:\n%s", recOut)
 	}
 }

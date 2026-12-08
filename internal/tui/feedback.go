@@ -302,6 +302,8 @@ func summary(data any) string {
 		return fmt.Sprintf("Saved a snapshot of %d assets.", len(v.Catalog.Assets))
 	case library.Audit:
 		return fmt.Sprintf("Audit: %d unchanged locations; %s.", v.Unchanged, map[bool]string{true: "complete", false: "incomplete"}[v.Complete])
+	case library.ManagedAudit:
+		return fmt.Sprintf("Managed audit: %d of %d assets matched.", v.Matching, v.Assets)
 	case library.LibraryCheck:
 		state := "needs attention"
 		if v.Healthy {
@@ -315,6 +317,9 @@ func summary(data any) string {
 	case discovery.Evaluation:
 		if v.OpenAccess != nil {
 			return fmt.Sprintf("Evaluated %s: %d locations stated by OpenAlex; discovery only.", present.Line(v.ID), len(v.OpenAccess.Locations))
+		}
+		if v.Access == discovery.OpenLibraryEditionList {
+			return fmt.Sprintf("Evaluated %s: %d editions of %d; declarations only.", present.Line(v.ID), len(v.Editions), v.EditionCount)
 		}
 		return fmt.Sprintf("Evaluated %s: %d files listed; declarations only.", present.Line(v.ID), len(v.Files))
 	case library.Page:
@@ -340,6 +345,11 @@ func summary(data any) string {
 		}
 	case library.CollectionStatusResult:
 		return fmt.Sprintf("Collection status: %d held, %d not held; offline.", v.Held, v.NotHeld)
+	case library.CollectionDiffResult:
+		if !v.Changed {
+			return "Collection diff: no declaration changes."
+		}
+		return fmt.Sprintf("Collection diff: %d added, %d removed, %d note change(s).", len(v.Added), len(v.Removed), len(v.NotesChanged))
 	case acquisition.Result, acquisition.RecordingResult, app.CollectionAcquireResult:
 		// Their own status lines below describe scanning and intake.
 	}

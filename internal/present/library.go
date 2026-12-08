@@ -57,6 +57,9 @@ func Holdings(p library.Page) string {
 			}
 		}
 	}
+	if len(p.Assets) > 0 {
+		b.WriteByte('\n')
+	}
 	b.WriteString("Catalog evidence is historical; audit current bytes before relying on identity.\n")
 	return b.String()
 }
@@ -292,6 +295,9 @@ func ManagedHoldings(p library.ManagedPage) string {
 				fmt.Fprintf(&b, "  Source: %s\n", Exact(src.Path))
 			}
 		}
+	}
+	if len(p.Holdings) > 0 {
+		b.WriteByte('\n')
 	}
 	b.WriteString("Recorded journal facts; run library audit to recheck stored bytes.\n")
 	return b.String()
@@ -741,12 +747,12 @@ func CollectionAcquire(r app.CollectionAcquireResult) string {
 	case !r.Applied:
 		b.WriteString("Every item is held. Nothing to acquire.\n")
 	case r.Complete:
-		fmt.Fprintf(&b, "Transferred: %d bytes\n", r.Transferred)
+		fmt.Fprintf(&b, "Transferred: %s\n", byteCount(r.Transferred))
 		if c := command("nemalo", "library", "ingest", r.Status.Library, r.Intake, "--apply"); c != "" {
 			fmt.Fprintf(&b, "Next: %s\n", c)
 		}
 	default:
-		fmt.Fprintf(&b, "Transferred: %d bytes\nSome items did not complete; they are kept for review. Run the same command again to resume interrupted ones.\n", r.Transferred)
+		fmt.Fprintf(&b, "Transferred: %s\nSome items did not complete; they are kept for review. Run the same command again to resume interrupted ones.\n", byteCount(r.Transferred))
 	}
 	return b.String()
 }

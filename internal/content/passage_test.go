@@ -219,4 +219,12 @@ func TestPassageSearchWave6Regressions(t *testing.T) {
 	if strings.HasSuffix(got.Excerpt, "e") {
 		t.Fatalf("excerpt split base letter from combining mark: %q", got.Excerpt[len(got.Excerpt)-10:])
 	}
+	// Single-case precomposed characters (e.g. T+U+0308 vs U+1E97, H+U+0331 vs U+1E96)
+	// must match case-insensitively under canonical equivalence.
+	if got, ok := MatchPassage("T\u0308est word", []string{"\u1e97est"}); !ok || got.Start != 0 {
+		t.Fatalf("single-case precomposed T+diaeresis missed: %+v %v", got, ok)
+	}
+	if got, ok := MatchPassage("H\u0331ello world", []string{"\u1e96ello"}); !ok || got.Start != 0 {
+		t.Fatalf("single-case precomposed H+line-below missed: %+v %v", got, ok)
+	}
 }

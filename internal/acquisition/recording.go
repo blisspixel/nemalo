@@ -178,7 +178,12 @@ func AcquireRecording(ctx context.Context, provider Provider, request RecordingR
 	if data, err := json.MarshalIndent(intent, "", "  "); err != nil || len(data) > maxRecordBytes {
 		return result, errors.New("the recording's declarations exceed the 4 MiB intent record; nothing was written")
 	}
-	parent, err := safeio.OpenResolvedRoot(parentPath)
+	parent, _, err := safeio.OpenResolvedRootChecked(parentPath, func(resolved string) error {
+		if safeio.HasElement(resolved, ".nemalo") {
+			return errors.New("output must be outside a library control directory")
+		}
+		return nil
+	})
 	if err != nil {
 		return result, err
 	}

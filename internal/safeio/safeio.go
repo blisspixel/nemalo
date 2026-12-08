@@ -23,23 +23,49 @@ func OpenRoot(name string) (*os.Root, error) {
 // OpenResolvedRoot permits an explicitly selected directory alias while binding
 // its resolved capability to the identity observed before resolution.
 func OpenResolvedRoot(name string) (*os.Root, error) {
+	root, _, err := OpenResolvedRootChecked(name, nil)
+	return root, err
+}
+
+// OpenResolvedRootChecked resolves an explicitly selected directory alias,
+// validates the normalized resolved physical path via allow (when non-nil)
+// before opening, opens the resolved target strictly without following a final
+// link, and verifies that the opened capability still matches both the
+// pre-resolution target and the validated resolved path.
+func OpenResolvedRootChecked(name string, allow func(resolved string) error) (*os.Root, string, error) {
 	abs, err := filepath.Abs(name)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	before, err := Stat(abs)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	physical, err := resolvedRootPath(abs)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	normalized := normalizeResolvedPath(physical)
+	if allow != nil {
+		if err := allow(normalized); err != nil {
+			return nil, "", err
+		}
 	}
 	root, err := OpenRoot(physical)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return checkRoot(root, before)
+	root, err = checkRoot(root, before)
+	if err != nil {
+		return nil, "", err
+	}
+	after, statErr := Stat(physical)
+	opened, openErr := root.Stat(".")
+	if statErr != nil || openErr != nil || !os.SameFile(after, opened) {
+		_ = root.Close()
+		return nil, "", errors.Join(statErr, openErr, errors.New("directory changed while opening"))
+	}
+	return root, normalized, nil
 }
 
 func openRoot(name string, before fs.FileInfo) (*os.Root, error) {

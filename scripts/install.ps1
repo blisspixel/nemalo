@@ -207,7 +207,7 @@ if (-not $Version) {
         try {
             # PowerShell may return the JSON array as one value. Pipe it so each
             # release is its own object; a nested array would hide every tag.
-            $releases = @(Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/$Repo/releases?per_page=100" | ForEach-Object { $_ })
+            $releases = @(Invoke-RestMethod -UseBasicParsing -MaximumRedirection 0 -Headers $headers -Uri "https://api.github.com/repos/$Repo/releases?per_page=100" | ForEach-Object { $_ })
         } catch {
             $status = Get-ResponseStatus $_
             if ($status -eq 403 -or $status -eq 429) {
@@ -235,7 +235,7 @@ if (-not $Version) {
     $tagged = ""
     foreach ($attempt in 1..3) {
         try {
-            $tags = @(Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/$Repo/tags?per_page=100" | ForEach-Object { $_ })
+            $tags = @(Invoke-RestMethod -UseBasicParsing -MaximumRedirection 0 -Headers $headers -Uri "https://api.github.com/repos/$Repo/tags?per_page=100" | ForEach-Object { $_ })
         } catch {
             $status = Get-ResponseStatus $_
             if ($status -eq 403 -or $status -eq 429) {
@@ -258,7 +258,7 @@ if (-not $Version) {
         $one = $null
         foreach ($attempt in 1..3) {
             try {
-                $one = Invoke-RestMethod -UseBasicParsing -Headers $headers -Uri "https://api.github.com/repos/$Repo/releases/tags/v$tagged"
+                $one = Invoke-RestMethod -UseBasicParsing -MaximumRedirection 0 -Headers $headers -Uri "https://api.github.com/repos/$Repo/releases/tags/v$tagged"
                 break
             } catch {
                 $status = Get-ResponseStatus $_
@@ -290,13 +290,70 @@ $base = "https://github.com/$Repo/releases/download/v$Version"
 # each time from an empty file. A missing release and a failure to write the
 # file are reported as such, since a retry cannot help. An empty response
 # is a failure.
+function Test-GitHubDownloadUri([string]$Candidate) {
+    $parsed = $null
+    if (-not [System.Uri]::TryCreate($Candidate, [System.UriKind]::Absolute, [ref]$parsed)) { return $false }
+    if ($parsed.Scheme -ne "https" -or $parsed.UserInfo -ne "" -or -not $parsed.IsDefaultPort -or $parsed.Fragment -ne "") { return $false }
+    return @("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "github-releases.githubusercontent.com") -contains $parsed.Host
+}
+
+function Get-RedirectLocation($Response, [string]$BaseUri) {
+    if (-not $Response -or -not $Response.Headers) { return $null }
+    $loc = $null
+    if ($Response.Headers.Location) {
+        $loc = $Response.Headers.Location.ToString()
+    } elseif ($Response.Headers["Location"]) {
+        $loc = [string]$Response.Headers["Location"]
+    }
+    if (-not $loc) { return $null }
+    $resolved = $null
+    $base = [System.Uri]$BaseUri
+    if ([System.Uri]::TryCreate($base, $loc, [ref]$resolved)) {
+        return $resolved.AbsoluteUri
+    }
+    return $null
+}
+
 function Save-Url([string]$Uri, [string]$Path, [string]$Missing) {
     for ($attempt = 1; ; $attempt++) {
         Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
         $problem = "the response was empty"
+        $current = $Uri
         try {
-            Invoke-WebRequest -UseBasicParsing -Uri $Uri -OutFile $Path -TimeoutSec 120
-            if ((Test-Path -LiteralPath $Path) -and (Get-Item -LiteralPath $Path).Length -gt 0) { return }
+            for ($hop = 0; $hop -le 5; $hop++) {
+                if (-not (Test-GitHubDownloadUri $current)) {
+                    Fail "download redirect outside approved GitHub release hosts" "check the network and retry"
+                }
+                $status = $null
+                $location = $null
+                try {
+                    $resp = Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -PassThru -Uri $current -OutFile $Path -TimeoutSec 120
+                    if ($resp) { $status = [int]$resp.StatusCode }
+                    if ($status -in 301, 302, 303, 307, 308) {
+                        $location = Get-RedirectLocation $resp $current
+                    }
+                } catch [System.IO.IOException] {
+                    throw
+                } catch {
+                    $errResp = $_.Exception.Response
+                    if ($errResp) { $status = [int]$errResp.StatusCode }
+                    if ($status -in 301, 302, 303, 307, 308) {
+                        $location = Get-RedirectLocation $errResp $current
+                    } else {
+                        throw
+                    }
+                }
+                if ($status -in 301, 302, 303, 307, 308) {
+                    Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+                    if ($hop -ge 5 -or -not $location) {
+                        Fail "download redirect outside approved GitHub release hosts" "check the network and retry"
+                    }
+                    $current = $location
+                    continue
+                }
+                if ((Test-Path -LiteralPath $Path) -and (Get-Item -LiteralPath $Path).Length -gt 0) { return }
+                break
+            }
         } catch [System.IO.IOException] {
             Fail "could not write $Path" "the temporary folder may be full; set TEMP to a folder with free space"
         } catch {

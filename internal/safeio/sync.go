@@ -3,6 +3,8 @@ package safeio
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 )
 
@@ -95,10 +97,12 @@ func normalizeResolvedPath(p string) string {
 	if p == "" {
 		return p
 	}
-	if len(p) > 8 && p[:8] == `\\?\UNC\` {
-		p = `\\` + p[8:]
-	} else if len(p) > 4 && p[:4] == `\\?\` {
-		p = p[4:]
+	if runtime.GOOS == "windows" {
+		if len(p) > 8 && strings.EqualFold(p[:8], `\\?\UNC\`) {
+			p = `\\` + p[8:]
+		} else if len(p) > 4 && p[:4] == `\\?\` {
+			p = p[4:]
+		}
 	}
 	return filepath.Clean(p)
 }

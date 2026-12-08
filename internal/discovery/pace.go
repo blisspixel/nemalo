@@ -25,6 +25,9 @@ func (a *requestPacer) afterResponse(resp *http.Response, pace time.Duration) ti
 	var retryAt time.Time
 	if resp != nil && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500) {
 		retryAt = retryUntil(resp.Header.Get("Retry-After"), now)
+		if limit := now.Add(maxRetryAfter); retryAt.After(limit) {
+			retryAt = limit
+		}
 	}
 	a.mu.Lock()
 	a.next = maxTime(maxTime(a.next, now.Add(pace)), retryAt)

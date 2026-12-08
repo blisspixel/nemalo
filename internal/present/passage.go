@@ -10,6 +10,13 @@ import (
 // Passages renders one page of a library passage search. Excerpts are
 // collapsed to one safe row here. --json keeps the exact extracted bytes.
 func Passages(r app.PassageResult) string {
+	return PassagesFor(r, app.PassageRequest{})
+}
+
+// PassagesFor renders one page of a library passage search, including any
+// active selection filters from req in the continuation command so the printed
+// command stays valid against the bound selection.
+func PassagesFor(r app.PassageResult, req app.PassageRequest) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Passage search: %s\n", words(r.Status))
 	field(&b, "Query", Line(r.Query))
@@ -27,7 +34,7 @@ func Passages(r app.PassageResult) string {
 	}
 	fmt.Fprintf(&b, "Hits: %d\n", len(r.Hits))
 	for i, h := range r.Hits {
-		fmt.Fprintf(&b, "Hit %d: %s\n", i+1, firstNonEmpty(Line(h.Title), Line(h.AssetID)))
+		fmt.Fprintf(&b, "\nHit %d: %s\n", i+1, firstNonEmpty(Line(h.Title), Line(h.AssetID)))
 		field(&b, "  Asset", Line(h.AssetID))
 		field(&b, "  Format", Line(h.Format))
 		field(&b, "  Representation", Line(h.Representation))
@@ -46,7 +53,7 @@ func Passages(r app.PassageResult) string {
 		}
 	}
 	if len(r.Coverage) > 0 {
-		b.WriteString("Coverage:\n")
+		b.WriteString("\nCoverage:\n")
 		for _, c := range r.Coverage {
 			name := Line(c.AssetID)
 			if name == "" {
@@ -64,11 +71,32 @@ func Passages(r app.PassageResult) string {
 	}
 	notes(&b, "Limitation", r.Limitations)
 	if r.Continuation != "" {
-		if c := command("nemalo", "content", "search", "--library", r.Library, "--query", r.Query, "--cursor", r.Continuation); c != "" {
-			fmt.Fprintf(&b, "Continue with: %s\n", c)
-		} else {
-			fmt.Fprintf(&b, "Continue with: --cursor %s\n", Line(r.Continuation))
+		args := []string{"nemalo", "content", "search", "--library", r.Library, "--query", r.Query}
+		if req.Format != "" && req.Format != "all" {
+			args = append(args, "--format", req.Format)
 		}
+		if req.Status != "" && req.Status != "all" {
+			args = append(args, "--status", req.Status)
+		}
+		if req.Language != "" {
+			args = append(args, "--language", req.Language)
+		}
+		if req.Collection != "" {
+			args = append(args, "--collection", req.Collection)
+		}
+		for _, id := range req.Holdings {
+			if id != "" {
+				args = append(args, "--holding", id)
+			}
+		}
+		args = append(args, "--cursor", r.Continuation)
+		if req.Library != "" {
+			if c := command(args...); c != "" {
+				fmt.Fprintf(&b, "Continue with: %s\n", c)
+				return b.String()
+			}
+		}
+		fmt.Fprintf(&b, "Continue with: --cursor %s\n", Line(r.Continuation))
 	}
 	return b.String()
 }

@@ -704,10 +704,17 @@ func writeBookmarkFile(directory, output string, state BookmarkState) error {
 		return fmt.Errorf("bookmark export directory: %w", err)
 	}
 	defer root.Close()
-	if resolvedParent, err := safeio.ResolveExistingPath(parent); err == nil {
-		if safeio.Contains(filepath.Join(absLib, ".nemalo"), resolvedParent) || safeio.HasElement(resolvedParent, ".nemalo") {
-			return errors.New("bookmark export must be created outside .nemalo")
-		}
+	resolvedParent, err := safeio.ResolveExistingPath(parent)
+	if err != nil {
+		return fmt.Errorf("bookmark export directory: %w", err)
+	}
+	if safeio.Contains(filepath.Join(absLib, ".nemalo"), resolvedParent) || safeio.HasElement(resolvedParent, ".nemalo") {
+		return errors.New("bookmark export must be created outside .nemalo")
+	}
+	after, statErr := safeio.Stat(resolvedParent)
+	opened, openErr := root.Stat(".")
+	if statErr != nil || openErr != nil || !os.SameFile(after, opened) {
+		return errors.New("bookmark export directory changed while opening")
 	}
 	f, err := root.OpenFile(base, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {

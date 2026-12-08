@@ -44,7 +44,19 @@ func handleHelp(args []string, out, errOut io.Writer) int {
 	if len(args) > 1 && args[0] == "help" {
 		resolved, ok := resolveHelpTopic(args[1:])
 		if !ok {
-			_, _ = fmt.Fprintf(errOut, "nemalo: no help for %s; help is available for %s\n", present.Line(strings.Join(args[1:], " ")), topics())
+			topic := strings.Join(args[1:], " ")
+			if len(args) == 2 {
+				if guess := closestName(args[1], topLevelNames()); guess != "" {
+					_, _ = fmt.Fprintf(errOut, "nemalo: no help for %s; did you mean %q? help is available for %s\n", present.Line(topic), guess, topics())
+					return 2
+				}
+			} else if len(args) == 3 && isGroupCommand(args[1]) {
+				if guess := closestName(args[2], groupActionNames(args[1])); guess != "" {
+					_, _ = fmt.Fprintf(errOut, "nemalo: no help for %s; did you mean %q?\n", present.Line(topic), args[1]+" "+guess)
+					return 2
+				}
+			}
+			_, _ = fmt.Fprintf(errOut, "nemalo: no help for %s; help is available for %s\n", present.Line(topic), topics())
 			return 2
 		}
 		text = resolved

@@ -408,7 +408,7 @@ func probeMP4Tables(ctx context.Context, r interface {
 		}
 		// An empty chunk is still placed: its offset must lie in the file
 		// and in media data.
-		if e.offset < 0 || e.offset > size || e.size > size-e.offset {
+		if e.offset < 0 || e.size < 0 || e.offset > size || e.size > size-e.offset {
 			m.Findings = appendOnce(m.Findings, MP4SamplesOutsideFile)
 		}
 		inMedia := locationInside(declaredMedia, e.mp4Location)
@@ -912,7 +912,7 @@ func (t *mp4Track) layout(ctx context.Context, samples bool) ([]mp4Location, []m
 	}
 	for i := range t.stsc {
 		// Each run names a sample description the track has.
-		if t.stsc[i][2] < 1 || int(t.stsc[i][2]) > t.entries {
+		if t.stsc[i][2] < 1 || uint64(t.stsc[i][2]) > uint64(t.entries) {
 			return nil, nil, errMP4Table
 		}
 		if i > 0 && (t.stsc[i][0] <= t.stsc[i-1][0] || int64(t.stsc[i][0]) > int64(len(t.offsets))) {
@@ -934,10 +934,11 @@ func (t *mp4Track) layout(ctx context.Context, samples bool) ([]mp4Location, []m
 		if entry+1 < len(t.stsc) && uint32(c+1) >= t.stsc[entry+1][0] {
 			entry++
 		}
-		per := int(t.stsc[entry][1])
-		if per == 0 || per > t.count-s {
+		rawPer := t.stsc[entry][1]
+		if rawPer == 0 || uint64(rawPer) > uint64(t.count-s) {
 			return nil, nil, errMP4Table
 		}
+		per := int(rawPer)
 		offset, size := t.offsets[c], int64(0)
 		if !samples && t.sizes == nil {
 			size = int64(per) * int64(t.constSize)

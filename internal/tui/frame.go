@@ -613,7 +613,7 @@ func (m *model) contentLines(f frame) []string {
 		return m.busyLines(f.inner)
 	case m.viewport.GetContent() == "" && !m.busy && !m.reviewing():
 		return strings.Split(lipgloss.Wrap(m.emptyHelp(), f.inner, " "), "\n")
-	case m.evidence || len(m.entries) == 0 || m.reviewing():
+	case m.evidence || (len(m.entries) == 0 && m.filter == nil) || m.reviewing():
 		return strings.Split(m.viewport.View(), "\n")
 	case m.details:
 		return strings.Split(m.preview.View(), "\n")
@@ -704,7 +704,14 @@ func (m *model) resultRows(width, height int) []string {
 	if m.loadMore > 0 {
 		room--
 	}
-	rows := m.listRows(width, max(1, room))
+	var rows []string
+	if m.filter != nil && len(m.entries) == 0 {
+		m.rowEntries = m.rowEntries[:0]
+		rows = []string{m.paint(clipWords("No matching items on this page. Backspace edits or Esc restores the full page.", width), muted, false)}
+		m.rowEntries = append(m.rowEntries, -1)
+	} else {
+		rows = m.listRows(width, max(1, room))
+	}
 	pad := make([]int, len(top))
 	for i := range pad {
 		pad[i] = -1

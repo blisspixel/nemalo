@@ -45,11 +45,14 @@ known gap counts, and `supported_plain_text`, `supported_text_with_gaps`, or
 `unsupported_document`. It does not invent labels from text. Nonlinear documents
 remain explicit, in spine order. Human output shows escaped text with bracketed
 display markers, such as `[image: alt text]` or `[table omitted]`, at each located
-gap, and ends with the `--cursor` value when a continuation exists. Markers are
-presentation only; JSON `text` never contains them.
+gap, and ends with a runnable `Continue with: nemalo content read ... --cursor TOKEN`
+command (or `--cursor TOKEN` when invoked without paths) when a continuation exists.
+Markers are presentation only; JSON `text` never contains them.
 
-An initialized library can be both arguments when they are the same absolute
-non-link directory:
+An initialized library can be passed as a single path (implying `--root` for
+managed library directories) or as both arguments when they are the same
+absolute non-link directory. `content read` also supports compact and cross-unit
+text options (`--units all|selected|none`, `--cross-units`, `--end-at break`):
 
 ```sh
 nemalo content read /path/library --root /path/library --asset sha256:HASH --json
@@ -391,7 +394,7 @@ caller cancellation wins. Small packet responses do not imply cheap preparation.
 For ordinary playback, `library open` or `library export` gives a player a verified
 whole-file copy. Original packet access does not establish decoded timing or
 playable packet ranges. Separately authorized decoded access follows below;
-full stage acceptance remains [issue 60](https://github.com/blisspixel/nemalo/issues/60).
+stage 3 acceptance passed and closed [issue 60](https://github.com/blisspixel/nemalo/issues/60).
 
 ## Explicit decoded MP4 access: `mp4-pcm/1`
 

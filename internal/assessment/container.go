@@ -210,7 +210,10 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 		return c, errors.Join(ErrLimit, errors.New("invalid asset size"))
 	}
 	header := make([]byte, min(size, int64(8)))
-	if _, err := r.ReadAt(header, 0); err != nil {
+	if n, err := r.ReadAt(header, 0); n != len(header) || (err != nil && !errors.Is(err, io.EOF)) {
+		if err == nil {
+			err = io.ErrUnexpectedEOF
+		}
 		return c, err
 	}
 	switch format {
@@ -219,7 +222,10 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 			return c, errors.New("PDF header missing")
 		}
 		tail := make([]byte, min(size, int64(2048)))
-		if _, err := r.ReadAt(tail, size-int64(len(tail))); err != nil {
+		if n, err := r.ReadAt(tail, size-int64(len(tail))); n != len(tail) || (err != nil && !errors.Is(err, io.EOF)) {
+			if err == nil {
+				err = io.ErrUnexpectedEOF
+			}
 			return c, err
 		}
 		if !bytes.Contains(tail, []byte("%%EOF")) {
@@ -229,7 +235,10 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 		// Walk the page tree and labels without reading page content. A tree
 		// that cannot be walked is a warning that keeps the file in review.
 		data := make([]byte, size)
-		if _, err := r.ReadAt(data, 0); err != nil && !errors.Is(err, io.EOF) {
+		if n, err := r.ReadAt(data, 0); int64(n) != size || (err != nil && !errors.Is(err, io.EOF)) {
+			if err == nil {
+				err = io.ErrUnexpectedEOF
+			}
 			return c, err
 		}
 		facts, err := pdftext.Inspect(ctx, data, pdftext.Defaults())
@@ -256,7 +265,10 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 		}
 		c.Signature = "mp3_candidate_only"
 		data := make([]byte, size)
-		if _, err := r.ReadAt(data, 0); err != nil && !errors.Is(err, io.EOF) {
+		if n, err := r.ReadAt(data, 0); int64(n) != size || (err != nil && !errors.Is(err, io.EOF)) {
+			if err == nil {
+				err = io.ErrUnexpectedEOF
+			}
 			return c, err
 		}
 		track, err := audio.Probe(ctx, data)

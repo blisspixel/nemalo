@@ -142,7 +142,7 @@ same size stands in, and a `Cover` line says why.
 mode shows neither
 ([decision 0105](decisions/0105-local-epub-covers.md)).
 
-In the panel layout a click) selects a row or opens a section or step, the wheel
+In the panel layout a click selects a row or opens a section or step, the wheel
 moves the selection or scrolls, and a double click is Enter. Plain mode does not
 take the mouse, so the terminal keeps its own text selection; most terminals
 also select text with Shift held. Every action stays on the keyboard.
@@ -364,7 +364,7 @@ reported by the reader's own read. Word mode opens paused.
 | Space | Next page | Play or pause |
 | PageDown, Right, l, n | Next page | Right, l: next sentence |
 | b, PageUp, Left, h | Previous page | Left, h: previous sentence |
-| j, Down / k, Up | One line down / up | Slower / faster by 25 |
+| j, Down, Enter / k, Up | One line down / up | Slower / faster by 25 |
 | - / + | Narrower / wider | Slower / faster by 25 |
 | g / G | Start / end of the loaded text | |
 | [ / ] | Previous / next unit. Inside a declared entry, these stay in that entry | Previous / next unit. Inside a declared entry, these stay in that entry |
@@ -374,7 +374,7 @@ reported by the reader's own read. Word mode opens paused.
 | m | Save this location. Closing does not save | Save this location. Closing does not save |
 | ' | Restore the saved location | Restore the saved location |
 | f | Links and notes on this page | Pause, then links and notes near this word |
-| Escape | Close; in a note or contents, return to the passage | Close; in a note or contents, return to the passage |
+| Escape | Close; in a note, contents, or find, return to the passage | Close; in a note, contents, or find, return to the passage |
 | q | Close. Nothing is saved | Close. Nothing is saved |
 | ? | Show or hide the key list. `q close` stays in the footer at 80 columns | Pause and show the key list; hiding it stays paused until Space |
 
@@ -449,8 +449,10 @@ navigation. Section names stay whole and wrap below 80 columns. Field hints end
 at a whole word with `...`; each step's empty view keeps the full explanation,
 and its standing limit (such as scanner policy or an offline comparison) stays
 under its form. The footer is always one line.
-The reader names the unit in its header except where the page opens on that
-unit's own heading.
+The reader shows the active declared contents title (falling back to the unit
+label) in its header except where the page opens on that unit's own heading, and
+appends overall reading progress percentage in the position line when space
+permits.
 Omarchy's Super shortcuts and F9 dictation binding do not take Nemalo's Alt+1
 through Alt+0, F2 through F8, or Ctrl+C keys. See
 [operation and limits](DEVELOPMENT.md).

@@ -140,8 +140,14 @@ func (a Adapter) Scan(ctx context.Context, file string) Result {
 		detected, limited := false, false
 		for _, line := range strings.Split(strings.ReplaceAll(output, "\r\n", "\n"), "\n") {
 			if before, ok := strings.CutSuffix(line, " FOUND"); ok {
-				_, signature, _ := strings.Cut(before, ": ")
-				if limitOnly(signature) {
+				signature, found := strings.CutPrefix(before, file+": ")
+				if !found {
+					if idx := strings.LastIndex(before, ": "); idx >= 0 {
+						signature = before[idx+2:]
+						found = true
+					}
+				}
+				if found && limitOnly(signature) {
 					limited = true
 				} else {
 					detected = true

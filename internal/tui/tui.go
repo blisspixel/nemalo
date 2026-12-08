@@ -423,13 +423,18 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 				loc := value.Content.Locator
 				switch value.Content.Representation {
 				case "epub-text/2", "pdf-text/1":
+					cmd := m.openPager(m.input.Value(), m.secondary.Value(), value.Bookmark.AssetID, value.Content.Representation, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false, reader.DefaultRate)
+					if m.pager != nil {
+						m.pager.only = m.reader.only
+					}
 					m.resize()
-					return m, m.openPager(m.input.Value(), m.secondary.Value(), value.Bookmark.AssetID, value.Content.Representation, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false, reader.DefaultRate)
+					return m, cmd
 				case "epub-nav/1":
 					if len(value.Content.Navigation) == 1 && len(value.Content.Navigation[0].Entries) == 1 && value.Bookmark.Cursor != "" {
 						entry := value.Content.Navigation[0].Entries[0]
 						cmd := m.openChapter(m.input.Value(), m.secondary.Value(), value.Bookmark.AssetID, value.Content.Navigation[0].Evidence, entry.Order, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false)
 						if m.pager != nil {
+							m.pager.only = m.reader.only
 							m.pager.chapterCursor = value.Bookmark.Cursor
 							m.pager.representationID = loc.RepresentationID
 						}

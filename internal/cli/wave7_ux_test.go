@@ -33,6 +33,20 @@ func TestUnknownCommandAndActionSuggestions(t *testing.T) {
 	if code != 2 || strings.Contains(errOut.String(), "did you mean") {
 		t.Fatalf("gibberish should not suggest: code=%d err=%q", code, errOut.String())
 	}
+
+	// Help topics also suggest closest command/action on typos.
+	out.Reset()
+	errOut.Reset()
+	code = Execute(context.Background(), []string{"help", "serch"}, &out, &errOut, app.Service{}, func(string) string { return "" }, paths, nil)
+	if code != 2 || !strings.Contains(errOut.String(), `did you mean "search"`) {
+		t.Fatalf("help top-level suggestion: code=%d err=%q", code, errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	code = Execute(context.Background(), []string{"help", "library", "stauts"}, &out, &errOut, app.Service{}, func(string) string { return "" }, paths, nil)
+	if code != 2 || !strings.Contains(errOut.String(), `did you mean "library status"`) {
+		t.Fatalf("help action suggestion: code=%d err=%q", code, errOut.String())
+	}
 }
 
 func TestContentSearchAcceptsPositionalLibrary(t *testing.T) {
