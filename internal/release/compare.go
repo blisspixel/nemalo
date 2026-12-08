@@ -2,19 +2,68 @@ package release
 
 import (
 	"errors"
-	"regexp"
 	"strings"
 )
 
-// tagPattern is the release tag shape the installers accept, with an optional
-// leading v. Comparison follows the installer's numeric and prerelease rules.
-var tagPattern = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
+// validVersion checks strict SemVer 2.0.0 release tag syntax with an optional
+// leading v: MAJOR.MINOR.PATCH with no leading zeros on numeric identifiers,
+// and optional dot-separated non-empty alphanumeric prerelease identifiers
+// with no leading zeros on purely numeric identifiers.
+func validVersion(v string) bool {
+	v = strings.TrimPrefix(v, "v")
+	if v == "" {
+		return false
+	}
+	core, pre, hasPre := strings.Cut(v, "-")
+	parts := strings.Split(core, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts {
+		if !strictNumeric(p) {
+			return false
+		}
+	}
+	if !hasPre {
+		return true
+	}
+	if pre == "" {
+		return false
+	}
+	for _, id := range strings.Split(pre, ".") {
+		if id == "" {
+			return false
+		}
+		allDigits := true
+		for i := 0; i < len(id); i++ {
+			c := id[i]
+			switch {
+			case c >= '0' && c <= '9':
+			case (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'):
+				allDigits = false
+			default:
+				return false
+			}
+		}
+		if allDigits && len(id) > 1 && id[0] == '0' {
+			return false
+		}
+	}
+	return true
+}
+
+func strictNumeric(s string) bool {
+	if s == "" || (len(s) > 1 && s[0] == '0') {
+		return false
+	}
+	return numeric(s)
+}
 
 // Compare reports whether a is newer than b. The result is positive when a is
 // newer, negative when b is newer, and zero when they are the same release.
 // A release without a prerelease is newer than the same numbers with one.
 func Compare(a, b string) (int, error) {
-	if !tagPattern.MatchString(a) || !tagPattern.MatchString(b) {
+	if !validVersion(a) || !validVersion(b) {
 		return 0, errors.New("invalid release version")
 	}
 	return compare(a, b), nil
@@ -120,9 +169,9 @@ func numcmp(a, b string) int {
 	return 0
 }
 
-// Valid reports whether version is a release tag the installers would accept.
+// Valid reports whether version is a strict SemVer 2.0.0 release tag.
 func Valid(version string) bool {
-	return tagPattern.MatchString(version)
+	return validVersion(version)
 }
 
 // Bare removes one leading v.

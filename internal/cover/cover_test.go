@@ -131,6 +131,58 @@ func TestDecodeRefusesBeforeFullDecoding(t *testing.T) {
 	}
 }
 
+func TestShrinkUsesLinearLightAndRounding(t *testing.T) {
+	// Black-and-white checkerboard averages to 50% linear light (sRGB ~188),
+	// not gamma-encoded 127 (21.2% light).
+	checker := image.NewRGBA(image.Rect(0, 0, 560, 560))
+	for y := range 560 {
+		for x := range 560 {
+			v := uint8(0)
+			if (x+y)%2 == 0 {
+				v = 255
+			}
+			checker.SetRGBA(x, y, color.RGBA{v, v, v, 255})
+		}
+	}
+	out := shrink(checker, ThumbWidth, ThumbHeight)
+	got := out.RGBAAt(out.Bounds().Dx()/2, out.Bounds().Dy()/2)
+	if got.R < 186 || got.R > 190 || got.R != got.G || got.G != got.B || got.A != 255 {
+		t.Fatalf("checkerboard pixel = %+v, want ~188 linear-light gray", got)
+	}
+
+	// Uniform solid images round-trip without truncation bias.
+	for _, level := range []uint8{0, 1, 17, 64, 127, 128, 200, 254, 255} {
+		solid := image.NewRGBA(image.Rect(0, 0, 300, 300))
+		c := color.RGBA{level, level, level, 255}
+		for y := range 300 {
+			for x := range 300 {
+				solid.SetRGBA(x, y, c)
+			}
+		}
+		shrunk := shrink(solid, 100, 100)
+		p := shrunk.RGBAAt(50, 50)
+		if p != c {
+			t.Fatalf("solid level %d drifted to %+v", level, p)
+		}
+	}
+
+	// Transparent and semi-transparent pixels shrink cleanly.
+	alpha := image.NewRGBA(image.Rect(0, 0, 300, 300))
+	for y := range 300 {
+		for x := range 300 {
+			if x%2 == 0 {
+				alpha.SetRGBA(x, y, color.RGBA{128, 0, 0, 128})
+			} else {
+				alpha.SetRGBA(x, y, color.RGBA{0, 0, 0, 0})
+			}
+		}
+	}
+	shrunkAlpha := shrink(alpha, 100, 100)
+	if shrunkAlpha.Bounds() != image.Rect(0, 0, 100, 100) {
+		t.Fatalf("alpha bounds = %v", shrunkAlpha.Bounds())
+	}
+}
+
 func FuzzDecode(f *testing.F) {
 	f.Add(pngHeader(10, 10), "image/png")
 	f.Add(gifHeader(10, 10), "image/gif")

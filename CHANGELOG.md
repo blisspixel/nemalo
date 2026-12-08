@@ -35,6 +35,13 @@
   while preserving original UTF-8 byte cursors. Local Project Gutenberg catalog
   search now tokenizes queries with full case and diacritic folding and AND
   matching across title, author, subjects, and bookshelves.
+- Reader pacing suppresses false sentence pauses after common honorific
+  abbreviations (such as `Mr.`, `Mrs.`, and `Dr.`) and paces unspaced scripts
+  per character proportional to the selected rate. Single-file acquisition
+  tightens its transfer deadline to the declared file size when known and
+  within the format cap. `release.Compare` and `buildinfo` enforce matching
+  strict SemVer 2.0.0 validation (rejecting leading zeros and empty prerelease
+  identifiers). Cover thumbnails box-filter in linear light with rounding.
 - Directory entries are synced on Linux and macOS after publishing renames,
   hard-link publications, and new journal files (`safeio.SyncDir`).
   Windows keeps file sync and documents its directory-entry limit.

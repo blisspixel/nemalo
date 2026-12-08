@@ -31,3 +31,50 @@ func TestCompareFollowsTheInstallerRules(t *testing.T) {
 		t.Fatal("accepted a word")
 	}
 }
+
+func TestCompareStrictSemVerChainAndRejectsMalformedTags(t *testing.T) {
+	// SemVer 2.0.0 section 11 precedence chain.
+	chain := []string{
+		"1.0.0-alpha",
+		"1.0.0-alpha.1",
+		"1.0.0-alpha.beta",
+		"1.0.0-beta",
+		"1.0.0-beta.2",
+		"1.0.0-beta.11",
+		"1.0.0-rc.1",
+		"1.0.0",
+	}
+	for i := 0; i < len(chain); i++ {
+		for j := i + 1; j < len(chain); j++ {
+			got, err := Compare(chain[j], chain[i])
+			if err != nil || got <= 0 {
+				t.Fatalf("Compare(%q, %q) = %d, %v; want > 0", chain[j], chain[i], got, err)
+			}
+			rev, err := Compare(chain[i], chain[j])
+			if err != nil || rev >= 0 {
+				t.Fatalf("Compare(%q, %q) = %d, %v; want < 0", chain[i], chain[j], rev, err)
+			}
+		}
+	}
+	invalid := []string{
+		"01.0.0",
+		"1.01.0",
+		"1.0.01",
+		"1.0.0-01",
+		"1.0.0-alpha.01",
+		"1.0.0-alpha.",
+		"1.0.0-alpha..1",
+		"1.0.0-.alpha",
+		"1.0.0-",
+		"1.0",
+		"v",
+	}
+	for _, bad := range invalid {
+		if _, err := Compare(bad, "1.0.0"); err == nil {
+			t.Errorf("Compare accepted invalid tag %q", bad)
+		}
+		if _, err := Compare("1.0.0", bad); err == nil {
+			t.Errorf("Compare accepted invalid tag %q as second arg", bad)
+		}
+	}
+}

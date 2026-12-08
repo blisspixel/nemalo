@@ -291,6 +291,13 @@ func acquireOnce(ctx context.Context, provider Provider, request Request) (resul
 		return result, err
 	}
 	defer parent.Close()
+	// Tighten the transfer deadline to the selected file's declared size when
+	// known and smaller than the format cap.
+	if file.Bytes != nil && *file.Bytes > 0 && *file.Bytes < request.MaxBytes {
+		var fileCancel context.CancelFunc
+		ctx, fileCancel = context.WithTimeout(ctx, transferBudget(*file.Bytes))
+		defer fileCancel()
+	}
 	return acquireInto(ctx, outer, provider, parent, abs, evaluation, file, request, result)
 }
 
@@ -729,8 +736,10 @@ var (
 	transferRate     int64 = 512 << 10
 )
 
-// transferBudget allows a transfer of up to bytes at transferRate a second.
-// A 2 GiB M4B gets about 73 minutes; a small EPUB about 5.
+// transferBudget allows a transfer of up to bytes at transferRate a second on
+// top of transferDeadline. A 2 GiB M4B gets about 73 minutes; a small EPUB
+// gets 5 minutes once its declared size is known, or 13 minutes 32 seconds
+// under the 256 MiB format cap before size is known.
 func transferBudget(bytes int64) time.Duration {
 	return transferDeadline + time.Duration(max(bytes, 0)/transferRate)*time.Second
 }
