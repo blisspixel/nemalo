@@ -333,9 +333,11 @@ func TestRangesStopAtGapsAndReportIncompletePreroll(t *testing.T) {
 	if err != nil || r.PrerollFrames != 0 || r.PrerollComplete || r.ByteStart != 5*417+100 {
 		t.Fatalf("preroll across a gap %+v %v", r, err)
 	}
+	// Layer II has no bit reservoir, but shares the 512-sample synthesis
+	// filterbank and therefore requires 1 preroll frame (1152 samples).
 	layer2 := stream(spec{version: 3, layer: 2, bitrate: 10, rate: 1}, 10)
 	tr = probe(t, layer2)
-	if r, err := tr.Range(layer2, 5, 1<<20); err != nil || r.PrerollFrames != 0 || !r.PrerollComplete {
+	if r, err := tr.Range(layer2, 5, 1<<20); err != nil || r.PrerollFrames != 1 || !r.PrerollComplete {
 		t.Fatal("Layer II preroll", r, err)
 	}
 }
@@ -415,5 +417,79 @@ func TestID3ReviewRegressions(t *testing.T) {
 	tr := probe(t, append(id3Tag(3, 0, grouped), stream(mp3, 3)...))
 	if tr.Metadata.Title != "" || tr.Metadata.Skipped != "encoded_frame_not_read" {
 		t.Fatal("grouped frame read with a shifted encoding byte", tr.Metadata)
+	}
+}
+
+func TestLargeMidStreamDamageResyncsAndLargeTailFlagsReview(t *testing.T) {
+	// A 70,000-byte damaged stretch in the middle (larger than maxResync = 64 KiB)
+	// must resync with three consecutive same-stream headers and index the rest.
+	bigJunk := bytes.Repeat([]byte{0x55}, 70_000)
+	midDamaged := bytes.Join([][]byte{stream(mp3, 15), bigJunk, stream(mp3, 15)}, nil)
+	tr := probe(t, midDamaged)
+	if tr.Frames != 30 {
+		t.Fatalf("large mid-stream damage kept %d frames, want 30", tr.Frames)
+	}
+	if len(tr.Gaps) != 1 || tr.Gaps[0].Kind != "unsynchronized_bytes" || tr.Gaps[0].End-tr.Gaps[0].Start != 70_000 {
+		t.Fatalf("large mid-stream gaps = %+v", tr.Gaps)
+	}
+	if len(tr.Findings) == 0 || !strings.Contains(tr.Findings[0], "between frames") {
+		t.Fatalf("large mid-stream findings = %v", tr.Findings)
+	}
+
+	// A 70,000-byte unindexed tail after audio is not classified as a trailing tag.
+	tailDamaged := append(stream(mp3, 15), bigJunk...)
+	tr = probe(t, tailDamaged)
+	if tr.Frames != 15 || len(tr.Gaps) != 1 {
+		t.Fatalf("large tail frames=%d gaps=%+v", tr.Frames, tr.Gaps)
+	}
+	if tr.Gaps[0].Kind != "unindexed_tail_unsynchronized_bytes" {
+		t.Fatalf("large tail kind = %q, want unindexed_tail_unsynchronized_bytes", tr.Gaps[0].Kind)
+	}
+	if len(tr.Findings) == 0 || !strings.Contains(tr.Findings[0], "70000 bytes") {
+		t.Fatalf("large tail findings = %v, want byte count", tr.Findings)
+	}
+
+	// A short nonstandard tag (<= maxTrailingTagBytes) remains trailing_*.
+	shortTail := append(stream(mp3, 15), bytes.Repeat([]byte{0x44}, 512)...)
+	tr = probe(t, shortTail)
+	if tr.Frames != 15 || len(tr.Gaps) != 1 || tr.Gaps[0].Kind != "trailing_unsynchronized_bytes" {
+		t.Fatalf("short tail frames=%d gaps=%+v", tr.Frames, tr.Gaps)
+	}
+}
+
+func TestLayerOneAndTwoFilterbankPreroll(t *testing.T) {
+	// Layer II (layer bits 2): 1152 samples/frame -> 1 preroll frame for 512-sample filterbank.
+	l2 := spec{version: 3, layer: 2, bitrate: 10, rate: 1} // MPEG-1 Layer II, 192 kbps, 48 kHz
+	data2 := stream(l2, 10)
+	tr2 := probe(t, data2)
+	if tr2.Format != "mpeg1_layer2" || tr2.Frames != 10 {
+		t.Fatalf("layer2 track = %+v", tr2)
+	}
+	if r, err := tr2.Range(data2, 0, 1<<20); err != nil || r.PrerollFrames != 0 || !r.PrerollComplete {
+		t.Fatalf("layer2 first=0: %+v %v", r, err)
+	}
+	if r, err := tr2.Range(data2, 5, 1<<20); err != nil || r.PrerollFrames != 1 || !r.PrerollComplete || !strings.Contains(r.PresentationNote, "dither") {
+		t.Fatalf("layer2 first=5: %+v %v", r, err)
+	}
+
+	// Layer I (layer bits 3): 384 samples/frame -> 2 preroll frames for 512-sample filterbank.
+	l1 := spec{version: 3, layer: 3, bitrate: 10, rate: 0} // MPEG-1 Layer I, 320 kbps, 44.1 kHz
+	data1 := stream(l1, 10)
+	tr1 := probe(t, data1)
+	if tr1.Format != "mpeg1_layer1" || tr1.Frames != 10 {
+		t.Fatalf("layer1 track = %+v", tr1)
+	}
+	if r, err := tr1.Range(data1, 5, 1<<20); err != nil || r.PrerollFrames != 2 || !r.PrerollComplete {
+		t.Fatalf("layer1 first=5: %+v %v", r, err)
+	}
+	if r, err := tr1.Range(data1, 1, 1<<20); err != nil || r.PrerollFrames != 1 || !r.PrerollComplete {
+		t.Fatalf("layer1 first=1: %+v %v", r, err)
+	}
+
+	// Immediately after a gap, Layer II cannot supply its preroll frame and marks PrerollComplete false.
+	gapped := bytes.Join([][]byte{stream(l2, 5), bytes.Repeat([]byte{0x33}, 128), stream(l2, 5)}, nil)
+	trGap := probe(t, gapped)
+	if r, err := trGap.Range(gapped, 5, 1<<20); err != nil || r.PrerollFrames != 0 || r.PrerollComplete {
+		t.Fatalf("layer2 after gap: %+v %v", r, err)
 	}
 }

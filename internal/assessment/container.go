@@ -281,7 +281,13 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 				}
 			}
 			for _, g := range track.Gaps {
-				if !strings.HasPrefix(g.Kind, "trailing_") && g.End > track.AudioStart {
+				if strings.HasPrefix(g.Kind, "unindexed_tail_") {
+					c.Warnings = append(c.Warnings, "mp3_large_unindexed_trailing_region")
+					break
+				}
+			}
+			for _, g := range track.Gaps {
+				if !strings.HasPrefix(g.Kind, "trailing_") && !strings.HasPrefix(g.Kind, "unindexed_tail_") && g.End > track.AudioStart {
 					c.Warnings = append(c.Warnings, "mp3_unindexed_regions_between_frames")
 					break
 				}

@@ -22,6 +22,12 @@
   `library export` prints no copy evidence. Import refuses a linked source with
   a message naming the link and whether it resolves inside the library. The
   library stays initialized (decision 0121).
+- MP3 indexing now resynchronizes past damaged stretches longer than 64 KiB
+  using three consecutive same-stream headers, flags large unindexed post-audio
+  regions (> 4096 bytes) as `mp3_large_unindexed_trailing_region` warnings for
+  review instead of benign trailing notes, and adds filterbank preroll for
+  MPEG Layer I (2 frames) and Layer II (1 frame). MP4 packet indexes record
+  in-memory cursor checkpoints every 4096 packets to bound random-access seeks.
 - Directory entries are synced on Linux and macOS after publishing renames,
   hard-link publications, and new journal files (`safeio.SyncDir`).
   Windows keeps file sync and documents its directory-entry limit.

@@ -136,6 +136,7 @@ type mp4Track struct {
 	stsdVersion  byte
 	entries      int
 	mixed        bool
+	checkpoints  []mp4PacketCursor
 }
 
 type mp4Parser struct {

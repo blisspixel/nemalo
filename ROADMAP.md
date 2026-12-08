@@ -245,13 +245,13 @@ Following the quantitative review recorded in
 automatable hardening runs in bounded waves on `main`, each finishing with green
 CI and updated documentation before moving to the next:
 
-1. **Wave 1 (containment diagnostics and documented limits):** Fix issue
+1. **Wave 1 (done in source: containment diagnostics and documented limits):** Fix issue
    [116](https://github.com/blisspixel/nemalo/issues/116) (no copy evidence on
    refused `library export`; explicit link/containment diagnostics on refused
    `library import`), document MP3/MP4 duration caps and `mp4-pcm/1` scaling in
    [CONTENT-ACCESS.md](docs/CONTENT-ACCESS.md), and record the quantitative
    review in [RESEARCH.md](docs/RESEARCH.md).
-2. **Wave 2 (audio index, preroll, and MP4 cursor checkpoints):** Flag large
+2. **Wave 2 (done in source: audio index, preroll, and MP4 cursor checkpoints):** Flag large
    unindexed post-audio MP3 regions for review instead of classifying them as
    trailing tags, add sequential three-header resynchronization beyond 64 KiB,
    add filterbank preroll for MPEG Layer I (2 frames) and Layer II (1 frame) in
