@@ -287,7 +287,12 @@ func acquireOnce(ctx context.Context, provider Provider, request Request) (resul
 			return result, fmt.Errorf("create output parent: %w", err)
 		}
 	}
-	parent, err := safeio.OpenResolvedRoot(parentPath)
+	parent, _, err := safeio.OpenResolvedRootChecked(parentPath, func(resolved string) error {
+		if safeio.HasElement(resolved, ".nemalo") {
+			return errors.New("output must be outside a library control directory")
+		}
+		return nil
+	})
 	if err != nil {
 		return result, err
 	}
@@ -397,6 +402,8 @@ func transferPacket(ctx context.Context, started time.Time, provider Provider, p
 			var fileCancel context.CancelFunc
 			ctx, fileCancel = context.WithDeadline(ctx, started.Add(transferBudget(resp.ContentLength)))
 			defer fileCancel()
+			stopClose := context.AfterFunc(ctx, func() { _ = resp.Body.Close() })
+			defer stopClose()
 		}
 		expect = transfer.Expectation{Bytes: resp.ContentLength}
 		if resp.ContentLength != *file.Bytes {
@@ -420,6 +427,9 @@ func transferPacket(ctx context.Context, started time.Time, provider Provider, p
 	}
 	result.ContentPath = filepath.Join(abs, p.name)
 	result.Transfer, err = transfer.Copy(ctx, p.f, &progressReader{r: resp.Body, total: expect.Bytes, request: request}, request.MaxBytes, expect)
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	return completeTransfer(ctx, p, result, resp, file, err)
 }
 
@@ -559,10 +569,18 @@ func recordDetection(root *os.Root, result Result, status string, alternatives [
 // caller removes the packet copy. Both directories are used only through their
 // opened roots; no validated pathname is reopened.
 func quarantine(ctx context.Context, f *os.File, name, directory string, transferred transfer.Result) (string, error) {
+	if safeio.HasElement(directory, ".nemalo") {
+		return "", errors.New("quarantine directory must be outside a library control directory")
+	}
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return "", err
 	}
-	q, err := safeio.OpenResolvedRoot(directory)
+	q, _, err := safeio.OpenResolvedRootChecked(directory, func(resolved string) error {
+		if safeio.HasElement(resolved, ".nemalo") {
+			return errors.New("quarantine directory must be outside a library control directory")
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
 	}

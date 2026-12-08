@@ -556,22 +556,19 @@ func fetchCatalog(ctx context.Context, output, rawURL string, client *http.Clien
 	if safeio.HasElement(output, ".nemalo") {
 		return result, errors.New("catalog output must be outside a library control directory")
 	}
-	parentDir := filepath.Dir(output)
-	resolvedParent, err := safeio.ResolveExistingPath(parentDir)
+	parentRoot, resolvedParent, err := safeio.OpenResolvedRootChecked(filepath.Dir(output), func(resolved string) error {
+		if safeio.HasElement(resolved, ".nemalo") {
+			return errors.New("catalog output must be outside a library control directory")
+		}
+		return nil
+	})
 	if err != nil {
-		return result, errors.New("catalog output directory must exist")
-	}
-	if safeio.HasElement(resolvedParent, ".nemalo") {
-		return result, errors.New("catalog output must be outside a library control directory")
-	}
-	parentRoot, err := safeio.OpenResolvedRoot(parentDir)
-	if err != nil {
+		if strings.Contains(err.Error(), "control directory") {
+			return result, err
+		}
 		return result, errors.New("catalog output directory must exist")
 	}
 	defer parentRoot.Close()
-	if afterResolve, err := safeio.ResolveExistingPath(parentDir); err != nil || safeio.HasElement(afterResolve, ".nemalo") {
-		return result, errors.New("catalog output must be outside a library control directory")
-	}
 	base := filepath.Base(output)
 	if _, err := parentRoot.Lstat(base); err == nil {
 		return result, errors.New("catalog output already exists")

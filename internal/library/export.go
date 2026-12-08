@@ -85,19 +85,19 @@ func Export(ctx context.Context, request ExportRequest) (ExportResult, error) {
 	if len(h.Titles) > 0 {
 		r.Title = h.Titles[0]
 	}
-	dest, err := safeio.OpenResolvedRoot(shown)
+	dest, _, err := safeio.OpenResolvedRootChecked(shown, func(resolvedDest string) error {
+		if safeio.Contains(filepath.Join(root, ".nemalo"), resolvedDest) || safeio.HasElement(resolvedDest, ".nemalo") {
+			return errors.New("export destination must be outside .nemalo")
+		}
+		if safeio.Contains(filepath.Join(root, "assets"), resolvedDest) || safeio.Contains(filepath.Join(root, "cleanup"), resolvedDest) {
+			return errors.New("export destination must be outside library assets and cleanup directories")
+		}
+		return nil
+	})
 	if err != nil {
 		return ExportResult{}, fmt.Errorf("export destination: %w", err)
 	}
 	defer dest.Close()
-	if resolvedDest, err := safeio.ResolveExistingPath(shown); err == nil {
-		if safeio.Contains(filepath.Join(root, ".nemalo"), resolvedDest) || safeio.HasElement(resolvedDest, ".nemalo") {
-			return ExportResult{}, errors.New("export destination must be outside .nemalo")
-		}
-		if safeio.Contains(filepath.Join(root, "assets"), resolvedDest) || safeio.Contains(filepath.Join(root, "cleanup"), resolvedDest) {
-			return ExportResult{}, errors.New("export destination must be outside library assets and cleanup directories")
-		}
-	}
 	stem := exportStem(r.Title, h.SHA256)
 	for n := 1; n <= 20; n++ {
 		name := stem + "." + h.Format

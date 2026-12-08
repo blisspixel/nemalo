@@ -122,7 +122,11 @@ func (m *model) highlight(row string) string {
 		return row
 	}
 	q := m.filter.input.Value()
-	i := strings.Index(strings.ToLower(row), strings.ToLower(q))
+	lowerRow, lowerQ := strings.ToLower(row), strings.ToLower(q)
+	if len(lowerRow) != len(row) || len(lowerQ) != len(q) {
+		return row
+	}
+	i := strings.Index(lowerRow, lowerQ)
 	if i < 0 || i+len(q) > len(row) {
 		return row
 	}

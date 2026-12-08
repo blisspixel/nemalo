@@ -88,6 +88,9 @@ func TestMain(m *testing.M) {
 	case "fail":
 		os.Stderr.WriteString("Error opening input\n")
 		os.Exit(1)
+	case "repeated_only":
+		os.Stderr.WriteString("Last message repeated 5 times\n")
+		os.Exit(1)
 	case "hang":
 		time.Sleep(time.Hour)
 	}
@@ -161,5 +164,13 @@ func TestToolTextIsBoundedAndSingleLine(t *testing.T) {
 	}
 	if got := textField(strings.Repeat("é", 10), 5); got != "éé" {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestMeasureAudioRepeatedOnlyStderrDoesNotPanic(t *testing.T) {
+	fake(t, "repeated_only", "mp3")
+	r := Audio(context.Background(), "/private/asset.mp3", "mp3", 10)
+	if r.Status != "incomplete" || r.DecodedSamples != 0 || r.Detail != "ffmpeg decoded no audio" {
+		t.Fatalf("%+v", r)
 	}
 }

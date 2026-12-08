@@ -167,15 +167,16 @@ func jobInScope(s scope, j jobs.Job) bool {
 	if !ok {
 		return false
 	}
+	found := false
 	for _, key := range []string{"output", "library"} {
 		if p, ok := req[key].(string); ok && p != "" {
-			clean := filepath.Clean(p)
-			if within(s.roots, clean) || within(s.lexical, clean) {
-				return true
+			found = true
+			if !containsRoot(s.roots, filepath.Clean(p)) {
+				return false
 			}
 		}
 	}
-	return false
+	return found
 }
 
 // addJob registers a job tool. Starting, reading, and cancelling a job are

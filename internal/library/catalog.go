@@ -267,13 +267,16 @@ func openDestination(directory, file string) (parent *os.Root, abs string, err e
 	if err != nil {
 		return nil, "", err
 	}
-	physicalRoot, err := filepath.EvalSymlinks(rootAbs)
+	physicalRoot, err := safeio.ResolveExistingPath(rootAbs)
 	if err != nil {
 		return nil, "", err
 	}
-	physicalParent, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	physicalParent, err := safeio.ResolveExistingPath(filepath.Dir(abs))
 	if err != nil {
 		return nil, "", err
+	}
+	if safeio.HasElement(abs, ".nemalo") || safeio.HasElement(physicalParent, ".nemalo") {
+		return nil, "", errors.New("catalog output must be outside a library control directory")
 	}
 	source, err := safeio.OpenRoot(physicalRoot)
 	if err != nil {

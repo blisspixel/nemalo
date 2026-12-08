@@ -110,6 +110,12 @@ func writeAlternatives(b *strings.Builder, r acquisition.Result) {
 
 // Recording summarizes a whole-recording acquisition, one line per track.
 func Recording(r acquisition.RecordingResult) string {
+	return RecordingFor(r, "")
+}
+
+// RecordingFor summarizes a whole-recording acquisition and substitutes
+// libraryRoot into the Next: ingest command when configured.
+func RecordingFor(r acquisition.RecordingResult, libraryRoot string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Recording: %s, %s\n", words(r.Status), map[bool]string{true: "complete", false: "incomplete"}[r.Complete])
 	field(&b, "Source", Line(r.SourceID))
@@ -139,7 +145,11 @@ func Recording(r acquisition.RecordingResult) string {
 	notes(&b, "Limitation", r.Limitations)
 	switch {
 	case r.Complete:
-		if c := command("nemalo", "library", "ingest", "LIBRARY", r.Output, "--apply"); c != "" {
+		target := "LIBRARY"
+		if libraryRoot != "" {
+			target = libraryRoot
+		}
+		if c := command("nemalo", "library", "ingest", target, r.Output, "--apply"); c != "" {
 			fmt.Fprintf(&b, "Next: %s\n", c)
 		}
 	case r.Status == "stopped_on_detection":

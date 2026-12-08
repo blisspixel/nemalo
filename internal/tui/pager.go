@@ -176,6 +176,10 @@ func Read(ctx context.Context, service app.Service, in io.Reader, out io.Writer,
 	}
 	m := newModel(ctx, service)
 	m.mode = "read"
+	m.input.SetValue(o.Catalog)
+	m.secondary.SetValue(o.Root)
+	m.reader.asset = o.Asset
+	m.reader.only = true
 	m.initial = m.openPager(o.Catalog, o.Root, o.Asset, units.Representation, o.Start, o.Speed, o.Rate)
 	m.pager.only = true
 	defer func() {
@@ -618,7 +622,7 @@ func (m *model) pageKey(key string) tea.Cmd {
 	p := m.pager
 	body, lines := m.pagerBody(), len(p.layout.Lines)
 	switch key {
-	case "space", "pgdown", "right", "l", "n", "b", "pgup", "left", "h", "down", "j", "up", "k", "home", "g", "end", "G":
+	case "space", "pgdown", "right", "l", "n", "b", "pgup", "left", "h", "down", "j", "enter", "up", "k", "home", "g", "end", "G":
 		p.pageWord = nil
 	}
 	switch key {
@@ -909,7 +913,7 @@ func readerHelp(speed, chapter bool) []string {
 		"Reader keys",
 		"Space, Right, l, n   next page",
 		"b, Left, h           previous page",
-		"j/Down, k/Up         one line",
+		"j/Down/Enter, k/Up   one line",
 		"g, G                 start or end of loaded text",
 	}
 	if chapter {

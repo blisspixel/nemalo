@@ -189,8 +189,16 @@ func (s *Source) once(ctx context.Context, rawURL string, limit int) (int, http.
 	resp, err := s.Client.Do(req)
 	if err != nil {
 		var ue *url.Error
-		if errors.As(err, &ue) && errors.Is(ue.Err, errRedirect) {
-			return 0, nil, nil, errRedirect
+		if errors.As(err, &ue) {
+			if errors.Is(ue.Err, errRedirect) {
+				return 0, nil, nil, errRedirect
+			}
+			if parsed, parseErr := url.Parse(ue.URL); parseErr == nil {
+				parsed.User = nil
+				parsed.RawQuery = ""
+				parsed.Fragment = ""
+				ue.URL = parsed.String()
+			}
 		}
 		return 0, nil, nil, err
 	}

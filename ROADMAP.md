@@ -297,6 +297,19 @@ CI and updated documentation before moving to the next:
    evaluation findings, add "did you mean...?" CLI suggestions, accept
    positional `[LIBRARY]` on `content search`, and dynamically size help option
    columns.
+8. **Wave 8 (done in source: Round 2 security, parser, and QoL hardening):**
+   Quote PowerShell `@`/`%`/`,` in Windows `ShellArg`, bind pre-open resolved
+   path checks to opened capabilities via `safeio.OpenResolvedRootChecked` and
+   normalize lowercase `\\?\unc\` paths, compare MP4 `stsc` bounds in `uint64`,
+   harden ClamAV path parsing, MCP `jobInScope`, release error token scrubbing,
+   `decode.measureAudio`, `jobs` watcher/bounds, Gutenberg stalled-body close,
+   `requestPacer` `Retry-After` cap, single-case NFD passage case folding,
+   exact PDF/MP3 `ReadAt` length checks, and `install.sh`/`install.ps1`
+   staging/redirect guards; fix TUI zero-match `/` filter, standalone `read`
+   bookmark restore, `Enter` `pageWord` clearing, `GiB` sizing, UTF-8 filter
+   highlights, typed summaries, filtered `content search` continuation, `help`
+   typo suggestions, and doc/issue reconciliation (including closing verified
+   playtest tracker [87](https://github.com/blisspixel/nemalo/issues/87)).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -304,8 +317,7 @@ digests at import, and PAR2/parity repair. Person-gated release observations
 ([65](https://github.com/blisspixel/nemalo/issues/65),
 [70](https://github.com/blisspixel/nemalo/issues/70),
 [72](https://github.com/blisspixel/nemalo/issues/72),
-[62](https://github.com/blisspixel/nemalo/issues/62),
-[87](https://github.com/blisspixel/nemalo/issues/87)) and maintainer tag
+[62](https://github.com/blisspixel/nemalo/issues/62)) and maintainer tag
 publication/attestation ([94](https://github.com/blisspixel/nemalo/issues/94),
 [63](https://github.com/blisspixel/nemalo/issues/63)) remain separate from
 these engineering waves.
@@ -469,8 +481,7 @@ candidate, in this order: TUI observations
 [70](https://github.com/blisspixel/nemalo/issues/70) and
 [72](https://github.com/blisspixel/nemalo/issues/72)), then person-run
 checks ([62](https://github.com/blisspixel/nemalo/issues/62)), then the
-Linux playtest ([87](https://github.com/blisspixel/nemalo/issues/87)),
-then the candidate
+candidate
 ([63](https://github.com/blisspixel/nemalo/issues/63)) last.
 One OAPEN
 ORIGINAL file through the existing durable acquisition job is implemented
@@ -481,9 +492,10 @@ selected EPUB and PDF text ships in `0.1.0-alpha.29`
 ([80](https://github.com/blisspixel/nemalo/issues/80),
 [decision 0114](docs/decisions/0114-library-passage-search.md)). CLI, JSON, MCP, and the TUI share one search. There is no model,
 no network, and no index. It does not expand the 1.0 gates.
-[Issue 87](https://github.com/blisspixel/nemalo/issues/87) stays open until a
-person reruns that Linux sitting on a published archive. The fixes for issues
-82, 83, and 86 shipped in `0.1.0-alpha.27` and remain in `0.1.0-alpha.32`.
+[Issue 87](https://github.com/blisspixel/nemalo/issues/87) is closed after the
+2026-12-04 person-run Linux retest on the published `v0.1.0-alpha.30` archive
+verified issues 82, 83, and 86 fixed (3/3) and all follow-up issues (89, 90, 91)
+closed.
 
 Settled and not repeated: the Windows library suite time comes from 24,821
 real 7-Zip reader processes per run, deliberate boundaries that Windows starts

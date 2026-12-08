@@ -343,8 +343,13 @@ func (s *Store) run(ctx context.Context, id string, r *running, run Run) {
 		return
 	}
 	stopWatch := make(chan struct{})
-	defer close(stopWatch)
+	watchDone := make(chan struct{})
+	defer func() {
+		close(stopWatch)
+		<-watchDone
+	}()
 	go func() {
+		defer close(watchDone)
 		tick := time.NewTicker(cancelPoll)
 		defer tick.Stop()
 		for {
@@ -423,8 +428,11 @@ func (s *Store) Cancel(id string) (Job, error) {
 	s.mu.Unlock()
 	if r == nil {
 		j, err := s.Get(id)
-		if err != nil || final(j.Status) {
-			return j, errors.Join(err, errors.New("the job has already finished"))
+		if err != nil {
+			return j, err
+		}
+		if final(j.Status) {
+			return j, errors.New("the job has already finished")
 		}
 		// The owner polls for this marker and stops at its next check.
 		f, err := os.OpenFile(s.cancelName(fileID(id)), os.O_WRONLY|os.O_CREATE, 0o600)
@@ -611,7 +619,12 @@ func (s *Store) append(id string, r record, sync bool) error {
 }
 
 func hasCancel(name string) bool {
-	data, err := os.ReadFile(name)
+	f, err := os.Open(name)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxObservedJournalBytes+1))
 	if err != nil {
 		return false
 	}
@@ -639,6 +652,9 @@ func dropTornTail(f *os.File) error {
 	size := info.Size()
 	if size == 0 {
 		return nil
+	}
+	if size > MaxObservedJournalBytes {
+		return errors.New("job journal exceeds maximum observed size")
 	}
 	last := make([]byte, 1)
 	if _, err := f.ReadAt(last, size-1); err != nil {

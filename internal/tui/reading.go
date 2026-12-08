@@ -17,6 +17,7 @@ type readerState struct {
 	representation          string
 	next                    string
 	boundCatalog, boundRoot string
+	only                    bool
 	last                    content.Request
 	hasLast                 bool
 	// delivered is a completed excerpt's exact request, separate from last,

@@ -432,7 +432,10 @@ func byteSize(n int64) string {
 	if n < 1<<20 {
 		return fmt.Sprintf("%.1f KiB", float64(n)/1024)
 	}
-	return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	if n < 1<<30 {
+		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	}
+	return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
 }
 
 func (m *model) selectEntry(index int) {
@@ -734,7 +737,7 @@ func clip(text string, width int) string {
 // it in wide terminals.
 func (m *model) browseView() string {
 	height, width := m.viewport.Height(), m.viewport.Width()
-	if m.evidence || len(m.entries) == 0 {
+	if m.evidence || (len(m.entries) == 0 && m.filter == nil) {
 		return m.viewport.View()
 	}
 	if m.details {

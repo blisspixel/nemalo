@@ -29,11 +29,13 @@ func cmdContentSearch(rc *runCtx) int {
 	if !ok || lib == "" {
 		return rc.write(nil, errors.New("content search needs [LIBRARY] or --library DIRECTORY (or configured library)"), 2)
 	}
-	data, err := rc.service.SearchPassages(rc.ctx, app.PassageRequest{
+	req := app.PassageRequest{
 		Library: lib, Query: rc.v.query, Format: rc.v.format, Status: rc.v.holdingStatus,
 		Language: rc.v.languageFilter, Holdings: append([]string(nil), rc.v.holdings...),
 		Collection: rc.v.collectionFile, Limit: rc.v.limit, Continuation: rc.v.contentRequest.Cursor,
-	})
+	}
+	rc.passageReq = req
+	data, err := rc.service.SearchPassages(rc.ctx, req)
 	if err != nil {
 		code := passageFailureCode(err, data)
 		outData := any(nil)
@@ -199,7 +201,9 @@ func cmdBookmark(rc *runCtx) int {
 					data = nil
 				}
 			}
-			return rc.write(data, err, 1)
+			exit := rc.write(data, err, 1)
+			rc.hint(uninitializedHint(err, lib))
+			return exit
 		}
 		return rc.write(data, nil, 0)
 	}

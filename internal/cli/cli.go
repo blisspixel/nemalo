@@ -69,6 +69,7 @@ type runCtx struct {
 	cfgPaths    config.Paths
 	cfg         config.Config
 	configFault string
+	passageReq  app.PassageRequest
 }
 
 // Execute exposes external boundaries for offline contract and cancellation tests.
@@ -295,14 +296,14 @@ func (rc *runCtx) write(data any, err error, code int) int {
 	}
 	if err != nil {
 		if started(data) {
-			if outputErr := printDataFor(rc.out, data, rc.v.contentRequest.Catalog, rc.v.contentRequest.Root); outputErr != nil {
+			if outputErr := rc.printData(data); outputErr != nil {
 				return 1
 			}
 		}
 		_, _ = fmt.Fprintf(rc.errOut, "nemalo: %s\n", present.Error(err))
 		return code
 	}
-	if encodeErr := printDataFor(rc.out, data, rc.v.contentRequest.Catalog, rc.v.contentRequest.Root); encodeErr != nil {
+	if encodeErr := rc.printData(data); encodeErr != nil {
 		return 1
 	}
 	return code
@@ -497,11 +498,32 @@ func started(data any) bool {
 }
 
 func uninitializedHint(err error, directory string) string {
-	var gap *library.NotInitialized
-	if err == nil || directory == "" || !errors.As(err, &gap) {
+	if err == nil {
 		return ""
 	}
-	return present.NextLibraryInit(directory)
+	if missing, ok := library.MissingLibraryPath(err); ok {
+		return present.NextMissingLibrary(missing)
+	}
+	var gap *library.NotInitialized
+	if errors.As(err, &gap) || errors.Is(err, library.ErrNeedsInit) {
+		if directory == "" {
+			return ""
+		}
+		return present.NextLibraryInit(directory)
+	}
+	return ""
+}
+
+func (rc *runCtx) printData(data any) error {
+	switch value := data.(type) {
+	case acquisition.RecordingResult:
+		_, err := io.WriteString(rc.out, present.RecordingFor(value, rc.cfg.Library))
+		return err
+	case app.PassageResult:
+		_, err := io.WriteString(rc.out, present.PassagesFor(value, rc.passageReq))
+		return err
+	}
+	return printDataFor(rc.out, data, rc.v.contentRequest.Catalog, rc.v.contentRequest.Root)
 }
 
 func printData(out io.Writer, data any) error {

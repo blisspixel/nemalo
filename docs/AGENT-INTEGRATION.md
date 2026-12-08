@@ -18,7 +18,6 @@ is revision 2026-07-28. The official Go SDK's
 lists support for that revision from v1.7.0. The pin checked on
 2026-12-02 is [v1.9.0](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.0).
 It negotiates the same revision.
-Recheck supported stable releases and advisories when implementation starts.
 
 Use `github.com/modelcontextprotocol/go-sdk` as a justified protocol dependency,
 reviewing its transitive modules and license. Do not hand-roll JSON-RPC, version
@@ -26,9 +25,10 @@ compatibility, or transports to reach an arbitrary zero-dependency target.
 
 [Agent Plugins 1.0.0](https://agent-plugins.org/specification) defines portable
 packaging for skills and MCP configuration. It is distinct from the MCP protocol
-and from any particular agent SDK. Nemalo will publish a package for compatible
-hosts; it will not become a general plugin loader. Each host's component and
-transport support must be tested before claiming compatibility.
+and from any particular agent SDK. Nemalo ships a plugin package under
+`plugins/nemalo/` for compatible hosts; it does not become a general plugin
+loader. Each host's component and transport support must be tested before
+claiming compatibility.
 
 ## Initial transport
 
@@ -134,7 +134,10 @@ Do not introduce legacy HTTP+SSE as the default for a new server.
 
 ## Shared tool contract
 
-Proposed names and behavior, to be versioned with JSON schemas:
+The table below summarizes the planned and implemented MCP tool families (see
+the implemented tool list in [DEVELOPMENT.md](DEVELOPMENT.md); implemented
+`content_read` also supports `units`/`include_units`, `cross_units`, and
+`end_at` for compact and cross-unit text retrieval):
 
 The [EPUB content service and CLI JSON contract](CONTENT-ACCESS.md) now exist,
 including [versioned structured parts and resources](STRUCTURED-EPUB.md).

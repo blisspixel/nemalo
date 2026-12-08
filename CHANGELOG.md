@@ -65,6 +65,28 @@
   whole-token narrow key hints; CLI prints "did you mean...?" suggestions for
   mistyped commands/actions, accepts positional `[LIBRARY]` on `content search`,
   and sizes help option columns dynamically.
+- Round 2 security, parser, and UX hardening: Windows `ShellArg` now quotes
+  `@`, `%`, and `,` so PowerShell never splats, stops parsing, or splits arrays;
+  `safeio.OpenResolvedRootChecked` binds pre-open resolved-path checks to the
+  opened capability across export, bookmark, catalog, acquisition, recording,
+  resume, and quarantine writes, and normalizes lowercase `\\?\unc\` paths on
+  Windows; MP4 `stsc` checks compare in `uint64` for 32-bit safety; ClamAV
+  single-file parsing strips the exact file prefix; MCP `jobInScope` enforces
+  resolved containment; GitHub release transport errors scrub query tokens;
+  `decode.measureAudio` guards empty message slices; `jobs` bounds cancel/tail
+  reads and joins its cancel watcher before `Store.Wait` returns; Gutenberg
+  post-header deadline tightening closes stalled response bodies; `requestPacer`
+  caps `Retry-After` at 24 hours; passage `foldEqual` compares NFD
+  decompositions for single-case precomposed characters; PDF/MP3 assessment
+  checks exact `ReadAt` byte counts; `install.sh` stages via `mktemp` and
+  `install.ps1` disables `api.github.com` redirects and validates HTTPS GitHub
+  download redirects; TUI keeps zero-match `/` filters visible, preserves
+  standalone `nemalo read` mode on bookmark restore, clears `pageWord` on
+  `Enter`, adds `GiB` sizing and UTF-8-safe filter highlights, and adds typed
+  summaries for Open Library editions, collection diffs, and managed audits;
+  `content search` preserves active filter flags in `Continue with:`, `help`
+  suggests closest topics on typos, and `acquire --recording` uses the
+  configured library in `Next:`.
 - Directory entries are synced on Linux and macOS after publishing renames,
   hard-link publications, and new journal files (`safeio.SyncDir`).
   Windows keeps file sync and documents its directory-entry limit.

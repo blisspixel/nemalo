@@ -471,9 +471,12 @@ chmod 0755 "$work/extract/nemalo"
 "$work/extract/nemalo" version >/dev/null || err "the downloaded executable does not run on this system"
 
 mkdir -p "$DIR"
-# Replace atomically within the destination directory.
-cp "$work/extract/nemalo" "$DIR/.nemalo.install.$$"
-mv -f "$DIR/.nemalo.install.$$" "$DIR/nemalo"
+# Replace atomically within the destination directory using an exclusive temp file.
+staged=$(mktemp "$DIR/.nemalo.install.XXXXXX") || err "could not stage installation in $DIR"
+if ! cat "$work/extract/nemalo" > "$staged" || ! chmod 0755 "$staged" || ! mv -f "$staged" "$DIR/nemalo"; then
+  rm -f "$staged"
+  err "could not install $DIR/nemalo"
+fi
 echo "Installed $DIR/nemalo ($("$DIR/nemalo" version))"
 
 case ":$PATH:" in

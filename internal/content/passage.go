@@ -291,9 +291,18 @@ func passageWord(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r)
 }
 
-// foldEqual reports Unicode simple case-fold equality. It does not expand a
-// rune, so ß does not match ss, and it does not strip marks.
+// foldEqual reports Unicode simple case-fold equality under canonical
+// equivalence. It compares NFD decompositions when non-ASCII strings differ so
+// characters that precompose in only one case (such as T+U+0308 and U+1E97)
+// match case-insensitively without expanding ß to ss or stripping marks.
 func foldEqual(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if !isASCIIString(a) || !isASCIIString(b) {
+		a = norm.NFD.String(a)
+		b = norm.NFD.String(b)
+	}
 	for {
 		if a == "" && b == "" {
 			return true

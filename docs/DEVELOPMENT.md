@@ -54,7 +54,7 @@ three hosted OSes. See
 `collection status`, `collection diff`, `collection acquire`,
 `library open`, `library export`, `library init`, `library status`, `bookmark`,
 `content units`, `content navigation`, `content pages`,
-`content read`, `content locate`, `content source`, `content resource`, `content capabilities`,
+`content read`, `content locate`, `content search`, `content source`, `content resource`, `content capabilities`,
 `read`, `mcp serve`, `jobs`, and `tui` are implemented.
 Managed `content read` can add `--evidence`, or compare the same explicit
 selection with `--evidence-reference TOKEN`. `library citation LIBRARY --asset ID`
@@ -218,8 +218,8 @@ never decode. Explicit `mp4-pcm/1` units/read require `--decode` on every call;
 they measure a full sequential installed FFmpeg output and return a small derived
 mono PCM WAV with exact output-sample references. MCP requires independently
 enabled `content_decode_units`/`content_decode_read` tools. Earlier content tools
-and the TUI do not decode. Full stage acceptance remains separate from source
-implementation ([decision 0086](decisions/0086-explicit-decoded-mp4-access.md)).
+and the TUI do not decode. Stage 3 acceptance passed and closed issue 60
+([decision 0086](decisions/0086-explicit-decoded-mp4-access.md)).
 Capability negotiation, structured EPUB parts,
 note references, original markup, and bounded local image bytes are available in
 CLI/JSON, and through the read-only MCP server.
@@ -1206,10 +1206,12 @@ has write, network, and a jobs store
 
 Configuration is an optional strict JSON object with an optional `schema_version`
 (absent means 1; a higher one is refused), `library` and `review` paths,
-`gutenberg_catalog` (the local `pg_catalog.csv`), and `on_detection`
-(`quarantine`, the default, or `delete`) for downloads the scanner flags, and
+`gutenberg_catalog` (the local `pg_catalog.csv`), `on_detection`
+(`quarantine`, the default, or `delete`) for downloads the scanner flags,
 `covers` (`on`, the default, or `off`) for EPUB covers in the TUI
-([decision 0105](decisions/0105-local-epub-covers.md)). Both
+([decision 0105](decisions/0105-local-epub-covers.md)), and `network`
+(`true`, the default, or `false`) for MCP provider lookup
+([decision 0111](decisions/0111-mcp-default-catalog-network.md)). Both
 library paths must be absolute and must not overlap. Unknown fields, multiple JSON
 values, nonregular files, and files over 64 KiB are rejected. `mcp serve` adds the
 configured library and review folders to its scopes, Gutenberg search and
@@ -1220,7 +1222,7 @@ explicit directory unless configured via `--library` or config). CLI `--library`
 resolves relative paths to absolute paths before loading config, and managed
 library directories imply `--root` for `content` and `read` commands.
 
-Precedence: file, then `NEMALO_LIBRARY`/`NEMALO_REVIEW`/`NEMALO_GUTENBERG_CATALOG`,
+Precedence: file, then `NEMALO_LIBRARY`/`NEMALO_REVIEW`/`NEMALO_GUTENBERG_CATALOG`/`NEMALO_COVERS`,
 then command flags.
 `--config FILE` overrides `NEMALO_CONFIG`, which overrides the default config path.
 An explicitly selected missing file is an error. Flags can precede/follow positional

@@ -57,7 +57,7 @@ func Search(page discovery.Page) string {
 		}
 	}
 	if len(page.Results) > 0 {
-		b.WriteString("Discovery metadata only; download availability is not resolved.\n")
+		b.WriteString("\nDiscovery metadata only; download availability is not resolved.\n")
 	}
 	return b.String()
 }

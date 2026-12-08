@@ -179,7 +179,7 @@ func measureAudio(ctx context.Context, file, format string, size int64, capture 
 		r.Detail = "ffmpeg could not run: " + textField(err.Error(), 200)
 	case r.DecodedSamples == 0:
 		r.Detail = "ffmpeg decoded no audio"
-		if r.Errors > 0 {
+		if len(r.Messages) > 0 {
 			r.Detail += ": " + r.Messages[0]
 		}
 	case code != 0 || r.Errors > 0:
