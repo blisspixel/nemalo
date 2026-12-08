@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -432,9 +433,41 @@ func TestPendingRescanMustDescribeItsHolding(t *testing.T) {
 	}
 }
 
+type deadlineContext struct {
+	context.Context
+	mu   sync.Mutex
+	done chan struct{}
+	err  error
+}
+
+func newDeadlineContext(parent context.Context) *deadlineContext {
+	return &deadlineContext{Context: parent, done: make(chan struct{})}
+}
+
+func (d *deadlineContext) Done() <-chan struct{} { return d.done }
+
+func (d *deadlineContext) Err() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.err != nil {
+		return d.err
+	}
+	return d.Context.Err()
+}
+
+func (d *deadlineContext) expire() {
+	d.mu.Lock()
+	if d.err == nil {
+		d.err = context.DeadlineExceeded
+		close(d.done)
+	}
+	d.mu.Unlock()
+}
+
 type blockingSecondBatchScan struct {
-	batches *[]int
-	calls   int
+	batches  *[]int
+	calls    int
+	onSecond func()
 }
 
 func (b *blockingSecondBatchScan) Scan(ctx context.Context, path string) scanner.Result {
@@ -446,6 +479,9 @@ func (b *blockingSecondBatchScan) ScanMany(ctx context.Context, files []string) 
 	*b.batches = append(*b.batches, len(files))
 	out := make([]scanner.Result, len(files))
 	if b.calls == 2 {
+		if b.onSecond != nil {
+			b.onSecond()
+		}
 		<-ctx.Done()
 		for i := range out {
 			out[i] = scanner.Result{Status: "incomplete", ExitCode: -1}
@@ -471,9 +507,8 @@ func TestRescanRecordsCompletedBatchBeforeDeadlineExpires(t *testing.T) {
 	importUnscanned(t, root, paragraphs...)
 
 	var firstBatches []int
-	av := &blockingSecondBatchScan{batches: &firstBatches}
-	runCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
+	runCtx := newDeadlineContext(ctx)
+	av := &blockingSecondBatchScan{batches: &firstBatches, onSecond: runCtx.expire}
 	first, err := Rescan(runCtx, RescanRequest{Library: root, Apply: true, Scanner: av})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected deadline exceeded on second batch, got err=%v result=%+v", err, first)
