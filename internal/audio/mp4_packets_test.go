@@ -505,3 +505,49 @@ func TestMP4ClockRetainsExactVersionOneDeclarations(t *testing.T) {
 		t.Fatal("empty index acquired clock evidence", err)
 	}
 }
+
+func TestMP4PacketCursorCheckpointsMatchExactLayout(t *testing.T) {
+	const total = 10_000
+	sizes := make([]uint32, total)
+	for i := range sizes {
+		sizes[i] = uint32(7 + i%13)
+	}
+	// Mix chunk sizes across 500 chunks and 3 stts timing runs.
+	var per []int
+	rem := total
+	for c := 0; rem > 0; c++ {
+		n := 15 + (c % 11)
+		if n > rem {
+			n = rem
+		}
+		per = append(per, n)
+		rem -= n
+	}
+	order := make([]int, len(per))
+	for i := range order {
+		order[i] = len(per) - 1 - i // reverse physical chunk order
+	}
+	times := [][2]uint32{{3000, 1024}, {4500, 960}, {total - 7500, 1024}}
+	f := makePacketFixture(sizes, per, order, times, false, false, 0)
+	index, err := IndexMP4(context.Background(), bytes.NewReader(f.data), int64(len(f.data)))
+	if err != nil {
+		t.Fatal(index.Summary, err)
+	}
+	if len(index.track.checkpoints) != total/mp4CheckpointStride+1 {
+		t.Fatalf("checkpoints = %d, want %d", len(index.track.checkpoints), total/mp4CheckpointStride+1)
+	}
+	for _, start := range []int{0, 1, 4095, 4096, 4097, 8191, 8192, 8193, total - 3, total - 1} {
+		r, err := index.ReadRange(context.Background(), start, 64)
+		if err != nil {
+			t.Fatalf("ReadRange(%d): %v", start, err)
+		}
+		if len(r.Packets) == 0 {
+			t.Fatalf("ReadRange(%d) returned 0 packets", start)
+		}
+		got := r.Packets[0]
+		want := f.packets[start]
+		if got != want {
+			t.Fatalf("packet %d = %+v, want %+v", start, got, want)
+		}
+	}
+}

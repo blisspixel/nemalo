@@ -106,6 +106,16 @@ func TestMP3ChecksIndexFramesAndFindTruncationAndDamage(t *testing.T) {
 	if c := inspect(trailer); len(c.Warnings) != 0 || c.MP3 == nil || len(c.MP3.Notes) != 1 || c.MP3.Notes[0] != "mp3_unindexed_trailing_region" {
 		t.Fatal(c.Warnings, c.MP3)
 	}
+	// A large unindexed tail (> 4096 bytes) is a warning, not a benign trailing tag.
+	largeTail := append(mp3Frames(40), bytes.Repeat([]byte{0x22}, 70_000)...)
+	if c := inspect(largeTail); len(c.Warnings) != 1 || c.Warnings[0] != "mp3_large_unindexed_trailing_region" {
+		t.Fatalf("large tail warnings = %v, want mp3_large_unindexed_trailing_region", c.Warnings)
+	}
+	// Mid-stream damage larger than 64 KiB still warns and indexes trailing frames.
+	bigDamage := append(append(mp3Frames(20), bytes.Repeat([]byte{0x22}, 70_000)...), mp3Frames(20)...)
+	if c := inspect(bigDamage); len(c.Warnings) != 1 || c.Warnings[0] != "mp3_unindexed_regions_between_frames" || c.MP3 == nil || c.MP3.Frames != 40 {
+		t.Fatalf("big damage warnings=%v mp3=%+v", c.Warnings, c.MP3)
+	}
 	// Bytes that index no frames stay unindexed.
 	if c := inspect(append([]byte("ID3"), bytes.Repeat([]byte{0}, 64)...)); len(c.Warnings) != 1 || c.Warnings[0] != "mp3_frames_not_indexed" {
 		t.Fatal(c.Warnings)

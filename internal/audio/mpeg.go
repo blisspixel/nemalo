@@ -20,13 +20,14 @@ import (
 const Extractor = "nemalo.mpeg.frames/1"
 
 const (
-	maxFrames       = 2_000_000
-	maxGaps         = 1024
-	maxResync       = 64 << 10
-	maxFirstSearch  = 1 << 20
-	maxChapters     = 1024
-	maxText         = 2000
-	maxPrerollFrame = 64
+	maxFrames           = 2_000_000
+	maxGaps             = 1024
+	maxResync           = 64 << 10
+	maxTrailingTagBytes = 4096
+	maxFirstSearch      = 1 << 20
+	maxChapters         = 1024
+	maxText             = 2000
+	maxPrerollFrame     = 64
 )
 
 // ErrNotMPEG means no confirmed MPEG audio frame sequence was found.
@@ -304,14 +305,32 @@ func Probe(ctx context.Context, data []byte) (Track, error) {
 			if len(t.frames) == 0 {
 				t.stream = h
 			}
-			// Frame lengths are at most 1,729 bytes and bitrates at most 448 kbps.
+			// Frame lengths are at most 2,881 bytes (MPEG-2.5 Layer II at 160 kbps, 8 kHz)
+			// and bitrates at most 448 kbps.
 			t.frames = append(t.frames, frameRec{offset: int64(o), length: uint16(h.length), bitrate: uint16(h.bitrate), protected: h.protected})
 			o += h.length
 			continue
 		}
 		next := -1
-		for p := o + 1; p+4 <= end && p-o <= maxResync; p++ {
-			if c, ok := parseHeader(data[p:]); ok && (len(t.frames) == 0 || sameStream(t.stream, c)) && confirmed(data, p, end) {
+		for p := o + 1; p+4 <= end; p++ {
+			if (p-o)%65536 == 0 {
+				if err := ctx.Err(); err != nil {
+					return t, err
+				}
+			}
+			if data[p] != 0xFF || data[p+1]&0xE0 != 0xE0 {
+				continue
+			}
+			c, ok := parseHeader(data[p:])
+			if !ok || (len(t.frames) > 0 && !sameStream(t.stream, c)) {
+				continue
+			}
+			if p-o <= maxResync {
+				if confirmed(data, p, end) {
+					next = p
+					break
+				}
+			} else if confirmed3(data, p, end) {
 				next = p
 				break
 			}
@@ -360,20 +379,35 @@ func Probe(ctx context.Context, data []byte) (Track, error) {
 			t.Findings = append(t.Findings, fmt.Sprintf("ID3 length declares %d ms; indexed frames encode %d ms", *l, t.EncodedDurationMs))
 		}
 	}
-	// A region after the last indexed frame is a trailer; one before an indexed
-	// frame shifts every later sample position if it held audio.
-	inside := 0
+	// A short region after the last indexed frame is treated as a trailing
+	// nonstandard tag; a larger unindexed tail or any region between frames
+	// requires review because it may represent lost audio.
+	inside, largeTail, trailing := 0, 0, 0
+	var largeTailBytes int64
 	for i := range t.Gaps {
 		if t.Gaps[i].Start >= t.AudioEnd {
-			t.Gaps[i].Kind = "trailing_" + t.Gaps[i].Kind
+			gapLen := t.Gaps[i].End - t.Gaps[i].Start
+			if gapLen <= maxTrailingTagBytes {
+				t.Gaps[i].Kind = "trailing_" + t.Gaps[i].Kind
+				trailing++
+			} else {
+				t.Gaps[i].Kind = "unindexed_tail_" + t.Gaps[i].Kind
+				largeTail++
+				largeTailBytes += gapLen
+			}
 		} else if t.Gaps[i].End > t.AudioStart {
 			inside++
+		} else {
+			trailing++
 		}
 	}
 	if inside > 0 {
 		t.Findings = append(t.Findings, fmt.Sprintf("%d unindexed byte region(s) between frames; later sample positions assume they hold no audio", inside))
 	}
-	if trailing := len(t.Gaps) - inside; trailing > 0 {
+	if largeTail > 0 {
+		t.Findings = append(t.Findings, fmt.Sprintf("%d large unindexed tail region(s) (%d bytes) after the last indexed frame", largeTail, largeTailBytes))
+	}
+	if trailing > 0 {
 		t.Findings = append(t.Findings, fmt.Sprintf("%d unindexed region(s) outside the indexed frames, such as a nonstandard tag", trailing))
 	}
 	return t, nil
@@ -393,6 +427,24 @@ func confirmed(data []byte, o, end int) bool {
 	}
 	next, ok := parseHeader(data[n:min(n+4, end)])
 	return ok && sameStream(h, next)
+}
+
+// confirmed3 requires three consecutive valid headers of the same elementary
+// stream starting at o. Beyond maxResync, a third header keeps false-lock
+// probability per position near 1.3e-15 across large damaged regions.
+func confirmed3(data []byte, o, end int) bool {
+	h1, ok := parseHeader(data[o:min(o+4, end)])
+	if !ok || o+h1.length > end {
+		return false
+	}
+	o2 := o + h1.length
+	h2, ok := parseHeader(data[o2:min(o2+4, end)])
+	if !ok || !sameStream(h1, h2) || o2+h2.length > end {
+		return false
+	}
+	o3 := o2 + h2.length
+	h3, ok := parseHeader(data[o3:min(o3+4, end)])
+	return ok && sameStream(h1, h3) && o3+h3.length <= end
 }
 
 // parseInfoFrame recognizes a Xing/Info or VBRI frame and records what it

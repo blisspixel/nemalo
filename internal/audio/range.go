@@ -45,7 +45,11 @@ func (t Track) FrameForSample(sample int64) (int, error) {
 // frame first, preceded by preroll. A range never spans an unindexed gap: it
 // stops before one, and the next range starts after it.
 func (t Track) Range(data []byte, first, maxBytes int) (Range, error) {
-	r := Range{SampleRate: t.SampleRate, Channels: t.Channels, SamplesPerFrame: t.SamplesPerFrame, PresentationNote: "Encoded samples. A decoder adds its own delay; the declared encoder delay and padding are not applied or verified."}
+	note := "Encoded samples. A decoder adds its own delay; the declared encoder delay and padding are not applied or verified."
+	if t.stream.layer == 1 || t.stream.layer == 2 {
+		note = "Encoded samples. A decoder adds its own delay and Layer I/II ranges may differ by decoder dither (+/-1 LSB); the declared encoder delay and padding are not applied or verified."
+	}
+	r := Range{SampleRate: t.SampleRate, Channels: t.Channels, SamplesPerFrame: t.SamplesPerFrame, PresentationNote: note}
 	if first < 0 || first >= len(t.frames) {
 		return r, fmt.Errorf("frame must be 0 through %d", len(t.frames)-1)
 	}
@@ -70,29 +74,47 @@ func (t Track) Range(data []byte, first, maxBytes int) (Range, error) {
 		}
 		return n, true
 	}
-	// Layer III output for a frame needs the previous granule's subband
-	// samples, which need that granule's own IMDCT overlap from the granule
-	// before it. MPEG-1 frames hold two granules, so one earlier frame is
-	// history; MPEG-2 and 2.5 frames hold one, so two earlier frames are. Each
-	// history frame also needs its own bit reservoir.
 	pre, complete := 0, true
-	if h := t.stream; h.layer == 3 && first > 0 {
-		history := 1
-		if h.version != 1 {
-			history = 2
-		}
-		own, ok := depth(first)
-		pre, complete = own, ok
-		for k := 1; k <= history && first-k >= 0; k++ {
-			if !contiguous(first - k) {
-				complete = false
-				break
+	if h := t.stream; first > 0 {
+		switch h.layer {
+		case 3:
+			// Layer III output for a frame needs the previous granule's subband
+			// samples, which need that granule's own IMDCT overlap from the granule
+			// before it. MPEG-1 frames hold two granules, so one earlier frame is
+			// history; MPEG-2 and 2.5 frames hold one, so two earlier frames are. Each
+			// history frame also needs its own bit reservoir.
+			history := 1
+			if h.version != 1 {
+				history = 2
 			}
-			d, ok := depth(first - k)
-			pre, complete = max(pre, d+k), complete && ok
-		}
-		if first-pre < 0 {
-			pre, complete = first, false
+			own, ok := depth(first)
+			pre, complete = own, ok
+			for k := 1; k <= history && first-k >= 0; k++ {
+				if !contiguous(first - k) {
+					complete = false
+					break
+				}
+				d, ok := depth(first - k)
+				pre, complete = max(pre, d+k), complete && ok
+			}
+			if first-pre < 0 {
+				pre, complete = first, false
+			}
+		case 1, 2:
+			// Layers I and II have no bit reservoir, but share the 512-sample
+			// polyphase synthesis filterbank: ceil(512/384) = 2 frames for
+			// Layer I and ceil(512/1152) = 1 frame for Layer II.
+			need := 1
+			if h.layer == 1 {
+				need = 2
+			}
+			for k := 1; k <= need && first-k >= 0; k++ {
+				if !contiguous(first - k) {
+					complete = false
+					break
+				}
+				pre = k
+			}
 		}
 	}
 	r.PrerollComplete = complete

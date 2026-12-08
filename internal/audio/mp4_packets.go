@@ -14,6 +14,7 @@ const MP4PacketExtractor = "nemalo.mp4.packets/1"
 const maxMP4RangePackets = 128
 const maxMP4RangeBytes = 64 << 10
 const maxMP4PacketSourceBytes = 2 << 30
+const mp4CheckpointStride = 4096
 
 var ErrMP4PacketUnsupported = errors.New("MP4 packet selection is unsupported")
 var ErrMP4PacketRangeTooSmall = errors.New("byte allowance cannot hold the first MP4 packet")
@@ -114,6 +115,10 @@ func IndexMP4(ctx context.Context, r io.ReaderAt, size int64) (MP4PacketIndex, e
 		index.source, index.track = nil, nil
 		return index, ErrMP4PacketUnsupported
 	}
+	if err := index.buildCheckpoints(ctx); err != nil {
+		index.source, index.track = nil, nil
+		return index, err
+	}
 	return index, nil
 }
 
@@ -202,7 +207,54 @@ type mp4PacketCursor struct {
 	offset, tick       int64
 }
 
+func (index MP4PacketIndex) buildCheckpoints(ctx context.Context) error {
+	t := index.track
+	if t == nil || t.count < mp4CheckpointStride {
+		return nil
+	}
+	c, err := index.cursorLinear(ctx, 0)
+	if err != nil {
+		return err
+	}
+	cps := make([]mp4PacketCursor, 0, t.count/mp4CheckpointStride+1)
+	cps = append(cps, c)
+	for c.packet < t.count {
+		if c.packet%mp4CheckpointStride == 0 && c.packet > 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			cps = append(cps, c)
+		}
+		if err := c.advance(ctx); err != nil {
+			return err
+		}
+	}
+	t.checkpoints = cps
+	return nil
+}
+
 func (index MP4PacketIndex) cursor(ctx context.Context, first int) (mp4PacketCursor, error) {
+	t := index.track
+	if len(t.checkpoints) > 0 {
+		if idx := first / mp4CheckpointStride; idx < len(t.checkpoints) {
+			c := t.checkpoints[idx]
+			for c.packet < first {
+				if c.packet%1024 == 0 {
+					if err := ctx.Err(); err != nil {
+						return c, err
+					}
+				}
+				if err := c.advance(ctx); err != nil {
+					return c, err
+				}
+			}
+			return c, nil
+		}
+	}
+	return index.cursorLinear(ctx, first)
+}
+
+func (index MP4PacketIndex) cursorLinear(ctx context.Context, first int) (mp4PacketCursor, error) {
 	t := index.track
 	c := mp4PacketCursor{track: t, packet: first}
 	work := 0
