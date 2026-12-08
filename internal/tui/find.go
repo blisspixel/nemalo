@@ -303,6 +303,8 @@ func (m *model) findBody(margin string) []string {
 			if match.PageLabel != "" {
 				label += "; declared label " + present.Line(match.PageLabel)
 			}
+		} else if place := m.placeName(reader.Position{Unit: match.Unit, Offset: match.Start}); place != "" && place != m.pager.doc.Label(match.Unit) {
+			label = place + " | " + label
 		}
 		mark := "  "
 		if i == f.selected {

@@ -459,10 +459,20 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 					d.input = value.ContentPath
 					m.drafts[mode] = d
 				}
+				if value.Output != "" {
+					d := m.drafts["state"]
+					d.second = value.Output
+					m.drafts["state"] = d
+				}
 			}
 		case acquisition.RecordingResult:
 			if msg.err == nil {
 				m.status = fmt.Sprintf("Downloaded %d track(s) to untrusted intake. Ingest the recording directory into a library to keep their order.", len(value.Tracks))
+				if value.Output != "" {
+					d := m.drafts["state"]
+					d.second = value.Output
+					m.drafts["state"] = d
+				}
 			}
 		case discovery.Evaluation:
 			if msg.err == nil {
@@ -894,8 +904,15 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.start(true)
 		case "pgup", "pgdown":
 			var cmd tea.Cmd
-			if !m.evidence && len(m.entries) > 0 && (m.details || m.width >= 100) {
+			if !m.evidence && len(m.entries) > 0 && (m.details || m.split(m.width)) {
 				m.preview, cmd = m.preview.Update(msg)
+			} else if !m.evidence && len(m.entries) > 0 && m.resultsFocused {
+				step := max(1, m.viewport.Height()/3)
+				if msg.String() == "pgup" {
+					m.selectEntry(m.selected - step)
+				} else {
+					m.selectEntry(m.selected + step)
+				}
 			} else {
 				m.viewport, cmd = m.viewport.Update(msg)
 			}

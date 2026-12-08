@@ -47,6 +47,24 @@
   64 GiB per-run byte budget can be verified completely across passes without
   mutating the library journal (decision 0024). CI push triggers now scope to
   `main` and `v*` tags alongside `pull_request` and `workflow_dispatch`.
+- Hardened filesystem, parser, escaping, and network boundaries: strict
+  resolved-root containment across Windows NTFS junctions in MCP scopes, export,
+  import, bookmark, catalog, and acquisition locks; full-string `ShellArg`
+  control and PowerShell Unicode quote filtering plus cursor/reference terminal
+  escaping; MP4 short `stsd` guard, O(1) constant-size checkpoints, binary-search
+  extent lookup, and truncated MP3 trailing frame warnings; mixed-script passage
+  boundaries, Hangul NFC catalog folding, hyphenated SemVer prereleases, pinned
+  GitHub release TLS/redirect checks, bounded archive entry counts and
+  `Retry-After` caps, grapheme-based unspaced reader dwell, low-alpha linear
+  cover accuracy, and declared/resumed transfer deadlines.
+- Polished CLI and TUI workflows: Home `Enter` opens the selected start when the
+  library field is empty; acquisition prefills Manage's Source field; focused
+  list rows, card titles, and footer keycaps use crisp bold hierarchy; `j`/`k`
+  navigate focused lists, session logs, and evidence views; the reader displays
+  live chapter headers, reading percentage, pre-selected Contents entries, and
+  whole-token narrow key hints; CLI prints "did you mean...?" suggestions for
+  mistyped commands/actions, accepts positional `[LIBRARY]` on `content search`,
+  and sizes help option columns dynamically.
 - Directory entries are synced on Linux and macOS after publishing renames,
   hard-link publications, and new journal files (`safeio.SyncDir`).
   Windows keeps file sync and documents its directory-entry limit.

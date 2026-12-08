@@ -24,6 +24,8 @@ const (
 	muted
 	// netRole marks an action that uses the network.
 	netRole
+	// strong bolds keycaps and headings without imposing a colour.
+	strong
 )
 
 // paint styles text in a role. Without colour, text is plain; meaning never
@@ -185,14 +187,22 @@ func (m *model) footer() string {
 	// The registry's top actions for this focus; whole keys only, and the
 	// last (quit) kept when space is short.
 	keys := m.footerKeys()
-	parts := make([]string, len(keys))
+	plainParts := make([]string, len(keys))
+	styledParts := make([]string, len(keys))
 	for i, c := range keys {
-		parts[i] = footerKey(c) + " " + c.label
+		k := footerKey(c)
+		plainParts[i] = k + " " + c.label
+		styledParts[i] = m.paint(k, strong, true) + " " + m.paint(c.label, muted, false)
 	}
-	for len(parts) > 1 && lipgloss.Width(strings.Join(parts, "  ")) > max(1, m.width-2) {
-		parts = append(parts[:len(parts)-2], parts[len(parts)-1])
+	limit := max(1, m.width-2)
+	for len(plainParts) > 1 && lipgloss.Width(strings.Join(plainParts, "  ")) > limit {
+		plainParts = append(plainParts[:len(plainParts)-2], plainParts[len(plainParts)-1])
+		styledParts = append(styledParts[:len(styledParts)-2], styledParts[len(styledParts)-1])
 	}
-	return m.paint(clip(strings.Join(parts, "  "), max(1, m.width-2)), muted, false)
+	if lipgloss.Width(strings.Join(plainParts, "  ")) > limit {
+		return m.paint(clip(strings.Join(plainParts, "  "), limit), muted, false)
+	}
+	return strings.Join(styledParts, "  ")
 }
 
 func (m *model) View() tea.View {

@@ -145,7 +145,11 @@ func (m *model) populate(data any) {
 			}
 			c := card{title: line(f.Name), facts: nonEmpty(line(f.Format), size), chips: labelledChips("Access", words(f.Access), "Rights", words(f.RightsStatus), "DRM", words(f.DRMStatus))}
 			if len(f.Findings) > 0 {
-				c.lists = append(c.lists, cardList{"Findings", strings.Split(strings.TrimSpace(list(f.Findings)), ", ")})
+				vals := make([]string, len(f.Findings))
+				for i, finding := range f.Findings {
+					vals[i] = line(finding)
+				}
+				c.lists = append(c.lists, cardList{"Findings", vals})
 			}
 			if v := list(p.Rights); v != "" {
 				c.lists = append(c.lists, cardList{"Item rights", []string{v}})
@@ -523,20 +527,20 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 			return true, nil
 		}
 		return true, m.focusForm()
-	case "up", "down", "home", "end":
+	case "up", "down", "k", "j", "home", "end":
 		if !m.details && !m.evidence {
 			// Past either end, paging continues (decision 0103).
-			if key == "down" && m.selected == len(m.entries)-1 && m.morePages(true) {
+			if (key == "down" || key == "j") && m.selected == len(m.entries)-1 && m.morePages(true) {
 				return true, m.continuePast(true)
 			}
-			if key == "up" && m.selected == 0 && m.morePages(false) {
+			if (key == "up" || key == "k") && m.selected == 0 && m.morePages(false) {
 				return true, m.continuePast(false)
 			}
 			index := m.selected
 			switch key {
-			case "up":
+			case "up", "k":
 				index--
-			case "down":
+			case "down", "j":
 				index++
 			case "home":
 				index = 0

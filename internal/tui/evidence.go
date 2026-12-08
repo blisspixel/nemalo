@@ -143,10 +143,14 @@ func (m *model) readAuxKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "f3", "r": // r needs no function key (decision 0094).
 		return m.requestReadAux(true)
-	case "home":
+	case "home", "g":
 		m.readAux.viewport.GotoTop()
-	case "end":
+	case "end", "G":
 		m.readAux.viewport.GotoBottom()
+	case "j":
+		m.readAux.viewport.ScrollDown(1)
+	case "k":
+		m.readAux.viewport.ScrollUp(1)
 	case "pgup", "pgdown", "up", "down":
 		// Pass only the physical control into the viewport, never associated text.
 		control := msg

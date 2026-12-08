@@ -170,10 +170,10 @@ item's other files for a new, deliberate review. See
 | Ctrl+\ | Cycle the sidebar and the side details: width, no sidebar, no side details, neither |
 | Space / ? / : in results | Selected item's actions / every key / the palette |
 | y in results | Copy the selected item's full identity (OSC 52) |
-| Enter in Home results | Go to the selected section, or open the selected bookmark in Read |
+| Enter in Home | Open the selected start when the library field is empty; otherwise read the offline overview, or open the selected section or bookmark in results |
 | Enter in form | Run the explicit operation |
 | F6 | Focus results / return to editing |
-| Up / Down, Home / End in results | Select an item |
+| Up / Down, j / k, Home / End in results | Select an item |
 | Enter in results | Toggle selected-item details |
 | F5 | Toggle complete operation report |
 | PageUp / PageDown | Scroll detail/report |

@@ -37,7 +37,7 @@ type card struct {
 // render writes the card. Values must already be safe for one row.
 func (m *model) render(c card) string {
 	var b strings.Builder
-	b.WriteString(c.title + "\n")
+	b.WriteString(m.paint(c.title, strong, true) + "\n")
 	if facts := joinFacts(c.facts); facts != "" {
 		b.WriteString(facts + "\n")
 	}

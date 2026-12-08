@@ -230,10 +230,14 @@ func (m *model) logKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "esc", "L", "q":
 		m.logOpen = false
 		m.resize()
-	case "up":
+	case "up", "k":
 		m.logTop = max(0, m.logTop-1)
-	case "down":
+	case "down", "j":
 		m.logTop++
+	case "home", "g":
+		m.logTop = 0
+	case "end", "G":
+		m.logTop = max(0, len(m.messages)*4)
 	case "pgup":
 		m.logTop = max(0, m.logTop-10)
 	case "pgdown":

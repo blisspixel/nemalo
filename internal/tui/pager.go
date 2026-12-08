@@ -637,7 +637,7 @@ func (m *model) pageKey(key string) tea.Cmd {
 			p.notice = "Start of this session. [ opens the previous unit."
 		}
 		p.top = max(0, p.top-body)
-	case "down", "j":
+	case "down", "j", "enter":
 		if p.top+1 < lines {
 			p.top++
 		}
@@ -722,13 +722,19 @@ func (m *model) pagerView() string {
 		// The label is shown once: not in the header when the page opens on
 		// that unit's own heading.
 		if p.speed || p.layout.Lines == nil || !opensOnHeading(p.layout, p.top) {
-			header += "  " + p.doc.Label(at.Unit)
+			header += "  " + m.placeName(at)
 		}
 		position = fmt.Sprintf("Unit %d, byte %d", at.Unit, at.Offset)
 		if at.Unit < len(p.units) && p.units[at.Unit].TextBytes > 0 {
 			withTotal := position + fmt.Sprintf(" of %d", p.units[at.Unit].TextBytes)
 			if reader.Width(withTotal) <= max(1, m.width-2) {
 				position = withTotal
+			}
+		}
+		if pct := m.through(at); pct >= 0 {
+			withPct := position + fmt.Sprintf(" (%d%%)", pct)
+			if reader.Width(withPct) <= max(1, m.width-2) {
+				position = withPct
 			}
 		}
 	}
@@ -852,7 +858,8 @@ func notesKeys(listing bool, width int) string {
 	return fitKeys(body, width)
 }
 
-// fitKeys keeps ? and q close on screen when the terminal is narrow.
+// fitKeys keeps ? and q close on screen when the terminal is narrow, dropping
+// whole hint groups rather than cutting a label mid-word.
 func fitKeys(body string, width int) string {
 	const tail = "  ? keys  q close"
 	if lipgloss.Width(body+tail) <= width {
@@ -860,13 +867,24 @@ func fitKeys(body string, width int) string {
 	}
 	room := width - lipgloss.Width(tail)
 	if room < 1 {
-		return clip(tail, width)
+		return clip(strings.TrimLeft(tail, " "), width)
 	}
-	head := strings.TrimRight(lipgloss.NewStyle().MaxWidth(room).Render(body), " ")
-	if head == "" {
-		return clip(tail, width)
+	parts := strings.Split(body, "  ")
+	var kept []string
+	for _, part := range parts {
+		cand := part
+		if len(kept) > 0 {
+			cand = strings.Join(kept, "  ") + "  " + part
+		}
+		if lipgloss.Width(cand) > room {
+			break
+		}
+		kept = append(kept, part)
 	}
-	return head + tail
+	if len(kept) == 0 {
+		return clip(strings.TrimLeft(tail, " "), width)
+	}
+	return strings.Join(kept, "  ") + tail
 }
 
 func readerHelp(speed, chapter bool) []string {

@@ -16,16 +16,20 @@ No telemetry or required AI service.
 
 Nemalo is a usable local library for books, ebooks, and audiobooks. This source can:
 
-- Discover and evaluate books through Open Library, Internet Archive and a local
-  Gutenberg catalog; acquire selected ebooks, explicit arXiv and PMC paper
-  versions, one OAPEN Library original file, and audiobook recordings.
-- Inspect downloads and supported archives, import into a managed library, audit
-  stored bytes, and recover interrupted operations. Sources stay intact on import.
+- Discover and evaluate books and papers through Open Library, Internet Archive,
+  OpenAlex, and a local Project Gutenberg catalog; acquire selected ebooks,
+  explicit arXiv and PMC paper versions, OAPEN Library original files, and
+  audiobook recordings into verifiable intake packets.
+- Inspect downloads and supported archives (ZIP, RAR4/RAR5, 7z), import into a
+  content-addressed library, audit and verify stored bytes (including read-only
+  `library check --after` continuation past 64 GiB), and recover interrupted
+  operations. Sources stay intact on import; cleanup is staged and reversible.
 - Browse holdings and collections, observe scoped recorded jobs, open verified
-  copies in external readers, and read EPUBs and PDFs with contents, exact-text
-  finding in one open book, and explicit bookmarks. Search selected holdings
-  for whole words in EPUB documents and PDF pages, with no index and no
-  reading record.
+  copies in external readers, and read EPUBs and PDFs in the terminal with
+  chapter headers, contents, exact-text finding, RSVP pacing, and explicit
+  bookmarks. Search selected holdings offline for whole words across spaced and
+  unspaced scripts (including NFC/combining-mark normalization and minimal
+  covering excerpts), with no index and no reading record.
 - Retrieve bounded, source-bound text, MP3 ranges and original MP4 packets through
   shared CLI, JSON and MCP services, with coverage gaps reported. MCP catalog
   search and evaluation are on unless `--no-network` or config `"network": false`.
@@ -74,16 +78,16 @@ nemalo read ~/books --root ~/books --asset sha256:HASH
 ```
 
 In PowerShell, use a folder such as `$env:USERPROFILE\books` in place of
-`~/books`. `import` prints the read command with the book's real hash. A missing library,
-an uninitialized folder, and a download folder that is not an intake packet
-name the command that continues. `read` needs a terminal; without one it names
-`content read`. `content search` finds whole words in that library. Run
-`nemalo doctor` for scanner setup, `nemalo version` for this release and
-its release page, `nemalo update --check` to ask whether a newer published
-release exists,
-`nemalo tui` for the terminal interface,
-and `nemalo help COMMAND` for options and limits. Local intake stays offline;
-explicit provider requests use the network.
+`~/books`. Set `NEMALO_LIBRARY` or `library` in `config.json` to omit repeating
+the library path on later commands. `import` prints the read command with the
+book's real hash. A missing library, an uninitialized folder, and a download
+folder that is not an intake packet name the command that continues. `read`
+needs a terminal; without one it names `content read`. `content search` finds
+whole words in that library. Run `nemalo doctor` for scanner setup, `nemalo
+version` for this release and its release page, `nemalo update --check` to ask
+whether a newer published release exists, `nemalo tui` for the terminal
+interface, and `nemalo help COMMAND` for options and limits. Local intake stays
+offline; explicit provider requests use the network.
 
 ![Nemalo reading a bounded source passage](docs/images/tui-reading.png)
 

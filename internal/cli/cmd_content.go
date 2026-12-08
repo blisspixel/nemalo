@@ -22,12 +22,12 @@ func cmdContentCapabilities(rc *runCtx) int {
 }
 
 func cmdContentSearch(rc *runCtx) int {
-	lib := rc.cfg.Library
-	switch {
-	case rc.flags.NArg() != 0 || rc.v.query == "":
-		return rc.write(nil, errors.New("use content search [--library DIRECTORY] --query TEXT"), 2)
-	case lib == "":
-		return rc.write(nil, errors.New("content search needs --library DIRECTORY (or configured library)"), 2)
+	if rc.v.query == "" || rc.flags.NArg() > 1 || (rc.flags.NArg() == 1 && rc.visited("library")) {
+		return rc.write(nil, errors.New("use content search [LIBRARY] --query TEXT"), 2)
+	}
+	lib, ok := rc.resolveSingleLibrary("content search")
+	if !ok || lib == "" {
+		return rc.write(nil, errors.New("content search needs [LIBRARY] or --library DIRECTORY (or configured library)"), 2)
 	}
 	data, err := rc.service.SearchPassages(rc.ctx, app.PassageRequest{
 		Library: lib, Query: rc.v.query, Format: rc.v.format, Status: rc.v.holdingStatus,

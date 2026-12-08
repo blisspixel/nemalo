@@ -133,6 +133,8 @@ func buildRegistry() []command {
 		// Results.
 		{key: "up", name: "Select the previous item", label: "select", footer: 1, focus: listFocus, when: needs(reasonNoItem, func(m *model) bool { return browsing(m) && m.selected > 0 })},
 		{key: "down", name: "Select the next item", label: "select", footer: 1, focus: listFocus, when: needs(reasonNoItem, func(m *model) bool { return browsing(m) && m.selected < len(m.entries)-1 })},
+		{key: "k", name: "Select the previous item", focus: listFocus, when: needs(reasonNoItem, func(m *model) bool { return browsing(m) && m.selected > 0 })},
+		{key: "j", name: "Select the next item", focus: listFocus, when: needs(reasonNoItem, func(m *model) bool { return browsing(m) && m.selected < len(m.entries)-1 })},
 		{key: "home", name: "Select the first item on this page", focus: listFocus, when: needs(reasonNoItem, func(m *model) bool { return browsing(m) && m.selected > 0 })},
 		{key: "end", name: "Select the last item on this page", focus: listFocus, when: needs(reasonNoItem, func(m *model) bool { return browsing(m) && m.selected < len(m.entries)-1 })},
 		{key: "enter", name: "Go to the selected section or bookmark", label: "go", footer: 2, focus: listFocus, steps: []string{"home"}, when: needs("Select a section or bookmark", func(m *model) bool {
@@ -151,7 +153,7 @@ func buildRegistry() []command {
 		{key: "ctrl+left", name: "Previous results page", steps: []string{"search", "holdings", "evaluate", "passages"}, unprobed: true, when: needs("Only search, holdings, passages and Open Library editions page", pageable)},
 
 		// Home.
-		{key: "enter", name: "Read the library overview", label: "overview", footer: 1, focus: formFocus, steps: []string{"home"}, when: needs("Enter a library folder first", hasInput)},
+		{key: "enter", name: "Read the library overview, or open the selected start", label: "open", footer: 1, focus: formFocus, steps: []string{"home"}, when: needs("Enter a library folder or select a start", func(m *model) bool { return hasInput(m) || len(m.entries) > 0 })},
 
 		// Discover.
 		{key: "enter", name: "Search the selected provider", label: "search", footer: 1, focus: formFocus, steps: []string{"search"}, effect: network, when: needs("Type a query first", hasInput)},

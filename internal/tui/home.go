@@ -110,9 +110,17 @@ func (m *model) scannerLine() string {
 	return "Scanner    none recommended for this platform"
 }
 
-// readOverview is Home's Enter: local, bounded, read-only and cancellable.
+// readOverview is Home's Enter: when the library field is empty and a start
+// entry is selected, Enter opens that entry; otherwise it reads the library
+// overview locally, bounded and cancellable.
 func (m *model) readOverview() tea.Cmd {
-	if m.busy || m.input.Value() == "" {
+	if m.busy {
+		return nil
+	}
+	if m.input.Value() == "" {
+		if len(m.entries) > 0 {
+			return m.homeEnter()
+		}
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)

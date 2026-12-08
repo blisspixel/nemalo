@@ -275,6 +275,28 @@ CI and updated documentation before moving to the next:
    with `--after sha256:HASH` and `resume_after` without mutating the library
    journal (preserving decision 0024), and scope `ci.yml` push triggers to
    `main` and `v*` tags.
+6. **Wave 6 (done in source: security hardening, parser bounds, and adversarial
+   bug fixes):** Resolve Windows reparse points in `safeio` and enforce strict
+   resolved-root containment in MCP scopes, export, import, bookmark, catalog,
+   and acquisition locks; harden `present.ShellArg` and terminal control
+   escaping; fix MP4 short `stsd` bounds, O(1) constant-size checkpoints,
+   binary-search extent lookup, and truncated MP3 trailing frame warnings; fix
+   mixed-script passage boundaries, Japanese prolonged sound marks,
+   grapheme-aligned excerpts, Hangul NFC catalog folding, and multi-space
+   catalog ranking; align SemVer hyphenated prereleases, pin GitHub release
+   redirects and public-IP TLS dialing, cap tar/zip entry counts and
+   `Retry-After` delays, refine reader grapheme dwell and abbreviation pauses,
+   fix low-alpha linear cover downscaling, and tighten declared and resumed
+   transfer deadlines.
+7. **Wave 7 (done in source: CLI and TUI workflow polish):** Eliminate Home's
+   empty-Enter dead end, prefill Manage's Source path after acquisition, add
+   distinct focus styling and bold footer keycaps, add `j`/`k` navigation across
+   lists, logs, and evidence views, show live chapter headers and reading
+   progress percentage in the pager, pre-select the active page or chapter in
+   Contents, drop whole hint groups cleanly in `fitKeys`, preserve comma-bearing
+   evaluation findings, add "did you mean...?" CLI suggestions, accept
+   positional `[LIBRARY]` on `content search`, and dynamically size help option
+   columns.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

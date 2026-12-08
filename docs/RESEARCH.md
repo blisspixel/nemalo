@@ -536,10 +536,19 @@ thumbnail code established the following engineering decisions:
     92.5 kbps), and `mp4-pcm/1` full sequential decoding (O(file) work per
     read, bounded at 8 GiB PCM or about 27.0 hours at 44.1 kHz / 24.9 hours at
     48 kHz) are documented directly in [CONTENT-ACCESS.md](CONTENT-ACCESS.md).
-  - **AAC preroll and Merkle-committed local PCM decoding:** deferred until
-    mid-stream AAC decode bit-exactness (including perceptual noise
-    substitution and cross-CPU floating-point behavior) is independently
-    measured, and separate derived-state/schema decisions are approved.
+  - **AAC preroll and Merkle-committed local PCM decoding:** deferred. Local
+    FFmpeg measurements on 6 s pink noise at 44.1 kHz / 64 kbps (260 packets,
+    comparing 10,240 PCM samples starting at packet 100) showed that without
+    perceptual noise substitution (`-aac_pns 0`), `preroll=0` differed on 1,019
+    samples (`max_abs_diff=20023`) while `preroll=1, 2, 3` were bit-exact (`0`
+    differences). With PNS enabled (`-aac_pns 1`, FFmpeg default),
+    `preroll=0..3` differed across 10,237..10,239 of 10,240 samples
+    (`max_abs_diff=6596..8457`) because PNS advances a stream-global PRNG from
+    frame 0. This empirically confirms decision 0086's sequential whole-stream
+    decode requirement and shows why mid-stream local decodes cannot match
+    whole-file PCM hashes on PNS-bearing AAC streams. Separately, 434,275 bytes
+    of stripped 128 kbps LAME MP3 main-data payloads produced 0 false sync locks
+    under `audio.Probe`.
   - **Chunked source Merkle digests at import:** deferred because they change
     persisted import/check contracts.
   - **Reed-Solomon parity files:** deferred; PAR2 verification and optional
