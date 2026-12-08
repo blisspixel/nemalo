@@ -380,10 +380,14 @@ func makeFlagSpecs(names ...string) []flagSpec {
 	return out
 }
 
-func formatFlagOption(s flagSpec) string {
+func flagOptionHead(s flagSpec) string {
 	head := "--" + s.name
 	if s.arg != "" {
 		head += " " + s.arg
 	}
-	return fmt.Sprintf("  %-26s %s", head, s.usage)
+	return head
+}
+
+func formatFlagOptionWidth(s flagSpec, width int) string {
+	return fmt.Sprintf("  %-*s %s", width, flagOptionHead(s), s.usage)
 }

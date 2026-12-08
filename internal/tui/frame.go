@@ -672,7 +672,7 @@ func (m *model) listRows(width, height int) []string {
 			row += strings.Repeat(" ", max(2, width-lipgloss.Width(row)-lipgloss.Width(right))) + right
 		}
 		if i == m.selected {
-			row = m.paint(clip(row, width), accent, true)
+			row = m.paint(clip(row, width), accent, m.resultsFocused)
 		} else {
 			row = m.highlight(clip(row, width))
 		}

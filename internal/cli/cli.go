@@ -141,12 +141,87 @@ func handleUnknown(command, action string, rest []string, out, errOut io.Writer)
 		}
 		jsonMode := hasJSONFlag(rest)
 		msg := groupUsage(command)
+		if action != "" {
+			if guess := closestName(action, groupActionNames(command)); guess != "" {
+				msg = fmt.Sprintf("unknown %s action %q; did you mean %q? (%s)", command, action, guess, msg)
+			}
+		}
 		rc := &runCtx{command: command, action: action, v: &flagValues{jsonMode: jsonMode}, out: out, errOut: errOut}
 		return rc.write(nil, errors.New(msg), 2)
 	}
 	jsonMode := hasJSONFlag(rest)
 	rc := &runCtx{command: command, v: &flagValues{jsonMode: jsonMode}, out: out, errOut: errOut}
+	if guess := closestName(command, topLevelNames()); guess != "" {
+		return rc.write(nil, fmt.Errorf("unknown command %q; did you mean %q? use nemalo help", command, guess), 2)
+	}
 	return rc.write(nil, fmt.Errorf("unknown command %q; use nemalo help", command), 2)
+}
+
+func topLevelNames() []string {
+	seen := map[string]bool{"help": true}
+	for _, s := range allSpecs() {
+		seen[s.command] = true
+	}
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	return names
+}
+
+func groupActionNames(command string) []string {
+	var names []string
+	for _, s := range allSpecs() {
+		if s.command == command && s.action != "" {
+			names = append(names, s.action)
+		}
+	}
+	return names
+}
+
+func closestName(input string, candidates []string) string {
+	input = strings.ToLower(strings.TrimSpace(input))
+	if input == "" {
+		return ""
+	}
+	best, bestDist := "", 3
+	for _, c := range candidates {
+		d := editDistance(input, strings.ToLower(c))
+		if d < bestDist || (d == bestDist && best != "" && c < best) {
+			best, bestDist = c, d
+		}
+	}
+	if bestDist <= 2 {
+		return best
+	}
+	return ""
+}
+
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	if len(ra) == 0 {
+		return len(rb)
+	}
+	if len(rb) == 0 {
+		return len(ra)
+	}
+	prev := make([]int, len(rb)+1)
+	cur := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(rb)]
 }
 
 func hasJSONFlag(args []string) bool {

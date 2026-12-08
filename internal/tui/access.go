@@ -133,7 +133,7 @@ func (m *model) paletteItems() []overlayItem {
 // paletteHidden leaves out keys that only open this list or move within it.
 func paletteHidden(c command) bool {
 	switch c.key {
-	case "ctrl+o", ":", "up", "down", "home", "end", "pgup", "pgdown":
+	case "ctrl+o", ":", "up", "down", "k", "j", "home", "end", "pgup", "pgdown":
 		return true
 	}
 	return false
@@ -245,10 +245,10 @@ func matchScore(q, text string) int {
 func (m *model) overlayKey(msg tea.KeyPressMsg) tea.Cmd {
 	o := m.overlay
 	switch msg.String() {
-	case "up":
+	case "up", "ctrl+p":
 		o.selected = max(0, o.selected-1)
 		return nil
-	case "down":
+	case "down", "ctrl+n":
 		o.selected = max(0, min(len(o.shown)-1, o.selected+1))
 		return nil
 	case "pgup":

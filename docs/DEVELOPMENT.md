@@ -600,6 +600,7 @@ nemalo content read /path/to/library --root /path/to/library --asset sha256:HASH
 nemalo content locate /path/to/library --root /path/to/library --asset sha256:HASH \
   --representation pdf-text/1 --text "exact quotation"
 nemalo content search --library /path/to/library --query "whole words"
+nemalo content search /path/to/library --query "whole words"
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --speed --rate 300
 ```

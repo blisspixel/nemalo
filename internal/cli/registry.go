@@ -38,8 +38,14 @@ func (s cmdSpec) renderHelp() string {
 	b.WriteString("\n")
 	if len(s.flags) > 0 {
 		b.WriteString("\nOptions:\n")
+		col := 26
 		for _, f := range s.flags {
-			b.WriteString(formatFlagOption(f))
+			if w := len(flagOptionHead(f)); w+2 > col {
+				col = w + 2
+			}
+		}
+		for _, f := range s.flags {
+			b.WriteString(formatFlagOptionWidth(f, col))
 			b.WriteByte('\n')
 		}
 	}
@@ -199,6 +205,7 @@ func contentSpecs() []cmdSpec {
 			command: "content", action: "search", needsConfig: true, run: cmdContentSearch,
 			usage:   "nemalo content search --library DIRECTORY --query TEXT [options]",
 			summary: "Find whole words in EPUB documents and PDF pages offline without an index.",
+			notes:   "Accepts an optional positional LIBRARY in place of --library, or uses the configured library.",
 			flags: makeFlagSpecs(
 				"library", "query", "format", "status", "language",
 				"limit:max hits per page (1-20, default 10)",

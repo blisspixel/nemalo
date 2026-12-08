@@ -26,7 +26,9 @@ Keep      library init, import, ingest, list, audit, check, cleanup,
           narration, citation, snapshot, status
 Read      read [LIBRARY] --asset sha256:HASH,
           content units, navigation, pages, read, locate, search,
-          capabilities, bookmark
+          capabilities
+          bookmark enable, disable, list, save, note, delete, export,
+          import, resume
 Tools     tui, doctor, mcp serve, jobs, version, update
 
 First book: catalog fetch gutenberg, search, evaluate --files, acquire,

@@ -59,6 +59,9 @@ func (m *model) openContents() tea.Cmd {
 			}
 			n.choices = append(n.choices, contentsChoice{label: label, page: true, unit: i})
 		}
+		if at, ok := m.pagerPosition(); ok && at.Unit >= 0 && at.Unit < len(n.choices) {
+			n.selected = at.Unit
+		}
 		n.notice = "Physical pages are source units, not inferred chapters. Enter opens a paused page."
 		return tea.ClearScreen
 	}
@@ -108,6 +111,22 @@ func (m *model) contentsResult(msg contentsResult) {
 	}
 	if len(n.choices) == 0 {
 		n.notice = "No source-declared contents. [ ] selects source units after closing this list."
+		return
+	}
+	if at, ok := m.pagerPosition(); ok && (at.Unit > 0 || at.Offset > 0) {
+		var bestPos reader.Position
+		haveBest := false
+		for i, c := range n.choices {
+			if c.entry.Status != "resolved" || c.entry.Unit == nil || c.entry.Offset == nil {
+				continue
+			}
+			pos := reader.Position{Unit: *c.entry.Unit, Offset: *c.entry.Offset}
+			if (pos.Less(at) || pos == at) && (!haveBest || bestPos.Less(pos)) {
+				n.selected = i
+				bestPos = pos
+				haveBest = true
+			}
+		}
 	}
 }
 
