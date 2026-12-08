@@ -537,3 +537,34 @@ func TestTwoLineBreaksLeaveABlankRow(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestHonorificAbbreviationsDoNotPauseAsSentences(t *testing.T) {
+	d := deliver(t, "epub-text/2", nil, ranges([]string{"\"Mr. Darcy met Mrs. Bennet and Dr. Watson. End."}, [][]content.Gap{nil}, 1<<20))
+	var got []Pause
+	for _, it := range d.Items {
+		if it.Kind == Word {
+			got = append(got, it.Pause)
+		}
+	}
+	want := []Pause{None, None, None, None, None, None, None, Sentence, Paragraph}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("pauses = %v, want %v", got, want)
+	}
+}
+
+func TestUnspacedScriptDwellPacesPerCharacter(t *testing.T) {
+	chunk := Item{Kind: Word, Text: "日本語の文章"} // 6 CJK characters
+	got := Dwell(chunk, DefaultRate)
+	want := 1200 * time.Millisecond // 6 chars at 300 cpm (250 * 1.2)
+	if got != want {
+		t.Fatalf("CJK 6-char dwell at 250 wpm = %v, want %v", got, want)
+	}
+	withStop := Dwell(Item{Kind: Word, Text: "日本語の文章。", Pause: Sentence}, DefaultRate)
+	if withStop <= got {
+		t.Fatalf("CJK sentence pause dwell %v did not exceed base %v", withStop, got)
+	}
+	faster := Dwell(chunk, 500)
+	if faster != 600*time.Millisecond {
+		t.Fatalf("CJK 6-char dwell at 500 wpm = %v, want 600ms", faster)
+	}
+}

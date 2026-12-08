@@ -264,7 +264,7 @@ CI and updated documentation before moving to the next:
    window for multi-term excerpts while preserving pagination order, and upgrade
    local Gutenberg catalog search to tokenized, accent-folded AND matching with
    deterministic field-weighted ranking.
-4. **Wave 4 (pacing, transfer deadlines, strict SemVer, and linear-light
+4. **Wave 4 (done in source: pacing, transfer deadlines, strict SemVer, and linear-light
    thumbnails):** Suppress false sentence pauses after common honorific
    abbreviations and add character-based dwell for unspaced scripts in
    `internal/reader`, budget transfer deadlines from declared file size when

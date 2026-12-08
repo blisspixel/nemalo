@@ -345,12 +345,28 @@ func oneLine(s string) string {
 	return strings.Join(strings.Fields(textsafe.Visible(s)), " ")
 }
 
+// commonAbbreviations lists common honorific and title abbreviations whose
+// trailing period does not end a sentence.
+var commonAbbreviations = map[string]struct{}{
+	"mr.": {}, "mrs.": {}, "ms.": {}, "dr.": {}, "prof.": {},
+	"sr.": {}, "jr.": {}, "st.": {}, "rev.": {}, "hon.": {},
+	"gen.": {}, "col.": {}, "lt.": {}, "sgt.": {}, "capt.": {},
+	"mme.": {}, "mlle.": {}, "hr.": {}, "fr.": {},
+}
+
 // classify reads the boundary after a word from its final punctuation,
-// looking past closing quotes and brackets.
+// looking past closing quotes and brackets. Common honorific abbreviations do
+// not trigger a sentence pause.
 func classify(raw string) Pause {
 	s := strings.TrimRightFunc(raw, func(r rune) bool {
 		return strings.ContainsRune("\"')]}’”»」』）", r)
 	})
+	trimmed := strings.TrimLeftFunc(s, func(r rune) bool {
+		return strings.ContainsRune("\"'([{‘“«「『（", r)
+	})
+	if _, abbr := commonAbbreviations[strings.ToLower(trimmed)]; abbr {
+		return None
+	}
 	r, _ := utf8.DecodeLastRuneInString(s)
 	switch {
 	case strings.ContainsRune(".!?…。！？", r):

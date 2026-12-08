@@ -14,7 +14,36 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"math"
 )
+
+var (
+	srgbToLinear [256]uint32
+	linearToSRGB [4097]uint8
+)
+
+func init() {
+	for i := range srgbToLinear {
+		c := float64(i) / 255.0
+		var lin float64
+		if c <= 0.04045 {
+			lin = c / 12.92
+		} else {
+			lin = math.Pow((c+0.055)/1.055, 2.4)
+		}
+		srgbToLinear[i] = uint32(math.Round(lin * 65535.0))
+	}
+	for i := range linearToSRGB {
+		lin := float64(i) / 4096.0
+		var c float64
+		if lin <= 0.0031308 {
+			c = 12.92 * lin
+		} else {
+			c = 1.055*math.Pow(lin, 1.0/2.4) - 0.055
+		}
+		linearToSRGB[i] = uint8(math.Round(c * 255.0))
+	}
+}
 
 const (
 	// MaxBytes is the largest cover member read, as in content.
@@ -128,21 +157,56 @@ func shrink(img image.Image, w, h int) *image.RGBA {
 		y0, y1 := y*sh/dh, max(y*sh/dh+1, (y+1)*sh/dh)
 		for x := range dw {
 			x0, x1 := x*sw/dw, max(x*sw/dw+1, (x+1)*sw/dw)
-			var sum [4]int
+			var sumR, sumG, sumB, sumA uint64
 			for sy := y0; sy < y1; sy++ {
 				row := src.Pix[sy*src.Stride+x0*4 : sy*src.Stride+x1*4]
 				for i := 0; i < len(row); i += 4 {
-					sum[0] += int(row[i])
-					sum[1] += int(row[i+1])
-					sum[2] += int(row[i+2])
-					sum[3] += int(row[i+3])
+					a := uint64(row[i+3])
+					sumA += a
+					if a == 255 {
+						sumR += uint64(srgbToLinear[row[i]])
+						sumG += uint64(srgbToLinear[row[i+1]])
+						sumB += uint64(srgbToLinear[row[i+2]])
+					} else if a > 0 {
+						// image.RGBA stores premultiplied sRGB; unpremultiply before
+						// linearizing and re-weight by alpha.
+						ur := min(255, int(uint64(row[i])*255/a))
+						ug := min(255, int(uint64(row[i+1])*255/a))
+						ub := min(255, int(uint64(row[i+2])*255/a))
+						sumR += uint64(srgbToLinear[ur]) * a / 255
+						sumG += uint64(srgbToLinear[ug]) * a / 255
+						sumB += uint64(srgbToLinear[ub]) * a / 255
+					}
 				}
 			}
-			n := (y1 - y0) * (x1 - x0)
+			n := uint64((y1 - y0) * (x1 - x0))
+			avgA := (sumA + n/2) / n
 			p := dst.Pix[y*dst.Stride+x*4:]
-			for i := range 4 {
-				p[i] = uint8(sum[i] / n)
+			if avgA == 0 {
+				p[0], p[1], p[2], p[3] = 0, 0, 0, 0
+				continue
 			}
+			var rLin, gLin, bLin uint64
+			if avgA == 255 {
+				rLin = (sumR + n/2) / n
+				gLin = (sumG + n/2) / n
+				bLin = (sumB + n/2) / n
+				p[0] = linearToSRGB[min(4096, (rLin*4096+32767)/65535)]
+				p[1] = linearToSRGB[min(4096, (gLin*4096+32767)/65535)]
+				p[2] = linearToSRGB[min(4096, (bLin*4096+32767)/65535)]
+				p[3] = 255
+				continue
+			}
+			rLin = min(65535, (sumR*255+sumA/2)/sumA)
+			gLin = min(65535, (sumG*255+sumA/2)/sumA)
+			bLin = min(65535, (sumB*255+sumA/2)/sumA)
+			sr := uint64(linearToSRGB[min(4096, (rLin*4096+32767)/65535)])
+			sg := uint64(linearToSRGB[min(4096, (gLin*4096+32767)/65535)])
+			sb := uint64(linearToSRGB[min(4096, (bLin*4096+32767)/65535)])
+			p[0] = uint8((sr*avgA + 127) / 255)
+			p[1] = uint8((sg*avgA + 127) / 255)
+			p[2] = uint8((sb*avgA + 127) / 255)
+			p[3] = uint8(avgA)
 		}
 	}
 	return dst

@@ -3,6 +3,7 @@ package reader
 import (
 	"sort"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
@@ -23,8 +24,11 @@ const (
 // Dwell is how long one item stays on screen. A sentence end gets twice the
 // base time, following evidence that pauses between sentences aid
 // comprehension; the clause, paragraph, and long-word extensions are
-// conventions of existing readers. Breaks take no time; an omission or unit
-// heading stays long enough to notice.
+// conventions of existing readers. Unspaced scripts (Han, Kana, Thai, Lao,
+// Khmer, Myanmar) are paced per character proportional to the selected rate
+// (default 250 wpm corresponds to 300 characters per minute) rather than per
+// multi-character chunk. Breaks take no time; an omission or unit heading
+// stays long enough to notice.
 func Dwell(it Item, rate int) time.Duration {
 	base := time.Minute / time.Duration(min(max(rate, MinRate), MaxRate))
 	switch it.Kind {
@@ -33,19 +37,46 @@ func Dwell(it Item, rate int) time.Duration {
 	case Gap, Heading:
 		return max(3*base, 750*time.Millisecond)
 	}
+	pauseFactor := 1.0
+	switch it.Pause {
+	case Clause:
+		pauseFactor = 1.5
+	case Sentence:
+		pauseFactor = 2
+	case Paragraph:
+		pauseFactor = 2.5
+	}
+	unspaced, spaced := countScriptRunes(it.Text)
+	if unspaced > 0 {
+		// Map nominal wpm to 1.2x characters per minute (250 wpm -> 300 cpm,
+		// between published Chinese ~255 and Japanese ~357 reading norms).
+		charDwell := float64(base) / 1.2
+		total := float64(unspaced) * charDwell
+		if spaced > 0 {
+			total += float64(base)
+		}
+		if pauseFactor > 1.0 {
+			total += (pauseFactor - 1.0) * float64(base)
+		}
+		return time.Duration(total)
+	}
 	factor := 1.0
 	if utf8.RuneCountInString(it.Text) > 8 {
 		factor = 1.3
 	}
-	switch it.Pause {
-	case Clause:
-		factor *= 1.5
-	case Sentence:
-		factor *= 2
-	case Paragraph:
-		factor *= 2.5
-	}
+	factor *= pauseFactor
 	return time.Duration(float64(base) * factor)
+}
+
+func countScriptRunes(s string) (unspaced, spaced int) {
+	for _, r := range s {
+		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar) {
+			unspaced++
+		} else if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			spaced++
+		}
+	}
+	return unspaced, spaced
 }
 
 // Focus splits a word around the grapheme the eye is anchored to, so

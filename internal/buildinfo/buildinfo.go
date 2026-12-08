@@ -37,38 +37,47 @@ func releaseTag(version string) bool {
 	if version == "" {
 		return false
 	}
-	dots := 0
-	for i := 0; i < len(version); i++ {
-		c := version[i]
-		if c == '-' {
-			return dots == 2 && i > 0 && version[i-1] != '.' && prerelease(version[i+1:])
-		}
-		if c == '.' {
-			if i == 0 || version[i-1] == '.' {
-				return false
-			}
-			dots++
-			continue
-		}
-		if c < '0' || c > '9' {
+	core, pre, hasPre := strings.Cut(version, "-")
+	parts := strings.Split(core, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" || (len(p) > 1 && p[0] == '0') {
 			return false
 		}
+		for i := 0; i < len(p); i++ {
+			if p[i] < '0' || p[i] > '9' {
+				return false
+			}
+		}
 	}
-	return dots == 2 && version[len(version)-1] != '.'
+	if !hasPre {
+		return true
+	}
+	return prerelease(pre)
 }
 
 func prerelease(s string) bool {
 	if s == "" {
 		return false
 	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c >= '0' && c <= '9', c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c == '.':
-			if c == '.' && (i == 0 || s[i-1] == '.' || i == len(s)-1) {
+	for _, id := range strings.Split(s, ".") {
+		if id == "" {
+			return false
+		}
+		allDigits := true
+		for i := 0; i < len(id); i++ {
+			c := id[i]
+			switch {
+			case c >= '0' && c <= '9':
+			case (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'):
+				allDigits = false
+			default:
 				return false
 			}
-		default:
+		}
+		if allDigits && len(id) > 1 && id[0] == '0' {
 			return false
 		}
 	}
