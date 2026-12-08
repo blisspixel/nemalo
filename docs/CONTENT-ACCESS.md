@@ -64,14 +64,19 @@ manufacture a match. See the [terminal controls](TUI.md).
 
 `content search` is a different operation
 ([decision 0114](decisions/0114-library-passage-search.md)). It searches
-selected holdings for whole words in `epub-text/2` documents and `pdf-text/1`
-pages, offline, with no index. Words match by Unicode simple case fold:
-`I` matches `i`, `İ` does not match `i`, and `ß` does not match `ss`. Every
-word must occur in the same document or page. One hit is that unit. Its
-cursor opens the passage with `content read`. The text report prints that
-command with the catalog, root, asset, and cursor. The search continuation is a
-separate token. `complete` false is not an unqualified not-found. Search
-writes nothing and records no reading.
+selected holdings for words in `epub-text/2` documents and `pdf-text/1`
+pages, offline, with no index. Matching operates on NFC-normalized extended
+grapheme clusters using Unicode simple case fold: `I` matches `i`, `İ` does not
+match `i`, `ß` does not match `ss`, NFC and NFD forms of the same characters
+match, and combining marks stay attached to their base characters. Spaced
+scripts require whole-word boundaries; unspaced scripts (Han, Hiragana,
+Katakana, Thai, Lao, Khmer, and Myanmar) match at grapheme boundaries without
+requiring spaces. Every query term must occur in the same document or page. One
+hit is that unit, with the shortest covering window of its terms selected for
+the excerpt and cursor. The text report prints that command with the catalog,
+root, asset, and cursor. The search continuation is a separate token. `complete`
+false is not an unqualified not-found. Search writes nothing and records no
+reading.
 
 The asset ID comes from `library import`. This reads that one managed holding
 and rechecks its size and SHA-256. It does not search the library, and review

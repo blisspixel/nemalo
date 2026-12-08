@@ -109,3 +109,67 @@ func TestTextCursorNamesTheTextRepresentation(t *testing.T) {
 		t.Fatal("short id")
 	}
 }
+
+func TestPassageSearchMultilingualNFCGraphemesAndUnspacedScripts(t *testing.T) {
+	// NFD and NFC canonical equivalence in both directions, keeping original byte spans.
+	nfdCafe := "Drink cafe\u0301 now."
+	if _, ok := MatchPassage(nfdCafe, []string{"cafe"}); ok {
+		t.Fatal("accentless query matched NFD café")
+	}
+	got, ok := MatchPassage(nfdCafe, []string{"caf\u00e9"})
+	if !ok || nfdCafe[got.Start:got.End] != "cafe\u0301" {
+		t.Fatalf("NFC query missed NFD café: got=%+v ok=%v", got, ok)
+	}
+	if _, ok := MatchPassage("e\u0301tude", []string{"tude"}); ok {
+		t.Fatal("partial word matched after NFD combining mark")
+	}
+
+	// Combining marks are accepted inside query words (not at start).
+	if _, _, err := ParsePassageQuery("\u0301abc"); err == nil {
+		t.Fatal("leading combining mark accepted")
+	}
+	_, hindiTerms, err := ParsePassageQuery("देश")
+	if err != nil || len(hindiTerms) != 1 || hindiTerms[0] != "देश" {
+		t.Fatalf("Hindi query refused: terms=%v err=%v", hindiTerms, err)
+	}
+	hindiText := "भारत एक विशाल देश है"
+	if got, ok := MatchPassage(hindiText, hindiTerms); !ok || hindiText[got.Start:got.End] != "देश" {
+		t.Fatalf("Hindi word missed: got=%+v ok=%v", got, ok)
+	}
+	if _, ok := MatchPassage(hindiText, []string{"श"}); ok {
+		t.Fatal("single Devanagari consonant matched inside word")
+	}
+	if _, ok := MatchPassage("الْكِتَابُ", []string{"ك"}); ok {
+		t.Fatal("single Arabic consonant matched inside vocalized word")
+	}
+
+	// Unspaced scripts (Han, Kana, Thai) match without requiring whole clauses.
+	jp := "吾輩は猫である。名前はまだ無い。"
+	if got, ok := MatchPassage(jp, []string{"猫"}); !ok || jp[got.Start:got.End] != "猫" {
+		t.Fatalf("Japanese single character missed: got=%+v ok=%v", got, ok)
+	}
+	zh := "人之初，性本善。"
+	if got, ok := MatchPassage(zh, []string{"善"}); !ok || zh[got.Start:got.End] != "善" {
+		t.Fatalf("Chinese single character missed: got=%+v ok=%v", got, ok)
+	}
+	th := "ภาษาไทย"
+	if got, ok := MatchPassage(th, []string{"ไทย"}); !ok || th[got.Start:got.End] != "ไทย" {
+		t.Fatalf("Thai word missed: got=%+v ok=%v", got, ok)
+	}
+}
+
+func TestPassageSearchMinimalCoveringWindow(t *testing.T) {
+	// First occurrence of "lady" is far from "catherine", while a later pair
+	// sits together inside a 240-byte excerpt.
+	text := "A lady walked in. " + strings.Repeat("filler words here. ", 20) + "Then lady catherine spoke clearly."
+	got, ok := MatchPassage(text, []string{"lady", "catherine"})
+	if !ok {
+		t.Fatal("expected match")
+	}
+	if text[got.Start:got.End] != "lady catherine" {
+		t.Fatalf("span = %q, want %q", text[got.Start:got.End], "lady catherine")
+	}
+	if !strings.Contains(got.Excerpt, "lady") || !strings.Contains(got.Excerpt, "catherine") {
+		t.Fatalf("excerpt missing terms: %q", got.Excerpt)
+	}
+}

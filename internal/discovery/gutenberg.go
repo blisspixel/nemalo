@@ -17,10 +17,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/blisspixel/nemalo/internal/safeio"
 	"github.com/blisspixel/nemalo/internal/transfer"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
 
 // CatalogURL is the Project Gutenberg offline catalog. The website search
@@ -62,7 +65,7 @@ func (g *Gutenberg) SearchOrdered(ctx context.Context, query, order string, limi
 	if strings.TrimSpace(g.Catalog) == "" {
 		return page, errors.New("gutenberg search reads a local catalog; set gutenberg_catalog or pass --catalog. Nemalo does not query the Gutenberg website")
 	}
-	needle := strings.ToLower(page.Query)
+	q := parseCatalogQuery(page.Query)
 	byID := order == OrderIdentifier
 	kept := &hitHeap{byID: byID}
 	need := offset + limit
@@ -71,7 +74,7 @@ func (g *Gutenberg) SearchOrdered(ctx context.Context, query, order string, limi
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		rank, ok := matchRank(needle, rec)
+		rank, ok := matchRank(q, rec)
 		if !ok {
 			return nil
 		}
@@ -197,24 +200,93 @@ func (rec catalogRecord) result() Result {
 	}
 }
 
-func matchRank(needle string, rec catalogRecord) (int, bool) {
+type catalogQuery struct {
+	rawLower string
+	folded   string
+	tokens   []string
+}
+
+// foldCatalogText applies full Unicode case folding and strips combining marks
+// after NFD decomposition for offline catalog lookup only. Displayed record
+// fields are never altered.
+func foldCatalogText(s string) string {
+	decomposed := norm.NFD.String(s)
+	var b strings.Builder
+	b.Grow(len(decomposed))
+	for _, r := range decomposed {
+		if unicode.Is(unicode.Mn, r) || unicode.IsMark(r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return cases.Fold().String(b.String())
+}
+
+func parseCatalogQuery(query string) catalogQuery {
+	folded := foldCatalogText(query)
+	return catalogQuery{
+		rawLower: strings.ToLower(strings.TrimSpace(query)),
+		folded:   folded,
+		tokens:   strings.Fields(folded),
+	}
+}
+
+func matchRank(q catalogQuery, rec catalogRecord) (int, bool) {
 	id := strconv.Itoa(rec.num)
-	if needle == id || needle == "gutenberg:"+id || strings.Contains(strings.ToLower(rec.title), needle) {
+	if q.rawLower == id || q.rawLower == "gutenberg:"+id {
 		return 0, true
 	}
-	for _, author := range rec.authors {
-		if strings.Contains(strings.ToLower(author), needle) {
+	if len(q.tokens) == 0 {
+		return 0, false
+	}
+	title := foldCatalogText(rec.title)
+	authors := make([]string, len(rec.authors))
+	for i, a := range rec.authors {
+		authors[i] = foldCatalogText(a)
+	}
+	var meta []string
+	for _, list := range [][]string{rec.subjects, rec.shelves} {
+		for _, v := range list {
+			meta = append(meta, foldCatalogText(v))
+		}
+	}
+	inTitle, inAuthor, inMeta := 0, 0, 0
+	for _, tok := range q.tokens {
+		switch {
+		case strings.Contains(title, tok):
+			inTitle++
+		case slicesContainsSubstr(authors, tok):
+			inAuthor++
+		case slicesContainsSubstr(meta, tok):
+			inMeta++
+		default:
+			return 0, false
+		}
+	}
+	switch {
+	case inTitle == len(q.tokens):
+		if strings.Contains(title, q.folded) {
 			return 1, true
 		}
+		return 2, true
+	case inMeta == 0 && inTitle > 0:
+		return 3, true
+	case inAuthor == len(q.tokens):
+		return 4, true
+	case inTitle > 0 || inAuthor > 0:
+		return 5, true
+	default:
+		return 6, true
 	}
-	for _, field := range [][]string{rec.subjects, rec.shelves} {
-		for _, value := range field {
-			if strings.Contains(strings.ToLower(value), needle) {
-				return 2, true
-			}
+}
+
+func slicesContainsSubstr(values []string, tok string) bool {
+	for _, v := range values {
+		if strings.Contains(v, tok) {
+			return true
 		}
 	}
-	return 0, false
+	return false
 }
 
 var errStopCatalog = errors.New("catalog scan stopped")

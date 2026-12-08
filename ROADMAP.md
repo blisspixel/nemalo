@@ -256,7 +256,7 @@ CI and updated documentation before moving to the next:
    trailing tags, add sequential three-header resynchronization beyond 64 KiB,
    add filterbank preroll for MPEG Layer I (2 frames) and Layer II (1 frame) in
    `internal/audio`, and add periodic checkpoints to MP4 packet cursors.
-3. **Wave 3 (multilingual passage search, covering excerpts, and catalog
+3. **Wave 3 (done in source: multilingual passage search, covering excerpts, and catalog
    search):** Normalize passage search queries and text to NFC with an
    original-byte offset map, treat combining marks (`M`) as word-internal with
    extended grapheme boundaries, support unspaced scripts (`Han`, `Hiragana`,

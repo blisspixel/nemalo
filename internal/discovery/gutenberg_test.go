@@ -81,6 +81,34 @@ func TestGutenbergCatalogSearchRanksAndPages(t *testing.T) {
 	}
 }
 
+func TestGutenbergTokenizedAndAccentFoldedSearch(t *testing.T) {
+	extra := sampleCatalog +
+		"135,Text,1998-06-01,Les Misérables,fr,\"Hugo, Victor, 1802-1885\",Historical fiction,PQ,French Literature\n" +
+		"136,Text,1999-01-01,Die Straße,de,\"Autor, Test\",Fiction,PT,German\n"
+	g := &Gutenberg{Catalog: writeCatalog(t, extra)}
+
+	// Omitted stopword in title still matches both Pride and Prejudice rows.
+	got, err := g.Search(context.Background(), "pride prejudice", 10, 0)
+	if err != nil || got.Total != 2 || got.Results[0].ID != "gutenberg:12" || got.Results[1].ID != "gutenberg:1342" {
+		t.Fatalf("pride prejudice: %+v %v", got, err)
+	}
+	// Combined author + title tokens match.
+	got, err = g.Search(context.Background(), "austen pride", 10, 0)
+	if err != nil || got.Total != 2 || got.Results[0].ID != "gutenberg:12" || got.Results[1].ID != "gutenberg:1342" {
+		t.Fatalf("austen pride: %+v %v", got, err)
+	}
+	// Accent-folded lookup finds Les Misérables while keeping original display title.
+	got, err = g.Search(context.Background(), "miserables", 10, 0)
+	if err != nil || got.Total != 1 || got.Results[0].ID != "gutenberg:135" || got.Results[0].Title != "Les Misérables" {
+		t.Fatalf("miserables: %+v %v", got, err)
+	}
+	// Full Unicode case folding matches ß with SS.
+	got, err = g.Search(context.Background(), "STRASSE", 10, 0)
+	if err != nil || got.Total != 1 || got.Results[0].ID != "gutenberg:136" {
+		t.Fatalf("STRASSE: %+v %v", got, err)
+	}
+}
+
 func TestGutenbergEvaluationReadsOneRowAndOffersNoFile(t *testing.T) {
 	g := &Gutenberg{Catalog: writeCatalog(t, sampleCatalog)}
 	got, err := g.Evaluate(context.Background(), "gutenberg:1342")
