@@ -209,11 +209,29 @@ func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
 	mouse := msg.Mouse()
 	switch msg.(type) {
 	case tea.MouseWheelMsg:
-		step := 1
-		if mouse.Button == tea.MouseWheelUp {
+		var step int
+		switch mouse.Button {
+		case tea.MouseWheelUp:
 			step = -1
+		case tea.MouseWheelDown:
+			step = 1
+		default:
+			return nil
 		}
 		if h, ok := m.hitAt(mouse.X, mouse.Y); ok && h.entry >= 0 && !m.details && !m.evidence {
+			if m.selected+step < 0 {
+				if m.busy {
+					return nil
+				}
+				return m.continuePast(false)
+			}
+			if m.selected+step >= len(m.entries) {
+				if m.busy {
+					return nil
+				}
+				return m.continuePast(true)
+			}
+			m.loadMore = 0
 			m.selectEntry(m.selected + step)
 			return nil
 		}

@@ -231,9 +231,11 @@ configuration/init/retry/cancel/path-containment fixes
 [108](https://github.com/blisspixel/nemalo/issues/108),
 [112](https://github.com/blisspixel/nemalo/issues/112)), and replaces
 deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
-`v0.1.0-alpha.32` remains the newest published release until `v0.1.0`
-passes its hosted gates and is published. `main` is the only branch. The bounded
-PMC provider wave is delivered in
+[`v0.1.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0) is now the
+newest published release (`08367985956c`), with tag-triggered SLSA build
+provenance verified on all six published archives and `SHA256SUMS` (closing
+[94](https://github.com/blisspixel/nemalo/issues/94)). `main` is the only
+branch. The bounded PMC provider wave is delivered in
 [`0.1.0-alpha.19`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.19),
 with its acceptance and publication receipt in
 [64](https://github.com/blisspixel/nemalo/issues/64).
@@ -310,6 +312,15 @@ CI and updated documentation before moving to the next:
    highlights, typed summaries, filtered `content search` continuation, `help`
    typo suggestions, and doc/issue reconciliation (including closing verified
    playtest tracker [87](https://github.com/blisspixel/nemalo/issues/87)).
+9. **Wave 9 (done in source: host plugin acceptance and mouse wheel paging):**
+   Record offline Windows amd64 host acceptance receipts for GitHub Copilot CLI
+   1.0.121, Codex CLI 0.173.0 (including its `NEMALO_CONFIG` stripping
+   behavior), and Claude Code 2.1.337 against published `nemalo 0.1.0` in
+   [VALIDATION.md](docs/VALIDATION.md) and
+   [AGENT-INTEGRATION.md](docs/AGENT-INTEGRATION.md); fix horizontal mouse wheel
+   events scrolling vertically in `internal/tui/lists.go` and align vertical
+   wheel-past-end paging with keyboard paging (local loads only when idle;
+   network pages still wait for explicit `Enter`).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -317,10 +328,9 @@ digests at import, and PAR2/parity repair. Person-gated release observations
 ([65](https://github.com/blisspixel/nemalo/issues/65),
 [70](https://github.com/blisspixel/nemalo/issues/70),
 [72](https://github.com/blisspixel/nemalo/issues/72),
-[62](https://github.com/blisspixel/nemalo/issues/62)) and maintainer tag
-publication/attestation ([94](https://github.com/blisspixel/nemalo/issues/94),
-[63](https://github.com/blisspixel/nemalo/issues/63)) remain separate from
-these engineering waves.
+[62](https://github.com/blisspixel/nemalo/issues/62)) and 1.0 release-candidate
+format freeze ([63](https://github.com/blisspixel/nemalo/issues/63)) remain
+separate from these engineering waves.
 
 The TUI design wave ([65](https://github.com/blisspixel/nemalo/issues/65)) runs
 before the release candidate, because it changes the terminal layout that the
@@ -377,15 +387,16 @@ panel) was closed as not planned on 2026-10-30.
 
 Remaining stage 5 work, in order:
 
-1. Real host and plugin acceptance. Claude Code on Linux is
-   [accepted](docs/VALIDATION.md#claude-code-host-acceptance): marketplace
-   install, scoped read-only calls, out-of-scope refusals, absent gated tools and
-   version parity. Remaining: the Agent Plugins package in a host that consumes
-   it ([named launch clients](https://vercel.com/changelog/introducing-agent-plugins-1-0-0)
-   include Codex, Cursor, GitHub Copilot, Kiro and VS Code; Codex is installed
-   locally), and Claude Code on macOS and Windows. On 2026-12-03 Claude Code
-   2.1.334 on Windows started this package's server when the folder was
-   `nemalo@inline.options.scope`; that session made no tool call.
+1. Real host and plugin acceptance. Claude Code on Linux and Windows (2.1.337,
+   offline loopback model endpoint) are
+   [recorded](docs/VALIDATION.md#claude-code-host-acceptance), and the Agent
+   Plugins package is
+   [recorded](docs/VALIDATION.md#agent-plugins-host-acceptance-copilot-cli-and-codex-cli)
+   in GitHub Copilot CLI 1.0.121 and Codex CLI 0.173.0 on Windows amd64 against
+   published `v0.1.0`: marketplace install, scoped read-only calls, out-of-scope
+   refusals, absent gated tools, version parity, and Codex's `NEMALO_CONFIG`
+   stripping behavior. Remaining: Claude Code on macOS, plus optional live-cloud
+   or additional client checks (Cursor, Kiro, VS Code).
 2. Installed-tool evidence beyond Linux is
    [accepted](docs/VALIDATION.md#installed-tool-acceptance) on all three hosted
    OSes at `392f21f` through `nativecheck --installed-tools`

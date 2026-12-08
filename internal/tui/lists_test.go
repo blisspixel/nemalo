@@ -155,6 +155,12 @@ func TestMouseSelectsAndStaysInSyncWithTheKeyboard(t *testing.T) {
 	if m.selected != 2 {
 		t.Fatal("wheel did not move the selection", m.selected)
 	}
+	// Horizontal wheel tilts do not move vertical selection or scroll viewports.
+	m.Update(tea.MouseWheelMsg{X: h.x0 + 3, Y: h.y0, Button: tea.MouseWheelLeft})
+	m.Update(tea.MouseWheelMsg{X: h.x0 + 3, Y: h.y0, Button: tea.MouseWheelRight})
+	if m.selected != 2 {
+		t.Fatal("horizontal wheel changed selection", m.selected)
+	}
 	now := time.Unix(100, 0)
 	m.clock = func() time.Time { return now }
 	m.View()
@@ -220,4 +226,65 @@ type pagedSearcher struct{ calls *int }
 func (p pagedSearcher) Search(_ context.Context, q string, limit, offset int) (discovery.Page, error) {
 	*p.calls++
 	return discovery.Page{Query: q, Total: 25, Offset: offset, Results: make([]discovery.Result, min(limit, 25-offset))}, nil
+}
+
+// Wheeling past the end of a local page loads the next page (unless busy);
+// wheeling past a network page offers the network row without fetching, and
+// wheeling back up clears that row.
+func TestMouseWheelContinuesLocallyAndAsksBeforeNetwork(t *testing.T) {
+	m := newModel(context.Background(), app.Service{})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
+	m.switchMode("holdings")
+	m.input.SetValue("catalog.json")
+	m.submittedInput = "catalog.json"
+	m.id++
+	page := shelf(50)
+	page.Total = 120
+	m.Update(result{id: m.id, data: page})
+	m.selectEntry(49)
+	m.View()
+	var lastHit hit
+	for _, h := range m.hits {
+		if h.entry == 49 {
+			lastHit = h
+			break
+		}
+	}
+	if lastHit.entry != 49 {
+		t.Fatal("missing hit region for last entry")
+	}
+	if _, cmd := m.Update(tea.MouseWheelMsg{X: lastHit.x0 + 2, Y: lastHit.y0, Button: tea.MouseWheelDown}); cmd == nil || !m.busy || m.offset != 50 {
+		t.Fatalf("local wheel past end did not load next page: busy=%v offset=%d", m.busy, m.offset)
+	}
+	// A second wheel while already busy must not start a duplicate request.
+	if _, cmd := m.Update(tea.MouseWheelMsg{X: lastHit.x0 + 2, Y: lastHit.y0, Button: tea.MouseWheelDown}); cmd != nil {
+		t.Fatal("wheel while busy started duplicate page load")
+	}
+
+	calls := 0
+	m = newModel(context.Background(), app.Service{Providers: map[string]app.Searcher{"openlibrary": pagedSearcher{&calls}}})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
+	m.input.SetValue("verne")
+	m.submittedInput = "verne"
+	m.id++
+	m.Update(result{id: m.id, data: discovery.Page{Total: 25, Results: make([]discovery.Result, 10)}})
+	m.selectEntry(9)
+	m.View()
+	lastHit = hit{entry: -1}
+	for _, h := range m.hits {
+		if h.entry == 9 {
+			lastHit = h
+			break
+		}
+	}
+	if lastHit.entry != 9 {
+		t.Fatal("missing hit region for last network entry")
+	}
+	if _, cmd := m.Update(tea.MouseWheelMsg{X: lastHit.x0 + 2, Y: lastHit.y0, Button: tea.MouseWheelDown}); cmd != nil || m.busy || m.loadMore != 1 || calls != 0 {
+		t.Fatalf("network wheel past end fetched or missed row: busy=%v loadMore=%d calls=%d", m.busy, m.loadMore, calls)
+	}
+	m.Update(tea.MouseWheelMsg{X: lastHit.x0 + 2, Y: lastHit.y0, Button: tea.MouseWheelUp})
+	if m.loadMore != 0 || m.selected != 8 || calls != 0 {
+		t.Fatalf("wheeling back up did not clear network row: loadMore=%d selected=%d calls=%d", m.loadMore, m.selected, calls)
+	}
 }
