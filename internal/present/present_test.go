@@ -1,10 +1,12 @@
 package present
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/blisspixel/nemalo/internal/app"
+	"github.com/blisspixel/nemalo/internal/content"
 	"github.com/blisspixel/nemalo/internal/discovery"
 	"github.com/blisspixel/nemalo/internal/inventory"
 )
@@ -95,5 +97,33 @@ func TestMultiSearchShowsEverySourceSeparately(t *testing.T) {
 	}
 	if strings.ContainsAny(out, "\x1b\x00") {
 		t.Fatal("control bytes reached the terminal")
+	}
+}
+
+func TestShellArgAndContentTerminalEscapingHardening(t *testing.T) {
+	// Control bytes after a quote/backslash must still be rejected by ShellArg.
+	for _, unsafe := range []string{"foo'\x1b[31m", `bar\"` + "\n" + "evil", "bad\tvalue", "bad\rvalue"} {
+		if got, ok := ShellArg(unsafe); ok {
+			t.Fatalf("ShellArg accepted unsafe %q -> %q", unsafe, got)
+		}
+	}
+	// PowerShell curly single-quote delimiters must be rejected on Windows.
+	if runtime.GOOS == "windows" {
+		if got, ok := ShellArg("a\u2019;whoami"); ok {
+			t.Fatalf("Windows ShellArg accepted Unicode quote delimiter: %q", got)
+		}
+	}
+	// Untrusted cursors, continuations, and page references must be terminal-escaped.
+	res := content.Result{
+		Status:       "matches_found",
+		AssetID:      "sha256:abcd",
+		Continuation: "tok\x1b[31m",
+		Matches: []content.Match{
+			{Unit: 0, Start: 0, End: 5, Cursor: "cur\x1b[2J"},
+		},
+	}
+	rendered := ContentCommandFor(res, "", "")
+	if strings.ContainsAny(rendered, "\x1b\x00") {
+		t.Fatalf("control bytes leaked into ContentCommandFor:\n%s", rendered)
 	}
 }

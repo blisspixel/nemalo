@@ -228,22 +228,22 @@ func CheckLibraryFrom(ctx context.Context, directory, startAfter string) (r Libr
 	}
 
 	// Held copies of every cleanup against its manifest.
-	held, err := checkHeld(ctx, store, records, state.LibraryID, &budget, issue)
+	held, err := checkHeld(ctx, store, records, state.LibraryID, &budget, &budgetExhausted, issue)
 	if err != nil {
 		return r, err
 	}
 	r.Cleanups, r.HeldFiles, r.HeldBytes = held.cleanups, held.files, held.bytes
+	r.Unverified += held.unverified
+	if held.unverified > 0 && r.ResumeAfter == "" && lastCheckedID != "" {
+		r.ResumeAfter = lastCheckedID
+	}
 
-	for _, i := range r.Issues {
-		if i.Kind != "unverified" {
-			continue
-		}
+	if r.Unverified > 0 {
 		if r.ResumeAfter != "" {
-			r.Next = append(r.Next, fmt.Sprintf("Some bytes were not verified within the check's budget; continue read-only with: nemalo library check %s --after %s", abs, r.ResumeAfter))
+			r.Next = append(r.Next, "Some bytes were not verified within the check's budget; continue read-only with --after "+r.ResumeAfter+".")
 		} else {
 			r.Next = append(r.Next, "Some bytes were not verified within the check's budget; run check again on a smaller library or after audit.")
 		}
-		break
 	}
 	if scans := r.Review["unscanned"] + r.Review["scan_unavailable"] + r.Review["scan_incomplete"] + r.Review["scan_not_scanned"]; scans > 0 {
 		r.Next = append(r.Next, fmt.Sprintf("%d holding(s) lack usable scan evidence: run library rescan --apply.", scans))
@@ -259,14 +259,14 @@ func CheckLibraryFrom(ctx context.Context, directory, startAfter string) (r Libr
 }
 
 type heldSummary struct {
-	cleanups, files int
-	bytes           int64
+	cleanups, files, unverified int
+	bytes                       int64
 }
 
 // checkHeld verifies each completed cleanup's held copies that its journal
 // says were moved and not restored since, and reports cleanup folders with
 // no journal record.
-func checkHeld(ctx context.Context, store *os.Root, records []cleanupRecord, libraryID string, budget *int64, issue func(kind, p, detail string)) (heldSummary, error) {
+func checkHeld(ctx context.Context, store *os.Root, records []cleanupRecord, libraryID string, budget *int64, budgetExhausted *bool, issue func(kind, p, detail string)) (heldSummary, error) {
 	var s heldSummary
 	started := map[string]cleanupRecord{}
 	for _, rec := range records {
@@ -299,7 +299,9 @@ func checkHeld(ctx context.Context, store *os.Root, records []cleanupRecord, lib
 				if errors.Is(err, os.ErrNotExist) {
 					continue // not moved, or restored
 				}
-				if f.Bytes > *budget {
+				if *budgetExhausted || f.Bytes > *budget {
+					*budgetExhausted = true
+					s.unverified++
 					issue("unverified", held, "the check's byte budget was spent before this held copy")
 					continue
 				}

@@ -2,7 +2,6 @@ package content
 
 import (
 	"errors"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,6 +13,9 @@ import (
 
 // passageExcerptLimit is the maximum excerpt, in original UTF-8 bytes.
 const passageExcerptLimit = 240
+
+// maxPassageTerms bounds distinct words in a single passage query.
+const maxPassageTerms = 32
 
 // PassageSpan is one whole-word match inside one unit of extracted text.
 // Offsets are original UTF-8 bytes. Excerpt is an exact substring of that
@@ -57,6 +59,9 @@ func ParsePassageQuery(query string) (string, []string, error) {
 		if passageSeen(nfcTerms, nfc) {
 			continue
 		}
+		if len(terms) >= maxPassageTerms {
+			return "", nil, errors.New("passage query may contain at most 32 distinct words")
+		}
 		terms = append(terms, field)
 		nfcTerms = append(nfcTerms, nfc)
 	}
@@ -89,7 +94,37 @@ type passageCluster struct {
 	unspaced           bool
 }
 
+func isASCIIString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+func isASCIIWordByte(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
 func splitClusters(text string) []passageCluster {
+	if isASCIIString(text) {
+		clusters := make([]passageCluster, 0, len(text))
+		for i := 0; i < len(text); i++ {
+			end := i + 1
+			if text[i] == '\r' && end < len(text) && text[end] == '\n' {
+				end++
+			}
+			clusters = append(clusters, passageCluster{
+				origStart: i,
+				origEnd:   end,
+				nfc:       text[i:end],
+				isWord:    isASCIIWordByte(text[i]),
+			})
+			i = end - 1
+		}
+		return clusters
+	}
 	g := uniseg.NewGraphemes(text)
 	clusters := make([]passageCluster, 0, len(text)/2+1)
 	for g.Next() {
@@ -101,7 +136,7 @@ func splitClusters(text string) []passageCluster {
 			origStart: from,
 			origEnd:   to,
 			nfc:       nfc,
-			isWord:    passageWord(r),
+			isWord:    unicode.IsLetter(r) || unicode.IsNumber(r),
 			unspaced:  isUnspacedScript(r),
 		})
 	}
@@ -109,12 +144,10 @@ func splitClusters(text string) []passageCluster {
 }
 
 func isUnspacedScript(r rune) bool {
+	if r == '\u30fc' || r == '\uff70' || r == '\u3006' || (r >= '\u3031' && r <= '\u3035') {
+		return true
+	}
 	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar)
-}
-
-type termOccurrence struct {
-	start, end int
-	termIdx    int
 }
 
 // MatchPassage reports whether every term occurs in text. Matching operates on
@@ -124,48 +157,100 @@ type termOccurrence struct {
 // requiring spaces. When multiple terms match, Start and End select the
 // shortest covering window in original UTF-8 bytes (earliest on ties).
 func MatchPassage(text string, terms []string) (PassageSpan, bool) {
-	if text == "" || len(terms) == 0 || !utf8.ValidString(text) {
+	if text == "" || len(terms) == 0 || len(terms) > maxPassageTerms || !utf8.ValidString(text) {
 		return PassageSpan{}, false
 	}
 	clusters := splitClusters(text)
 	if len(clusters) == 0 {
 		return PassageSpan{}, false
 	}
-	var all []termOccurrence
+	termClusters := make([][]passageCluster, len(terms))
 	for ti, term := range terms {
-		termClusters := splitClusters(term)
-		if len(termClusters) == 0 {
+		tc := splitClusters(term)
+		if len(tc) == 0 {
 			return PassageSpan{}, false
 		}
-		found := 0
-		for i := 0; i+len(termClusters) <= len(clusters); i++ {
-			if !leftBoundaryOK(clusters, i, termClusters[0]) {
+		termClusters[ti] = tc
+	}
+	if len(terms) == 1 {
+		tc := termClusters[0]
+		for i := 0; i+len(tc) <= len(clusters); i++ {
+			if !leftBoundaryOK(clusters, i, tc[0]) {
 				continue
 			}
-			if !matchClusters(clusters[i:i+len(termClusters)], termClusters) {
+			if !matchClusters(clusters[i:i+len(tc)], tc) {
 				continue
 			}
-			if !rightBoundaryOK(clusters, i+len(termClusters), termClusters[len(termClusters)-1]) {
+			if !rightBoundaryOK(clusters, i+len(tc), tc[len(tc)-1]) {
 				continue
 			}
-			all = append(all, termOccurrence{
-				start:   clusters[i].origStart,
-				end:     clusters[i+len(termClusters)-1].origEnd,
-				termIdx: ti,
-			})
-			found++
-			// Single-term queries always pick the first occurrence.
-			if len(terms) == 1 {
-				break
+			start, end := clusters[i].origStart, clusters[i+len(tc)-1].origEnd
+			excerptStart, excerptEnd, excerpt := passageExcerptClusters(text, clusters, i, i+len(tc))
+			return PassageSpan{Start: start, End: end, ExcerptStart: excerptStart, ExcerptEnd: excerptEnd, Excerpt: excerpt}, true
+		}
+		return PassageSpan{}, false
+	}
+
+	// Sweep ending cluster index e monotonically. For any fixed window end E =
+	// clusters[e].origEnd, maximizing min_t start_t over occurrences ending at
+	// or before E is achieved by taking each term's most recent occurrence
+	// ending at or before E. This finds the exact shortest covering window
+	// (earliest on ties) in O(len(terms)) extra memory without sorting.
+	seen := make([]bool, len(terms))
+	lastStartIdx := make([]int, len(terms))
+	lastStartByte := make([]int, len(terms))
+	covered := 0
+	bestStart, bestEnd := 0, 0
+	bestStartIdx, bestEndIdx := 0, 0
+	haveBest := false
+
+	for e := 0; e < len(clusters); e++ {
+		updated := false
+		for ti, tc := range termClusters {
+			i := e - len(tc) + 1
+			if i < 0 {
+				continue
+			}
+			if !leftBoundaryOK(clusters, i, tc[0]) {
+				continue
+			}
+			if !matchClusters(clusters[i:e+1], tc) {
+				continue
+			}
+			if !rightBoundaryOK(clusters, e+1, tc[len(tc)-1]) {
+				continue
+			}
+			if !seen[ti] {
+				seen[ti] = true
+				covered++
+			}
+			lastStartIdx[ti] = i
+			lastStartByte[ti] = clusters[i].origStart
+			updated = true
+		}
+		if !updated || covered < len(terms) {
+			continue
+		}
+		winStartIdx := lastStartIdx[0]
+		winStart := lastStartByte[0]
+		for ti := 1; ti < len(terms); ti++ {
+			if lastStartByte[ti] < winStart {
+				winStart = lastStartByte[ti]
+				winStartIdx = lastStartIdx[ti]
 			}
 		}
-		if found == 0 {
-			return PassageSpan{}, false
+		winEnd := clusters[e].origEnd
+		if !haveBest || (winEnd-winStart) < (bestEnd-bestStart) {
+			bestStart, bestEnd = winStart, winEnd
+			bestStartIdx, bestEndIdx = winStartIdx, e+1
+			haveBest = true
 		}
 	}
-	start, end := bestCoveringWindow(all, len(terms))
-	excerptStart, excerptEnd, excerpt := passageExcerpt(text, start, end)
-	return PassageSpan{Start: start, End: end, ExcerptStart: excerptStart, ExcerptEnd: excerptEnd, Excerpt: excerpt}, true
+	if !haveBest {
+		return PassageSpan{}, false
+	}
+	excerptStart, excerptEnd, excerpt := passageExcerptClusters(text, clusters, bestStartIdx, bestEndIdx)
+	return PassageSpan{Start: bestStart, End: bestEnd, ExcerptStart: excerptStart, ExcerptEnd: excerptEnd, Excerpt: excerpt}, true
 }
 
 func leftBoundaryOK(clusters []passageCluster, at int, first passageCluster) bool {
@@ -176,7 +261,7 @@ func leftBoundaryOK(clusters []passageCluster, at int, first passageCluster) boo
 	if !prev.isWord {
 		return true
 	}
-	return prev.unspaced && first.unspaced
+	return prev.unspaced || first.unspaced
 }
 
 func rightBoundaryOK(clusters []passageCluster, after int, last passageCluster) bool {
@@ -187,7 +272,7 @@ func rightBoundaryOK(clusters []passageCluster, after int, last passageCluster) 
 	if !next.isWord {
 		return true
 	}
-	return next.unspaced && last.unspaced
+	return next.unspaced || last.unspaced
 }
 
 func matchClusters(window, want []passageCluster) bool {
@@ -200,55 +285,6 @@ func matchClusters(window, want []passageCluster) bool {
 		}
 	}
 	return true
-}
-
-func bestCoveringWindow(all []termOccurrence, numTerms int) (int, int) {
-	if numTerms == 1 {
-		return all[0].start, all[0].end
-	}
-	sort.Slice(all, func(i, j int) bool {
-		if all[i].start != all[j].start {
-			return all[i].start < all[j].start
-		}
-		if all[i].end != all[j].end {
-			return all[i].end < all[j].end
-		}
-		return all[i].termIdx < all[j].termIdx
-	})
-	counts := make([]int, numTerms)
-	latestEnd := make([]int, numTerms)
-	covered := 0
-	bestStart, bestEnd := 0, 0
-	haveBest := false
-	left := 0
-	for right := 0; right < len(all); right++ {
-		occ := all[right]
-		if counts[occ.termIdx] == 0 {
-			covered++
-		}
-		counts[occ.termIdx]++
-		latestEnd[occ.termIdx] = occ.end
-		for covered == numTerms {
-			winStart := all[left].start
-			winEnd := 0
-			for _, e := range latestEnd {
-				if e > winEnd {
-					winEnd = e
-				}
-			}
-			if !haveBest || (winEnd-winStart) < (bestEnd-bestStart) {
-				bestStart, bestEnd = winStart, winEnd
-				haveBest = true
-			}
-			drop := all[left]
-			counts[drop.termIdx]--
-			if counts[drop.termIdx] == 0 {
-				covered--
-			}
-			left++
-		}
-	}
-	return bestStart, bestEnd
 }
 
 func passageWord(r rune) bool {
@@ -283,38 +319,43 @@ func foldEqualRune(a, b rune) bool {
 	return false
 }
 
-// passageExcerpt grows a short span on rune boundaries, right side first,
-// or clips a wide span forward from its first term. The result stays within
-// passageExcerptLimit original bytes.
-func passageExcerpt(text string, start, end int) (int, int, string) {
-	if start < 0 || end < start || end > len(text) {
+// passageExcerptClusters grows a short span on grapheme cluster boundaries,
+// right side first, or clips a wide span forward from its first cluster. The
+// result stays within passageExcerptLimit original UTF-8 bytes without
+// splitting combining marks or ZWJ sequences.
+func passageExcerptClusters(text string, clusters []passageCluster, startIdx, endIdx int) (int, int, string) {
+	if startIdx < 0 || endIdx <= startIdx || endIdx > len(clusters) {
 		return 0, 0, ""
 	}
+	start := clusters[startIdx].origStart
+	end := clusters[endIdx-1].origEnd
 	if end-start > passageExcerptLimit {
 		stop := start
-		for stop < len(text) {
-			_, size := utf8.DecodeRuneInString(text[stop:])
-			if size <= 0 || stop+size-start > passageExcerptLimit {
+		for i := startIdx; i < len(clusters); i++ {
+			if clusters[i].origEnd-start > passageExcerptLimit {
 				break
 			}
-			stop += size
+			stop = clusters[i].origEnd
 		}
 		return start, stop, text[start:stop]
 	}
+	leftIdx, rightIdx := startIdx, endIdx
 	left, right := start, end
 	for right-left < passageExcerptLimit {
 		grew := false
-		if right < len(text) {
-			_, size := utf8.DecodeRuneInString(text[right:])
-			if size > 0 && right+size-left <= passageExcerptLimit {
-				right += size
+		if rightIdx < len(clusters) {
+			nextRight := clusters[rightIdx].origEnd
+			if nextRight-left <= passageExcerptLimit {
+				right = nextRight
+				rightIdx++
 				grew = true
 			}
 		}
-		if left > 0 && right-left < passageExcerptLimit {
-			_, size := utf8.DecodeLastRuneInString(text[:left])
-			if size > 0 && right-(left-size) <= passageExcerptLimit {
-				left -= size
+		if leftIdx > 0 && right-left < passageExcerptLimit {
+			nextLeft := clusters[leftIdx-1].origStart
+			if right-nextLeft <= passageExcerptLimit {
+				left = nextLeft
+				leftIdx--
 				grew = true
 			}
 		}

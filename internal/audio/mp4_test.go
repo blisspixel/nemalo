@@ -520,4 +520,62 @@ func TestMP4ReviewRegressions(t *testing.T) {
 	if err != nil || !slices.Contains(m.Findings, MP4ChaptersUnreadable) || after.TotalAlloc-before.TotalAlloc > 16<<20 {
 		t.Fatal("chapter allocation", m.Findings, after.TotalAlloc-before.TotalAlloc, err)
 	}
+	// A truncated stsd box with a 4-byte body must not panic on sample entry count read.
+	shortSTSD := rawMP4(40, func(o uint32) []byte {
+		return trakOf(mdhd, hdlrSoun, box("minf", box("stbl",
+			box("stsd", zeros(4)),
+			box("stts", zeros(4), u32(1), u32(4), u32(1024)),
+			box("stsc", zeros(4), u32(1), u32(1), u32(4), u32(1)),
+			sizes4, box("stco", zeros(4), u32(1), u32(o)))))
+	})
+	if m, err := probe(shortSTSD); err != nil || !slices.Contains(m.Findings, MP4TablesInconsistent) {
+		t.Fatalf("short stsd = %+v, err=%v", m.Findings, err)
+	}
+}
+
+func TestMP4ConstSizeCheckpointsSeekAccurately(t *testing.T) {
+	// Build a constant-size MP4 track with >4096 packets (5000 packets of 4 bytes each)
+	// across multiple chunks so checkpoint construction exercises O(1) run jumping.
+	const packets = 5000
+	const pktSize = 4
+	ftyp := box("ftyp", []byte("M4A "), u32(0))
+	makeMoov := func(mdatStart uint32) []byte {
+		// 5 chunks of 1000 packets each.
+		var stcoBody bytes.Buffer
+		stcoBody.Write(zeros(4))
+		stcoBody.Write(u32(5))
+		for c := uint32(0); c < 5; c++ {
+			stcoBody.Write(u32(mdatStart + c*1000*pktSize))
+		}
+		return box("moov",
+			box("mvhd", zeros(12), u32(1000), u32(1000), zeros(80)),
+			trakOf(
+				box("mdhd", zeros(12), u32(44100), u32(packets*1024), zeros(4)),
+				hdlrSoun,
+				box("minf", box("stbl",
+					box("stsd", zeros(4), u32(1), audioEntry(defaultSpec())),
+					box("stts", zeros(4), u32(1), u32(packets), u32(1024)),
+					box("stsc", zeros(4), u32(1), u32(1), u32(1000), u32(1)),
+					box("stsz", zeros(4), u32(pktSize), u32(packets)),
+					box("stco", stcoBody.Bytes())))))
+	}
+	mdatStart := uint32(len(ftyp) + len(makeMoov(0)) + 8)
+	payload := make([]byte, packets*pktSize)
+	for i := 0; i < packets; i++ {
+		binary.BigEndian.PutUint32(payload[i*pktSize:], uint32(i))
+	}
+	data := slices.Concat(ftyp, makeMoov(mdatStart), box("mdat", payload))
+	idx, err := IndexMP4(context.Background(), bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []int{0, 1, 4095, 4096, 4097, 4999} {
+		got, err := idx.ReadRange(context.Background(), target, pktSize)
+		if err != nil || len(got.Packets) != 1 {
+			t.Fatalf("packet %d: got=%+v err=%v", target, got, err)
+		}
+		if v := binary.BigEndian.Uint32(got.Data); int(v) != target {
+			t.Fatalf("packet %d payload = %d", target, v)
+		}
+	}
 }

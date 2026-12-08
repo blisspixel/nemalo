@@ -68,7 +68,7 @@ func Content(r content.Result) string {
 			if r.Representation == "pdf-text/1" {
 				where = fmt.Sprintf("page index %d, label %s", m.Unit, pageLabel(m.PageLabel))
 			}
-			fmt.Fprintf(&b, "  %s | bytes %d..%d | read with --cursor %s\n", where, m.Start, m.End, m.Cursor)
+			fmt.Fprintf(&b, "  %s | bytes %d..%d | read with --cursor %s\n", where, m.Start, m.End, Line(m.Cursor))
 		}
 	}
 	if a := r.Audio; a != nil {
@@ -186,7 +186,7 @@ func ContentCommandFor(r content.Result, catalog, root string) string {
 				return s
 			}
 		}
-		s += fmt.Sprintf("Continue with: --cursor %s\n", r.Continuation)
+		s += fmt.Sprintf("Continue with: --cursor %s\n", Line(r.Continuation))
 	}
 	return s
 }
@@ -286,7 +286,7 @@ func writePages(b *strings.Builder, r content.Result) {
 			}
 			fmt.Fprintf(b, "  %4d  %-10s  %s\n", e.Order, Line(e.Label), where)
 			if r.Status == "ambiguous_label" && e.Reference != "" {
-				fmt.Fprintf(b, "        --cursor %s\n", e.Reference)
+				fmt.Fprintf(b, "        --cursor %s\n", Line(e.Reference))
 			}
 		}
 	}

@@ -5,10 +5,11 @@ import (
 	"strings"
 )
 
-// validVersion checks strict SemVer 2.0.0 release tag syntax with an optional
-// leading v: MAJOR.MINOR.PATCH with no leading zeros on numeric identifiers,
-// and optional dot-separated non-empty alphanumeric prerelease identifiers
-// with no leading zeros on purely numeric identifiers.
+// validVersion checks strict SemVer 2.0.0 release tag syntax (without build
+// metadata) with an optional leading v: MAJOR.MINOR.PATCH with no leading zeros
+// on numeric identifiers, and optional dot-separated non-empty alphanumeric or
+// hyphen prerelease identifiers with no leading zeros on purely numeric
+// identifiers.
 func validVersion(v string) bool {
 	v = strings.TrimPrefix(v, "v")
 	if v == "" {
@@ -39,7 +40,7 @@ func validVersion(v string) bool {
 			c := id[i]
 			switch {
 			case c >= '0' && c <= '9':
-			case (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'):
+			case (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-':
 				allDigits = false
 			default:
 				return false

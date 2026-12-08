@@ -71,7 +71,7 @@ func prerelease(s string) bool {
 			c := id[i]
 			switch {
 			case c >= '0' && c <= '9':
-			case (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'):
+			case (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-':
 				allDigits = false
 			default:
 				return false

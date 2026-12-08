@@ -69,14 +69,24 @@ func Dwell(it Item, rate int) time.Duration {
 }
 
 func countScriptRunes(s string) (unspaced, spaced int) {
-	for _, r := range s {
-		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar) {
+	g := uniseg.NewGraphemes(s)
+	for g.Next() {
+		cluster := g.Str()
+		r, _ := utf8.DecodeRuneInString(cluster)
+		if isUnspacedReaderRune(r) {
 			unspaced++
 		} else if unicode.IsLetter(r) || unicode.IsNumber(r) {
 			spaced++
 		}
 	}
 	return unspaced, spaced
+}
+
+func isUnspacedReaderRune(r rune) bool {
+	if r == '\u30fc' || r == '\uff70' || r == '\u3006' || (r >= '\u3031' && r <= '\u3035') {
+		return true
+	}
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar)
 }
 
 // Focus splits a word around the grapheme the eye is anchored to, so

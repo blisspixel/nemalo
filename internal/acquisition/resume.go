@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/blisspixel/nemalo/internal/discovery"
 	"github.com/blisspixel/nemalo/internal/safeio"
@@ -65,7 +66,7 @@ func refused(msg string) error { return fmt.Errorf("%w: %s", ErrResumeRefused, m
 // exactly the missing range of the same strong validator; anything else
 // leaves the packet untouched. The whole file is then verified, inspected,
 // scanned, and receipted exactly as a transfer done at once.
-func resumeAcquire(ctx, outer context.Context, provider Provider, request Request, result Result) (Result, error) {
+func resumeAcquire(ctx, outer context.Context, started time.Time, provider Provider, request Request, result Result) (Result, error) {
 	ranged, ok := provider.(RangeProvider)
 	if !ok {
 		return result, refused("this source cannot resume a transfer")
@@ -96,7 +97,7 @@ func resumeAcquire(ctx, outer context.Context, provider Provider, request Reques
 	if err != nil {
 		return result, err
 	}
-	state, result, err := resumeTransfer(ctx, ranged, root, abs, evaluation, file, request, result)
+	state, result, err := resumeTransfer(ctx, started, ranged, root, abs, evaluation, file, request, result)
 	if err != nil {
 		return result, err
 	}
@@ -137,7 +138,7 @@ func resumable(root *os.Root, file discovery.OfferedFile) bool {
 
 // resumeTransfer continues the content of the packet in root and verifies the
 // whole file. On success the returned state owns root's packet handles.
-func resumeTransfer(ctx context.Context, ranged RangeProvider, root *os.Root, abs string, evaluation discovery.Evaluation, file discovery.OfferedFile, request Request, result Result) (*packetState, Result, error) {
+func resumeTransfer(ctx context.Context, started time.Time, ranged RangeProvider, root *os.Root, abs string, evaluation discovery.Evaluation, file discovery.OfferedFile, request Request, result Result) (*packetState, Result, error) {
 	if _, err := root.Lstat("receipt.json"); !errors.Is(err, os.ErrNotExist) {
 		return nil, result, errors.New("this packet already has a receipt; nothing to resume")
 	}
@@ -196,6 +197,11 @@ func resumeTransfer(ctx context.Context, ranged RangeProvider, root *os.Root, ab
 		_ = f.Close()
 		return nil, result, err
 	}
+	if remaining := size - offset; remaining > 0 && remaining < p.request.MaxBytes {
+		var fileCancel context.CancelFunc
+		ctx, fileCancel = context.WithDeadline(ctx, started.Add(transferBudget(remaining)))
+		defer fileCancel()
+	}
 	resp, err := ranged.DownloadFrom(ctx, file, offset, rec.ETag)
 	if err != nil {
 		_ = f.Close()
@@ -210,7 +216,7 @@ func resumeTransfer(ctx context.Context, ranged RangeProvider, root *os.Root, ab
 		_ = f.Close()
 		return nil, result, err
 	}
-	result.Transfer, err = transfer.Continue(ctx, f, io.NewSectionReader(f, 0, offset), offset, &progressReader{r: resp.Body, done: offset, total: *file.Bytes, request: request}, p.request.MaxBytes, expect)
+	result.Transfer, err = transfer.Continue(ctx, f, io.NewSectionReader(f, 0, offset), offset, &progressReader{r: resp.Body, done: offset, total: size, request: request}, p.request.MaxBytes, expect)
 	state, result, err := completeTransfer(ctx, p, result, resp, file, err)
 	if err != nil {
 		_ = f.Close()

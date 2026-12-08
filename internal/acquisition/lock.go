@@ -47,6 +47,16 @@ func lockOutput(output string) (func(), error) {
 		return nil, fmt.Errorf("open acquisition lock directory: %w", err)
 	}
 	defer root.Close()
+	dirInfo, err := root.Stat(".")
+	if err != nil {
+		return nil, fmt.Errorf("inspect opened acquisition lock directory: %w", err)
+	}
+	if err := lockOwnerCheck(dirInfo); err != nil {
+		return nil, err
+	}
+	if runtime.GOOS != "windows" && dirInfo.Mode().Perm()&0o077 != 0 {
+		return nil, errors.New("acquisition lock directory is accessible to other users")
+	}
 
 	sum := sha256.Sum256([]byte(key))
 	name := "nemalo-acquire-" + hex.EncodeToString(sum[:16]) + ".lock"

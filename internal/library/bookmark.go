@@ -683,7 +683,7 @@ func writeBookmarkFile(directory, output string, state BookmarkState) error {
 	if err != nil {
 		return err
 	}
-	if safeio.Contains(filepath.Join(absLib, ".nemalo"), absOut) {
+	if safeio.Contains(filepath.Join(absLib, ".nemalo"), absOut) || safeio.HasElement(absOut, ".nemalo") {
 		return errors.New("bookmark export must be created outside .nemalo")
 	}
 	parent, base := filepath.Dir(absOut), filepath.Base(absOut)
@@ -704,6 +704,11 @@ func writeBookmarkFile(directory, output string, state BookmarkState) error {
 		return fmt.Errorf("bookmark export directory: %w", err)
 	}
 	defer root.Close()
+	if resolvedParent, err := safeio.ResolveExistingPath(parent); err == nil {
+		if safeio.Contains(filepath.Join(absLib, ".nemalo"), resolvedParent) || safeio.HasElement(resolvedParent, ".nemalo") {
+			return errors.New("bookmark export must be created outside .nemalo")
+		}
+	}
 	f, err := root.OpenFile(base, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
@@ -725,14 +730,24 @@ func readBookmarkFile(input string) (bookmarkFile, error) {
 	if input == "" {
 		return file, errors.New("bookmark import requires a file")
 	}
-	info, err := os.Lstat(input)
+	abs, err := filepath.Abs(input)
+	if err != nil {
+		return file, err
+	}
+	parent, err := safeio.OpenResolvedRoot(filepath.Dir(abs))
+	if err != nil {
+		return file, err
+	}
+	defer parent.Close()
+	base := filepath.Base(abs)
+	info, err := parent.Lstat(base)
 	if err != nil {
 		return file, err
 	}
 	if !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > 1<<20 {
 		return file, errors.New("bookmark import requires a regular file of at most 1 MiB")
 	}
-	f, err := os.Open(input)
+	f, err := safeio.OpenRegular(parent, base, info, os.O_RDONLY)
 	if err != nil {
 		return file, err
 	}

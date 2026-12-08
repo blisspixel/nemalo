@@ -80,7 +80,25 @@ func SyncDirPath(dir string) error {
 }
 
 // ResolveExistingPath resolves symlinks and Windows junctions for an existing
-// path to its canonical physical path.
+// path to its canonical physical path. On Windows, extended-length prefixes
+// (\\?\ and \\?\UNC\) are normalized to standard Win32 form for consistent
+// comparison.
 func ResolveExistingPath(name string) (string, error) {
-	return resolvedRootPath(name)
+	resolved, err := resolvedRootPath(name)
+	if err != nil {
+		return "", err
+	}
+	return normalizeResolvedPath(resolved), nil
+}
+
+func normalizeResolvedPath(p string) string {
+	if p == "" {
+		return p
+	}
+	if len(p) > 8 && p[:8] == `\\?\UNC\` {
+		p = `\\` + p[8:]
+	} else if len(p) > 4 && p[:4] == `\\?\` {
+		p = p[4:]
+	}
+	return filepath.Clean(p)
 }

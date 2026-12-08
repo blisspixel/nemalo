@@ -99,6 +99,17 @@ func TestReadMemberBounds(t *testing.T) {
 	}
 }
 
+func TestExtractRejectsExcessiveEntryCount(t *testing.T) {
+	headers := make([]tar.Header, maxArchiveEntries+1)
+	for i := range headers {
+		headers[i] = tar.Header{Name: "empty", Mode: 0644, Size: 0, Typeflag: tar.TypeReg}
+	}
+	archive := tarGz(t, headers, nil)
+	if _, err := ExtractBinary(archive, "linux"); err == nil {
+		t.Fatal("tar archive with >1024 entries was accepted")
+	}
+}
+
 func tarHeaderOnly(t *testing.T, header tar.Header) []byte {
 	t.Helper()
 	var buf bytes.Buffer

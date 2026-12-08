@@ -242,7 +242,8 @@ func acquireOnce(ctx context.Context, provider Provider, request Request) (resul
 		return result, errors.New("scanning requires a quarantine directory for detected files")
 	}
 	outer := ctx
-	ctx, cancel := context.WithTimeout(ctx, transferBudget(request.MaxBytes))
+	started := time.Now()
+	ctx, cancel := context.WithDeadline(ctx, started.Add(transferBudget(request.MaxBytes)))
 	defer cancel()
 	if err := ctx.Err(); err != nil {
 		return result, err
@@ -255,7 +256,7 @@ func acquireOnce(ctx context.Context, provider Provider, request Request) (resul
 		return result, errors.New("output must be outside a library control directory")
 	}
 	if request.Resume {
-		return resumeAcquire(ctx, outer, provider, request, result)
+		return resumeAcquire(ctx, outer, started, provider, request, result)
 	}
 	parentPath, base := filepath.Dir(abs), filepath.Base(abs)
 	// A missing parent is created only after the source evaluation succeeds,
@@ -292,20 +293,21 @@ func acquireOnce(ctx context.Context, provider Provider, request Request) (resul
 	}
 	defer parent.Close()
 	// Tighten the transfer deadline to the selected file's declared size when
-	// known and smaller than the format cap.
-	if file.Bytes != nil && *file.Bytes > 0 && *file.Bytes < request.MaxBytes {
+	// known and smaller than the format cap. Gutenberg's bibliographic extent
+	// is advisory, so its deadline is tightened once Content-Length arrives.
+	if file.Access != discovery.GutenbergEPUBAccess && file.Bytes != nil && *file.Bytes > 0 && *file.Bytes < request.MaxBytes {
 		var fileCancel context.CancelFunc
-		ctx, fileCancel = context.WithTimeout(ctx, transferBudget(*file.Bytes))
+		ctx, fileCancel = context.WithDeadline(ctx, started.Add(transferBudget(*file.Bytes)))
 		defer fileCancel()
 	}
-	return acquireInto(ctx, outer, provider, parent, abs, evaluation, file, request, result)
+	return acquireInto(ctx, outer, started, provider, parent, abs, evaluation, file, request, result)
 }
 
 // acquireInto creates the new packet directory abs inside parent and runs one
 // selected file through intent, transfer, checks, scan, and receipt. ctx bounds
 // the transfer phases; outer is the caller's context and bounds the scan.
-func acquireInto(ctx, outer context.Context, provider Provider, parent *os.Root, abs string, evaluation discovery.Evaluation, file discovery.OfferedFile, request Request, result Result) (Result, error) {
-	p, result, err := transferPacket(ctx, provider, parent, abs, evaluation, file, request, result)
+func acquireInto(ctx, outer context.Context, started time.Time, provider Provider, parent *os.Root, abs string, evaluation discovery.Evaluation, file discovery.OfferedFile, request Request, result Result) (Result, error) {
+	p, result, err := transferPacket(ctx, started, provider, parent, abs, evaluation, file, request, result)
 	if err != nil {
 		return result, err
 	}
@@ -339,7 +341,7 @@ func (p *packetState) close() {
 // transferPacket reserves the packet directory, syncs intent, transfers and
 // inspects the content, and verifies it by read-back. On success the caller
 // must pass the state to finishPacket.
-func transferPacket(ctx context.Context, provider Provider, parent *os.Root, abs string, evaluation discovery.Evaluation, file discovery.OfferedFile, request Request, result Result) (_ *packetState, _ Result, err error) {
+func transferPacket(ctx context.Context, started time.Time, provider Provider, parent *os.Root, abs string, evaluation discovery.Evaluation, file discovery.OfferedFile, request Request, result Result) (_ *packetState, _ Result, err error) {
 	base := filepath.Base(abs)
 	if err := parent.Mkdir(base, 0700); err != nil {
 		if errors.Is(err, os.ErrExist) {
@@ -386,6 +388,16 @@ func transferPacket(ctx context.Context, provider Provider, parent *os.Root, abs
 		if resp.ContentLength < 1 || resp.ContentLength > request.MaxBytes {
 			return nil, result, errors.New("gutenberg download needs a Content-Length within the byte budget")
 		}
+		if resp.ContentLength > *file.Bytes {
+			if err := safeio.EnsureSpace(abs, resp.ContentLength); err != nil {
+				return nil, result, err
+			}
+		}
+		if resp.ContentLength < request.MaxBytes {
+			var fileCancel context.CancelFunc
+			ctx, fileCancel = context.WithDeadline(ctx, started.Add(transferBudget(resp.ContentLength)))
+			defer fileCancel()
+		}
 		expect = transfer.Expectation{Bytes: resp.ContentLength}
 		if resp.ContentLength != *file.Bytes {
 			result.SizeNote = fmt.Sprintf("The bibliographic record declared %d bytes. The response length was %d. The transfer checked the response length. The record has no checksum.", *file.Bytes, resp.ContentLength)
@@ -407,7 +419,7 @@ func transferPacket(ctx context.Context, provider Provider, parent *os.Root, abs
 		return nil, result, err
 	}
 	result.ContentPath = filepath.Join(abs, p.name)
-	result.Transfer, err = transfer.Copy(ctx, p.f, &progressReader{r: resp.Body, total: *file.Bytes, request: request}, request.MaxBytes, expect)
+	result.Transfer, err = transfer.Copy(ctx, p.f, &progressReader{r: resp.Body, total: expect.Bytes, request: request}, request.MaxBytes, expect)
 	return completeTransfer(ctx, p, result, resp, file, err)
 }
 

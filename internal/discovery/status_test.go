@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -56,7 +57,7 @@ func TestProviderRefusalNamesTheHostAndRetry(t *testing.T) {
 	defer f.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if _, _, _, err := downloadCatalog(ctx, client, "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv", f); err == nil || err.Error() != "www.gutenberg.org is unavailable (HTTP 503, maintenance). It asked clients to retry after 6 hours. Records and pinned EPUBs are requested from gutenberg.pglaf.org." || calls != 1 {
+	if _, _, _, err := downloadCatalog(ctx, client, "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv", filepath.Dir(f.Name()), f); err == nil || err.Error() != "www.gutenberg.org is unavailable (HTTP 503, maintenance). It asked clients to retry after 6 hours. Records and pinned EPUBs are requested from gutenberg.pglaf.org." || calls != 1 {
 		t.Fatal(calls, err)
 	}
 
@@ -94,6 +95,20 @@ func TestProviderRefusalNamesTheHostAndRetry(t *testing.T) {
 	}
 	if time.Until(p.next) < 5*time.Hour {
 		t.Fatal("long Retry-After was not recorded", p.next)
+	}
+	// Absurd multi-day Retry-After headers are capped to maxRetryAfter (24h).
+	p.deferRetry("999999999", started)
+	if p.next.After(started.Add(maxRetryAfter + time.Second)) {
+		t.Fatalf("unbounded Retry-After was not capped: %v", p.next.Sub(started))
+	}
+	// requestFile uses waitWithin and fails fast instead of blocking past deadline.
+	fastCtx, fastCancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer fastCancel()
+	waitStart := time.Now()
+	if _, err := requestFile(fastCtx, &http.Client{}, p, func() (*http.Request, error) {
+		return http.NewRequestWithContext(fastCtx, http.MethodGet, "https://example.invalid/file", nil)
+	}); err == nil || !errors.Is(err, context.DeadlineExceeded) || time.Since(waitStart) > time.Second {
+		t.Fatalf("requestFile did not fail fast on deferred Retry-After: %v (%v)", err, time.Since(waitStart))
 	}
 
 	raw, err := json.Marshal(Evaluation{})

@@ -193,7 +193,7 @@ const maxRetryWait = 30 * time.Second
 func requestFile(ctx context.Context, client *http.Client, limiter *metadataClient, build func() (*http.Request, error)) (*http.Response, error) {
 	for attempt := 1; ; attempt++ {
 		if limiter != nil {
-			if err := limiter.wait(ctx); err != nil {
+			if err := limiter.waitWithin(ctx); err != nil {
 				return nil, err
 			}
 		} else if err := ctx.Err(); err != nil {

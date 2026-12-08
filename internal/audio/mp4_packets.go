@@ -218,12 +218,46 @@ func (index MP4PacketIndex) buildCheckpoints(ctx context.Context) error {
 	}
 	cps := make([]mp4PacketCursor, 0, t.count/mp4CheckpointStride+1)
 	cps = append(cps, c)
+	nextCP := mp4CheckpointStride
+	steps := 0
 	for c.packet < t.count {
-		if c.packet%mp4CheckpointStride == 0 && c.packet > 0 {
+		steps++
+		if steps%4096 == 0 {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
+		}
+		if c.packet == nextCP {
 			cps = append(cps, c)
+			nextCP += mp4CheckpointStride
+		}
+		if t.sizes == nil {
+			// Constant packet size: jump to the nearest chunk, timing-run, or
+			// checkpoint boundary in O(1).
+			target := min(t.count, min(c.chunkEnd, min(c.packet+c.timeLeft, nextCP)))
+			delta := target - c.packet
+			if delta > 1 {
+				c.offset += int64(delta) * int64(t.constSize)
+				c.tick += int64(delta) * int64(t.stts[c.timeRun][1])
+				c.packet = target
+				if c.packet == t.count {
+					break
+				}
+				if c.packet == c.chunkEnd {
+					c.chunk++
+					if c.chunkRun+1 < len(t.stsc) && uint32(c.chunk+1) >= t.stsc[c.chunkRun+1][0] {
+						c.chunkRun++
+					}
+					c.chunkEnd += int(t.stsc[c.chunkRun][1])
+					c.offset = t.offsets[c.chunk]
+				}
+				c.timeLeft -= delta
+				for c.timeLeft == 0 {
+					c.timeRun++
+					c.timeLeft = int(t.stts[c.timeRun][0])
+				}
+				continue
+			}
 		}
 		if err := c.advance(ctx); err != nil {
 			return err

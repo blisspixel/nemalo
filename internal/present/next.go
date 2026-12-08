@@ -17,19 +17,22 @@ import (
 
 // ShellArg quotes s for pasting into a POSIX shell, or PowerShell on Windows,
 // so no character in it is interpreted. ok is false when s holds a control or
-// format character, which a terminal cannot show for copying.
+// format character (or on Windows, Unicode single-quote delimiters that
+// PowerShell parses as string boundaries).
 func ShellArg(s string) (string, bool) {
 	if s == "" || textsafe.Visible(s) != s {
 		return "", false
 	}
 	safe := true
 	for _, r := range s {
-		if !unicode.IsPrint(r) {
+		if !unicode.IsPrint(r) || r == '\n' || r == '\r' || r == '\t' {
 			return "", false
 		}
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-:+@%=,", r) || (r == '\\' && runtime.GOOS == "windows")) {
+		if runtime.GOOS == "windows" && (r == '\u2018' || r == '\u2019' || r == '\u201a' || r == '\u201b') {
+			return "", false
+		}
+		if safe && !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-:+@%=,", r) || (r == '\\' && runtime.GOOS == "windows")) {
 			safe = false
-			break
 		}
 	}
 	switch {
