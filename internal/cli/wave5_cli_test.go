@@ -238,3 +238,38 @@ func TestConsistentExitCodesAndMachineReadableErrorCodes(t *testing.T) {
 		t.Fatalf("garbage cursor: code=%d env=%+v", code, env)
 	}
 }
+
+func TestRefusedExportPrintsNoCopyEvidence(t *testing.T) {
+	lib := t.TempDir()
+	if code, _, errOut := execute(t, []string{"library", "init", lib}, nil); code != 0 {
+		t.Fatalf("init failed: %s", errOut)
+	}
+	book := writeEPUBWithChapters(t, t.TempDir(), "export.epub", []string{"One chapter."})
+	code, out, errOut := execute(t, []string{"library", "import", lib, book, "--json"}, nil)
+	if code != 0 {
+		t.Fatalf("import preview failed: %s", errOut)
+	}
+	var env struct {
+		Data struct {
+			AssetID string `json:"asset_id"`
+			Plan    string `json:"plan"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := execute(t, []string{"library", "import", lib, book, "--apply", "--plan", env.Data.Plan}, nil); code != 0 {
+		t.Fatalf("import apply failed: %s", errOut)
+	}
+	controlOut := filepath.Join(lib, ".nemalo", "out")
+	code, out, errOut = execute(t, []string{"library", "export", lib, "--asset", env.Data.AssetID, "--output", controlOut}, nil)
+	if code != 1 {
+		t.Fatalf("refused export code=%d want 1 (out=%q err=%q)", code, out, errOut)
+	}
+	if out != "" {
+		t.Fatalf("refused export printed stdout copy evidence: %q", out)
+	}
+	if !strings.Contains(errOut, "outside .nemalo") {
+		t.Fatalf("refused export stderr=%q, want outside .nemalo", errOut)
+	}
+}

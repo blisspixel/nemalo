@@ -123,8 +123,8 @@ func TestExportRefusesTheControlDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Export(ctx, ExportRequest{Library: root, AssetID: book.AssetID, Directory: control}); err == nil || !strings.Contains(err.Error(), "outside .nemalo") {
-		t.Fatal(err)
+	if got, err := Export(ctx, ExportRequest{Library: root, AssetID: book.AssetID, Directory: control}); err == nil || !strings.Contains(err.Error(), "outside .nemalo") || got.Path != "" || got.SHA256 != "" {
+		t.Fatal(got, err)
 	}
 	if state, err := LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
 		t.Fatal(state, err)
@@ -138,8 +138,8 @@ func TestExportRefusesTheControlDirectory(t *testing.T) {
 		t.Log("symlink unavailable", err)
 		return
 	}
-	if _, err := Export(ctx, ExportRequest{Library: root, AssetID: book.AssetID, Directory: link}); err == nil || !strings.Contains(err.Error(), "outside .nemalo") {
-		t.Fatal(err)
+	if got, err := Export(ctx, ExportRequest{Library: root, AssetID: book.AssetID, Directory: link}); err == nil || !strings.Contains(err.Error(), "outside .nemalo") || got.Path != "" || got.SHA256 != "" {
+		t.Fatal(got, err)
 	}
 	if state, err := LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
 		t.Fatal(state, err)

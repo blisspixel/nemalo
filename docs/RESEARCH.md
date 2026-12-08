@@ -479,6 +479,72 @@ requires explicit decoder authority, complete private-snapshot/full-output
 binding, streamed-work and response limits, failure/cancellation discard, native
 public-client verification and the full exact hosted gate before acceptance.
 
+## Quantitative review of audio, search, pacing, and budgets (2026-12-08)
+
+A quantitative review of the implemented MPEG/MP4 indexing, decoded audio
+access, passage search, local Gutenberg search, RSVP pacing, transfer
+deadlines, library check coverage, release-version comparison, and cover
+thumbnail code established the following engineering decisions:
+
+- **Adopted into upcoming engineering waves (no schema break):**
+  - **MP3 unindexed trailing regions and sequential resynchronization:** a
+    damaged block longer than the 64 KiB resync window previously caused the
+    remaining frames to be classified as a trailing region (note only). Only
+    short or known-tag post-audio regions belong in trailing notes; larger
+    unindexed tails must warn for review, and extending resynchronization past
+    64 KiB with a three-header same-stream confirmation keeps false-lock
+    probability around 1.3e-15 per position while recovering interior damage.
+  - **MPEG Layer I and II filterbank preroll:** all three MPEG audio layers
+    share the 512-sample polyphase synthesis filterbank, so Layer I requires
+    2 preroll frames (384 samples/frame) and Layer II requires 1 preroll frame
+    (1,152 samples/frame) rather than 0, exact up to decoder dither (+/-1 LSB).
+  - **MP4 packet cursor checkpoints:** periodic in-memory checkpoints (every
+    4,096 packets) bound random-access cursor placement in `mp4-audio/2`
+    instead of walking from packet 0.
+  - **Multilingual passage search and covering excerpts:** normalizing query
+    and text to NFC with an original-byte offset map, keeping Unicode combining
+    marks (`M`) word-internal, requiring UAX #29 extended grapheme cluster
+    boundaries, applying whole-word boundaries only between spaced-script runes
+    (so Han, Hiragana, Katakana, Thai, Lao, Khmer, and Myanmar queries do not
+    require whole clauses), and selecting the minimal covering window for
+    multi-term excerpts while preserving deterministic holding/unit pagination
+    order.
+  - **Tokenized, accent-folded local Gutenberg catalog search:** splitting the
+    query into case-folded, diacritic-folded tokens with AND matching across
+    title, author, subjects, and bookshelves and deterministic field-weighted
+    ranking (tie-broken by book number), keeping single-pass streaming without
+    a sidecar index file.
+  - **Reader pacing, deadlines, strict SemVer, and linear-light thumbnails:**
+    suppressing false sentence pauses after common honorific abbreviations,
+    adding character-based dwell for unspaced scripts, budgeting transfer
+    deadlines from declared size when known and within the format cap,
+    aligning `release.Compare` with strict SemVer 2.0.0 validation (no leading
+    zeros or empty prerelease identifiers), and box-filtering cover thumbnails
+    in linear light with rounding.
+  - **Read-only library check coverage past 64 GiB:** `library check` remains
+    strictly read-only (decision 0024) and does not record verification
+    timestamps into the library journal. Covering libraries larger than the
+    64 GiB per-run byte budget therefore uses a stateless read-only
+    continuation offset/cursor rather than mutating the journal.
+
+- **Documented limits and deferred proposals (not adopted without separate
+  measurement and decisions):**
+  - **Duration equivalents of frame/packet caps and PCM ceilings:** `maxFrames`
+    (2,000,000 MP3 frames, about 14.5 hours at 44.1 kHz, binding before 256 MiB
+    below 41.1 kbps), `maxSamples` (8,000,000 MP4 packets, about 51.6 hours at
+    44.1 kHz or 47.4 hours at 48 kHz AAC-LC, binding before 2 GiB below
+    92.5 kbps), and `mp4-pcm/1` full sequential decoding (O(file) work per
+    read, bounded at 8 GiB PCM or about 27.0 hours at 44.1 kHz / 24.9 hours at
+    48 kHz) are documented directly in [CONTENT-ACCESS.md](CONTENT-ACCESS.md).
+  - **AAC preroll and Merkle-committed local PCM decoding:** deferred until
+    mid-stream AAC decode bit-exactness (including perceptual noise
+    substitution and cross-CPU floating-point behavior) is independently
+    measured, and separate derived-state/schema decisions are approved.
+  - **Chunked source Merkle digests at import:** deferred because they change
+    persisted import/check contracts.
+  - **Reed-Solomon parity files:** deferred; PAR2 verification and optional
+    repair remain the planned standards-based path on the roadmap.
+
 ## Evidence still required
 
 No competitor runtime comparison, complete source audit, Go benchmark, or plugin-host

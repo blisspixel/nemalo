@@ -205,7 +205,7 @@ func importLibrary(ctx context.Context, request ImportRequest, stage importStage
 		return result, ErrNeedsInit
 	}
 	result.LibraryID = state.LibraryID
-	selected, err := selectSource(source)
+	selected, err := selectSource(libraryRoot, source)
 	if err != nil {
 		return result, err
 	}
@@ -467,10 +467,16 @@ func readInit(control *control) ([]journalEvent, error) {
 	return readJournal(f)
 }
 
-func selectSource(source string) (selected, error) {
-	info, err := os.Lstat(source)
+func selectSource(libraryRoot, source string) (selected, error) {
+	info, err := safeio.Lstat(source)
 	if err != nil {
 		return selected{}, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || (info.IsDir() && info.Mode()&os.ModeIrregular != 0) {
+		if safeio.Contains(libraryRoot, source) {
+			return selected{}, errors.New("import source is a link that resolves inside the library; import source must be outside the library")
+		}
+		return selected{}, errors.New("import source cannot be a link; import a regular EPUB, PDF, MP3, M4B, or M4A file, or a completed intake packet")
 	}
 	if info.Mode().IsRegular() {
 		if importFormat(source) == "" || info.Size() < 1 {
@@ -478,7 +484,7 @@ func selectSource(source string) (selected, error) {
 		}
 		return selected{kind: "file", file: source}, nil
 	}
-	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+	if !info.IsDir() {
 		return selected{}, errors.New("import a regular EPUB, PDF, MP3, M4B, or M4A file, or a completed intake packet")
 	}
 	root, err := safeio.OpenRoot(source)

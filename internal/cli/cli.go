@@ -415,6 +415,8 @@ func started(data any) bool {
 		return v.LibraryID != ""
 	case library.LibraryCheck:
 		return v.LibraryID != ""
+	case library.ExportResult:
+		return v.Path != ""
 	}
 	return true
 }

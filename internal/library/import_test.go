@@ -669,6 +669,23 @@ func TestImportRefusesASourceReachedThroughALink(t *testing.T) {
 	if state, err := LibraryStatus(ctx, root); err != nil || state.Status != "initialized" {
 		t.Fatal(state, err)
 	}
+	// Direct symlink to a file inside the library names the link and containment.
+	insideLink := filepath.Join(t.TempDir(), "linked-inside.epub")
+	if err := os.Symlink(direct, insideLink); err != nil {
+		t.Skip("file symlinks unavailable", err)
+	}
+	if _, err := Import(ctx, ImportRequest{Library: root, Source: insideLink}); err == nil || !strings.Contains(err.Error(), "link") || !strings.Contains(err.Error(), "inside the library") {
+		t.Fatalf("inside link error = %v, want link and inside the library", err)
+	}
+	// Direct symlink to a file outside the library names the link without blaming containment.
+	outside := writeEPUBParagraph(t, t.TempDir(), "Outside")
+	outsideLink := filepath.Join(t.TempDir(), "linked-outside.epub")
+	if err := os.Symlink(outside, outsideLink); err != nil {
+		t.Skip("file symlinks unavailable", err)
+	}
+	if _, err := Import(ctx, ImportRequest{Library: root, Source: outsideLink}); err == nil || !strings.Contains(err.Error(), "link") || strings.Contains(err.Error(), "inside the library") {
+		t.Fatalf("outside link error = %v, want link refusal without inside the library", err)
+	}
 }
 
 // An import that would not fit is refused before any journal entry or copy.
