@@ -324,32 +324,33 @@ function Save-Url([string]$Uri, [string]$Path, [string]$Missing) {
                 if (-not (Test-GitHubDownloadUri $current)) {
                     Fail "download redirect outside approved GitHub release hosts" "check the network and retry"
                 }
-                $status = $null
-                $location = $null
+                $req = [System.Net.HttpWebRequest]::Create($current)
+                $req.AllowAutoRedirect = $false
+                $req.Timeout = 120000
+                $req.ReadWriteTimeout = 120000
+                $req.UserAgent = "nemalo-installer"
+                $resp = $null
                 try {
-                    $resp = Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -PassThru -Uri $current -OutFile $Path -TimeoutSec 120
-                    if ($resp) { $status = [int]$resp.StatusCode }
+                    $resp = $req.GetResponse()
+                    $status = [int]$resp.StatusCode
                     if ($status -in 301, 302, 303, 307, 308) {
                         $location = Get-RedirectLocation $resp $current
+                        if ($hop -ge 5 -or -not $location) {
+                            Fail "download redirect outside approved GitHub release hosts" "check the network and retry"
+                        }
+                        $current = $location
+                        continue
                     }
-                } catch [System.IO.IOException] {
-                    throw
-                } catch {
-                    $errResp = $_.Exception.Response
-                    if ($errResp) { $status = [int]$errResp.StatusCode }
-                    if ($status -in 301, 302, 303, 307, 308) {
-                        $location = Get-RedirectLocation $errResp $current
-                    } else {
-                        throw
+                    $stream = $resp.GetResponseStream()
+                    $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+                    try {
+                        $stream.CopyTo($fs)
+                    } finally {
+                        $fs.Close()
+                        if ($stream) { $stream.Close() }
                     }
-                }
-                if ($status -in 301, 302, 303, 307, 308) {
-                    Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
-                    if ($hop -ge 5 -or -not $location) {
-                        Fail "download redirect outside approved GitHub release hosts" "check the network and retry"
-                    }
-                    $current = $location
-                    continue
+                } finally {
+                    if ($resp) { $resp.Close() }
                 }
                 if ((Test-Path -LiteralPath $Path) -and (Get-Item -LiteralPath $Path).Length -gt 0) { return }
                 break
