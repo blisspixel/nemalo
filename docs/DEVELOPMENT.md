@@ -583,6 +583,7 @@ nemalo library import /path/to/library /path/to/intake --apply --scan
 nemalo library ingest /path/to/library /path/to/downloads --apply --scan
 nemalo library audit /path/to/library
 nemalo library check /path/to/library
+nemalo library check /path/to/library --after sha256:HASH
 nemalo library list /path/to/library --query "verne" --status checked
 nemalo library open /path/to/library --asset sha256:HASH
 nemalo library export /path/to/library --asset sha256:HASH --output /path/to/folder

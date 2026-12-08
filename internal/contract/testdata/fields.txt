@@ -2431,8 +2431,10 @@ internal/library.LibraryCheck library string
 internal/library.LibraryCheck library_id string
 internal/library.LibraryCheck limitations []string
 internal/library.LibraryCheck next []string
+internal/library.LibraryCheck resume_after string ,omitempty
 internal/library.LibraryCheck review_by_reason map[string]int
 internal/library.LibraryCheck schema_version int
+internal/library.LibraryCheck start_after string ,omitempty
 internal/library.LibraryCheck unverified int
 internal/library.LibraryCheck verified int
 internal/library.ManagedAudit assets int

@@ -43,11 +43,16 @@ type LibraryCheck struct {
 	Issues        []CheckIssue   `json:"issues"`
 	Next          []string       `json:"next"`
 	Limitations   []string       `json:"limitations"`
+	StartAfter    string         `json:"start_after,omitempty"`
+	ResumeAfter   string         `json:"resume_after,omitempty"`
 }
 
+var (
+	checkByteBudget int64 = 64 << 30
+)
+
 const (
-	checkByteBudget = 64 << 30
-	maxCheckIssues  = 1000
+	maxCheckIssues = 1000
 )
 
 // CheckLibrary verifies every current holding's stored bytes, finds files in
@@ -55,11 +60,25 @@ const (
 // verifies the held copies of every cleanup against its manifest. It takes the
 // shared reader lock and writes nothing.
 func CheckLibrary(ctx context.Context, directory string) (r LibraryCheck, err error) {
+	return CheckLibraryFrom(ctx, directory, "")
+}
+
+// CheckLibraryFrom runs the same read-only library check starting after the
+// holding with asset ID startAfter (empty checks from the first holding). All
+// holdings remain tracked as known store paths so assets/ accounting stays
+// complete across multi-pass checks of libraries larger than checkByteBudget.
+func CheckLibraryFrom(ctx context.Context, directory, startAfter string) (r LibraryCheck, err error) {
 	r = LibraryCheck{SchemaVersion: 1, Review: map[string]int{}, Issues: []CheckIssue{}, Next: []string{}, Limitations: []string{
 		"Check verifies sizes and SHA-256 of stored and held bytes. It does not rescan, repair, move, or delete anything.",
 		"A healthy library can still hold review items: limited checks and scans are evidence, not a safety guarantee.",
 		"Files outside assets/ and cleanup/ in the library folder are yours and are not examined.",
 	}}
+	if startAfter != "" {
+		if !validAssetID(startAfter) {
+			return r, errors.New("check --after requires an exact sha256: asset ID")
+		}
+		r.StartAfter = startAfter
+	}
 	abs, err := filepath.Abs(directory)
 	if err != nil {
 		return r, err
@@ -120,20 +139,39 @@ func CheckLibrary(ctx context.Context, directory string) (r LibraryCheck, err er
 	}
 
 	// Current holdings against stored bytes.
-	budget := int64(checkByteBudget)
-	known := map[string]bool{}
-	for _, h := range latestList(lines) {
+	budget := checkByteBudget
+	current := latestList(lines)
+	known := make(map[string]bool, len(current))
+	startIdx := 0
+	foundAfter := startAfter == ""
+	for i, h := range current {
+		r.Holdings++
+		known[h.Path] = true
+		if startAfter != "" && h.ID == startAfter {
+			startIdx = i + 1
+			foundAfter = true
+		}
+	}
+	if !foundAfter {
+		return r, errors.New("check --after asset ID is not present in managed holdings")
+	}
+	budgetExhausted := false
+	lastCheckedID := ""
+	for _, h := range current[startIdx:] {
 		if err := ctx.Err(); err != nil {
 			return r, err
 		}
-		r.Holdings++
-		known[h.Path] = true
-		if h.Bytes > budget {
+		if budgetExhausted || h.Bytes > budget {
+			budgetExhausted = true
 			r.Unverified++
+			if r.ResumeAfter == "" && lastCheckedID != "" {
+				r.ResumeAfter = lastCheckedID
+			}
 			issue("unverified", h.Path, "the check's byte budget was spent before this holding")
 			continue
 		}
 		budget -= h.Bytes
+		lastCheckedID = h.ID
 		hashErr := hashAgrees(ctx, store, h.Path, h.Bytes, h.SHA256)
 		if hashErr == nil {
 			if n, err := regularLinkCount(store, h.Path); err != nil || n != 1 {
@@ -200,7 +238,11 @@ func CheckLibrary(ctx context.Context, directory string) (r LibraryCheck, err er
 		if i.Kind != "unverified" {
 			continue
 		}
-		r.Next = append(r.Next, "Some bytes were not verified within the check's budget; run check again on a smaller library or after audit.")
+		if r.ResumeAfter != "" {
+			r.Next = append(r.Next, fmt.Sprintf("Some bytes were not verified within the check's budget; continue read-only with: nemalo library check %s --after %s", abs, r.ResumeAfter))
+		} else {
+			r.Next = append(r.Next, "Some bytes were not verified within the check's budget; run check again on a smaller library or after audit.")
+		}
 		break
 	}
 	if scans := r.Review["unscanned"] + r.Review["scan_unavailable"] + r.Review["scan_incomplete"] + r.Review["scan_not_scanned"]; scans > 0 {

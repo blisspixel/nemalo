@@ -322,7 +322,7 @@ func librarySpecs() []cmdSpec {
 			summary: "Verify managed library holdings or audit a snapshot catalog against an explicit root.",
 			flags:   makeFlagSpecs("root:explicit audit root (required for snapshot catalogs)", "max-entries", "max-depth", "max-file-bytes", "max-total-bytes", "library", "config", "json"),
 		},
-		{command: "library", action: "check", needsConfig: true, run: cmdLibraryCheck, usage: "nemalo library check [LIBRARY]", summary: "Verify stored bytes, held copies, untracked files, and pending operations read-only.", flags: makeFlagSpecs("library", "config", "json")},
+		{command: "library", action: "check", needsConfig: true, run: cmdLibraryCheck, usage: "nemalo library check [LIBRARY] [--after sha256:HASH]", summary: "Verify stored bytes, held copies, untracked files, and pending operations read-only.", flags: makeFlagSpecs("after", "library", "config", "json")},
 		{
 			command: "library", action: "snapshot", needsConfig: true, run: cmdLibrarySnapshot,
 			usage:   "nemalo library snapshot DIRECTORY --output FILE [options]",
