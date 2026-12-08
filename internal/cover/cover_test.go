@@ -181,6 +181,17 @@ func TestShrinkUsesLinearLightAndRounding(t *testing.T) {
 	if shrunkAlpha.Bounds() != image.Rect(0, 0, 100, 100) {
 		t.Fatalf("alpha bounds = %v", shrunkAlpha.Bounds())
 	}
+	// Low-alpha premultiplied white (R=G=B=A=10) must stay near 10, not darken to 0.
+	lowAlpha := image.NewRGBA(image.Rect(0, 0, 300, 300))
+	for y := range 300 {
+		for x := range 300 {
+			lowAlpha.SetRGBA(x, y, color.RGBA{10, 10, 10, 10})
+		}
+	}
+	shrunkLow := shrink(lowAlpha, 100, 100)
+	if got := shrunkLow.RGBAAt(50, 50); got.A != 10 || got.R < 9 || got.R > 10 {
+		t.Fatalf("low-alpha white drifted to %+v", got)
+	}
 }
 
 func FuzzDecode(f *testing.F) {

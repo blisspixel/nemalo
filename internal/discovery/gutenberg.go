@@ -70,7 +70,7 @@ func (g *Gutenberg) SearchOrdered(ctx context.Context, query, order string, limi
 	kept := &hitHeap{byID: byID}
 	need := offset + limit
 	total := 0
-	err := readCatalog(g.Catalog, func(rec catalogRecord) error {
+	err := readCatalog(g.Catalog, false, func(rec catalogRecord) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -125,7 +125,7 @@ func (g *Gutenberg) Evaluate(ctx context.Context, id string) (Evaluation, error)
 	}
 	number, _ := strconv.Atoi(strings.TrimPrefix(id, "gutenberg:"))
 	var found *catalogRecord
-	err := readCatalog(g.Catalog, func(rec catalogRecord) error {
+	err := readCatalog(g.Catalog, true, func(rec catalogRecord) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -206,28 +206,55 @@ type catalogQuery struct {
 	tokens   []string
 }
 
-// foldCatalogText applies full Unicode case folding and strips combining marks
-// after NFD decomposition for offline catalog lookup only. Displayed record
-// fields are never altered.
+const maxCatalogQueryTokens = 32
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// foldCatalogText applies full Unicode case folding and strips non-spacing
+// combining marks (Mn) after NFD decomposition, then recomposes to NFC for
+// offline catalog lookup only. Displayed record fields are never altered.
 func foldCatalogText(s string) string {
+	if isASCII(s) {
+		return strings.ToLower(s)
+	}
 	decomposed := norm.NFD.String(s)
 	var b strings.Builder
 	b.Grow(len(decomposed))
 	for _, r := range decomposed {
-		if unicode.Is(unicode.Mn, r) || unicode.IsMark(r) {
+		if unicode.Is(unicode.Mn, r) {
 			continue
 		}
 		b.WriteRune(r)
 	}
-	return cases.Fold().String(b.String())
+	return cases.Fold().String(norm.NFC.String(b.String()))
 }
 
 func parseCatalogQuery(query string) catalogQuery {
 	folded := foldCatalogText(query)
+	rawTokens := strings.Fields(folded)
+	tokens := make([]string, 0, len(rawTokens))
+	seen := make(map[string]struct{}, len(rawTokens))
+	for _, tok := range rawTokens {
+		if _, dup := seen[tok]; dup {
+			continue
+		}
+		seen[tok] = struct{}{}
+		tokens = append(tokens, tok)
+		if len(tokens) >= maxCatalogQueryTokens {
+			break
+		}
+	}
 	return catalogQuery{
 		rawLower: strings.ToLower(strings.TrimSpace(query)),
-		folded:   folded,
-		tokens:   strings.Fields(folded),
+		folded:   strings.Join(rawTokens, " "),
+		tokens:   tokens,
 	}
 }
 
@@ -240,28 +267,39 @@ func matchRank(q catalogQuery, rec catalogRecord) (int, bool) {
 		return 0, false
 	}
 	title := foldCatalogText(rec.title)
-	authors := make([]string, len(rec.authors))
-	for i, a := range rec.authors {
-		authors[i] = foldCatalogText(a)
-	}
+	var authors []string
 	var meta []string
-	for _, list := range [][]string{rec.subjects, rec.shelves} {
-		for _, v := range list {
-			meta = append(meta, foldCatalogText(v))
-		}
-	}
+	authorsLoaded, metaLoaded := false, false
 	inTitle, inAuthor, inMeta := 0, 0, 0
 	for _, tok := range q.tokens {
-		switch {
-		case strings.Contains(title, tok):
+		if strings.Contains(title, tok) {
 			inTitle++
-		case slicesContainsSubstr(authors, tok):
-			inAuthor++
-		case slicesContainsSubstr(meta, tok):
-			inMeta++
-		default:
-			return 0, false
+			continue
 		}
+		if !authorsLoaded {
+			authors = make([]string, len(rec.authors))
+			for i, a := range rec.authors {
+				authors[i] = foldCatalogText(a)
+			}
+			authorsLoaded = true
+		}
+		if slicesContainsSubstr(authors, tok) {
+			inAuthor++
+			continue
+		}
+		if !metaLoaded {
+			for _, list := range [][]string{rec.subjects, rec.shelves} {
+				for _, v := range list {
+					meta = append(meta, foldCatalogText(v))
+				}
+			}
+			metaLoaded = true
+		}
+		if slicesContainsSubstr(meta, tok) {
+			inMeta++
+			continue
+		}
+		return 0, false
 	}
 	switch {
 	case inTitle == len(q.tokens):
@@ -291,13 +329,14 @@ func slicesContainsSubstr(values []string, tok string) bool {
 
 var errStopCatalog = errors.New("catalog scan stopped")
 
-func readCatalog(path string, visit func(catalogRecord) error) error {
+func readCatalog(path string, needHash bool, visit func(catalogRecord) error) error {
 	f, err := openCatalog(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	reader := csv.NewReader(bufio.NewReader(f))
+	lr := &io.LimitedReader{R: f, N: maxCatalogBytes + 1}
+	reader := csv.NewReader(bufio.NewReader(lr))
 	reader.FieldsPerRecord = 9
 	reader.ReuseRecord = false
 	header, err := reader.Read()
@@ -311,12 +350,18 @@ func readCatalog(path string, visit func(catalogRecord) error) error {
 	for row := 2; ; row++ {
 		fields, err := reader.Read()
 		if errors.Is(err, io.EOF) {
+			if lr.N == 0 {
+				return errors.New("gutenberg catalog must be a non-empty file no larger than 64 MiB")
+			}
 			return nil
 		}
 		if err != nil {
+			if lr.N == 0 {
+				return errors.New("gutenberg catalog must be a non-empty file no larger than 64 MiB")
+			}
 			return fmt.Errorf("gutenberg catalog row %d: %w", row, err)
 		}
-		rec, err := parseCatalogRecord(fields)
+		rec, err := parseCatalogRecord(fields, needHash)
 		if err != nil {
 			return fmt.Errorf("gutenberg catalog row %d: %w", row, err)
 		}
@@ -333,7 +378,7 @@ func readCatalog(path string, visit func(catalogRecord) error) error {
 	}
 }
 
-func parseCatalogRecord(fields []string) (catalogRecord, error) {
+func parseCatalogRecord(fields []string, needHash bool) (catalogRecord, error) {
 	var rec catalogRecord
 	for _, field := range fields {
 		if strings.ContainsRune(field, 0) || !utf8.ValidString(field) || len(field) > 16384 {
@@ -362,17 +407,19 @@ func parseCatalogRecord(fields []string) (catalogRecord, error) {
 	rec.subjects = splitList(fields[6])
 	rec.classes = splitList(fields[7])
 	rec.shelves = splitList(fields[8])
-	var buf strings.Builder
-	w := csv.NewWriter(&buf)
-	if err := w.Write(fields); err != nil {
-		return rec, err
+	if needHash {
+		var buf strings.Builder
+		w := csv.NewWriter(&buf)
+		if err := w.Write(fields); err != nil {
+			return rec, err
+		}
+		w.Flush()
+		if err := w.Error(); err != nil {
+			return rec, err
+		}
+		sum := sha256.Sum256([]byte(buf.String()))
+		rec.rowSHA256 = hex.EncodeToString(sum[:])
 	}
-	w.Flush()
-	if err := w.Error(); err != nil {
-		return rec, err
-	}
-	sum := sha256.Sum256([]byte(buf.String()))
-	rec.rowSHA256 = hex.EncodeToString(sum[:])
 	return rec, nil
 }
 
@@ -453,7 +500,13 @@ func openCatalog(path string) (*os.File, error) {
 	if !filepath.IsAbs(path) {
 		return nil, errors.New("gutenberg catalog path must be absolute")
 	}
-	info, err := os.Lstat(path)
+	root, err := safeio.OpenResolvedRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, fmt.Errorf("open gutenberg catalog: %w", err)
+	}
+	defer root.Close()
+	base := filepath.Base(path)
+	info, err := root.Lstat(base)
 	if err != nil {
 		return nil, fmt.Errorf("open gutenberg catalog: %w", err)
 	}
@@ -463,9 +516,9 @@ func openCatalog(path string) (*os.File, error) {
 	if info.Size() < 1 || info.Size() > maxCatalogBytes {
 		return nil, errors.New("gutenberg catalog must be a non-empty file no larger than 64 MiB")
 	}
-	f, err := os.Open(path)
+	f, err := safeio.OpenRegular(root, base, info, os.O_RDONLY)
 	if err != nil {
-		return nil, fmt.Errorf("open gutenberg catalog: %w", err)
+		return nil, errors.New("gutenberg catalog must be a regular file")
 	}
 	st, err := f.Stat()
 	if err != nil {
@@ -474,7 +527,7 @@ func openCatalog(path string) (*os.File, error) {
 	}
 	if !st.Mode().IsRegular() || st.Size() < 1 || st.Size() > maxCatalogBytes {
 		f.Close()
-		return nil, errors.New("gutenberg catalog must be a regular file no larger than 64 MiB")
+		return nil, errors.New("gutenberg catalog must be a non-empty file no larger than 64 MiB")
 	}
 	return f, nil
 }
@@ -503,16 +556,29 @@ func fetchCatalog(ctx context.Context, output, rawURL string, client *http.Clien
 	if safeio.HasElement(output, ".nemalo") {
 		return result, errors.New("catalog output must be outside a library control directory")
 	}
-	if _, err := os.Lstat(output); err == nil {
+	parentDir := filepath.Dir(output)
+	resolvedParent, err := safeio.ResolveExistingPath(parentDir)
+	if err != nil {
+		return result, errors.New("catalog output directory must exist")
+	}
+	if safeio.HasElement(resolvedParent, ".nemalo") {
+		return result, errors.New("catalog output must be outside a library control directory")
+	}
+	parentRoot, err := safeio.OpenResolvedRoot(parentDir)
+	if err != nil {
+		return result, errors.New("catalog output directory must exist")
+	}
+	defer parentRoot.Close()
+	if afterResolve, err := safeio.ResolveExistingPath(parentDir); err != nil || safeio.HasElement(afterResolve, ".nemalo") {
+		return result, errors.New("catalog output must be outside a library control directory")
+	}
+	base := filepath.Base(output)
+	if _, err := parentRoot.Lstat(base); err == nil {
 		return result, errors.New("catalog output already exists")
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return result, err
 	}
-	parent, err := os.Stat(filepath.Dir(output))
-	if err != nil || !parent.IsDir() {
-		return result, errors.New("catalog output directory must exist")
-	}
-	f, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	f, err := parentRoot.OpenFile(base, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return result, err
 	}
@@ -520,10 +586,10 @@ func fetchCatalog(ctx context.Context, output, rawURL string, client *http.Clien
 	defer func() {
 		f.Close()
 		if remove {
-			os.Remove(output)
+			parentRoot.Remove(base)
 		}
 	}()
-	n, sum, continued, err := downloadCatalog(ctx, client, rawURL, f)
+	n, sum, continued, err := downloadCatalog(ctx, client, rawURL, resolvedParent, f)
 	if err != nil {
 		return result, err
 	}
@@ -533,7 +599,7 @@ func fetchCatalog(ctx context.Context, output, rawURL string, client *http.Clien
 	if err := f.Close(); err != nil {
 		return result, err
 	}
-	if err := readCatalog(output, func(catalogRecord) error { return nil }); err != nil {
+	if err := readCatalog(filepath.Join(resolvedParent, base), false, func(catalogRecord) error { return nil }); err != nil {
 		return result, err
 	}
 	remove = false
@@ -555,7 +621,7 @@ var catalogPause = func(attempt int) time.Duration { return time.Duration(attemp
 // the whole file instead has changed, so the file is started again. Without a
 // declared length or a strong validator, nothing is continued. The result is
 // the whole file's length and SHA-256; it must equal the declared length.
-func downloadCatalog(ctx context.Context, client *http.Client, rawURL string, f *os.File) (n int64, sum []byte, continued int, err error) {
+func downloadCatalog(ctx context.Context, client *http.Client, rawURL, dir string, f *os.File) (n int64, sum []byte, continued int, err error) {
 	hasher := sha256.New()
 	total, validator := int64(-1), ""
 	for attempt := 1; ; attempt++ {
@@ -615,7 +681,7 @@ func downloadCatalog(ctx context.Context, client *http.Client, rawURL string, f 
 			resp.Body.Close()
 			return n, nil, continued, errors.New("gutenberg catalog is larger than 64 MiB")
 		}
-		if err := safeio.EnsureSpace(filepath.Dir(f.Name()), total-n); err != nil {
+		if err := safeio.EnsureSpace(dir, total-n); err != nil {
 			resp.Body.Close()
 			return n, nil, continued, err
 		}

@@ -45,6 +45,9 @@ func TestRedirectsStayOnGitHubHosts(t *testing.T) {
 		"https://example.com/file?secret=tokenvalue",
 		"http://github.com/file",
 		"https://user:pass@github.com/file",
+		"https://github.com:8443/file",
+		"https://api.github.com:443/file",
+		"https://github.com/file#frag",
 	}
 	for _, raw := range refused {
 		req, err := http.NewRequest(http.MethodGet, raw, nil)

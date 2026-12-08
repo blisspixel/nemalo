@@ -506,15 +506,15 @@ func trailingTags(data []byte, start int, t *Track) int {
 		end -= 128
 	}
 	if end-start >= 32 && string(data[end-32:end-24]) == "APETAGEX" {
-		size := int(binary.LittleEndian.Uint32(data[end-20:]))
+		size := uint64(binary.LittleEndian.Uint32(data[end-20:]))
 		flags := binary.LittleEndian.Uint32(data[end-12:])
 		total := size
 		if flags&(1<<31) != 0 {
 			total += 32
 		}
-		if size >= 32 && total <= end-start {
-			t.Tags = append(t.Tags, Region{"apev2", int64(end - total), int64(end)})
-			end -= total
+		if size >= 32 && total <= uint64(end-start) {
+			t.Tags = append(t.Tags, Region{"apev2", int64(end) - int64(total), int64(end)})
+			end -= int(total)
 		}
 	}
 	return end
@@ -620,20 +620,21 @@ func frames(body []byte, major byte, visit func(string, []byte), m *Metadata) {
 				return
 			}
 		}
-		size := int(binary.BigEndian.Uint32(body[p+4:]))
+		rawSize := uint64(binary.BigEndian.Uint32(body[p+4:]))
 		if major == 4 {
 			s, ok := syncsafe(body[p+4 : p+8])
 			if !ok {
 				m.Skipped = "malformed_frame"
 				return
 			}
-			size = s
+			rawSize = uint64(s)
 		}
 		fl := binary.BigEndian.Uint16(body[p+8:])
-		if size < 0 || p+10+size > len(body) {
+		if rawSize > uint64(len(body)-(p+10)) {
 			m.Skipped = "malformed_frame"
 			return
 		}
+		size := int(rawSize)
 		data := body[p+10 : p+10+size]
 		// Compression, encryption, and grouping (v2.3) or grouping,
 		// compression, encryption, unsynchronisation, and data length (v2.4)

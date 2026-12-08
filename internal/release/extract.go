@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	maxArchive  = 128 << 20
-	maxMember   = 128 << 20
-	maxExpanded = 160 << 20
+	maxArchive        = 128 << 20
+	maxMember         = 128 << 20
+	maxExpanded       = 160 << 20
+	maxArchiveEntries = 1024
 )
 
 // Asset is the archive file and the executable member for one target.
@@ -61,16 +62,28 @@ func extractTar(archive []byte, member string) ([]byte, error) {
 		return nil, errors.New("release archive is not a gzip tar")
 	}
 	defer gz.Close()
-	tr := tar.NewReader(gz)
+	lr := &io.LimitedReader{R: gz, N: maxExpanded + 1}
+	tr := tar.NewReader(lr)
 	var found []byte
 	var used int64
+	entries := 0
 	for {
 		header, err := tr.Next()
 		if errors.Is(err, io.EOF) {
+			if lr.N == 0 {
+				return nil, errors.New("release archive expands too far")
+			}
 			break
 		}
 		if err != nil {
+			if lr.N == 0 {
+				return nil, errors.New("release archive expands too far")
+			}
 			return nil, errors.New("release archive is not a gzip tar")
+		}
+		entries++
+		if entries > maxArchiveEntries {
+			return nil, errors.New("release archive contains too many entries")
 		}
 		if header.Size < 0 || header.Size > maxMember || used > maxExpanded-header.Size {
 			return nil, errors.New("release archive expands too far")
@@ -104,6 +117,9 @@ func extractZip(archive []byte, member string) ([]byte, error) {
 	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
 		return nil, errors.New("release archive is not a zip")
+	}
+	if len(reader.File) > maxArchiveEntries {
+		return nil, errors.New("release archive contains too many entries")
 	}
 	var found []byte
 	var used uint64

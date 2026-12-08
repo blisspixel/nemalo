@@ -21,6 +21,20 @@ func Contains(root, target string) bool {
 		ancestorIs(root, target) || ancestorIs(resolvedRoot, resolvedTarget)
 }
 
+// WithinResolved is the strict allow-side containment check: it requires root
+// to resolve to an existing path and reports whether target's canonical
+// physical path (resolving symlinks and Windows NTFS junctions on its deepest
+// existing prefix) lies inside that resolved root. Unlike Contains, it never
+// ORs lexical containment.
+func WithinResolved(root, target string) bool {
+	resolvedRoot, err := ResolveExistingPath(filepath.Clean(root))
+	if err != nil {
+		return false
+	}
+	resolvedTarget := canonicalPath(filepath.Clean(target))
+	return withinFold(resolvedRoot, resolvedTarget)
+}
+
 // HasElement reports whether path, or the longest existing prefix resolved
 // through links, has a path element equal to element. On Windows and macOS
 // that comparison ignores case.
@@ -60,12 +74,13 @@ func withinFold(root, target string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// canonicalPath resolves the longest existing prefix of p and keeps the rest.
+// canonicalPath resolves the longest existing prefix of p through symlinks and
+// Windows NTFS junctions and keeps any non-existent trailing components.
 func canonicalPath(p string) string {
-	p = filepath.Clean(p)
+	p = normalizeResolvedPath(filepath.Clean(p))
 	rest := ""
 	for q := p; ; {
-		if r, err := filepath.EvalSymlinks(q); err == nil {
+		if r, err := ResolveExistingPath(q); err == nil {
 			if rest == "" {
 				return r
 			}

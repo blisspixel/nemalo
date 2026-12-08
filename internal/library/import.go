@@ -205,6 +205,17 @@ func importLibrary(ctx context.Context, request ImportRequest, stage importStage
 		return result, ErrNeedsInit
 	}
 	result.LibraryID = state.LibraryID
+	if info, statErr := safeio.Lstat(source); statErr == nil {
+		if info.Mode()&os.ModeSymlink != 0 || (info.IsDir() && info.Mode()&os.ModeIrregular != 0) {
+			if safeio.Contains(libraryRoot, source) {
+				return result, errors.New("import source is a link that resolves inside the library; import source must be outside the library")
+			}
+			return result, errors.New("import source cannot be a link; import a regular EPUB, PDF, MP3, M4B, or M4A file, or a completed intake packet")
+		}
+	}
+	if safeio.Contains(libraryRoot, source) {
+		return result, errors.New("import source must be outside the library")
+	}
 	selected, err := selectSource(libraryRoot, source)
 	if err != nil {
 		return result, err

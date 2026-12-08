@@ -567,4 +567,25 @@ func TestUnspacedScriptDwellPacesPerCharacter(t *testing.T) {
 	if faster != 600*time.Millisecond {
 		t.Fatalf("CJK 6-char dwell at 500 wpm = %v, want 600ms", faster)
 	}
+	// Thai combining marks must count by grapheme cluster, not individual runes.
+	thai := Item{Kind: Word, Text: "ผู้ใหญ่"} // 4 grapheme clusters (7 runes)
+	if got := Dwell(thai, DefaultRate); got != 800*time.Millisecond {
+		t.Fatalf("Thai 4-cluster dwell = %v, want 800ms", got)
+	}
+	// Japanese prolonged sound mark ー counts as an unspaced character.
+	kata := Item{Kind: Word, Text: "コーヒー"} // 4 characters including ー
+	if got := Dwell(kata, DefaultRate); got != 800*time.Millisecond {
+		t.Fatalf("Katakana with ー dwell = %v, want 800ms", got)
+	}
+	// Closing quotes and sentence-ending suffixes keep Sentence pause;
+	// leading em-dash before honorific still suppresses false Sentence pause.
+	if classify(`Dr."`) != Sentence {
+		t.Fatal(`Dr." did not pause as Sentence`)
+	}
+	if classify("Jr.") != Sentence {
+		t.Fatal("Jr. did not pause as Sentence")
+	}
+	if classify("\u2014Mr.") != None {
+		t.Fatal("dash-prefixed Mr. paused as Sentence")
+	}
 }

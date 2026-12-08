@@ -245,3 +245,32 @@ func TestGutenbergResultsKeepTypeAndIssued(t *testing.T) {
 		t.Fatal(string(b), err)
 	}
 }
+
+func TestGutenbergWave6Regressions(t *testing.T) {
+	// Hangul syllables must stay composed so "가나" does not falsely match "간아",
+	// and multi-space queries still receive exact-phrase rank 1.
+	cat := writeCatalog(t, "Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\n"+
+		"100,Text,2001-01-01,간아 이야기,ko,작가,Fiction,PL,Korean\n"+
+		"101,Text,2001-01-01,가나 이야기,ko,작가,Fiction,PL,Korean\n"+
+		"200,Text,1998-06-01,Pride and Prejudice,en,\"Austen, Jane\",Love stories,PR,Novels\n"+
+		"201,Text,1998-06-01,Prejudice and Pride,en,\"Austen, Jane\",Love stories,PR,Novels\n")
+	g := &Gutenberg{Catalog: cat}
+	hangul, err := g.Search(context.Background(), "가나", 10, 0)
+	if err != nil || len(hangul.Results) != 1 || hangul.Results[0].ID != "gutenberg:101" {
+		t.Fatalf("Hangul search produced false match: %+v %v", hangul.Results, err)
+	}
+	// Multi-space query must still rank exact phrase "Pride and Prejudice" ahead of reversed tokens.
+	spaced, err := g.Search(context.Background(), "Pride   and\tPrejudice", 10, 0)
+	if err != nil || len(spaced.Results) != 2 || spaced.Results[0].ID != "gutenberg:200" {
+		t.Fatalf("multi-space query lost phrase rank: %+v %v", spaced.Results, err)
+	}
+	// Query token deduplication and cap (32 distinct tokens).
+	var repeated []string
+	for i := 0; i < 40; i++ {
+		repeated = append(repeated, "pride")
+	}
+	q := parseCatalogQuery(strings.Join(repeated, " "))
+	if len(q.tokens) != 1 {
+		t.Fatalf("repeated query tokens not deduplicated: %v", q.tokens)
+	}
+}

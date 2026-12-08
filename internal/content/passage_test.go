@@ -173,3 +173,50 @@ func TestPassageSearchMinimalCoveringWindow(t *testing.T) {
 		t.Fatalf("excerpt missing terms: %q", got.Excerpt)
 	}
 }
+
+func TestPassageSearchWave6Regressions(t *testing.T) {
+	// Mixed unspaced + Latin/digit boundaries must match cleanly.
+	for _, tc := range []struct {
+		text, query, want string
+	}{
+		{"2024年の東京は晴れた", "2024", "2024"},
+		{"2024年の東京は晴れた", "東京", "東京"},
+		{"第1章の始まり", "1", "1"},
+		{"PDFファイルを読む", "PDF", "PDF"},
+		{"熱いコーヒーを飲む", "コーヒー", "コーヒー"},
+	} {
+		_, terms, err := ParsePassageQuery(tc.query)
+		if err != nil {
+			t.Fatalf("ParsePassageQuery(%q) err = %v", tc.query, err)
+		}
+		got, ok := MatchPassage(tc.text, terms)
+		if !ok || tc.text[got.Start:got.End] != tc.want {
+			t.Fatalf("MatchPassage(%q, %q) = %+v, %v; want %q", tc.text, tc.query, got, ok, tc.want)
+		}
+	}
+
+	// An orphaned combining mark after a newline must not block a word boundary.
+	orphaned := "line1\n\u0301hello world"
+	if got, ok := MatchPassage(orphaned, []string{"hello"}); !ok || orphaned[got.Start:got.End] != "hello" {
+		t.Fatalf("orphaned combining mark blocked match: %+v %v", got, ok)
+	}
+
+	// Queries with more than 32 distinct terms are rejected.
+	var many []string
+	for i := 0; i < 33; i++ {
+		many = append(many, "w"+strings.Repeat("a", i+1))
+	}
+	if _, _, err := ParsePassageQuery(strings.Join(many, " ")); err == nil {
+		t.Fatal("query with 33 distinct terms was accepted")
+	}
+
+	// Excerpt clipping stays on grapheme boundaries (never splits combining marks).
+	combining := "start " + strings.Repeat("e\u0301", 120) + " end"
+	got, ok := MatchPassage(combining, []string{"start", "end"})
+	if !ok || len(got.Excerpt) > passageExcerptLimit {
+		t.Fatalf("combining excerpt failed: %+v %v", got, ok)
+	}
+	if strings.HasSuffix(got.Excerpt, "e") {
+		t.Fatalf("excerpt split base letter from combining mark: %q", got.Excerpt[len(got.Excerpt)-10:])
+	}
+}

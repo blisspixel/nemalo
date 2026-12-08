@@ -60,7 +60,7 @@ func FuzzCatalogRecord(f *testing.F) {
 		if err != nil {
 			return
 		}
-		rec, err := parseCatalogRecord(fields)
+		rec, err := parseCatalogRecord(fields, true)
 		if err != nil {
 			return
 		}

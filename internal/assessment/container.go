@@ -275,7 +275,13 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 				c.Warnings = append(c.Warnings, "mp3_declared_frames_differ")
 			}
 			for _, g := range track.Gaps {
-				if strings.HasPrefix(g.Kind, "trailing_") {
+				if g.Kind == "trailing_truncated_frame" {
+					c.Warnings = append(c.Warnings, "mp3_truncated_frame")
+					break
+				}
+			}
+			for _, g := range track.Gaps {
+				if strings.HasPrefix(g.Kind, "trailing_") && g.Kind != "trailing_truncated_frame" {
 					facts.Notes = append(facts.Notes, "mp3_unindexed_trailing_region")
 					break
 				}

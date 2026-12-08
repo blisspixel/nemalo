@@ -195,8 +195,16 @@ func (p *metadataClient) getJSONOnce(ctx context.Context, endpoint string, targe
 	return false, nil
 }
 
+// maxRetryAfter bounds how far ahead a single Retry-After header may push the
+// shared per-provider pace slot, preserving legitimate multi-hour maintenance
+// windows while preventing a misbehaving server from wedging clients for days.
+const maxRetryAfter = 24 * time.Hour
+
 func (p *metadataClient) deferRetry(raw string, now time.Time) {
 	until := retryUntil(raw, now)
+	if limit := now.Add(maxRetryAfter); until.After(limit) {
+		until = limit
+	}
 	p.mu.Lock()
 	p.next = maxTime(p.next, until)
 	p.mu.Unlock()

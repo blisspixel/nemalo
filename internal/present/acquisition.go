@@ -99,7 +99,7 @@ func writeAlternatives(b *strings.Builder, r acquisition.Result) {
 		b.WriteString("Other files in the same item (source declarations, not verified):\n")
 		for _, a := range r.Alternatives {
 			if c := command("nemalo", "acquire", source, "--file", a.File, "--output", "NEW_DIRECTORY"); c != "" {
-				fmt.Fprintf(b, "  %s   (%s, %d bytes)\n", c, a.Format, a.Bytes)
+				fmt.Fprintf(b, "  %s   (%s, %d bytes)\n", c, Line(a.Format), a.Bytes)
 			}
 		}
 	}

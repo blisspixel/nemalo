@@ -40,7 +40,7 @@ func Doctor(d app.Doctor) string {
 			if !c.Available {
 				fmt.Fprintf(&b, "Scanner: %s is not installed. Scans are optional and recommended for a file you did not produce.\n", name)
 				if d.ScannerSetup != "" {
-					action = append(action, d.ScannerSetup)
+					action = append(action, Line(d.ScannerSetup))
 				}
 				continue
 			}
@@ -85,7 +85,7 @@ func Doctor(d app.Doctor) string {
 	field(&b, "Optional", strings.Join(optional, "; "))
 	field(&b, "Checksums", Line(d.ChecksumRecommendation))
 	for _, a := range action {
-		fmt.Fprintf(&b, "Next: %s\n", a)
+		fmt.Fprintf(&b, "Next: %s\n", Line(a))
 	}
 	b.WriteString("Tool availability is not scan evidence. The full report is nemalo doctor --json.\n")
 	return b.String()

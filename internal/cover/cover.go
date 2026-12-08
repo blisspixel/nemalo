@@ -164,18 +164,19 @@ func shrink(img image.Image, w, h int) *image.RGBA {
 					a := uint64(row[i+3])
 					sumA += a
 					if a == 255 {
-						sumR += uint64(srgbToLinear[row[i]])
-						sumG += uint64(srgbToLinear[row[i+1]])
-						sumB += uint64(srgbToLinear[row[i+2]])
+						sumR += uint64(srgbToLinear[row[i]]) * 255
+						sumG += uint64(srgbToLinear[row[i+1]]) * 255
+						sumB += uint64(srgbToLinear[row[i+2]]) * 255
 					} else if a > 0 {
-						// image.RGBA stores premultiplied sRGB; unpremultiply before
-						// linearizing and re-weight by alpha.
-						ur := min(255, int(uint64(row[i])*255/a))
-						ug := min(255, int(uint64(row[i+1])*255/a))
-						ub := min(255, int(uint64(row[i+2])*255/a))
-						sumR += uint64(srgbToLinear[ur]) * a / 255
-						sumG += uint64(srgbToLinear[ug]) * a / 255
-						sumB += uint64(srgbToLinear[ub]) * a / 255
+						// image.RGBA stores premultiplied sRGB; unpremultiply with
+						// rounding before linearizing and weight by alpha without
+						// per-pixel division truncation.
+						ur := min(255, int((uint64(row[i])*255+a/2)/a))
+						ug := min(255, int((uint64(row[i+1])*255+a/2)/a))
+						ub := min(255, int((uint64(row[i+2])*255+a/2)/a))
+						sumR += uint64(srgbToLinear[ur]) * a
+						sumG += uint64(srgbToLinear[ug]) * a
+						sumB += uint64(srgbToLinear[ub]) * a
 					}
 				}
 			}
@@ -186,23 +187,19 @@ func shrink(img image.Image, w, h int) *image.RGBA {
 				p[0], p[1], p[2], p[3] = 0, 0, 0, 0
 				continue
 			}
-			var rLin, gLin, bLin uint64
-			if avgA == 255 {
-				rLin = (sumR + n/2) / n
-				gLin = (sumG + n/2) / n
-				bLin = (sumB + n/2) / n
-				p[0] = linearToSRGB[min(4096, (rLin*4096+32767)/65535)]
-				p[1] = linearToSRGB[min(4096, (gLin*4096+32767)/65535)]
-				p[2] = linearToSRGB[min(4096, (bLin*4096+32767)/65535)]
-				p[3] = 255
-				continue
-			}
-			rLin = min(65535, (sumR*255+sumA/2)/sumA)
-			gLin = min(65535, (sumG*255+sumA/2)/sumA)
-			bLin = min(65535, (sumB*255+sumA/2)/sumA)
+			rLin := min(65535, (sumR+sumA/2)/sumA)
+			gLin := min(65535, (sumG+sumA/2)/sumA)
+			bLin := min(65535, (sumB+sumA/2)/sumA)
 			sr := uint64(linearToSRGB[min(4096, (rLin*4096+32767)/65535)])
 			sg := uint64(linearToSRGB[min(4096, (gLin*4096+32767)/65535)])
 			sb := uint64(linearToSRGB[min(4096, (bLin*4096+32767)/65535)])
+			if avgA == 255 {
+				p[0] = uint8(sr)
+				p[1] = uint8(sg)
+				p[2] = uint8(sb)
+				p[3] = 255
+				continue
+			}
 			p[0] = uint8((sr*avgA + 127) / 255)
 			p[1] = uint8((sg*avgA + 127) / 255)
 			p[2] = uint8((sb*avgA + 127) / 255)

@@ -287,7 +287,8 @@ func AcquireRecording(ctx context.Context, provider Provider, request RecordingR
 			if request.Progress != nil {
 				request.Progress("tracks", int64(start-len(group)+i), int64(len(plan)))
 			}
-			trackCtx, cancel := context.WithTimeout(ctx, transferBudget(*p.file.Bytes))
+			trackStarted := time.Now()
+			trackCtx, cancel := context.WithDeadline(ctx, trackStarted.Add(transferBudget(*p.file.Bytes)))
 			req := Request{SourceID: request.SourceID, File: p.file.Name, Output: filepath.Join(abs, p.packet), MaxBytes: *p.file.Bytes, NoScan: request.NoScan, OnDetection: request.OnDetection, Quarantine: request.Quarantine, Scanner: request.Scanner,
 				Recording: &p.position}
 			initial := Result{SchemaVersion: 1, Status: "not_started", Antivirus: "not_scanned", Durability: acquisitionDurability()}
@@ -299,7 +300,7 @@ func AcquireRecording(ctx context.Context, provider Provider, request RecordingR
 				packetRoot, err := safeio.OpenRootIn(root, p.packet)
 				if err != nil {
 					transferErr = err
-				} else if state, transferred, transferErr = resumeTransfer(trackCtx, ranged, packetRoot, req.Output, evaluation, p.file, req, initial); transferErr != nil {
+				} else if state, transferred, transferErr = resumeTransfer(trackCtx, trackStarted, ranged, packetRoot, req.Output, evaluation, p.file, req, initial); transferErr != nil {
 					_ = packetRoot.Close()
 				}
 			}
@@ -311,7 +312,7 @@ func AcquireRecording(ctx context.Context, provider Provider, request RecordingR
 					transferErr = err
 				} else {
 					result.Tracks[trackIndex[p.track.Position]].Packet, req.Output = name, filepath.Join(abs, name)
-					state, transferred, transferErr = transferPacket(trackCtx, provider, root, req.Output, evaluation, p.file, req, initial)
+					state, transferred, transferErr = transferPacket(trackCtx, trackStarted, provider, root, req.Output, evaluation, p.file, req, initial)
 				}
 			}
 			cancel()
@@ -329,9 +330,10 @@ func AcquireRecording(ctx context.Context, provider Provider, request RecordingR
 				if err != nil {
 					break
 				}
-				retryCtx, retryCancel := context.WithTimeout(ctx, transferBudget(*p.file.Bytes))
+				retryStarted := time.Now()
+				retryCtx, retryCancel := context.WithDeadline(ctx, retryStarted.Add(transferBudget(*p.file.Bytes)))
 				var next Result
-				state, next, transferErr = resumeTransfer(retryCtx, ranged, packetRoot, req.Output, evaluation, p.file, req, initial)
+				state, next, transferErr = resumeTransfer(retryCtx, retryStarted, ranged, packetRoot, req.Output, evaluation, p.file, req, initial)
 				retryCancel()
 				if transferErr != nil {
 					_ = packetRoot.Close()

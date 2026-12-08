@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -41,20 +43,83 @@ func GitHub(userAgent, token string) *Source {
 	if userAgent == "" {
 		userAgent = "nemalo (+https://github.com/blisspixel/nemalo)"
 	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.DialContext = gitHubPublicDial(net.DefaultResolver.LookupNetIP, (&net.Dialer{Timeout: 10 * time.Second}).DialContext)
 	return &Source{
 		API: "https://api.github.com", Download: "https://github.com", Repo: repo,
 		Token: token, UserAgent: userAgent,
-		Client: &http.Client{Timeout: 2 * time.Minute, CheckRedirect: AllowGitHubRedirect},
+		Client: &http.Client{Timeout: 2 * time.Minute, Transport: transport, CheckRedirect: AllowGitHubRedirect},
 	}
 }
 
-// AllowGitHubRedirect accepts HTTPS hops on GitHub's release hosts and drops
-// the API token when the hop leaves api.github.com.
+func gitHubPublicDial(lookup func(context.Context, string, string) ([]netip.Addr, error), dial func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		h, port, err := net.SplitHostPort(address)
+		if err != nil || !gitHubHost(h) || port != "443" {
+			return nil, errRedirect
+		}
+		ips, err := lookup(ctx, "ip", h)
+		if err != nil {
+			return nil, err
+		}
+		if len(ips) == 0 {
+			return nil, errors.New("release source has no addresses")
+		}
+		for _, ip := range ips {
+			if !isPublicIP(ip) {
+				return nil, errors.New("release source resolved to a non-public address")
+			}
+		}
+		var attempts error
+		for _, ip := range ips {
+			conn, err := dial(ctx, network, net.JoinHostPort(ip.String(), port))
+			if err == nil {
+				return conn, nil
+			}
+			attempts = errors.Join(attempts, err)
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		return nil, attempts
+	}
+}
+
+var nonglobalRelease = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("2001::/23"), netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("3fff::/20"),
+}
+
+func isPublicIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.Zone() != "" {
+		return false
+	}
+	if ip.Is6() && !netip.MustParsePrefix("2000::/3").Contains(ip) {
+		return false
+	}
+	for _, prefix := range nonglobalRelease {
+		if prefix.Contains(ip) {
+			return false
+		}
+	}
+	return true
+}
+
+// AllowGitHubRedirect accepts HTTPS hops on GitHub's release hosts (default
+// port, no userinfo or fragment) and drops the API token when the hop leaves
+// api.github.com.
 func AllowGitHubRedirect(req *http.Request, via []*http.Request) error {
-	if len(via) >= 5 || req == nil || req.URL == nil || req.URL.Scheme != "https" || req.URL.User != nil || !gitHubHost(req.URL.Hostname()) {
+	if len(via) >= 5 || req == nil || req.URL == nil || req.URL.Scheme != "https" || req.URL.User != nil || req.URL.Port() != "" || req.URL.Fragment != "" || !gitHubHost(req.URL.Host) {
 		return errRedirect
 	}
-	if req.URL.Hostname() != "api.github.com" {
+	if req.URL.Host != "api.github.com" {
 		req.Header.Del("Authorization")
 	}
 	return nil
@@ -73,7 +138,7 @@ func (s *Source) authorize(req *http.Request) {
 	if s.UserAgent != "" {
 		req.Header.Set("User-Agent", s.UserAgent)
 	}
-	if s.Token != "" && req.URL != nil && req.URL.Hostname() == "api.github.com" {
+	if s.Token != "" && req.URL != nil && req.URL.Scheme == "https" && req.URL.Host == "api.github.com" {
 		req.Header.Set("Authorization", "Bearer "+s.Token)
 	}
 }

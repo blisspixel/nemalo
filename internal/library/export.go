@@ -60,8 +60,11 @@ func Export(ctx context.Context, request ExportRequest) (ExportResult, error) {
 	if err != nil {
 		return ExportResult{}, err
 	}
-	if safeio.Contains(filepath.Join(root, ".nemalo"), shown) {
+	if safeio.Contains(filepath.Join(root, ".nemalo"), shown) || safeio.HasElement(shown, ".nemalo") {
 		return ExportResult{}, errors.New("export destination must be outside .nemalo")
+	}
+	if safeio.Contains(filepath.Join(root, "assets"), shown) || safeio.Contains(filepath.Join(root, "cleanup"), shown) {
+		return ExportResult{}, errors.New("export destination must be outside library assets and cleanup directories")
 	}
 	h, libraryID, err := currentHolding(ctx, root, request.AssetID)
 	if err != nil {
@@ -87,6 +90,14 @@ func Export(ctx context.Context, request ExportRequest) (ExportResult, error) {
 		return ExportResult{}, fmt.Errorf("export destination: %w", err)
 	}
 	defer dest.Close()
+	if resolvedDest, err := safeio.ResolveExistingPath(shown); err == nil {
+		if safeio.Contains(filepath.Join(root, ".nemalo"), resolvedDest) || safeio.HasElement(resolvedDest, ".nemalo") {
+			return ExportResult{}, errors.New("export destination must be outside .nemalo")
+		}
+		if safeio.Contains(filepath.Join(root, "assets"), resolvedDest) || safeio.Contains(filepath.Join(root, "cleanup"), resolvedDest) {
+			return ExportResult{}, errors.New("export destination must be outside library assets and cleanup directories")
+		}
+	}
 	stem := exportStem(r.Title, h.SHA256)
 	for n := 1; n <= 20; n++ {
 		name := stem + "." + h.Format
@@ -215,7 +226,10 @@ func copyHolding(ctx context.Context, root string, h Holding, dest *os.Root, nam
 		return errors.Join(err, errors.New("stored bytes do not match the holding; nothing was exported; run library audit"))
 	}
 	if readOnly {
-		return dest.Chmod(name, 0o444)
+		if err := dest.Chmod(name, 0o444); err != nil {
+			_ = dest.Remove(name)
+			return err
+		}
 	}
 	return nil
 }
@@ -248,6 +262,9 @@ func reuseReadOnly(ctx context.Context, dest *os.Root, name string, h Holding) (
 	info, err := dest.Lstat(name)
 	if err != nil {
 		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		return false, nil
 	}
 	if info.Mode().Perm()&0o222 == 0 {
 		return true, nil

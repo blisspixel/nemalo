@@ -400,7 +400,12 @@ func probeMP4Tables(ctx context.Context, r interface {
 	sort.Slice(extents, func(i, j int) bool { return extents[i].offset < extents[j].offset })
 	var covered int64
 	var end int64 = -1
-	for _, e := range extents {
+	for idx, e := range extents {
+		if idx%65536 == 0 {
+			if err := ctx.Err(); err != nil {
+				return m, err
+			}
+		}
 		// An empty chunk is still placed: its offset must lie in the file
 		// and in media data.
 		if e.offset < 0 || e.offset > size || e.size > size-e.offset {
@@ -596,8 +601,8 @@ func (p *mp4Parser) track(data []byte, t *mp4Track) error {
 
 func (p *mp4Parser) sampleTable(data []byte, t *mp4Track) error {
 	return p.walk(data, 5, func(typ string, body []byte) error {
-		if len(body) < 8 && typ != "stsd" {
-			if typ == "stts" || typ == "stsc" || typ == "stsz" || typ == "stco" || typ == "co64" || typ == "stz2" {
+		if len(body) < 8 {
+			if typ == "stsd" || typ == "stts" || typ == "stsc" || typ == "stsz" || typ == "stco" || typ == "co64" || typ == "stz2" {
 				return errMP4Table
 			}
 			return nil
@@ -605,26 +610,28 @@ func (p *mp4Parser) sampleTable(data []byte, t *mp4Track) error {
 		switch typ {
 		case "stsd":
 			n := be32(body[4:])
-			if len(body) < 8 || n == 0 || n > maxEntries || t.haveTables&16 != 0 {
+			if n == 0 || n > maxEntries || t.haveTables&16 != 0 {
 				return errMP4Table
 			}
 			t.stsdVersion, t.entries, t.descriptions = body[0], int(n), body[8:]
 			t.haveTables |= 16
 		case "stts":
-			n := int(be32(body[4:]))
-			if n > maxSamples || len(body) < 8+8*n || t.haveTables&1 != 0 {
+			rawN := be32(body[4:])
+			if rawN > maxSamples || uint64(len(body)-8) < 8*uint64(rawN) || t.haveTables&1 != 0 {
 				return errMP4Table
 			}
+			n := int(rawN)
 			t.stts = make([][2]uint32, n)
 			for i := range n {
 				t.stts[i] = [2]uint32{be32(body[8+8*i:]), be32(body[12+8*i:])}
 			}
 			t.haveTables |= 1
 		case "stsc":
-			n := int(be32(body[4:]))
-			if n > maxChunks || len(body) < 8+12*n || t.haveTables&2 != 0 {
+			rawN := be32(body[4:])
+			if rawN > maxChunks || uint64(len(body)-8) < 12*uint64(rawN) || t.haveTables&2 != 0 {
 				return errMP4Table
 			}
+			n := int(rawN)
 			t.stsc = make([][3]uint32, n)
 			for i := range n {
 				t.stsc[i] = [3]uint32{be32(body[8+12*i:]), be32(body[12+12*i:]), be32(body[16+12*i:])}
@@ -637,13 +644,14 @@ func (p *mp4Parser) sampleTable(data []byte, t *mp4Track) error {
 				return errMP4Table
 			}
 			t.constSize = be32(body[4:])
-			n := int(be32(body[8:]))
-			if n > maxSamples {
+			rawN := be32(body[8:])
+			if rawN > maxSamples {
 				return ErrBudget
 			}
+			n := int(rawN)
 			t.count = n
 			if t.constSize == 0 {
-				if len(body) < 12+4*n {
+				if uint64(len(body)-12) < 4*uint64(rawN) {
 					return errMP4Table
 				}
 				t.sizes = make([]uint32, n)
@@ -656,11 +664,12 @@ func (p *mp4Parser) sampleTable(data []byte, t *mp4Track) error {
 			if len(body) < 12 || t.haveTables&4 != 0 {
 				return errMP4Table
 			}
-			field, n := int(body[7]), int(be32(body[8:]))
-			if n > maxSamples {
+			field, rawN := int(body[7]), be32(body[8:])
+			if rawN > maxSamples {
 				return ErrBudget
 			}
-			if (field != 4 && field != 8 && field != 16) || len(body) < 12+(n*field+7)/8 {
+			n := int(rawN)
+			if (field != 4 && field != 8 && field != 16) || uint64(len(body)-12) < (uint64(rawN)*uint64(field)+7)/8 {
 				return errMP4Table
 			}
 			t.count, t.sizes = n, make([]uint32, n)
@@ -680,14 +689,15 @@ func (p *mp4Parser) sampleTable(data []byte, t *mp4Track) error {
 			}
 			t.haveTables |= 4
 		case "stco", "co64":
-			n := int(be32(body[4:]))
-			width := 4
+			rawN := be32(body[4:])
+			width := uint64(4)
 			if typ == "co64" {
 				width = 8
 			}
-			if n > maxChunks || len(body) < 8+width*n || t.haveTables&8 != 0 {
+			if rawN > maxChunks || uint64(len(body)-8) < width*uint64(rawN) || t.haveTables&8 != 0 {
 				return errMP4Table
 			}
+			n := int(rawN)
 			t.offsets = make([]int64, n)
 			for i := range n {
 				if width == 4 {
@@ -929,15 +939,24 @@ func (t *mp4Track) layout(ctx context.Context, samples bool) ([]mp4Location, []m
 			return nil, nil, errMP4Table
 		}
 		offset, size := t.offsets[c], int64(0)
-		for k := range per {
-			n := int64(t.constSize)
-			if t.sizes != nil {
-				n = int64(t.sizes[s+k])
+		if !samples && t.sizes == nil {
+			size = int64(per) * int64(t.constSize)
+		} else {
+			for k := range per {
+				if (s+k)%65536 == 0 {
+					if err := ctx.Err(); err != nil {
+						return nil, nil, err
+					}
+				}
+				n := int64(t.constSize)
+				if t.sizes != nil {
+					n = int64(t.sizes[s+k])
+				}
+				if samples {
+					each = append(each, mp4Location{offset + size, n})
+				}
+				size += n
 			}
-			if samples {
-				each = append(each, mp4Location{offset + size, n})
-			}
-			size += n
 		}
 		chunks = append(chunks, mp4Location{offset, size})
 		s += per
@@ -1160,12 +1179,15 @@ func toMs(units uint64, scale uint32) int64 {
 }
 
 func locationInside(regions []Region, e mp4Location) bool {
-	for _, r := range regions {
-		if e.offset >= r.Start && e.offset <= r.End && e.size <= r.End-e.offset {
-			return true
-		}
+	// Regions are top-level mdat boxes collected in ascending file order.
+	i := sort.Search(len(regions), func(i int) bool {
+		return regions[i].End >= e.offset
+	})
+	if i >= len(regions) {
+		return false
 	}
-	return false
+	r := regions[i]
+	return e.offset >= r.Start && e.offset <= r.End && e.size <= r.End-e.offset
 }
 
 func printableType(t string) bool {

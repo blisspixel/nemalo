@@ -565,7 +565,7 @@ func Purge(r library.PurgeResult) string {
 	}
 	notes(&b, "Limitation", r.Limitations)
 	if !r.Applied && r.Digest != "" {
-		fmt.Fprintf(&b, "Plan: %s\n", r.Digest)
+		fmt.Fprintf(&b, "Plan: %s\n", Line(r.Digest))
 		if r.Purge > 0 {
 			if c := command("nemalo", "library", "purge", r.Library, "--cleanup", r.CleanupID, "--apply", "--plan", r.Digest); c != "" {
 				b.WriteString("Preview only. Nothing was removed.\nNext: " + c + "\n")
@@ -615,6 +615,11 @@ func LibraryCheck(r library.LibraryCheck) string {
 			fmt.Fprintf(&b, "Issue, %s: %s: %s\n", words(i.Kind), Line(i.Path), words(i.Detail))
 		} else {
 			fmt.Fprintf(&b, "Issue, %s: %s\n", words(i.Kind), words(i.Detail))
+		}
+	}
+	if r.ResumeAfter != "" {
+		if c := command("nemalo", "library", "check", r.Library, "--after", r.ResumeAfter); c != "" {
+			fmt.Fprintf(&b, "Next: %s\n", c)
 		}
 	}
 	for _, n := range r.Next {
@@ -736,7 +741,10 @@ func CollectionAcquire(r app.CollectionAcquireResult) string {
 	case !r.Applied:
 		b.WriteString("Every item is held. Nothing to acquire.\n")
 	case r.Complete:
-		fmt.Fprintf(&b, "Transferred: %d bytes\nNext: nemalo library ingest %s %s --apply\n", r.Transferred, Line(r.Status.Library), Line(r.Intake))
+		fmt.Fprintf(&b, "Transferred: %d bytes\n", r.Transferred)
+		if c := command("nemalo", "library", "ingest", r.Status.Library, r.Intake, "--apply"); c != "" {
+			fmt.Fprintf(&b, "Next: %s\n", c)
+		}
 	default:
 		fmt.Fprintf(&b, "Transferred: %d bytes\nSome items did not complete; they are kept for review. Run the same command again to resume interrupted ones.\n", r.Transferred)
 	}

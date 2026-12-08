@@ -29,7 +29,7 @@ func Passages(r app.PassageResult) string {
 	for i, h := range r.Hits {
 		fmt.Fprintf(&b, "Hit %d: %s\n", i+1, firstNonEmpty(Line(h.Title), Line(h.AssetID)))
 		field(&b, "  Asset", Line(h.AssetID))
-		field(&b, "  Format", h.Format)
+		field(&b, "  Format", Line(h.Format))
 		field(&b, "  Representation", Line(h.Representation))
 		where := fmt.Sprintf("unit %d", h.Unit)
 		if h.Representation == "pdf-text/1" {
@@ -53,7 +53,7 @@ func Passages(r app.PassageResult) string {
 				name = "not held"
 			}
 			if c.Format != "" {
-				name += " " + c.Format
+				name += " " + Line(c.Format)
 			}
 			line := words(c.Outcome)
 			if c.Detail != "" {
@@ -64,7 +64,11 @@ func Passages(r app.PassageResult) string {
 	}
 	notes(&b, "Limitation", r.Limitations)
 	if r.Continuation != "" {
-		fmt.Fprintf(&b, "Continue with: --cursor %s\n", r.Continuation)
+		if c := command("nemalo", "content", "search", "--library", r.Library, "--query", r.Query, "--cursor", r.Continuation); c != "" {
+			fmt.Fprintf(&b, "Continue with: %s\n", c)
+		} else {
+			fmt.Fprintf(&b, "Continue with: --cursor %s\n", Line(r.Continuation))
+		}
 	}
 	return b.String()
 }

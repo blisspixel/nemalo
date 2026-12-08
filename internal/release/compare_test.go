@@ -77,4 +77,13 @@ func TestCompareStrictSemVerChainAndRejectsMalformedTags(t *testing.T) {
 			t.Errorf("Compare accepted invalid tag %q as second arg", bad)
 		}
 	}
+	// SemVer 2.0.0 permits hyphens inside prerelease identifiers (1.0.0-alpha-1, 1.0.0-0-1).
+	for _, valid := range []string{"1.0.0-alpha-1", "1.0.0-0-1", "v1.2.3-rc-1.2-a"} {
+		if !Valid(valid) {
+			t.Errorf("Valid rejected SemVer hyphenated prerelease %q", valid)
+		}
+		if c, err := Compare("2.0.0", valid); err != nil || c <= 0 {
+			t.Errorf("Compare(2.0.0, %q) = %d, %v", valid, c, err)
+		}
+	}
 }

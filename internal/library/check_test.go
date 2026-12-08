@@ -174,3 +174,36 @@ func TestCheckLibraryReadOnlyContinuationAcrossByteBudget(t *testing.T) {
 		t.Fatal("unknown --after accepted")
 	}
 }
+
+func TestCheckLibraryHeldCleanupBudgetExhaustionSetsUnverified(t *testing.T) {
+	ctx := context.Background()
+	root, folder := cleanupFixture(t)
+	plan, err := Cleanup(ctx, CleanupRequest{Library: root, Folder: folder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Cleanup(ctx, CleanupRequest{Library: root, Folder: folder, Apply: plan.Digest}); err != nil {
+		t.Fatal(err)
+	}
+	// Budget large enough for managed holdings, too small for all 5 held cleanup files.
+	full, err := CheckLibrary(ctx, root)
+	if err != nil || !full.Healthy || full.HeldFiles != 5 || full.HeldBytes < 1 {
+		t.Fatalf("baseline check: %+v %v", full, err)
+	}
+	page, err := FindManaged(ctx, root, "", "all", "all", 100, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var managedBytes int64
+	for _, h := range page.Holdings {
+		managedBytes += h.Bytes
+	}
+	prev := checkByteBudget
+	checkByteBudget = managedBytes + full.HeldBytes - 1
+	t.Cleanup(func() { checkByteBudget = prev })
+
+	r, err := CheckLibrary(ctx, root)
+	if err == nil || r.Healthy || r.Unverified < 1 || r.ResumeAfter == "" {
+		t.Fatalf("held budget exhaustion did not mark unverified/resume: %+v %v", r, err)
+	}
+}

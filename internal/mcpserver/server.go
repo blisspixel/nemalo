@@ -739,7 +739,7 @@ func newScope(dirs []string) (scope, error) {
 			return s, fmt.Errorf("scope %q must be an absolute directory", d)
 		}
 		clean := filepath.Clean(d)
-		resolved, err := filepath.EvalSymlinks(clean)
+		resolved, err := safeio.ResolveExistingPath(clean)
 		if err != nil {
 			return s, fmt.Errorf("scope %q: %w", d, err)
 		}
@@ -776,7 +776,7 @@ func (s scope) path(p string) (string, error) {
 	if !within(s.lexical, clean) && !within(s.roots, clean) {
 		return "", refused
 	}
-	resolved, err := filepath.EvalSymlinks(clean)
+	resolved, err := safeio.ResolveExistingPath(clean)
 	if err != nil || !containsRoot(s.roots, resolved) {
 		return "", refused
 	}
@@ -785,7 +785,7 @@ func (s scope) path(p string) (string, error) {
 
 func containsRoot(roots []string, p string) bool {
 	for _, root := range roots {
-		if safeio.Contains(root, p) {
+		if safeio.WithinResolved(root, p) {
 			return true
 		}
 	}
