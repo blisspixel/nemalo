@@ -330,6 +330,15 @@ CI and updated documentation before moving to the next:
     `golang.org/x/text` to v0.45.0, and `golang.org/x/vuln` to v1.11.0; and
     record the amendment in
     [decision 0112](docs/decisions/0112-current-runner-and-module-pins.md).
+11. **Wave 11 (done in source: passage search grapheme-span window contract):**
+    Resolve [issue 121](https://github.com/blisspixel/nemalo/issues/121) by
+    unifying single-term and multi-term `MatchPassage` ranking on the shortest
+    covering window in extended grapheme clusters (earliest on ties) while
+    preserving exact original UTF-8 byte offsets and excerpt bytes, adding a
+    brute-force Unicode reference test and same-surface CLI/TUI/no-hit tests,
+    and amending
+    [decision 0114](docs/decisions/0114-library-passage-search.md) and
+    [CONTENT-ACCESS.md](docs/CONTENT-ACCESS.md).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

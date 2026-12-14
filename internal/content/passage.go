@@ -154,8 +154,11 @@ func isUnspacedScript(r rune) bool {
 // NFC-normalized extended grapheme clusters using Unicode simple case fold.
 // Spaced scripts require whole-word boundaries; unspaced scripts (Han, Kana,
 // Thai, Lao, Khmer, Myanmar) allow matches at grapheme boundaries without
-// requiring spaces. When multiple terms match, Start and End select the
-// shortest covering window in original UTF-8 bytes (earliest on ties).
+// requiring spaces. Start and End select the shortest covering window in
+// extended grapheme clusters (earliest on ties), returning the exact winning
+// original UTF-8 byte offsets and original excerpt bytes. Because every match
+// of a single term spans the same number of grapheme clusters, the single-term
+// fast path matches the general multi-term objective.
 func MatchPassage(text string, terms []string) (PassageSpan, bool) {
 	if text == "" || len(terms) == 0 || len(terms) > maxPassageTerms || !utf8.ValidString(text) {
 		return PassageSpan{}, false
@@ -191,14 +194,15 @@ func MatchPassage(text string, terms []string) (PassageSpan, bool) {
 		return PassageSpan{}, false
 	}
 
-	// Sweep ending cluster index e monotonically. For any fixed window end E =
-	// clusters[e].origEnd, maximizing min_t start_t over occurrences ending at
-	// or before E is achieved by taking each term's most recent occurrence
-	// ending at or before E. This finds the exact shortest covering window
-	// (earliest on ties) in O(len(terms)) extra memory without sorting.
+	// Sweep ending cluster index e monotonically. For any fixed window end e+1
+	// in grapheme cluster coordinates, minimizing (e+1) - min_t startIdx_t over
+	// occurrences ending at or before e is achieved by taking each term's most
+	// recent occurrence ending at or before e. Updating only on a strict span
+	// improvement finds the exact shortest covering window in extended grapheme
+	// clusters (earliest on ties) in O(len(terms)) extra memory without sorting,
+	// while returning the winning window's original UTF-8 byte offsets.
 	seen := make([]bool, len(terms))
 	lastStartIdx := make([]int, len(terms))
-	lastStartByte := make([]int, len(terms))
 	covered := 0
 	bestStart, bestEnd := 0, 0
 	bestStartIdx, bestEndIdx := 0, 0
@@ -225,24 +229,21 @@ func MatchPassage(text string, terms []string) (PassageSpan, bool) {
 				covered++
 			}
 			lastStartIdx[ti] = i
-			lastStartByte[ti] = clusters[i].origStart
 			updated = true
 		}
 		if !updated || covered < len(terms) {
 			continue
 		}
 		winStartIdx := lastStartIdx[0]
-		winStart := lastStartByte[0]
 		for ti := 1; ti < len(terms); ti++ {
-			if lastStartByte[ti] < winStart {
-				winStart = lastStartByte[ti]
+			if lastStartIdx[ti] < winStartIdx {
 				winStartIdx = lastStartIdx[ti]
 			}
 		}
-		winEnd := clusters[e].origEnd
-		if !haveBest || (winEnd-winStart) < (bestEnd-bestStart) {
-			bestStart, bestEnd = winStart, winEnd
+		winSpan := (e + 1) - winStartIdx
+		if !haveBest || winSpan < (bestEndIdx-bestStartIdx) {
 			bestStartIdx, bestEndIdx = winStartIdx, e+1
+			bestStart, bestEnd = clusters[winStartIdx].origStart, clusters[e].origEnd
 			haveBest = true
 		}
 	}
