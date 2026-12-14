@@ -78,15 +78,17 @@ Downloaded content, validation libraries, personal metadata, and scanner logs mu
 never enter release assets or Git.
 
 After its existing executable smoke, each native CI job also runs
-`go run ./cmd/nativecheck --terminal` against that exact clean cgo-free
-executable and commit. The harness exercises 39 CLI lifecycle cases in a new
-outside-checkout workspace: previews and changed-plan refusals, import/source
-preservation, content and evidence, explicit bookmarks, export, ZIP ingest,
-integrity, cleanup, conflicting raw restore and fresh purge. It then runs 55
-current-screen observations in real PTY or ConPTY sessions
+`go run ./cmd/nativecheck --terminal --cross-edition` against that exact clean
+cgo-free executable and commit. The harness exercises 39 CLI lifecycle cases in
+a new outside-checkout workspace: previews and changed-plan refusals,
+import/source preservation, content and evidence, explicit bookmarks, export,
+ZIP ingest, integrity, cleanup, conflicting raw restore and fresh purge. It
+then runs 55 current-screen observations in real PTY or ConPTY sessions
 ([decision 0092](decisions/0092-native-terminal-acceptance.md),
-[0094](decisions/0094-terminal-keyboard-and-cursor-access.md)). These cases
-disable external tool discovery and keep unscanned holdings in review.
+[0094](decisions/0094-terminal-keyboard-and-cursor-access.md)) and 17 CLI + 9
+stdio MCP cross-edition citation replay cases over an original repeated-headings
+EPUB and a nearby translated edition. These cases disable external tool
+discovery and keep unscanned holdings in review.
 Installed ClamAV or Defender, 7-Zip and FFmpeg are exercised only by the
 dispatched `installed-tools.yml` workflow
 ([decision 0093](decisions/0093-native-installed-tool-acceptance.md)); dispatch

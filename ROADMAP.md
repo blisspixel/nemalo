@@ -339,6 +339,16 @@ CI and updated documentation before moving to the next:
     and amending
     [decision 0114](docs/decisions/0114-library-passage-search.md) and
     [CONTENT-ACCESS.md](docs/CONTENT-ACCESS.md).
+12. **Wave 12 (done in source: cross-edition citation replay proof):**
+    Exercise [issue 63](https://github.com/blisspixel/nemalo/issues/63)'s
+    cross-edition citation replay requirement across shared service, CLI, MCP,
+    and clean native executable CLI + stdio MCP checks
+    (`nativecheck --cross-edition`, enabled on all six native CI targets): an
+    original EPUB with repeated chapter headings and a nearby translated
+    edition reopen exact bound content, refuse wrong-edition references,
+    wrong-edition cursors, and changed holding/metadata with zero leaked
+    quotation/range/continuation, and issue new immutable identities for fresh
+    citations.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
