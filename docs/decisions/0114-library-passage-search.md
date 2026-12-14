@@ -70,3 +70,31 @@ reader without a bookmark file, and an MCP result equal to the service.
 A missing collection path and a path outside the MCP scopes fail the same
 way. Hosted CI is the closeout gate and is cited on the issue when it has
 actually run.
+
+## Amendment, 2026-12-14: shortest grapheme-cluster covering window (issue 121)
+
+The paragraph above stating that the hit span covers the first occurrence of
+each term, and Wave 3's intermediate original-byte covering window, are
+superseded by one unified objective for both single-term and multi-term
+queries:
+
+- Matching operates on NFC-normalized extended grapheme clusters (UAX #15 and
+  UAX #29) with Unicode simple case fold and canonical equivalence (including
+  single-case precomposed characters), whole-word boundaries for spaced
+  scripts, and grapheme boundaries for unspaced scripts (Han, Hiragana,
+  Katakana, Thai, Lao, Khmer, and Myanmar).
+- `Start` and `End` select the **shortest covering window in extended grapheme
+  clusters, earliest on ties**, while returning the exact winning original
+  UTF-8 byte offsets and exact original excerpt bytes (up to the 240-byte
+  grapheme-aligned excerpt budget).
+- Because every match of a single term spans the same number of grapheme
+  clusters, the single-term fast path (earliest normalized match) and the
+  multi-term sweep implement the exact same objective, and canonically equal
+  decomposed (NFD) versus precomposed (NFC) text selects the same occurrence
+  rather than flipping by UTF-8 byte length.
+
+Persisted formats and schema version 1 (`PassageResult`, `PassageHit`, and the
+search continuation token) are unchanged. Verification adds explicit single-term
+and two-term canonical witnesses, a brute-force reference enumerator over tiny
+Unicode strings (spaced and unspaced scripts, ties, and no-hit controls), and
+same-surface CLI and TUI checks.

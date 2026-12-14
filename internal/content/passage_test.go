@@ -228,3 +228,199 @@ func TestPassageSearchWave6Regressions(t *testing.T) {
 		t.Fatalf("single-case precomposed H+line-below missed: %+v %v", got, ok)
 	}
 }
+
+func TestMatchPassageGraphemeSpanContractAndCanonicalInvariance(t *testing.T) {
+	// Issue 121 single-term witness: NFD e+U+0301 [0,3) and NFC é [4,6) both
+	// span one grapheme cluster, so earliest-on-tie selects [0,3) with original
+	// bytes preserved.
+	single := "e\u0301 \u00e9"
+	got, ok := MatchPassage(single, []string{"\u00e9"})
+	if !ok || got.Start != 0 || got.End != 3 || single[got.Start:got.End] != "e\u0301" || got.Excerpt != single {
+		t.Fatalf("single-term witness = %+v, %v; want [0,3)", got, ok)
+	}
+	reversed := "\u00e9 e\u0301"
+	got, ok = MatchPassage(reversed, []string{"e\u0301"})
+	if !ok || got.Start != 0 || got.End != 2 || reversed[got.Start:got.End] != "\u00e9" || got.Excerpt != reversed {
+		t.Fatalf("reversed single-term witness = %+v, %v; want [0,2)", got, ok)
+	}
+
+	// Issue 121 two-term witness: visibly identical text must select the same
+	// occurrence whether the first accent is decomposed (NFD) or precomposed (NFC).
+	nfdFirst := "e\u0301 x ...... \u00e9 x"
+	gotNFD, ok := MatchPassage(nfdFirst, []string{"\u00e9", "x"})
+	if !ok || gotNFD.Start != 0 || gotNFD.End != 5 || nfdFirst[gotNFD.Start:gotNFD.End] != "e\u0301 x" || gotNFD.Excerpt != nfdFirst {
+		t.Fatalf("two-term NFD witness = %+v, %v; want [0,5)", gotNFD, ok)
+	}
+	nfcFirst := "\u00e9 x ...... \u00e9 x"
+	gotNFC, ok := MatchPassage(nfcFirst, []string{"\u00e9", "x"})
+	if !ok || gotNFC.Start != 0 || gotNFC.End != 4 || nfcFirst[gotNFC.Start:gotNFC.End] != "\u00e9 x" || gotNFC.Excerpt != nfcFirst {
+		t.Fatalf("two-term NFC witness = %+v, %v; want [0,4)", gotNFC, ok)
+	}
+
+	// Grapheme span dominates UTF-8 byte length: "x ab y" is 6 bytes / 6 graphemes,
+	// whereas "x e\u0301 y" is 7 bytes / 5 graphemes, so the shorter grapheme span wins.
+	graphemeBeatsBytes := "x ab y ...... x e\u0301 y"
+	got, ok = MatchPassage(graphemeBeatsBytes, []string{"x", "y"})
+	wantStart := strings.LastIndex(graphemeBeatsBytes, "x")
+	if !ok || got.Start != wantStart || got.End != len(graphemeBeatsBytes) || graphemeBeatsBytes[got.Start:got.End] != "x e\u0301 y" {
+		t.Fatalf("grapheme-over-byte witness = %+v, %v; want [%d,%d)", got, ok, wantStart, len(graphemeBeatsBytes))
+	}
+
+	// Explicit no-hit controls.
+	for _, tc := range []struct {
+		text  string
+		terms []string
+	}{
+		{nfdFirst, []string{"e", "x"}},
+		{nfdFirst, []string{"\u00e9", "y"}},
+		{single, []string{"e"}},
+		{"", []string{"\u00e9"}},
+		{single, nil},
+	} {
+		if span, matched := MatchPassage(tc.text, tc.terms); matched {
+			t.Fatalf("unexpected hit for MatchPassage(%q, %q) = %+v", tc.text, tc.terms, span)
+		}
+	}
+}
+
+func bruteMatchPassageGraphemeSpan(text string, terms []string) (int, int, bool) {
+	if text == "" || len(terms) == 0 || len(terms) > maxPassageTerms || !utf8.ValidString(text) {
+		return 0, 0, false
+	}
+	clusters := splitClusters(text)
+	if len(clusters) == 0 {
+		return 0, 0, false
+	}
+	type occ struct{ start, end int }
+	all := make([][]occ, len(terms))
+	for ti, term := range terms {
+		tc := splitClusters(term)
+		if len(tc) == 0 {
+			return 0, 0, false
+		}
+		for i := 0; i+len(tc) <= len(clusters); i++ {
+			if leftBoundaryOK(clusters, i, tc[0]) && matchClusters(clusters[i:i+len(tc)], tc) && rightBoundaryOK(clusters, i+len(tc), tc[len(tc)-1]) {
+				all[ti] = append(all[ti], occ{start: i, end: i + len(tc)})
+			}
+		}
+		if len(all[ti]) == 0 {
+			return 0, 0, false
+		}
+	}
+	haveBest := false
+	bestStart, bestEnd := 0, 0
+	var search func(ti, curStart, curEnd int)
+	search = func(ti, curStart, curEnd int) {
+		if ti == len(all) {
+			span := curEnd - curStart
+			bestSpan := bestEnd - bestStart
+			if !haveBest || span < bestSpan || (span == bestSpan && curStart < bestStart) {
+				bestStart, bestEnd = curStart, curEnd
+				haveBest = true
+			}
+			return
+		}
+		for _, o := range all[ti] {
+			s, e := o.start, o.end
+			if ti > 0 {
+				if curStart < s {
+					s = curStart
+				}
+				if curEnd > e {
+					e = curEnd
+				}
+			}
+			search(ti+1, s, e)
+		}
+	}
+	search(0, 0, 0)
+	if !haveBest {
+		return 0, 0, false
+	}
+	return clusters[bestStart].origStart, clusters[bestEnd-1].origEnd, true
+}
+
+func TestMatchPassageMatchesBruteForceReferenceOverTinyUnicodeStrings(t *testing.T) {
+	check := func(text string, terms []string) {
+		t.Helper()
+		wantStart, wantEnd, wantOK := bruteMatchPassageGraphemeSpan(text, terms)
+		got, gotOK := MatchPassage(text, terms)
+		if gotOK != wantOK {
+			t.Fatalf("MatchPassage(%q, %q) ok=%v, want %v (got=%+v)", text, terms, gotOK, wantOK, got)
+		}
+		if !wantOK {
+			return
+		}
+		if got.Start != wantStart || got.End != wantEnd {
+			t.Fatalf("MatchPassage(%q, %q) = [%d,%d) (%q), want [%d,%d) (%q)", text, terms, got.Start, got.End, text[got.Start:got.End], wantStart, wantEnd, text[wantStart:wantEnd])
+		}
+		if got.Excerpt != text[got.ExcerptStart:got.ExcerptEnd] || len(got.Excerpt) > passageExcerptLimit || !utf8.ValidString(got.Excerpt) {
+			t.Fatalf("MatchPassage(%q, %q) invalid excerpt %+v", text, terms, got)
+		}
+		if got.ExcerptStart > got.Start || (got.End-got.Start <= passageExcerptLimit && got.ExcerptEnd < got.End) {
+			t.Fatalf("MatchPassage(%q, %q) excerpt missed span %+v", text, terms, got)
+		}
+	}
+
+	// Exhaustive spaced-script Unicode token strings (length 1..4) covering
+	// NFD vs NFC accents, single-case precomposed folds, multi-cluster tokens,
+	// ties, and no-hit controls.
+	spacedTokens := []string{"e\u0301", "\u00e9", "x", "ab", "T\u0308", "\u1e97"}
+	spacedQueries := [][]string{
+		{"\u00e9"},
+		{"e\u0301"},
+		{"\u00e9", "x"},
+		{"x", "e\u0301"},
+		{"\u00e9", "ab"},
+		{"\u00e9", "x", "\u1e97"},
+		{"T\u0308", "x"},
+		{"e", "x"}, // no-hit control: missing accent
+	}
+	for length := 1; length <= 4; length++ {
+		parts := make([]string, length)
+		var buildSpaced func(depth int)
+		buildSpaced = func(depth int) {
+			if depth == length {
+				text := strings.Join(parts, " ")
+				for _, q := range spacedQueries {
+					check(text, q)
+				}
+				return
+			}
+			for _, tok := range spacedTokens {
+				parts[depth] = tok
+				buildSpaced(depth + 1)
+			}
+		}
+		buildSpaced(0)
+	}
+
+	// Exhaustive unspaced-script strings (length 1..5) including overlapping
+	// terms, mixed Latin/CJK boundaries, and no-hit controls.
+	unspacedTokens := []string{"東", "京", "a", " "}
+	unspacedQueries := [][]string{
+		{"東"},
+		{"東京"},
+		{"東", "京"},
+		{"東", "東京"},
+		{"京", "東京"},
+		{"東", "a"},
+		{"東", "京", "a"},
+		{"西"}, // no-hit control
+	}
+	var buildUnspaced func(depth, target int, sb string)
+	buildUnspaced = func(depth, target int, sb string) {
+		if depth == target {
+			for _, q := range unspacedQueries {
+				check(sb, q)
+			}
+			return
+		}
+		for _, tok := range unspacedTokens {
+			buildUnspaced(depth+1, target, sb+tok)
+		}
+	}
+	for length := 1; length <= 5; length++ {
+		buildUnspaced(0, length, "")
+	}
+}

@@ -75,9 +75,10 @@ match, and combining marks stay attached to their base characters. Spaced
 scripts require whole-word boundaries; unspaced scripts (Han, Hiragana,
 Katakana, Thai, Lao, Khmer, and Myanmar) match at grapheme boundaries without
 requiring spaces. Every query term must occur in the same document or page. One
-hit is that unit, with the shortest covering window of its terms selected for
-the excerpt and cursor. The text report prints that command with the catalog,
-root, asset, and cursor. The search continuation is a separate token. `complete`
+hit is that unit, with the shortest covering window in extended grapheme
+clusters (earliest on ties) selected for the excerpt and cursor, preserving
+exact original UTF-8 byte offsets and excerpt bytes. The text report prints
+that command with the catalog, root, asset, and cursor. The search continuation is a separate token. `complete`
 false is not an unqualified not-found. Search writes nothing and records no
 reading.
 
