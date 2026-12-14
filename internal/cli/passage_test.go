@@ -116,7 +116,7 @@ func TestContentSearchCanonicalGraphemeWindowAndNoHitControls(t *testing.T) {
 			t.Fatalf("query %q: %+v err=%q", tc.query, env.Data, env.Error)
 		}
 		hit := env.Data.Hits[0]
-		if hit.AssetID != book.AssetID || hit.Start != tc.wantStart || hit.End != tc.end || hit.Excerpt != body || body[hit.Start:hit.End] != tc.wantSpan {
+		if hit.AssetID != book.AssetID || hit.Start != tc.wantStart || hit.End != tc.end || hit.Excerpt != body+"\n" || hit.Excerpt[hit.Start-hit.ExcerptStart:hit.End-hit.ExcerptStart] != tc.wantSpan {
 			t.Fatalf("query %q: hit=%+v want [%d,%d) (%q)", tc.query, hit, tc.wantStart, tc.end, tc.wantSpan)
 		}
 		code, readOut, readErr := run("content", "read", root, "--root", root, "--asset", book.AssetID, "--cursor", hit.Cursor, "--json")
