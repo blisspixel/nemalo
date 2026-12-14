@@ -18,6 +18,7 @@ designed in [agent integration](../AGENT-INTEGRATION.md).
 stdio using the official Go SDK, `github.com/modelcontextprotocol/go-sdk`
 v1.8.0, released 2026-09-14 and supporting protocol revision 2026-07-28.
 Amendment, 2026-12-02: the pin is v1.9.0, still negotiating 2026-07-28.
+Amendment, 2026-12-14: the pin is v1.9.1, still negotiating 2026-07-28.
 That SDK omits the typed output when a tool result sets IsError. Nemalo
 writes the envelope onto the result, so a tool error still carries
 schema_version, tool, data, and error.

@@ -72,3 +72,41 @@ with no behavior change. Go 1.27.4, the GitHub Actions SHAs (`checkout` v7.0.1,
 `setup-go` v7.1.0, `attest` v4.2.2, `upload-artifact` v7.0.2), the pinned
 verification tools, and all other direct modules were rechecked on 2026-12-06
 and remain at their newest stable releases.
+
+## Amendment, 2026-12-14: Go 1.27.5 security update and current module pins
+
+`go.mod` moves from Go 1.27.4 to Go 1.27.5 after `govulncheck` reported four
+reachable standard-library and `golang.org/x/net` vulnerabilities on 1.27.4 and
+`golang.org/x/net` v0.63.0 (`GO-2026-7038`, `GO-2026-7049`, `GO-2026-7051`, and
+`GO-2026-7052`). `go get go@1.27.5`, `go get -u ./...`, `go get -u tool`, and
+`go mod tidy` updated the remaining pinned modules to their newest stable
+releases on 2026-12-14:
+
+Direct modules that moved:
+
+- `charm.land/bubbletea/v2` v2.3.0, from v2.2.0. Decision 0105's cover
+  rendering remains unchanged; v2.3.0 introduces transitive
+  `github.com/bits-and-blooms/bitset` v1.30.0 (BSD-3-Clause) through
+  `github.com/charmbracelet/x/ansi/sixel`.
+- `github.com/google/jsonschema-go` v0.4.4, from v0.4.3.
+- `github.com/modelcontextprotocol/go-sdk` v1.9.1, from v1.9.0 (fixes JSON
+  integer tool argument unmarshaling; protocol revision stays 2026-07-28; see
+  the amendment on decision 0014).
+- `golang.org/x/net` v0.65.0, from v0.63.0.
+- `golang.org/x/sys` v0.51.0, from v0.50.0.
+- `golang.org/x/text` v0.45.0, from v0.44.0.
+
+Tools: `golang.org/x/vuln` v1.11.0, from v1.10.0; `honnef.co/go/tools` stays
+v0.8.2.
+
+Indirect modules moved only as required by minimum version selection:
+`github.com/bits-and-blooms/bitset` v1.30.0, `github.com/charmbracelet/ultraviolet`
+`v0.0.0-20261204153200-39a299002c94`, `github.com/mattn/go-runewidth` v0.0.33,
+`golang.org/x/exp/typeparams` `v0.0.0-20261214193729-c46b427933ef`,
+`golang.org/x/mod` v0.44.0, `golang.org/x/telemetry`
+`v0.0.0-20261214143820-2dbfcac1dc2e`, and `golang.org/x/tools` v0.54.0.
+
+All workflow GitHub Actions SHAs (`checkout` v7.0.1, `setup-go` v7.1.0,
+`attest` v4.2.2, `upload-artifact` v7.0.2, and `dependabot/fetch-metadata`
+v3.1.0) were rechecked on 2026-12-14 and remain at their newest stable
+releases.

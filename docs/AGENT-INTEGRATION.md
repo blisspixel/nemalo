@@ -16,7 +16,7 @@ The current [MCP specification](https://modelcontextprotocol.io/specification/20
 is revision 2026-07-28. The official Go SDK's
 [compatibility table](https://github.com/modelcontextprotocol/go-sdk#version-compatibility)
 lists support for that revision from v1.7.0. The pin checked on
-2026-12-02 is [v1.9.0](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.0).
+2026-12-14 is [v1.9.1](https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.1).
 It negotiates the same revision.
 
 Use `github.com/modelcontextprotocol/go-sdk` as a justified protocol dependency,
