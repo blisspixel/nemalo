@@ -25,6 +25,7 @@ import (
 type Request struct {
 	Binary, Commit, Output, Checkout string
 	Terminal                         bool
+	CrossEdition                     bool
 	Installed                        *InstalledTools
 }
 
@@ -39,17 +40,18 @@ type Command struct {
 }
 
 type Result struct {
-	Schema        string            `json:"schema"`
-	Status        string            `json:"status"`
-	Workspace     string            `json:"workspace"`
-	Binary        Binary            `json:"binary"`
-	Commands      []Command         `json:"commands"`
-	FixtureSHA256 map[string]string `json:"fixture_sha256,omitempty"`
-	Error         string            `json:"error,omitempty"`
-	LastOutput    *CommandOutput    `json:"last_command_output,omitempty"`
-	Terminal      *TerminalReport   `json:"terminal,omitempty"`
-	Installed     *InstalledReport  `json:"installed_tools,omitempty"`
-	Limitations   []string          `json:"limitations"`
+	Schema        string              `json:"schema"`
+	Status        string              `json:"status"`
+	Workspace     string              `json:"workspace"`
+	Binary        Binary              `json:"binary"`
+	Commands      []Command           `json:"commands"`
+	FixtureSHA256 map[string]string   `json:"fixture_sha256,omitempty"`
+	Error         string              `json:"error,omitempty"`
+	LastOutput    *CommandOutput      `json:"last_command_output,omitempty"`
+	Terminal      *TerminalReport     `json:"terminal,omitempty"`
+	CrossEdition  *CrossEditionReport `json:"cross_edition,omitempty"`
+	Installed     *InstalledReport    `json:"installed_tools,omitempty"`
+	Limitations   []string            `json:"limitations"`
 }
 
 // CommandOutput keeps a small failure excerpt in hosted logs as well as the
@@ -68,6 +70,7 @@ type suite struct {
 	directory    string
 	binary       string
 	run          runner
+	openMCP      mcpOpener
 	env          []string
 	result       Result
 	err          error
@@ -133,6 +136,9 @@ func Run(ctx context.Context, request Request) (out Result, err error) {
 	if request.Terminal && s.guard() {
 		s.terminals()
 	}
+	if request.CrossEdition && s.guard() {
+		s.crossEdition()
+	}
 	if tools != nil && s.guard() {
 		s.installed(tools)
 	}
@@ -140,7 +146,7 @@ func Run(ctx context.Context, request Request) (out Result, err error) {
 }
 
 func newSuite(ctx context.Context, root *os.Root, directory string, run runner) *suite {
-	return &suite{ctx: ctx, root: root, directory: directory, run: run, env: childEnvironment(directory), result: Result{Schema: "nemalo-native-check/1", Status: "failed", Commands: []Command{}, Limitations: []string{
+	return &suite{ctx: ctx, root: root, directory: directory, run: run, openMCP: openStdioMCP, env: childEnvironment(directory), result: Result{Schema: "nemalo-native-check/1", Status: "failed", Commands: []Command{}, Limitations: []string{
 		"Synthetic fixture acceptance on this native OS and architecture, not a release or whole-format conformance.",
 		"The 39 cases and terminal sessions disable external tool discovery. They exercise no installed antivirus, decoder, provider, external reader or model, and their holdings remain in review.",
 		"macOS default state paths are computed but unused by these selected commands; explicit configuration and scratch stay in the owned workspace. HOME is unchanged.",

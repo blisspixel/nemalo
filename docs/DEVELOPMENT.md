@@ -27,7 +27,11 @@ name from the searchable palette
 The tool records bounded raw output and current-screen frames, with unchanged
 source/library snapshots. This fixed terminal profile does not establish every
 graphical terminal, assistive technology or host integration. See
-[decision 0092](decisions/0092-native-terminal-acceptance.md).
+[decision 0092](decisions/0092-native-terminal-acceptance.md). Add
+`--cross-edition` to also exercise the clean executable across CLI and stdio
+MCP with an original repeated-headings EPUB and a nearby translated edition
+(exact replay, wrong-edition and wrong-cursor refusals, changed-metadata
+invalidation, and fresh immutable identities).
 Add `--installed-tools` with explicit executables to exercise installed tools
 after those cases:
 

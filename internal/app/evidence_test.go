@@ -534,3 +534,157 @@ func TestEvidenceDigestExcludesPresentationButBindsSelectionAndPayload(t *testin
 		})
 	}
 }
+
+func repeatedHeadingsEdition(t *testing.T, title, lang, isbn, firstBody, secondBody string) []byte {
+	t.Helper()
+	files := []struct{ name, body string }{
+		{"mimetype", "application/epub+zip"},
+		{"META-INF/container.xml", `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`},
+		{"book.opf", `<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>` + title + `</dc:title><dc:language>` + lang + `</dc:language><dc:identifier>urn:isbn:` + isbn + `</dc:identifier></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest><spine><itemref idref="ch1"/><itemref idref="ch2"/></spine></package>`},
+		{"ch1.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><h1 id="h1">Chapter I</h1><p><span epub:type="pagebreak" id="p1"/>` + firstBody + `</p></body></html>`},
+		{"ch2.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><h1 id="h2">Chapter I</h1><p><span epub:type="pagebreak" id="p2"/>` + secondBody + `</p></body></html>`},
+		{"nav.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="ch1.xhtml#h1">Chapter I</a></li><li><a href="ch2.xhtml#h2">Chapter I</a></li></ol></nav><nav epub:type="page-list"><ol><li><a href="ch1.xhtml#p1">1</a></li><li><a href="ch2.xhtml#p2">2</a></li></ol></nav></body></html>`},
+	}
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for _, file := range files {
+		w, err := z.CreateHeader(&zip.FileHeader{Name: file.name, Method: zip.Store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(file.body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestEvidenceCrossEditionRepeatedHeadingsNeverReopensWrongEdition(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := library.Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	origBytes := repeatedHeadingsEdition(
+		t,
+		"Repeated Headings Treatise",
+		"en",
+		"9780000000001",
+		"Original first section argument with enough prose to establish the edition.",
+		"Original second section sharing the repeated heading. Later qualification with bounded continuation text.",
+	)
+	transBytes := repeatedHeadingsEdition(
+		t,
+		"Repeated Headings Treatise",
+		"fr",
+		"9780000000002",
+		"Traduction revue de la premiere section avec assez de prose pour etablir cette edition.",
+		"Deuxieme section traduite portant le meme titre repete. Nuance ulterieure avec continuation bornee.",
+	)
+	srcDir := t.TempDir()
+	origPath := filepath.Join(srcDir, "original.epub")
+	origCopyPath := filepath.Join(srcDir, "original-copy.epub")
+	transPath := filepath.Join(srcDir, "translated.epub")
+	for p, data := range map[string][]byte{origPath: origBytes, origCopyPath: origBytes, transPath: transBytes} {
+		if err := os.WriteFile(p, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := Service{Scanner: citationNoScan{t}}
+	origHeld, err := s.Import(ctx, library.ImportRequest{Library: root, Source: origPath, Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transHeld, err := s.Import(ctx, library.ImportRequest{Library: root, Source: transPath, Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if origHeld.AssetID == transHeld.AssetID {
+		t.Fatal("distinct editions collided on asset ID")
+	}
+
+	before := citationTree(t, root)
+	for _, rep := range []string{"epub-text/2", "epub-nav/1"} {
+		t.Run(rep, func(t *testing.T) {
+			origReq := content.Request{SchemaVersion: 1, Catalog: root, Root: root, AssetID: origHeld.AssetID, Representation: rep, Unit: 1, MaxBytes: 48, Evidence: true}
+			origRes, err := s.Content(ctx, origReq)
+			if err != nil || origRes.Evidence == nil || origRes.Continuation == "" || !strings.Contains(origRes.Text, "Original second") {
+				t.Fatalf("%s original evidence failed: res=%+v err=%v", rep, origRes, err)
+			}
+			// Exact bound content reopens identically.
+			replayReq := origReq
+			replayReq.Evidence, replayReq.EvidenceReference = false, origRes.Evidence.Reference
+			replayed, err := s.Content(ctx, replayReq)
+			if err != nil || !reflect.DeepEqual(replayed, origRes) {
+				t.Fatalf("%s exact replay mismatch: %+v vs %+v err=%v", rep, replayed, origRes, err)
+			}
+			// Old citation must not reopen the corresponding repeated-heading unit from the nearby translated edition.
+			wrongEdReq := replayReq
+			wrongEdReq.AssetID = transHeld.AssetID
+			wrongRes, err := s.Content(ctx, wrongEdReq)
+			noEvidencePayload(t, wrongRes, err)
+			if wrongRes.Status != "stale_reference" {
+				t.Fatalf("%s wrong edition status=%q, want stale_reference", rep, wrongRes.Status)
+			}
+			// Original continuation cursor must not reopen the nearby translated edition either.
+			wrongCursorReq := content.Request{SchemaVersion: 1, Catalog: root, Root: root, AssetID: transHeld.AssetID, Representation: rep, Cursor: origRes.Continuation, MaxBytes: 48, Evidence: true}
+			wrongCursorRes, err := s.Content(ctx, wrongCursorReq)
+			noEvidencePayload(t, wrongCursorRes, err)
+			if wrongCursorRes.Status != "stale_reference" {
+				t.Fatalf("%s wrong edition cursor status=%q, want stale_reference", rep, wrongCursorRes.Status)
+			}
+			// Fresh citation on the nearby translated edition gets a new immutable identity.
+			freshReq := content.Request{SchemaVersion: 1, Catalog: root, Root: root, AssetID: transHeld.AssetID, Representation: rep, Unit: 1, MaxBytes: 48, Evidence: true}
+			freshRes, err := s.Content(ctx, freshReq)
+			if err != nil || freshRes.Evidence == nil || !strings.Contains(freshRes.Text, "Deuxieme section") {
+				t.Fatalf("%s fresh translated evidence failed: res=%+v err=%v", rep, freshRes, err)
+			}
+			if freshRes.AssetID == origRes.AssetID || freshRes.RepresentationID == origRes.RepresentationID || freshRes.Evidence.Metadata.HoldingSHA256 == origRes.Evidence.Metadata.HoldingSHA256 || freshRes.Evidence.MetadataSHA256 == origRes.Evidence.MetadataSHA256 || freshRes.Evidence.Reference == origRes.Evidence.Reference {
+				t.Fatalf("%s fresh citation reused original identity", rep)
+			}
+			freshReplayReq := freshReq
+			freshReplayReq.Evidence, freshReplayReq.EvidenceReference = false, freshRes.Evidence.Reference
+			if freshReplay, err := s.Content(ctx, freshReplayReq); err != nil || !reflect.DeepEqual(freshReplay, freshRes) {
+				t.Fatalf("%s fresh replay failed: %+v err=%v", rep, freshReplay, err)
+			}
+		})
+	}
+	if !reflect.DeepEqual(before, citationTree(t, root)) {
+		t.Fatal("cross-edition reads mutated library state")
+	}
+
+	// Capture an original citation, then change holding/metadata by recording a second provenance source for the same bytes.
+	origReq := content.Request{SchemaVersion: 1, Catalog: root, Root: root, AssetID: origHeld.AssetID, Representation: "epub-text/2", Unit: 1, MaxBytes: 48, Evidence: true}
+	origBeforeMeta, err := s.Content(ctx, origReq)
+	if err != nil || origBeforeMeta.Evidence == nil {
+		t.Fatal(origBeforeMeta, err)
+	}
+	linked, err := s.Import(ctx, library.ImportRequest{Library: root, Source: origCopyPath, Apply: true})
+	if err != nil || linked.AlreadyHeld || linked.AssetID != origHeld.AssetID {
+		t.Fatalf("second provenance import did not update holding metadata: %+v err=%v", linked, err)
+	}
+	staleReq := origReq
+	staleReq.Evidence, staleReq.EvidenceReference = false, origBeforeMeta.Evidence.Reference
+	staleRes, err := s.Content(ctx, staleReq)
+	noEvidencePayload(t, staleRes, err)
+	if staleRes.Status != "stale_reference" {
+		t.Fatalf("changed holding/metadata status=%q, want stale_reference", staleRes.Status)
+	}
+	freshAfterMeta, err := s.Content(ctx, origReq)
+	if err != nil || freshAfterMeta.Evidence == nil || freshAfterMeta.Evidence.Reference == origBeforeMeta.Evidence.Reference || freshAfterMeta.Evidence.MetadataSHA256 == origBeforeMeta.Evidence.MetadataSHA256 || freshAfterMeta.Evidence.Metadata.HoldingSHA256 == origBeforeMeta.Evidence.Metadata.HoldingSHA256 {
+		t.Fatalf("fresh citation after metadata change did not receive a new immutable identity: %+v err=%v", freshAfterMeta, err)
+	}
+
+	// Corrupted/swapped stored holding bytes must also refuse old references without leaking content.
+	storedPath := filepath.Join(root, filepath.FromSlash(origHeld.Path))
+	if err := os.WriteFile(storedPath, transBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	swappedReq := origReq
+	swappedReq.Evidence, swappedReq.EvidenceReference = false, freshAfterMeta.Evidence.Reference
+	swappedRes, err := s.Content(ctx, swappedReq)
+	noEvidencePayload(t, swappedRes, err)
+}
