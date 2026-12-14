@@ -321,6 +321,15 @@ CI and updated documentation before moving to the next:
    events scrolling vertically in `internal/tui/lists.go` and align vertical
    wheel-past-end paging with keyboard paging (local loads only when idle;
    network pages still wait for explicit `Enter`).
+10. **Wave 10 (done in source: Go 1.27.5 security update and current module pins):**
+    Bump `go.mod` to Go 1.27.5 and `golang.org/x/net` to v0.65.0 to resolve
+    reachable `govulncheck` advisories `GO-2026-7038`, `GO-2026-7049`,
+    `GO-2026-7051`, and `GO-2026-7052`; update `charm.land/bubbletea/v2` to
+    v2.3.0, `github.com/modelcontextprotocol/go-sdk` to v1.9.1,
+    `github.com/google/jsonschema-go` to v0.4.4, `golang.org/x/sys` to v0.51.0,
+    `golang.org/x/text` to v0.45.0, and `golang.org/x/vuln` to v1.11.0; and
+    record the amendment in
+    [decision 0112](docs/decisions/0112-current-runner-and-module-pins.md).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
