@@ -2829,7 +2829,7 @@ GtkWidget *nemalo_window_new(AdwApplication *app) {
     gtk_box_append(GTK_BOX(content_box), GTK_WIDGET(st->banner));
 
     st->content_stack = GTK_STACK(gtk_stack_new());
-    gtk_widget_set_vexpand(st->content_stack, TRUE);
+    gtk_widget_set_vexpand(GTK_WIDGET(st->content_stack), TRUE);
     gtk_stack_add_named(st->content_stack, build_home_page(st), "home");
     gtk_stack_add_named(st->content_stack, build_library_page(st), "library");
     gtk_stack_add_named(st->content_stack, build_reader_page(st), "reader");
