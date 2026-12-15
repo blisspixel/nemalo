@@ -7,7 +7,9 @@ ebooks and audiobooks. Find resources, evaluate sources, acquire selected files,
 and care for a portable library under your control. Selected paper versions use
 the same collection. Textbook providers remain later work.
 
-Built in Go, with CLI, TUI, JSON and MCP interfaces. Linux, macOS and Windows.
+Built in Go, with CLI, TUI, JSON, scoped MCP, and local stdio JSON-RPC
+interfaces, plus thin native desktop UI shells for Windows (WinUI 3), macOS
+(SwiftUI / AppKit), and Linux (GTK4 / libadwaita) with zero web wrappers.
 No telemetry or required AI service.
 
 ![Nemalo browsing library holdings](docs/images/tui-holdings.png)
@@ -25,11 +27,14 @@ Nemalo is a usable local library for books, ebooks, and audiobooks. This source 
   `library check --after` continuation past 64 GiB), and recover interrupted
   operations. Sources stay intact on import; cleanup is staged and reversible.
 - Browse holdings and collections, observe scoped recorded jobs, open verified
-  copies in external readers, and read EPUBs and PDFs in the terminal with
-  chapter headers, contents, exact-text finding, RSVP pacing, and explicit
-  bookmarks. Search selected holdings offline for whole words across spaced and
-  unspaced scripts (including NFC/combining-mark normalization and minimal
-  covering excerpts), with no index and no reading record.
+  copies in external readers, and read EPUBs and PDFs in the terminal or native
+  desktop shells (`apps/windows`, `apps/macos`, `apps/linux`) with chapter
+  headers, contents, exact-text finding, selective-color Light / Dark / System
+  themes, Guided Page Highlight, ORP RSVP pacing, offline synthesized Read
+  Aloud, and explicit bookmarks. Search selected holdings offline for whole
+  words across spaced and unspaced scripts (including NFC/combining-mark
+  normalization and minimal covering excerpts), with no index and no reading
+  record.
 - Retrieve bounded, source-bound text, MP3 ranges and original MP4 packets through
   shared CLI, JSON and MCP services, with coverage gaps reported. MCP catalog
   search and evaluation are on unless `--no-network` or config `"network": false`.
