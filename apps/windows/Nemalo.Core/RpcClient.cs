@@ -1,0 +1,186 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Nemalo.Core;
+
+public sealed class RpcException : Exception
+{
+    public int Code { get; }
+
+    public RpcException(int code, string message) : base(message)
+    {
+        Code = code;
+    }
+}
+
+/// <summary>
+/// Newline-delimited JSON-RPC 2.0 client over local stdin/stdout pipes to
+/// <c>nemalo rpc --transport stdio</c>. Opens zero network sockets and closes
+/// cleanly by closing stdin EOF.
+/// </summary>
+public sealed class RpcClient : IAsyncDisposable
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private readonly Process? _process;
+    private readonly TextReader _reader;
+    private readonly TextWriter _writer;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private int _nextId;
+    private bool _disposed;
+
+    public RpcClient(TextReader reader, TextWriter writer)
+    {
+        _reader = reader ?? throw new ArgumentNullException(nameof(reader));
+        _writer = writer ?? throw new ArgumentNullException(nameof(writer));
+    }
+
+    private RpcClient(Process process)
+    {
+        _process = process;
+        _reader = process.StandardOutput;
+        _writer = process.StandardInput;
+    }
+
+    public static RpcClient Start(string binaryPath, string? libraryPath = null, bool allowNetwork = false, string? theme = null)
+    {
+        if (string.IsNullOrWhiteSpace(binaryPath))
+        {
+            throw new ArgumentException("Nemalo core binary path is required.", nameof(binaryPath));
+        }
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = binaryPath,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
+        psi.ArgumentList.Add("rpc");
+        psi.ArgumentList.Add("--transport");
+        psi.ArgumentList.Add("stdio");
+        psi.ArgumentList.Add(allowNetwork ? "--allow-network" : "--no-network");
+        if (!string.IsNullOrWhiteSpace(libraryPath))
+        {
+            psi.ArgumentList.Add("--library");
+            psi.ArgumentList.Add(libraryPath);
+        }
+        if (!string.IsNullOrWhiteSpace(theme))
+        {
+            psi.ArgumentList.Add("--theme");
+            psi.ArgumentList.Add(theme);
+        }
+
+        var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Nemalo core process.");
+        // Drain stderr asynchronously so diagnostics never stall the pipe buffer.
+        proc.ErrorDataReceived += (_, _) => { };
+        proc.BeginErrorReadLine();
+        return new RpcClient(proc);
+    }
+
+    public async Task<T> CallAsync<T>(string method, object? parameters = null, CancellationToken cancellationToken = default)
+    {
+        var raw = await CallRawAsync(method, parameters, cancellationToken).ConfigureAwait(false);
+        var result = JsonSerializer.Deserialize<T>(raw.GetRawText(), JsonOptions);
+        if (result is null)
+        {
+            throw new InvalidOperationException($"RPC method '{method}' returned null result.");
+        }
+        return result;
+    }
+
+    public async Task<JsonElement> CallRawAsync(string method, object? parameters = null, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var id = Interlocked.Increment(ref _nextId);
+            var payload = parameters is null
+                ? JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method }, JsonOptions)
+                : JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method, @params = parameters }, JsonOptions);
+
+            await _writer.WriteLineAsync(payload.AsMemory(), cancellationToken).ConfigureAwait(false);
+            await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+            var line = await _reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            if (line is null)
+            {
+                throw new EndOfStreamException($"Nemalo core closed stdout before replying to '{method}'.");
+            }
+
+            using var doc = JsonDocument.Parse(line);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("error", out var errElem) && errElem.ValueKind == JsonValueKind.Object)
+            {
+                var code = errElem.TryGetProperty("code", out var c) ? c.GetInt32() : -32001;
+                var msg = errElem.TryGetProperty("message", out var m) ? m.GetString() ?? "RPC error" : "RPC error";
+                throw new RpcException(code, msg);
+            }
+            if (!root.TryGetProperty("result", out var resElem))
+            {
+                throw new InvalidOperationException($"RPC response for '{method}' had neither result nor error.");
+            }
+            return resElem.Clone();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+        try
+        {
+            _writer.Close();
+        }
+        catch
+        {
+            // Ignore stream close errors during shutdown.
+        }
+        if (_process is not null)
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await _process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                try
+                {
+                    if (!_process.HasExited)
+                    {
+                        _process.Kill(entireProcessTree: true);
+                    }
+                }
+                catch
+                {
+                    // Best-effort process cleanup.
+                }
+            }
+            finally
+            {
+                _process.Dispose();
+            }
+        }
+        _gate.Dispose();
+    }
+}

@@ -124,3 +124,43 @@ jobs:
             & $host_ -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Dir $dir -Uninstall
             if (Test-Path -LiteralPath $exe) { throw "$host_ uninstall left the executable" }
           }
+
+  # Native Windows WinUI 3 desktop shell over the local stdio JSON-RPC bridge
+  # (decisions 0124 and 0125; zero web wrappers, zero Python).
+  desktop-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build native cgo-free Go core for stdio RPC tests
+        env:
+          CGO_ENABLED: '0'
+        run: go build -trimpath -o bin/nemalo.exe ./cmd/nemalo
+      - name: Run Windows core unit and live stdio JSON-RPC integration tests
+        shell: pwsh
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:NEMALO_TEST_BINARY = (Resolve-Path 'bin/nemalo.exe').Path
+          Set-Location apps/windows
+          dotnet test --project Nemalo.Core.Tests/Nemalo.Core.Tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build native WinUI 3 desktop shell (x64 and ARM64)
+        shell: pwsh
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location apps/windows
+          dotnet build Nemalo.Windows/Nemalo.Windows.csproj -c Release -p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build Nemalo.Windows/Nemalo.Windows.csproj -c Release -p:Platform=ARM64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

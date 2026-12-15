@@ -376,6 +376,16 @@ CI and updated documentation before moving to the next:
     newline-delimited JSON-RPC 2.0, verified on the real native binary across
     all six CI architectures via `nativecheck --rpc`
     ([decision 0124](docs/decisions/0124-local-stdio-rpc-bridge.md)).
+16. **Wave 16 (done in source: native desktop ADR and Windows WinUI 3 app):**
+    Accept [decision 0125](docs/decisions/0125-native-desktop-shells-over-stdio-rpc.md)
+    permitting thin native non-web-wrapper desktop UI shells under `apps/` over
+    the local stdio JSON-RPC bridge, and implement `apps/windows` (.NET 10 LTS +
+    WinUI 3 Windows App SDK, DirectWrite typography, selective-color Light /
+    Dark / System theme tracking, Pages / Guided Highlight / ORP RSVP / offline
+    WinRT `SpeechSynthesizer` word-boundary Read Aloud, native folder/file
+    pickers, preview-first intake, explicit network toggle, cover display,
+    offline passage search, and live `nemalo.exe rpc` stdio integration tests
+    enforced in CI via `desktop-windows`).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

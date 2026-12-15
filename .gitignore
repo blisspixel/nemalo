@@ -5,3 +5,7 @@
 /coverage-*.out
 /dist/
 *.test
+/apps/windows/*/bin/
+/apps/windows/*/obj/
+/apps/macos/.build/
+/apps/linux/build/
