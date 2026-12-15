@@ -8,26 +8,18 @@ import (
 )
 
 func TestUtteranceSegmentationAndGapAnnouncements(t *testing.T) {
-	doc := New("epub-text/2", []content.Unit{{Index: 0, Label: "Chapter 1"}})
-	err := doc.Append(content.Result{
-		Representation: "epub-text/2",
-		Status:         "complete_range",
-		RangeStatus:    "range_end",
-		Locator:        &content.Locator{Unit: 0, Start: 0, End: 70},
-		Text:           "Dr. Alice reads calmly. Next sentence follows!\nNew paragraph here.",
-		Breaks:         []content.Break{{Offset: 47, Kind: "block"}},
-		Gaps:           []content.Gap{{Offset: 24, Kind: "image", Description: "Diagram of gears"}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc.Finish()
+	diagramAlt := "Diagram of gears"
+	text := "Dr. Alice reads calmly. Next sentence follows!\nNew paragraph here."
+	gaps := [][]content.Gap{{
+		{Element: "img", Reason: "image_pixels_not_text", Offset: 24, Image: &content.GapImage{Source: "gears.png", Alt: &diagramAlt}},
+	}}
+	doc := deliver(t, "epub-text/2", []content.Unit{{Index: 0}}, ranges([]string{text}, gaps, 1<<20))
 
 	list := doc.Utterances(0, 10)
 	if len(list) != 5 {
 		t.Fatalf("got %d utterances, want 5: %+v", len(list), list)
 	}
-	if list[0].Kind != Heading || !strings.Contains(list[0].Text, "Chapter 1") {
+	if list[0].Kind != Heading || !strings.Contains(list[0].Text, "Document 1 of 1") {
 		t.Fatalf("utterance 0 = %+v, want heading", list[0])
 	}
 	if list[1].Kind != Word || list[1].Text != "Dr. Alice reads calmly." {
