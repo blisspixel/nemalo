@@ -628,6 +628,7 @@ internal/app.Doctor configuration.network *bool ,omitempty
 internal/app.Doctor configuration.on_detection string ,omitempty
 internal/app.Doctor configuration.review string ,omitempty
 internal/app.Doctor configuration.schema_version int ,omitempty
+internal/app.Doctor configuration.theme string ,omitempty
 internal/app.Doctor go string
 internal/app.Doctor paths config.Paths
 internal/app.Doctor paths.cache string

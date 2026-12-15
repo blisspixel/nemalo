@@ -13,6 +13,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/reader"
 	"github.com/blisspixel/nemalo/internal/theme"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestThemeCyclingAndSelectiveColorPainting(t *testing.T) {
@@ -53,17 +54,17 @@ func TestThemeCyclingAndSelectiveColorPainting(t *testing.T) {
 	for _, mode := range []theme.Mode{theme.ModeSystem, theme.ModeLight, theme.ModeDark} {
 		m.theme = mode
 		for _, r := range []role{accent, success, warning, danger, muted, netRole, strong, readerAccent} {
-			if out := m.paint("sample", r, true); !strings.Contains(out, "sample") {
+			if out := m.paint("sample", r, true); ansi.Strip(out) != "sample" {
 				t.Fatalf("mode %s role %d lost text: %q", mode, r, out)
 			}
 		}
-		if hw := m.highlightWord("focus"); !strings.Contains(hw, "focus") {
+		if hw := m.highlightWord("focus"); ansi.Strip(hw) != "focus" {
 			t.Fatalf("mode %s highlightWord lost text: %q", mode, hw)
 		}
 	}
 	m.colorProfile = "ANSI"
 	m.theme = theme.ModeLight
-	if out := m.paint("fallback", readerAccent, true); !strings.Contains(out, "fallback") {
+	if out := m.paint("fallback", readerAccent, true); ansi.Strip(out) != "fallback" {
 		t.Fatalf("ANSI16 fallback lost text: %q", out)
 	}
 }
