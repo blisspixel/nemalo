@@ -293,6 +293,7 @@ static void test_live_go_core_round_trip(void) {
     g_assert_no_error(err);
 
     char *lib_dir = g_build_filename(tmp, "library", NULL);
+    g_assert_cmpint(g_mkdir_with_parents(lib_dir, 0700), ==, 0);
     char *epub_path = g_build_filename(tmp, "sample.epub", NULL);
     write_synthetic_epub(epub_path, "Linux Shell Fixture", "Quiet typography keeps attention on the text.");
 
