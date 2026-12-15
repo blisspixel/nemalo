@@ -1,0 +1,406 @@
+#include "../src/core_locator.h"
+#include "../src/reader_state.h"
+#include "../src/rpc_client.h"
+#include "../src/theme.h"
+
+#include <glib/gstdio.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+static uint32_t crc32_bytes(const uint8_t *data, size_t len) {
+    uint32_t crc = 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= data[i];
+        for (int b = 0; b < 8; b++) {
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+        }
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+static void append_u16_le(GByteArray *buf, uint16_t v) {
+    uint8_t b[2] = {(uint8_t)(v & 0xFFu), (uint8_t)((v >> 8) & 0xFFu)};
+    g_byte_array_append(buf, b, 2);
+}
+
+static void append_u32_le(GByteArray *buf, uint32_t v) {
+    uint8_t b[4] = {
+        (uint8_t)(v & 0xFFu),
+        (uint8_t)((v >> 8) & 0xFFu),
+        (uint8_t)((v >> 16) & 0xFFu),
+        (uint8_t)((v >> 24) & 0xFFu),
+    };
+    g_byte_array_append(buf, b, 4);
+}
+
+static void write_synthetic_epub(const char *path, const char *title, const char *body) {
+    char *opf = g_strdup_printf(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\">\n"
+        "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n"
+        "    <dc:identifier id=\"uid\">urn:uuid:11111111-2222-3333-4444-555555555557</dc:identifier>\n"
+        "    <dc:title>%s</dc:title>\n"
+        "    <dc:language>en</dc:language>\n"
+        "  </metadata>\n"
+        "  <manifest><item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/></manifest>\n"
+        "  <spine><itemref idref=\"c1\"/></spine>\n"
+        "</package>\n",
+        title
+    );
+    char *xhtml = g_strdup_printf(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<html xmlns=\"http://www.w3.org/1999/xhtml\">\n"
+        "  <head><title>%s</title></head>\n"
+        "  <body><h1>%s</h1><p>%s</p></body>\n"
+        "</html>\n",
+        title, title, body
+    );
+    const char *container =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">\n"
+        "  <rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles>\n"
+        "</container>\n";
+
+    const char *names[4] = {"mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/ch1.xhtml"};
+    const char *contents[4] = {"application/epub+zip", container, opf, xhtml};
+
+    GByteArray *archive = g_byte_array_new();
+    GByteArray *cdir = g_byte_array_new();
+
+    for (int i = 0; i < 4; i++) {
+        size_t nlen = strlen(names[i]);
+        size_t clen = strlen(contents[i]);
+        uint32_t crc = crc32_bytes((const uint8_t *)contents[i], clen);
+        uint32_t offset = (uint32_t)archive->len;
+
+        append_u32_le(archive, 0x04034B50u);
+        append_u16_le(archive, 20);
+        append_u16_le(archive, 0);
+        append_u16_le(archive, 0);
+        append_u16_le(archive, 0);
+        append_u16_le(archive, 0);
+        append_u32_le(archive, crc);
+        append_u32_le(archive, (uint32_t)clen);
+        append_u32_le(archive, (uint32_t)clen);
+        append_u16_le(archive, (uint16_t)nlen);
+        append_u16_le(archive, 0);
+        g_byte_array_append(archive, (const uint8_t *)names[i], (guint)nlen);
+        g_byte_array_append(archive, (const uint8_t *)contents[i], (guint)clen);
+
+        append_u32_le(cdir, 0x02014B50u);
+        append_u16_le(cdir, 20);
+        append_u16_le(cdir, 20);
+        append_u16_le(cdir, 0);
+        append_u16_le(cdir, 0);
+        append_u16_le(cdir, 0);
+        append_u16_le(cdir, 0);
+        append_u32_le(cdir, crc);
+        append_u32_le(cdir, (uint32_t)clen);
+        append_u32_le(cdir, (uint32_t)clen);
+        append_u16_le(cdir, (uint16_t)nlen);
+        append_u16_le(cdir, 0);
+        append_u16_le(cdir, 0);
+        append_u16_le(cdir, 0);
+        append_u16_le(cdir, 0);
+        append_u32_le(cdir, 0);
+        append_u32_le(cdir, offset);
+        g_byte_array_append(cdir, (const uint8_t *)names[i], (guint)nlen);
+    }
+
+    uint32_t cd_offset = (uint32_t)archive->len;
+    uint32_t cd_size = (uint32_t)cdir->len;
+    g_byte_array_append(archive, cdir->data, cdir->len);
+
+    append_u32_le(archive, 0x06054B50u);
+    append_u16_le(archive, 0);
+    append_u16_le(archive, 0);
+    append_u16_le(archive, 4);
+    append_u16_le(archive, 4);
+    append_u32_le(archive, cd_size);
+    append_u32_le(archive, cd_offset);
+    append_u16_le(archive, 0);
+
+    GError *err = NULL;
+    g_assert_true(g_file_set_contents(path, (const char *)archive->data, (gssize)archive->len, &err));
+    g_assert_no_error(err);
+
+    g_byte_array_free(archive, TRUE);
+    g_byte_array_free(cdir, TRUE);
+    g_free(opf);
+    g_free(xhtml);
+}
+
+static void test_theme_wcag_and_cycling(void) {
+    NemaloThemeSpec spec;
+    nemalo_theme_default_spec(&spec);
+
+    g_assert_cmpfloat(nemalo_theme_contrast_ratio(spec.light.ink, spec.light.surface), >=, 12.0);
+    g_assert_cmpfloat(nemalo_theme_contrast_ratio(spec.light.muted, spec.light.surface), >=, 4.5);
+    g_assert_cmpfloat(nemalo_theme_contrast_ratio(spec.light.reader_accent, spec.light.surface), >=, 4.5);
+    g_assert_cmpfloat(nemalo_theme_contrast_ratio(spec.light.accent, spec.light.surface), >=, 4.5);
+
+    g_assert_cmpfloat(nemalo_theme_contrast_ratio(spec.dark.ink, spec.dark.surface), >=, 12.0);
+    g_assert_cmpfloat(nemalo_theme_contrast_ratio(spec.dark.muted, spec.dark.surface), >=, 4.5);
+    g_assert_cmpfloat(nemalo_theme_contrast_ratio(spec.dark.reader_accent, spec.dark.surface), >=, 4.5);
+    g_assert_cmpfloat(nemalo_theme_contrast_ratio(spec.dark.accent, spec.dark.surface), >=, 4.5);
+
+    g_assert_cmpstr(nemalo_theme_normalize_mode(NULL), ==, "system");
+    g_assert_cmpstr(nemalo_theme_normalize_mode(" LIGHT "), ==, "light");
+    g_assert_cmpstr(nemalo_theme_normalize_mode("dark"), ==, "dark");
+
+    g_assert_cmpstr(nemalo_theme_next_mode("system"), ==, "light");
+    g_assert_cmpstr(nemalo_theme_next_mode("light"), ==, "dark");
+    g_assert_cmpstr(nemalo_theme_next_mode("dark"), ==, "system");
+
+    g_assert_cmpstr(nemalo_theme_resolve(&spec, "system", true)->name, ==, "dark");
+    g_assert_cmpstr(nemalo_theme_resolve(&spec, "system", false)->name, ==, "light");
+
+    char *css = nemalo_theme_build_css(&spec.light);
+    g_assert_nonnull(strstr(css, "#FAF8F4"));
+    g_assert_nonnull(strstr(css, "#A63408"));
+    g_free(css);
+}
+
+static void test_reader_state_machine(void) {
+    const char *json =
+        "{"
+        "\"asset_id\":\"sha256:test\",\"representation\":\"epub-text/2\",\"unit\":0,\"unit_label\":\"Section 1\","
+        "\"offset\":0,\"end_offset\":42,\"end_of_unit\":true,\"rate\":250,\"text\":\"Chapter One\\n\\nCalm reading works.\","
+        "\"units\":[{\"index\":0,\"kind\":\"xhtml\",\"member\":\"ch1.xhtml\",\"text_bytes\":42}],"
+        "\"tokens\":["
+        "  {\"index\":0,\"kind\":\"heading\",\"text\":\"Chapter One\",\"unit\":0,\"offset\":0,\"dwell_ms\":1000},"
+        "  {\"index\":1,\"kind\":\"break\",\"text\":\"\",\"unit\":0,\"offset\":12,\"dwell_ms\":480},"
+        "  {\"index\":2,\"kind\":\"word\",\"text\":\"Calm\",\"before\":\"C\",\"focus\":\"a\",\"after\":\"lm\",\"unit\":0,\"offset\":13,\"dwell_ms\":240},"
+        "  {\"index\":3,\"kind\":\"word\",\"text\":\"reading\",\"before\":\"re\",\"focus\":\"a\",\"after\":\"ding\",\"unit\":0,\"offset\":18,\"dwell_ms\":260},"
+        "  {\"index\":4,\"kind\":\"word\",\"text\":\"works.\",\"before\":\"wo\",\"focus\":\"r\",\"after\":\"ks.\",\"unit\":0,\"offset\":26,\"dwell_ms\":480}"
+        "],"
+        "\"utterances\":["
+        "  {\"start_index\":0,\"end_index\":1,\"start_unit\":0,\"start_offset\":0,\"end_unit\":0,\"end_offset\":11,\"kind\":\"heading\",\"text\":\"Chapter One\"},"
+        "  {\"start_index\":2,\"end_index\":5,\"start_unit\":0,\"start_offset\":13,\"end_unit\":0,\"end_offset\":32,\"kind\":\"word\",\"text\":\"Calm reading works.\"}"
+        "]"
+        "}";
+
+    JsonParser *p = json_parser_new();
+    GError *err = NULL;
+    g_assert_true(json_parser_load_from_data(p, json, -1, &err));
+    g_assert_no_error(err);
+
+    NemaloReaderChunk *chunk = nemalo_reader_chunk_from_json(json_node_get_object(json_parser_get_root(p)));
+    g_object_unref(p);
+    g_assert_nonnull(chunk);
+
+    NemaloReaderState st;
+    nemalo_reader_state_init(&st);
+    nemalo_reader_state_load(&st, chunk);
+    g_assert_false(st.is_playing);
+    g_assert_cmpint(st.mode, ==, NEMALO_MODE_PAGES);
+    g_assert_cmpuint(st.token_index, ==, 0);
+
+    nemalo_reader_state_toggle_play(&st);
+    g_assert_false(st.is_playing);
+
+    nemalo_reader_state_set_mode(&st, NEMALO_MODE_GUIDED);
+    g_assert_false(st.is_playing);
+    nemalo_reader_state_toggle_play(&st);
+    g_assert_true(st.is_playing);
+
+    g_assert_true(nemalo_reader_state_advance_token(&st));
+    g_assert_cmpuint(st.token_index, ==, 2);
+    g_assert_cmpstr(nemalo_reader_state_current_token(&st)->text, ==, "Calm");
+    g_assert_cmpuint(nemalo_reader_state_current_dwell_ms(&st), ==, 336);
+
+    nemalo_reader_state_set_mode(&st, NEMALO_MODE_RSVP);
+    g_assert_false(st.is_playing);
+    nemalo_reader_state_adjust_rate(&st, 125);
+    g_assert_cmpint(st.rate_wpm, ==, 375);
+    g_assert_true(nemalo_reader_state_is_skimming(&st));
+
+    nemalo_reader_state_adjust_rate(&st, -1000);
+    g_assert_cmpint(st.rate_wpm, ==, NEMALO_MIN_RATE);
+    g_assert_false(nemalo_reader_state_is_skimming(&st));
+
+    g_assert_true(nemalo_reader_state_prev_sentence(&st));
+    g_assert_cmpuint(st.token_index, ==, 0);
+    g_assert_true(nemalo_reader_state_next_sentence(&st));
+    g_assert_cmpuint(st.token_index, ==, 2);
+    g_assert_cmpstr(nemalo_reader_state_current_utterance(&st)->text, ==, "Calm reading works.");
+
+    nemalo_reader_state_clear(&st);
+}
+
+static void test_in_memory_rpc_streams(void) {
+    const char *server_reply =
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"available\":true,\"engine\":\"spd-say\",\"detail\":\"ready\"}}\n"
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32003,\"message\":\"network disabled\"}}\n";
+
+    GInputStream *in = g_memory_input_stream_new_from_data(server_reply, (gssize)strlen(server_reply), NULL);
+    GOutputStream *out = g_memory_output_stream_new_resizable();
+    NemaloRpcClient *client = nemalo_rpc_client_new_streams(in, out);
+
+    int rpc_code = 0;
+    GError *err = NULL;
+    JsonNode *res = nemalo_rpc_client_call(client, "speech.status", NULL, &rpc_code, &err);
+    g_assert_no_error(err);
+    g_assert_nonnull(res);
+    g_assert_true(json_object_get_boolean_member(json_node_get_object(res), "available"));
+    json_node_unref(res);
+
+    JsonObject *params = json_object_new();
+    json_object_set_string_member(params, "query", "test");
+    JsonNode *fail_res = nemalo_rpc_client_call(client, "discovery.search", params, &rpc_code, &err);
+    json_object_unref(params);
+    g_assert_null(fail_res);
+    g_assert_cmpint(rpc_code, ==, -32003);
+    g_assert_nonnull(err);
+    g_clear_error(&err);
+
+    nemalo_rpc_client_free(client);
+    g_object_unref(in);
+    g_object_unref(out);
+}
+
+static void test_core_locator(void) {
+    GError *err = NULL;
+    char *tmp = g_dir_make_tmp("nemalo-loc-XXXXXX", &err);
+    g_assert_no_error(err);
+
+    char *sibling = g_build_filename(tmp, "nemalo", NULL);
+    g_assert_true(g_file_set_contents(sibling, "#!/bin/sh\n", -1, &err));
+    g_assert_no_error(err);
+    g_assert_cmpint(g_chmod(sibling, 0755), ==, 0);
+
+    char *found = nemalo_locate_core_binary(NULL, tmp);
+    g_assert_nonnull(found);
+    g_assert_true(g_str_has_suffix(found, "/nemalo"));
+    g_free(found);
+
+    g_unlink(sibling);
+    g_rmdir(tmp);
+    g_free(sibling);
+    g_free(tmp);
+}
+
+static void test_live_go_core_round_trip(void) {
+    const char *binary = g_getenv("NEMALO_TEST_BINARY");
+    if (!binary || binary[0] == '\0' || !g_file_test(binary, G_FILE_TEST_IS_EXECUTABLE)) {
+        return;
+    }
+
+    GError *err = NULL;
+    char *tmp = g_dir_make_tmp("nemalo-linux-rpc-XXXXXX", &err);
+    g_assert_no_error(err);
+
+    char *lib_dir = g_build_filename(tmp, "library", NULL);
+    char *epub_path = g_build_filename(tmp, "sample.epub", NULL);
+    write_synthetic_epub(epub_path, "Linux Shell Fixture", "Quiet typography keeps attention on the text.");
+
+    NemaloRpcClient *client = nemalo_rpc_client_start(binary, lib_dir, false, "system", &err);
+    g_assert_no_error(err);
+    g_assert_nonnull(client);
+
+    int code = 0;
+    JsonNode *hello = nemalo_rpc_client_call(client, "system.hello", NULL, &code, &err);
+    g_assert_no_error(err);
+    JsonObject *hello_obj = json_node_get_object(hello);
+    g_assert_cmpstr(json_object_get_string_member(hello_obj, "protocol"), ==, "nemalo-rpc/1");
+    g_assert_cmpint(json_object_get_int_member(hello_obj, "protocol_version"), ==, 1);
+    g_assert_false(json_object_get_boolean_member(hello_obj, "network_enabled"));
+    json_node_unref(hello);
+
+    // Offline refusal test (-32003).
+    JsonObject *net_params = json_object_new();
+    json_object_set_string_member(net_params, "source", "openlibrary");
+    json_object_set_string_member(net_params, "query", "typography");
+    JsonNode *net_res = nemalo_rpc_client_call(client, "discovery.search", net_params, &code, &err);
+    json_object_unref(net_params);
+    g_assert_null(net_res);
+    g_assert_cmpint(code, ==, -32003);
+    g_clear_error(&err);
+
+    // Initialize library.
+    JsonObject *init_params = json_object_new();
+    json_object_set_string_member(init_params, "library", lib_dir);
+    JsonNode *init_res = nemalo_rpc_client_call(client, "library.init", init_params, &code, &err);
+    json_object_unref(init_params);
+    g_assert_no_error(err);
+    g_assert_cmpstr(json_object_get_string_member(json_node_get_object(init_res), "status"), ==, "initialized");
+    json_node_unref(init_res);
+
+    // Preview + apply import.
+    JsonObject *prev_params = json_object_new();
+    json_object_set_string_member(prev_params, "library", lib_dir);
+    json_object_set_string_member(prev_params, "source", epub_path);
+    json_object_set_boolean_member(prev_params, "apply", FALSE);
+    JsonNode *prev_res = nemalo_rpc_client_call(client, "library.import", prev_params, &code, &err);
+    json_object_unref(prev_params);
+    g_assert_no_error(err);
+    const char *plan = json_object_get_string_member(json_node_get_object(prev_res), "plan");
+    g_assert_nonnull(plan);
+    char *plan_copy = g_strdup(plan);
+    json_node_unref(prev_res);
+
+    JsonObject *apply_params = json_object_new();
+    json_object_set_string_member(apply_params, "library", lib_dir);
+    json_object_set_string_member(apply_params, "source", epub_path);
+    json_object_set_boolean_member(apply_params, "apply", TRUE);
+    json_object_set_string_member(apply_params, "plan", plan_copy);
+    JsonNode *apply_res = nemalo_rpc_client_call(client, "library.import", apply_params, &code, &err);
+    json_object_unref(apply_params);
+    g_free(plan_copy);
+    g_assert_no_error(err);
+    g_assert_true(json_object_get_boolean_member(json_node_get_object(apply_res), "applied"));
+    char *asset_id = g_strdup(json_object_get_string_member(json_node_get_object(apply_res), "asset_id"));
+    json_node_unref(apply_res);
+
+    // Load reader chunk and verify tokens + utterances.
+    JsonObject *reader_params = json_object_new();
+    json_object_set_string_member(reader_params, "catalog", lib_dir);
+    json_object_set_string_member(reader_params, "asset_id", asset_id);
+    json_object_set_int_member(reader_params, "rate", 260);
+    JsonNode *reader_res = nemalo_rpc_client_call(client, "reader.load", reader_params, &code, &err);
+    json_object_unref(reader_params);
+    g_assert_no_error(err);
+
+    NemaloReaderChunk *chunk = nemalo_reader_chunk_from_json(json_node_get_object(reader_res));
+    json_node_unref(reader_res);
+    g_assert_nonnull(chunk);
+    g_assert_nonnull(strstr(chunk->text, "Quiet typography"));
+    g_assert_cmpuint(chunk->token_count, >, 0);
+    g_assert_cmpuint(chunk->utterance_count, >, 0);
+
+    NemaloReaderState st;
+    nemalo_reader_state_init(&st);
+    nemalo_reader_state_load(&st, chunk);
+    g_assert_cmpint(st.rate_wpm, ==, 260);
+    g_assert_false(st.is_playing);
+    nemalo_reader_state_clear(&st);
+
+    // Offline passage search.
+    JsonObject *search_params = json_object_new();
+    json_object_set_string_member(search_params, "library", lib_dir);
+    json_object_set_string_member(search_params, "query", "typography");
+    JsonNode *search_res = nemalo_rpc_client_call(client, "content.search", search_params, &code, &err);
+    json_object_unref(search_params);
+    g_assert_no_error(err);
+    JsonArray *hits = json_object_get_array_member(json_node_get_object(search_res), "hits");
+    g_assert_cmpuint(json_array_get_length(hits), >, 0);
+    json_node_unref(search_res);
+
+    nemalo_rpc_client_free(client);
+    g_free(asset_id);
+    g_free(epub_path);
+    g_free(lib_dir);
+    g_free(tmp);
+}
+
+int main(int argc, char **argv) {
+    g_test_init(&argc, &argv, NULL);
+    g_test_add_func("/nemalo/theme/wcag_and_cycling", test_theme_wcag_and_cycling);
+    g_test_add_func("/nemalo/reader/state_machine", test_reader_state_machine);
+    g_test_add_func("/nemalo/rpc/in_memory_streams", test_in_memory_rpc_streams);
+    g_test_add_func("/nemalo/core/locator", test_core_locator);
+    g_test_add_func("/nemalo/rpc/live_go_core_round_trip", test_live_go_core_round_trip);
+    return g_test_run();
+}

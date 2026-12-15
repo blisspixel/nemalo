@@ -394,6 +394,16 @@ CI and updated documentation before moving to the next:
     Read Aloud, native `NSOpenPanel` pickers, `NSImage` covers, offline passage
     search, preview-first intake, explicit network toggle, and live `nemalo rpc`
     stdio integration tests enforced in CI via `desktop-macos`).
+18. **Wave 18 (done in source: Linux GTK4 / libadwaita native app):**
+    Implement `apps/linux` (pure C17 + plain `Makefile`, zero WebKitGTK and
+    zero Python build or runtime dependencies, GTK4 + libadwaita
+    `AdwNavigationSplitView`, Pango serif typography, selective-color Light /
+    Dark / System theme synchronization via `AdwStyleManager`, Pages / Guided
+    Highlight / ORP RSVP / offline Read Aloud via `spd-say` or `espeak-ng`,
+    native `GtkFileDialog` pickers, `GdkTexture` covers, offline passage
+    search, preview-first intake, explicit network toggle, and headless C17
+    unit plus live `nemalo rpc` stdio integration tests enforced in CI via
+    `desktop-linux`).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

@@ -1,0 +1,219 @@
+#include "rpc_client.h"
+
+#include <string.h>
+
+struct NemaloRpcClient {
+    GSubprocess *proc;
+    GDataInputStream *reader;
+    GOutputStream *writer;
+    GMutex mutex;
+    gint64 next_id;
+    bool closed;
+};
+
+#define NEMALO_RPC_ERROR (nemalo_rpc_error_quark())
+static GQuark nemalo_rpc_error_quark(void) {
+    return g_quark_from_static_string("nemalo-rpc-error-quark");
+}
+
+NemaloRpcClient *nemalo_rpc_client_new_streams(GInputStream *stdout_stream, GOutputStream *stdin_stream) {
+    g_return_val_if_fail(stdout_stream != NULL && stdin_stream != NULL, NULL);
+
+    NemaloRpcClient *c = g_new0(NemaloRpcClient, 1);
+    c->proc = NULL;
+    c->reader = g_data_input_stream_new(stdout_stream);
+    g_data_input_stream_set_newline_type(c->reader, G_DATA_STREAM_NEWLINE_TYPE_ANY);
+    c->writer = g_object_ref(stdin_stream);
+    g_mutex_init(&c->mutex);
+    return c;
+}
+
+NemaloRpcClient *nemalo_rpc_client_start(
+    const char *binary_path,
+    const char *library_path,
+    bool allow_network,
+    const char *theme,
+    GError **error
+) {
+    if (!binary_path || binary_path[0] == '\0') {
+        g_set_error(error, NEMALO_RPC_ERROR, 1, "Nemalo core binary path is required");
+        return NULL;
+    }
+
+    GPtrArray *argv = g_ptr_array_new();
+    g_ptr_array_add(argv, (gpointer)binary_path);
+    g_ptr_array_add(argv, (gpointer)"rpc");
+    g_ptr_array_add(argv, (gpointer)"--transport");
+    g_ptr_array_add(argv, (gpointer)"stdio");
+    g_ptr_array_add(argv, (gpointer)(allow_network ? "--allow-network" : "--no-network"));
+    if (library_path && library_path[0] != '\0') {
+        g_ptr_array_add(argv, (gpointer)"--library");
+        g_ptr_array_add(argv, (gpointer)library_path);
+    }
+    if (theme && theme[0] != '\0') {
+        g_ptr_array_add(argv, (gpointer)"--theme");
+        g_ptr_array_add(argv, (gpointer)theme);
+    }
+    g_ptr_array_add(argv, NULL);
+
+    GSubprocessLauncher *launcher = g_subprocess_launcher_new(
+        G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE
+    );
+    GSubprocess *proc = g_subprocess_launcher_spawnv(launcher, (const char *const *)argv->pdata, error);
+    g_object_unref(launcher);
+    g_ptr_array_free(argv, TRUE);
+
+    if (!proc) {
+        return NULL;
+    }
+
+    NemaloRpcClient *c = g_new0(NemaloRpcClient, 1);
+    c->proc = proc;
+    c->reader = g_data_input_stream_new(g_subprocess_get_stdout_pipe(proc));
+    g_data_input_stream_set_newline_type(c->reader, G_DATA_STREAM_NEWLINE_TYPE_ANY);
+    c->writer = g_object_ref(g_subprocess_get_stdin_pipe(proc));
+    g_mutex_init(&c->mutex);
+    return c;
+}
+
+JsonNode *nemalo_rpc_client_call(
+    NemaloRpcClient *client,
+    const char *method,
+    JsonObject *params_or_null,
+    int *rpc_error_code_out,
+    GError **error
+) {
+    if (rpc_error_code_out) {
+        *rpc_error_code_out = 0;
+    }
+    g_return_val_if_fail(client != NULL && method != NULL, NULL);
+
+    g_mutex_lock(&client->mutex);
+    if (client->closed) {
+        g_mutex_unlock(&client->mutex);
+        g_set_error(error, NEMALO_RPC_ERROR, 2, "RPC client is closed");
+        return NULL;
+    }
+
+    client->next_id++;
+    JsonObject *req_obj = json_object_new();
+    json_object_set_string_member(req_obj, "jsonrpc", "2.0");
+    json_object_set_int_member(req_obj, "id", client->next_id);
+    json_object_set_string_member(req_obj, "method", method);
+    if (params_or_null) {
+        json_object_ref(params_or_null);
+        json_object_set_object_member(req_obj, "params", params_or_null);
+    }
+
+    JsonNode *req_node = json_node_new(JSON_NODE_OBJECT);
+    json_node_take_object(req_node, req_obj);
+
+    JsonGenerator *gen = json_generator_new();
+    json_generator_set_root(gen, req_node);
+    gsize payload_len = 0;
+    char *payload = json_generator_to_data(gen, &payload_len);
+    g_object_unref(gen);
+    json_node_unref(req_node);
+
+    GString *line_out = g_string_sized_new(payload_len + 2);
+    g_string_append_len(line_out, payload, (gssize)payload_len);
+    g_string_append_c(line_out, '\n');
+    g_free(payload);
+
+    gsize written = 0;
+    gboolean write_ok = g_output_stream_write_all(
+        client->writer, line_out->str, line_out->len, &written, NULL, error
+    );
+    g_string_free(line_out, TRUE);
+    if (!write_ok) {
+        g_mutex_unlock(&client->mutex);
+        return NULL;
+    }
+    if (!g_output_stream_flush(client->writer, NULL, error)) {
+        g_mutex_unlock(&client->mutex);
+        return NULL;
+    }
+
+    gsize line_len = 0;
+    GError *read_err = NULL;
+    char *resp_line = g_data_input_stream_read_line(client->reader, &line_len, NULL, &read_err);
+    g_mutex_unlock(&client->mutex);
+
+    if (!resp_line) {
+        if (read_err) {
+            g_propagate_error(error, read_err);
+        } else {
+            g_set_error(error, NEMALO_RPC_ERROR, 3, "Nemalo core closed stdout before replying to '%s'", method);
+        }
+        return NULL;
+    }
+
+    JsonParser *parser = json_parser_new();
+    if (!json_parser_load_from_data(parser, resp_line, (gssize)line_len, error)) {
+        g_free(resp_line);
+        g_object_unref(parser);
+        return NULL;
+    }
+    g_free(resp_line);
+
+    JsonNode *root = json_parser_get_root(parser);
+    if (!root || !JSON_NODE_HOLDS_OBJECT(root)) {
+        g_object_unref(parser);
+        g_set_error(error, NEMALO_RPC_ERROR, 4, "RPC response was not a JSON object");
+        return NULL;
+    }
+
+    JsonObject *root_obj = json_node_get_object(root);
+    if (json_object_has_member(root_obj, "error")) {
+        JsonNode *err_node = json_object_get_member(root_obj, "error");
+        if (err_node && JSON_NODE_HOLDS_OBJECT(err_node)) {
+            JsonObject *err_obj = json_node_get_object(err_node);
+            int code = json_object_has_member(err_obj, "code")
+                ? (int)json_object_get_int_member(err_obj, "code")
+                : -32001;
+            const char *msg = json_object_has_member(err_obj, "message")
+                ? json_object_get_string_member(err_obj, "message")
+                : "RPC error";
+            if (rpc_error_code_out) {
+                *rpc_error_code_out = code;
+            }
+            g_set_error(error, NEMALO_RPC_ERROR, code, "%s", msg ? msg : "RPC error");
+            g_object_unref(parser);
+            return NULL;
+        }
+    }
+
+    if (!json_object_has_member(root_obj, "result")) {
+        g_object_unref(parser);
+        g_set_error(error, NEMALO_RPC_ERROR, 5, "RPC response had neither result nor error");
+        return NULL;
+    }
+
+    JsonNode *res_copy = json_node_copy(json_object_get_member(root_obj, "result"));
+    g_object_unref(parser);
+    return res_copy;
+}
+
+void nemalo_rpc_client_free(NemaloRpcClient *client) {
+    if (!client) {
+        return;
+    }
+    g_mutex_lock(&client->mutex);
+    client->closed = true;
+    g_mutex_unlock(&client->mutex);
+
+    if (client->writer) {
+        g_output_stream_close(client->writer, NULL, NULL);
+        g_object_unref(client->writer);
+    }
+    if (client->reader) {
+        g_input_stream_close(G_INPUT_STREAM(client->reader), NULL, NULL);
+        g_object_unref(client->reader);
+    }
+    if (client->proc) {
+        g_subprocess_wait_check(client->proc, NULL, NULL);
+        g_object_unref(client->proc);
+    }
+    g_mutex_clear(&client->mutex);
+    g_free(client);
+}

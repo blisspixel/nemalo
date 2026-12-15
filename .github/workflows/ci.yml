@@ -184,3 +184,27 @@ jobs:
         run: NEMALO_TEST_BINARY="$PWD/bin/nemalo" swift test --package-path apps/macos
       - name: Build native SwiftUI / AppKit release executable
         run: swift build --package-path apps/macos -c release
+
+  # Native Linux GTK4 / libadwaita desktop shell over the local stdio JSON-RPC
+  # bridge (decisions 0124 and 0125; pure C17 + Makefile, zero WebKitGTK/Python).
+  desktop-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install native GTK4, libadwaita, and JSON-GLib headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-4-dev libadwaita-1-dev libjson-glib-dev
+      - name: Build native cgo-free Go core for stdio RPC tests
+        env:
+          CGO_ENABLED: '0'
+        run: go build -trimpath -o bin/nemalo ./cmd/nemalo
+      - name: Run Linux C17 core unit and live stdio JSON-RPC integration tests
+        run: NEMALO_TEST_BINARY="$PWD/bin/nemalo" make -C apps/linux test
+      - name: Build native GTK4 / libadwaita desktop binary
+        run: make -C apps/linux all

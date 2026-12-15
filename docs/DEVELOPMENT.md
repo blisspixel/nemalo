@@ -636,7 +636,8 @@ Without a terminal, both commands say so and exit 2. `read` then names
 offline-by-default policy ([decision 0124](decisions/0124-local-stdio-rpc-bridge.md)).
 Thin native desktop UI shells under `apps/` call this bridge without web
 wrappers or Python ([decision 0125](decisions/0125-native-desktop-shells-over-stdio-rpc.md)):
-Windows WinUI 3 (`apps/windows`) and macOS SwiftUI / AppKit (`apps/macos`).
+Windows WinUI 3 (`apps/windows`), macOS SwiftUI / AppKit (`apps/macos`), and
+Linux GTK4 / libadwaita (`apps/linux`).
 
 A PDF reads as `pdf-text/1`: one unit per physical page, with the printed page
 label separately, text in content-stream order, and located gaps; `check`
