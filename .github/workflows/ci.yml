@@ -164,3 +164,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build Nemalo.Windows/Nemalo.Windows.csproj -c Release -p:Platform=ARM64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  # Native macOS SwiftUI / AppKit desktop shell over the local stdio JSON-RPC
+  # bridge (decisions 0124 and 0125; zero web wrappers, zero third-party deps).
+  desktop-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build native cgo-free Go core for stdio RPC tests
+        env:
+          CGO_ENABLED: '0'
+        run: go build -trimpath -o bin/nemalo ./cmd/nemalo
+      - name: Run macOS core unit and live stdio JSON-RPC integration tests
+        run: NEMALO_TEST_BINARY="$PWD/bin/nemalo" swift test --package-path apps/macos
+      - name: Build native SwiftUI / AppKit release executable
+        run: swift build --package-path apps/macos -c release

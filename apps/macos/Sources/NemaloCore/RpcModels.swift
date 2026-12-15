@@ -1,0 +1,623 @@
+import Foundation
+
+public struct ReleaseIdentity: Codable, Equatable, Sendable {
+    public let version: String
+    public let commit: String?
+    public let go: String?
+    public let platform: String?
+    public let releaseURL: String?
+
+    enum CodingKeys: String, CodingKey {
+        case version, commit, go, platform
+        case releaseURL = "release_url"
+    }
+}
+
+public struct HelloResult: Codable, Equatable, Sendable {
+    public let protocolName: String
+    public let protocolVersion: Int
+    public let release: ReleaseIdentity
+    public let platform: String
+    public let networkEnabled: Bool
+    public let configuredLibrary: String?
+    public let configuredTheme: String
+    public let methods: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case protocolName = "protocol"
+        case protocolVersion = "protocol_version"
+        case release, platform
+        case networkEnabled = "network_enabled"
+        case configuredLibrary = "configured_library"
+        case configuredTheme = "configured_theme"
+        case methods
+    }
+}
+
+public struct ThemePalette: Codable, Equatable, Sendable {
+    public let name: String
+    public let surface: String
+    public let surfaceAlt: String
+    public let border: String
+    public let borderFocus: String
+    public let ink: String
+    public let muted: String
+    public let accent: String
+    public let success: String
+    public let warning: String
+    public let danger: String
+    public let network: String
+    public let readerAccent: String
+    public let highlightBg: String
+
+    public init(
+        name: String,
+        surface: String,
+        surfaceAlt: String,
+        border: String,
+        borderFocus: String,
+        ink: String,
+        muted: String,
+        accent: String,
+        success: String,
+        warning: String,
+        danger: String,
+        network: String,
+        readerAccent: String,
+        highlightBg: String
+    ) {
+        self.name = name
+        self.surface = surface
+        self.surfaceAlt = surfaceAlt
+        self.border = border
+        self.borderFocus = borderFocus
+        self.ink = ink
+        self.muted = muted
+        self.accent = accent
+        self.success = success
+        self.warning = warning
+        self.danger = danger
+        self.network = network
+        self.readerAccent = readerAccent
+        self.highlightBg = highlightBg
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, surface, border, ink, muted, accent, success, warning, danger, network
+        case surfaceAlt = "surface_alt"
+        case borderFocus = "border_focus"
+        case readerAccent = "reader_accent"
+        case highlightBg = "highlight_bg"
+    }
+}
+
+public struct ThemeSpec: Codable, Equatable, Sendable {
+    public let defaultMode: String
+    public let light: ThemePalette
+    public let dark: ThemePalette
+
+    enum CodingKeys: String, CodingKey {
+        case defaultMode = "default_mode"
+        case light, dark
+    }
+}
+
+public struct ThemeResult: Codable, Equatable, Sendable {
+    public let configuredMode: String
+    public let spec: ThemeSpec
+
+    enum CodingKeys: String, CodingKey {
+        case configuredMode = "configured_mode"
+        case spec
+    }
+}
+
+public struct Capability: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { name }
+    public let name: String
+    public let available: Bool
+    public let recommended: Bool
+    public let use: String
+}
+
+public struct DoctorReport: Codable, Equatable, Sendable {
+    public let platform: String
+    public let go: String
+    public let securityStatus: String
+    public let scannerRecommendation: String
+    public let scannerSetup: String?
+    public let capabilities: [Capability]
+
+    enum CodingKeys: String, CodingKey {
+        case platform, go, capabilities
+        case securityStatus = "security_status"
+        case scannerRecommendation = "scanner_recommendation"
+        case scannerSetup = "scanner_setup"
+    }
+}
+
+public struct LibraryState: Codable, Equatable, Sendable {
+    public let root: String
+    public let libraryID: String?
+    public let status: String
+    public let journalRecords: Int
+    public let created: Bool
+    public let resumed: Bool
+    public let durability: String
+
+    enum CodingKeys: String, CodingKey {
+        case root, status, created, resumed, durability
+        case libraryID = "library_id"
+        case journalRecords = "journal_records"
+    }
+}
+
+public struct ManagedHolding: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let sha256: String?
+    public let bytes: Int64
+    public let format: String
+    public let status: String
+    public let reason: String?
+    public let path: String?
+    public let titles: [String]?
+    public let languages: [String]?
+
+    public var displayTitle: String {
+        if let first = titles?.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            return first
+        }
+        return id.count > 22 ? String(id.prefix(20)) + "..." : id
+    }
+
+    public var displayMeta: String {
+        var parts = [format.uppercased(), status, Self.formatBytes(bytes)]
+        if let langs = languages, !langs.isEmpty {
+            parts.append(langs.joined(separator: ", "))
+        }
+        return parts.joined(separator: "  |  ")
+    }
+
+    private static func formatBytes(_ bytes: Int64) -> String {
+        if bytes >= 1024 * 1024 {
+            return String(format: "%.1f MiB", Double(bytes) / (1024.0 * 1024.0))
+        }
+        if bytes >= 1024 {
+            return String(format: "%.0f KiB", Double(bytes) / 1024.0)
+        }
+        return "\(bytes) B"
+    }
+}
+
+public struct ManagedPage: Codable, Equatable, Sendable {
+    public let libraryID: String?
+    public let library: String?
+    public let totalHoldings: Int
+    public let offset: Int
+    public let holdings: [ManagedHolding]
+
+    enum CodingKeys: String, CodingKey {
+        case library, offset, holdings
+        case libraryID = "library_id"
+        case totalHoldings = "total_holdings"
+    }
+}
+
+public struct CoverResult: Codable, Equatable, Sendable {
+    public let assetID: String
+    public let status: String
+    public let member: String?
+    public let media: String?
+    public let declaration: String?
+    public let dataBase64: String?
+
+    enum CodingKeys: String, CodingKey {
+        case status, member, media, declaration
+        case assetID = "asset_id"
+        case dataBase64 = "data_base64"
+    }
+}
+
+public struct PassageHit: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { "\(assetID):\(unit):\(start)" }
+    public let assetID: String
+    public let format: String
+    public let title: String?
+    public let representation: String
+    public let unit: Int
+    public let pageLabel: String?
+    public let start: Int
+    public let end: Int
+    public let excerpt: String
+    public let cursor: String?
+
+    public var displayHeader: String {
+        let label = (title?.isEmpty == false ? title! : assetID)
+        return "\(label) (\(format.uppercased()), unit \(unit + 1))"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case format, title, representation, unit, start, end, excerpt, cursor
+        case assetID = "asset_id"
+        case pageLabel = "page_label"
+    }
+}
+
+public struct PassageResult: Codable, Equatable, Sendable {
+    public let status: String
+    public let complete: Bool
+    public let query: String
+    public let hits: [PassageHit]
+    public let searched: Int
+    public let deferred: Int
+    public let continuation: String?
+}
+
+public struct ContentUnit: Codable, Equatable, Identifiable, Sendable {
+    public var id: Int { index }
+    public let index: Int
+    public let kind: String?
+    public let member: String?
+    public let textBytes: Int
+    public let pageLabel: String?
+
+    public init(index: Int, kind: String?, member: String?, textBytes: Int, pageLabel: String?) {
+        self.index = index
+        self.kind = kind
+        self.member = member
+        self.textBytes = textBytes
+        self.pageLabel = pageLabel
+    }
+
+    public var displayLabel: String {
+        if let label = pageLabel, !label.isEmpty {
+            return "Page \(label)"
+        }
+        if let member = member, !member.isEmpty {
+            return "\(index + 1). \(member)"
+        }
+        return "Section \(index + 1)"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case index, kind, member
+        case textBytes = "text_bytes"
+        case pageLabel = "page_label"
+    }
+}
+
+public struct ReaderToken: Codable, Equatable, Identifiable, Sendable {
+    public var id: Int { index }
+    public let index: Int
+    public let kind: String
+    public let text: String
+    public let before: String?
+    public let focus: String?
+    public let after: String?
+    public let unit: Int
+    public let offset: Int
+    public let pause: String?
+    public let dwellMs: Int64
+    public let join: Bool?
+    public let soft: Bool?
+
+    public init(
+        index: Int,
+        kind: String,
+        text: String,
+        before: String?,
+        focus: String?,
+        after: String?,
+        unit: Int,
+        offset: Int,
+        pause: String?,
+        dwellMs: Int64,
+        join: Bool?,
+        soft: Bool?
+    ) {
+        self.index = index
+        self.kind = kind
+        self.text = text
+        self.before = before
+        self.focus = focus
+        self.after = after
+        self.unit = unit
+        self.offset = offset
+        self.pause = pause
+        self.dwellMs = dwellMs
+        self.join = join
+        self.soft = soft
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case index, kind, text, before, focus, after, unit, offset, pause, join, soft
+        case dwellMs = "dwell_ms"
+    }
+}
+
+public struct ReaderUtterance: Codable, Equatable, Identifiable, Sendable {
+    public var id: Int { startIndex }
+    public let startIndex: Int
+    public let endIndex: Int
+    public let startUnit: Int
+    public let startOffset: Int
+    public let endUnit: Int
+    public let endOffset: Int
+    public let kind: String
+    public let text: String
+
+    public init(
+        startIndex: Int,
+        endIndex: Int,
+        startUnit: Int,
+        startOffset: Int,
+        endUnit: Int,
+        endOffset: Int,
+        kind: String,
+        text: String
+    ) {
+        self.startIndex = startIndex
+        self.endIndex = endIndex
+        self.startUnit = startUnit
+        self.startOffset = startOffset
+        self.endUnit = endUnit
+        self.endOffset = endOffset
+        self.kind = kind
+        self.text = text
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case kind, text
+        case startIndex = "start_index"
+        case endIndex = "end_index"
+        case startUnit = "start_unit"
+        case startOffset = "start_offset"
+        case endUnit = "end_unit"
+        case endOffset = "end_offset"
+    }
+}
+
+public struct ReaderLoadResult: Codable, Equatable, Sendable {
+    public let assetID: String
+    public let representation: String
+    public let representationID: String?
+    public let unit: Int
+    public let unitLabel: String
+    public let offset: Int
+    public let endOffset: Int
+    public let continuation: String?
+    public let endOfUnit: Bool
+    public let rangeStatus: String?
+    public let rate: Int
+    public let units: [ContentUnit]
+    public let text: String
+    public let tokens: [ReaderToken]
+    public let utterances: [ReaderUtterance]
+
+    public init(
+        assetID: String,
+        representation: String,
+        representationID: String?,
+        unit: Int,
+        unitLabel: String,
+        offset: Int,
+        endOffset: Int,
+        continuation: String?,
+        endOfUnit: Bool,
+        rangeStatus: String?,
+        rate: Int,
+        units: [ContentUnit],
+        text: String,
+        tokens: [ReaderToken],
+        utterances: [ReaderUtterance]
+    ) {
+        self.assetID = assetID
+        self.representation = representation
+        self.representationID = representationID
+        self.unit = unit
+        self.unitLabel = unitLabel
+        self.offset = offset
+        self.endOffset = endOffset
+        self.continuation = continuation
+        self.endOfUnit = endOfUnit
+        self.rangeStatus = rangeStatus
+        self.rate = rate
+        self.units = units
+        self.text = text
+        self.tokens = tokens
+        self.utterances = utterances
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case representation, unit, offset, continuation, rate, units, text, tokens, utterances
+        case assetID = "asset_id"
+        case representationID = "representation_id"
+        case unitLabel = "unit_label"
+        case endOffset = "end_offset"
+        case endOfUnit = "end_of_unit"
+        case rangeStatus = "range_status"
+    }
+}
+
+public struct ImportResult: Codable, Equatable, Sendable {
+    public let applied: Bool
+    public let alreadyHeld: Bool
+    public let assetID: String?
+    public let format: String?
+    public let status: String?
+    public let reason: String?
+    public let plan: String?
+    public let scanRequested: Bool?
+    public let antivirus: String?
+    public let findings: [String]?
+    public let limitations: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case applied, format, status, reason, plan, antivirus, findings, limitations
+        case alreadyHeld = "already_held"
+        case assetID = "asset_id"
+        case scanRequested = "scan_requested"
+    }
+}
+
+public struct ExportResult: Codable, Equatable, Sendable {
+    public let assetID: String
+    public let format: String
+    public let title: String?
+    public let path: String
+    public let bytes: Int64
+    public let readOnly: Bool
+    public let launched: String?
+
+    enum CodingKeys: String, CodingKey {
+        case format, title, path, bytes, launched
+        case assetID = "asset_id"
+        case readOnly = "read_only"
+    }
+}
+
+public struct CslItem: Codable, Equatable, Sendable {
+    public let id: String
+    public let type: String
+    public let title: String?
+    public let language: String?
+    public let isbn: String?
+    public let doi: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, type, title, language
+        case isbn = "ISBN"
+        case doi = "DOI"
+    }
+}
+
+public struct CitationResult: Codable, Equatable, Sendable {
+    public let status: String
+    public let cslJSON: [CslItem]?
+    public let limitations: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case status, limitations
+        case cslJSON = "csl_json"
+    }
+}
+
+public struct DiscoveryRecord: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let authors: [String]?
+    public let languages: [String]?
+    public let landingPage: String?
+    public let accessType: String?
+    public let year: Int?
+
+    public var displaySubtitle: String {
+        var parts = [authors?.isEmpty == false ? authors!.joined(separator: ", ") : "Unknown author"]
+        if let access = accessType, !access.isEmpty {
+            parts.append(access)
+        }
+        if let y = year, y > 0 {
+            parts.append("\(y)")
+        }
+        return parts.joined(separator: "  |  ")
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, authors, languages, year
+        case landingPage = "landing_page"
+        case accessType = "access_type"
+    }
+}
+
+public struct DiscoveryPage: Codable, Equatable, Sendable {
+    public let source: String
+    public let query: String
+    public let total: Int
+    public let results: [DiscoveryRecord]
+}
+
+public struct BookmarkEntry: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { bookmarkID ?? "\(assetID):\(unit):\(offset)" }
+    public let bookmarkID: String?
+    public let assetID: String
+    public let representation: String
+    public let representationID: String?
+    public let unit: Int
+    public let offset: Int
+    public let cursor: String?
+    public let note: String?
+
+    public var displaySummary: String {
+        var out = "\(assetID)  |  unit \(unit + 1), offset \(offset)"
+        if let n = note, !n.isEmpty {
+            out += "  |  \(n)"
+        }
+        return out
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case representation, unit, offset, cursor, note
+        case bookmarkID = "id"
+        case assetID = "asset_id"
+        case representationID = "representation_id"
+    }
+}
+
+public struct BookmarkState: Codable, Equatable, Sendable {
+    public let library: String?
+    public let enabled: Bool
+    public let bookmarks: [BookmarkEntry]?
+}
+
+public struct SpeechStatus: Codable, Equatable, Sendable {
+    public let available: Bool
+    public let engine: String?
+    public let detail: String
+}
+
+public struct LibraryCheckResult: Codable, Equatable, Sendable {
+    public let healthy: Bool
+    public let holdings: Int
+    public let verified: Int
+    public let checked: Int
+    public let unverified: Int
+    public let cleanups: Int
+    public let heldFiles: Int
+    public let limitations: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case healthy, holdings, verified, checked, unverified, cleanups, limitations
+        case heldFiles = "held_files"
+    }
+}
+
+public struct RecordedJob: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let kind: String
+    public let recordedStatus: String
+    public let recordedUpdated: String
+    public let journalIntegrity: String
+    public let relationship: String
+
+    public var displaySummary: String {
+        "\(kind) (\(recordedStatus))  |  \(journalIntegrity)  |  \(relationship)"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, relationship
+        case recordedStatus = "recorded_status"
+        case recordedUpdated = "recorded_updated"
+        case journalIntegrity = "journal_integrity"
+    }
+}
+
+public struct JobSnapshotResult: Codable, Equatable, Sendable {
+    public let status: String
+    public let catalogObservation: String
+    public let jobs: [RecordedJob]
+
+    enum CodingKeys: String, CodingKey {
+        case status, jobs
+        case catalogObservation = "catalog_observation"
+    }
+}

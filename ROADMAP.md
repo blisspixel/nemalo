@@ -386,6 +386,14 @@ CI and updated documentation before moving to the next:
     pickers, preview-first intake, explicit network toggle, cover display,
     offline passage search, and live `nemalo.exe rpc` stdio integration tests
     enforced in CI via `desktop-windows`).
+17. **Wave 17 (done in source: macOS SwiftUI / AppKit native app):**
+    Implement `apps/macos` (Swift Package Manager, zero third-party Swift
+    packages, macOS 14+ SwiftUI + AppKit `NavigationSplitView`, CoreText serif
+    typography, selective-color Light / Dark / System theme tracking, Pages /
+    Guided Highlight / ORP RSVP / offline `AVSpeechSynthesizer` word-boundary
+    Read Aloud, native `NSOpenPanel` pickers, `NSImage` covers, offline passage
+    search, preview-first intake, explicit network toggle, and live `nemalo rpc`
+    stdio integration tests enforced in CI via `desktop-macos`).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

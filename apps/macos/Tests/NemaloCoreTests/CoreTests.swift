@@ -1,0 +1,335 @@
+import Foundation
+import XCTest
+@testable import NemaloCore
+
+final class NemaloCoreTests: XCTestCase {
+    func testFallbackPalettesMeetWcagContrastTargets() {
+        let light = ThemePaletteResolver.fallbackLight
+        let dark = ThemePaletteResolver.fallbackDark
+
+        XCTAssertGreaterThanOrEqual(ThemePaletteResolver.contrastRatio(light.ink, light.surface), 12.0)
+        XCTAssertGreaterThanOrEqual(ThemePaletteResolver.contrastRatio(light.muted, light.surface), 4.5)
+        XCTAssertGreaterThanOrEqual(ThemePaletteResolver.contrastRatio(light.readerAccent, light.surface), 4.5)
+        XCTAssertGreaterThanOrEqual(ThemePaletteResolver.contrastRatio(light.accent, light.surface), 4.5)
+
+        XCTAssertGreaterThanOrEqual(ThemePaletteResolver.contrastRatio(dark.ink, dark.surface), 12.0)
+        XCTAssertGreaterThanOrEqual(ThemePaletteResolver.contrastRatio(dark.muted, dark.surface), 4.5)
+        XCTAssertGreaterThanOrEqual(ThemePaletteResolver.contrastRatio(dark.readerAccent, dark.surface), 4.5)
+        XCTAssertGreaterThanOrEqual(ThemePaletteResolver.contrastRatio(dark.accent, dark.surface), 4.5)
+    }
+
+    func testModeNormalizationAndCycling() {
+        XCTAssertEqual("system", ThemePaletteResolver.normalizeMode(nil))
+        XCTAssertEqual("system", ThemePaletteResolver.normalizeMode("unexpected"))
+        XCTAssertEqual("light", ThemePaletteResolver.normalizeMode("LIGHT"))
+        XCTAssertEqual("dark", ThemePaletteResolver.normalizeMode(" Dark "))
+
+        XCTAssertEqual("light", ThemePaletteResolver.nextMode("system"))
+        XCTAssertEqual("dark", ThemePaletteResolver.nextMode("light"))
+        XCTAssertEqual("system", ThemePaletteResolver.nextMode("dark"))
+
+        XCTAssertEqual("dark", ThemePaletteResolver.resolve(spec: nil, mode: "system", osPrefersDark: true).name)
+        XCTAssertEqual("light", ThemePaletteResolver.resolve(spec: nil, mode: "system", osPrefersDark: false).name)
+        XCTAssertEqual("light", ThemePaletteResolver.resolve(spec: nil, mode: "light", osPrefersDark: true).name)
+        XCTAssertEqual("dark", ThemePaletteResolver.resolve(spec: nil, mode: "dark", osPrefersDark: false).name)
+    }
+
+    func testReaderSessionStatePacingRampAndSentenceNavigation() {
+        let chunk = ReaderLoadResult(
+            assetID: "sha256:test",
+            representation: "epub-text/2",
+            representationID: "rep-1",
+            unit: 0,
+            unitLabel: "Section 1",
+            offset: 0,
+            endOffset: 42,
+            continuation: nil,
+            endOfUnit: true,
+            rangeStatus: "complete",
+            rate: 250,
+            units: [ContentUnit(index: 0, kind: "xhtml", member: "ch1.xhtml", textBytes: 42, pageLabel: nil)],
+            text: "Chapter One\n\nCalm reading works.",
+            tokens: [
+                ReaderToken(index: 0, kind: "heading", text: "Chapter One", before: nil, focus: nil, after: nil, unit: 0, offset: 0, pause: "paragraph", dwellMs: 1000, join: false, soft: false),
+                ReaderToken(index: 1, kind: "break", text: "", before: nil, focus: nil, after: nil, unit: 0, offset: 12, pause: "paragraph", dwellMs: 480, join: false, soft: false),
+                ReaderToken(index: 2, kind: "word", text: "Calm", before: "C", focus: "a", after: "lm", unit: 0, offset: 13, pause: nil, dwellMs: 240, join: false, soft: false),
+                ReaderToken(index: 3, kind: "word", text: "reading", before: "re", focus: "a", after: "ding", unit: 0, offset: 18, pause: nil, dwellMs: 260, join: false, soft: false),
+                ReaderToken(index: 4, kind: "word", text: "works.", before: "wo", focus: "r", after: "ks.", unit: 0, offset: 26, pause: "sentence", dwellMs: 480, join: false, soft: false),
+            ],
+            utterances: [
+                ReaderUtterance(startIndex: 0, endIndex: 1, startUnit: 0, startOffset: 0, endUnit: 0, endOffset: 11, kind: "heading", text: "Chapter One"),
+                ReaderUtterance(startIndex: 2, endIndex: 5, startUnit: 0, startOffset: 13, endUnit: 0, endOffset: 32, kind: "word", text: "Calm reading works."),
+            ]
+        )
+
+        var state = ReaderSessionState()
+        state.load(chunk)
+        XCTAssertFalse(state.isPlaying)
+        XCTAssertEqual(state.mode, .pages)
+        XCTAssertEqual(state.tokenIndex, 0)
+
+        state.togglePlay()
+        XCTAssertFalse(state.isPlaying)
+
+        state.setMode(.guidedHighlight)
+        XCTAssertFalse(state.isPlaying)
+        state.togglePlay()
+        XCTAssertTrue(state.isPlaying)
+
+        XCTAssertTrue(state.advanceToken())
+        XCTAssertEqual(state.tokenIndex, 2)
+        XCTAssertEqual(state.currentToken?.text, "Calm")
+        XCTAssertEqual(state.currentDwellSeconds(), 0.336, accuracy: 0.001)
+
+        state.setMode(.speedRsvp)
+        XCTAssertFalse(state.isPlaying)
+
+        state.adjustRate(by: 125)
+        XCTAssertEqual(state.rateWpm, 375)
+        XCTAssertTrue(state.isSkimming)
+
+        state.adjustRate(by: -1000)
+        XCTAssertEqual(state.rateWpm, ReaderSessionState.minRate)
+        XCTAssertFalse(state.isSkimming)
+
+        XCTAssertTrue(state.previousSentence())
+        XCTAssertEqual(state.tokenIndex, 0)
+        XCTAssertTrue(state.nextSentence())
+        XCTAssertEqual(state.tokenIndex, 2)
+        XCTAssertEqual(state.currentUtterance?.text, "Calm reading works.")
+    }
+
+    func testInMemoryPipeDecodesResponsesAndPropagatesErrors() throws {
+        let clientOutPipe = Pipe()
+        let serverOutPipe = Pipe()
+
+        let responses =
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"available\":true,\"engine\":\"say\",\"detail\":\"ready\"}}\n" +
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32003,\"message\":\"network disabled\"}}\n"
+        try serverOutPipe.fileHandleForWriting.write(contentsOf: Data(responses.utf8))
+        try serverOutPipe.fileHandleForWriting.close()
+
+        let client = RpcClient(
+            stdinHandle: clientOutPipe.fileHandleForWriting,
+            stdoutHandle: serverOutPipe.fileHandleForReading
+        )
+        defer { client.close() }
+
+        let speech: SpeechStatus = try client.call("speech.status")
+        XCTAssertTrue(speech.available)
+        XCTAssertEqual(speech.engine, "say")
+
+        XCTAssertThrowsError(try client.callRaw("discovery.search", params: ["query": "test"])) { err in
+            guard let rpcErr = err as? RpcError else {
+                return XCTFail("Expected RpcError, got \(err)")
+            }
+            XCTAssertEqual(rpcErr.code, -32003)
+        }
+    }
+
+    func testLiveGoCoreStdioRoundTripWhenBinaryProvided() throws {
+        guard let binary = ProcessInfo.processInfo.environment["NEMALO_TEST_BINARY"],
+              !binary.isEmpty,
+              FileManager.default.isExecutableFile(atPath: binary) else {
+            return
+        }
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nemalo-mac-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let libDir = tempDir.appendingPathComponent("library").path
+        let epubURL = tempDir.appendingPathComponent("sample.epub")
+        try Self.writeSyntheticEpub(
+            to: epubURL,
+            title: "macOS Shell Fixture",
+            body: "Quiet typography keeps attention on the text."
+        )
+
+        let client = try RpcClient.start(binaryPath: binary, libraryPath: libDir, allowNetwork: false, theme: "system")
+        defer { client.close() }
+
+        let hello: HelloResult = try client.call("system.hello")
+        XCTAssertEqual(hello.protocolName, "nemalo-rpc/1")
+        XCTAssertEqual(hello.protocolVersion, 1)
+        XCTAssertFalse(hello.networkEnabled)
+        XCTAssertTrue(hello.methods.contains("reader.load"))
+
+        let theme: ThemeResult = try client.call("theme.spec")
+        XCTAssertEqual(theme.spec.light.surface, "#FAF8F4")
+        XCTAssertEqual(theme.spec.dark.surface, "#16181D")
+
+        XCTAssertThrowsError(try client.callRaw("discovery.search", params: ["source": "openlibrary", "query": "typography"])) { err in
+            XCTAssertEqual((err as? RpcError)?.code, -32003)
+        }
+
+        let initState: LibraryState = try client.call("library.init", params: ["library": libDir])
+        XCTAssertEqual(initState.status, "initialized")
+
+        let preview: ImportResult = try client.call("library.import", params: ["library": libDir, "source": epubURL.path, "apply": false])
+        XCTAssertFalse(preview.applied)
+        XCTAssertNotNil(preview.plan)
+
+        let applied: ImportResult = try client.call("library.import", params: [
+            "library": libDir,
+            "source": epubURL.path,
+            "apply": true,
+            "plan": preview.plan ?? "",
+        ])
+        XCTAssertTrue(applied.applied)
+        let assetID = try XCTUnwrap(applied.assetID)
+
+        let holdings: ManagedPage = try client.call("library.holdings", params: ["library": libDir])
+        XCTAssertEqual(holdings.totalHoldings, 1)
+        XCTAssertEqual(holdings.holdings.first?.displayTitle, "macOS Shell Fixture")
+
+        let reader: ReaderLoadResult = try client.call("reader.load", params: [
+            "catalog": libDir,
+            "asset_id": assetID,
+            "rate": 260,
+        ])
+        XCTAssertTrue(reader.text.contains("Quiet typography"))
+        XCTAssertFalse(reader.tokens.isEmpty)
+        XCTAssertFalse(reader.utterances.isEmpty)
+
+        var state = ReaderSessionState()
+        state.load(reader)
+        XCTAssertEqual(state.rateWpm, 260)
+        XCTAssertFalse(state.isPlaying)
+
+        let passages: PassageResult = try client.call("content.search", params: [
+            "library": libDir,
+            "query": "typography",
+        ])
+        XCTAssertFalse(passages.hits.isEmpty)
+    }
+
+    // Minimal pure-Swift stored-mode ZIP writer so tests have zero external dependencies.
+    private static func writeSyntheticEpub(to url: URL, title: String, body: String) throws {
+        let files: [(String, Data)] = [
+            ("mimetype", Data("application/epub+zip".utf8)),
+            ("META-INF/container.xml", Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+              <rootfiles>
+                <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+              </rootfiles>
+            </container>
+            """.utf8)),
+            ("OEBPS/content.opf", Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:identifier id="uid">urn:uuid:11111111-2222-3333-4444-555555555556</dc:identifier>
+                <dc:title>\(title)</dc:title>
+                <dc:language>en</dc:language>
+              </metadata>
+              <manifest>
+                <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+              </manifest>
+              <spine>
+                <itemref idref="c1"/>
+              </spine>
+            </package>
+            """.utf8)),
+            ("OEBPS/ch1.xhtml", Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <html xmlns="http://www.w3.org/1999/xhtml">
+              <head><title>\(title)</title></head>
+              <body>
+                <h1>\(title)</h1>
+                <p>\(body)</p>
+              </body>
+            </html>
+            """.utf8)),
+        ]
+
+        var archive = Data()
+        var centralDir = Data()
+
+        for (name, content) in files {
+            let nameData = Data(name.utf8)
+            let crc = crc32(content)
+            let offset = UInt32(archive.count)
+
+            // Local file header
+            archive.appendLE(UInt32(0x04034B50))
+            archive.appendLE(UInt16(20)) // version needed
+            archive.appendLE(UInt16(0))  // flags
+            archive.appendLE(UInt16(0))  // compression = store
+            archive.appendLE(UInt16(0))  // mod time
+            archive.appendLE(UInt16(0))  // mod date
+            archive.appendLE(crc)
+            archive.appendLE(UInt32(content.count))
+            archive.appendLE(UInt32(content.count))
+            archive.appendLE(UInt16(nameData.count))
+            archive.appendLE(UInt16(0))  // extra len
+            archive.append(nameData)
+            archive.append(content)
+
+            // Central directory header
+            centralDir.appendLE(UInt32(0x02014B50))
+            centralDir.appendLE(UInt16(20)) // version made by
+            centralDir.appendLE(UInt16(20)) // version needed
+            centralDir.appendLE(UInt16(0))  // flags
+            centralDir.appendLE(UInt16(0))  // compression = store
+            centralDir.appendLE(UInt16(0))  // mod time
+            centralDir.appendLE(UInt16(0))  // mod date
+            centralDir.appendLE(crc)
+            centralDir.appendLE(UInt32(content.count))
+            centralDir.appendLE(UInt32(content.count))
+            centralDir.appendLE(UInt16(nameData.count))
+            centralDir.appendLE(UInt16(0))  // extra len
+            centralDir.appendLE(UInt16(0))  // comment len
+            centralDir.appendLE(UInt16(0))  // disk start
+            centralDir.appendLE(UInt16(0))  // internal attrs
+            centralDir.appendLE(UInt32(0))  // external attrs
+            centralDir.appendLE(offset)
+            centralDir.append(nameData)
+        }
+
+        let cdOffset = UInt32(archive.count)
+        let cdSize = UInt32(centralDir.count)
+        archive.append(centralDir)
+
+        // End of central directory record
+        archive.appendLE(UInt32(0x06054B50))
+        archive.appendLE(UInt16(0))
+        archive.appendLE(UInt16(0))
+        archive.appendLE(UInt16(files.count))
+        archive.appendLE(UInt16(files.count))
+        archive.appendLE(cdSize)
+        archive.appendLE(cdOffset)
+        archive.appendLE(UInt16(0))
+
+        try archive.write(to: url)
+    }
+
+    private static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xFFFFFFFF
+        for byte in data {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 {
+                if (crc & 1) != 0 {
+                    crc = (crc >> 1) ^ 0xEDB88320
+                } else {
+                    crc >>= 1
+                }
+            }
+        }
+        return crc ^ 0xFFFFFFFF
+    }
+}
+
+private extension Data {
+    mutating func appendLE(_ value: UInt16) {
+        var le = value.littleEndian
+        Swift.withUnsafeBytes(of: &le) { append(contentsOf: $0) }
+    }
+
+    mutating func appendLE(_ value: UInt32) {
+        var le = value.littleEndian
+        Swift.withUnsafeBytes(of: &le) { append(contentsOf: $0) }
+    }
+}

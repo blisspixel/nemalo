@@ -1,0 +1,598 @@
+import AppKit
+import Foundation
+import NemaloCore
+import SwiftUI
+
+enum SidebarSection: String, CaseIterable, Identifiable {
+    case home = "Home"
+    case library = "Library"
+    case reader = "Reader"
+    case discover = "Discover & Intake"
+    case health = "Jobs & Health"
+
+    var id: String { rawValue }
+
+    var systemImage: String {
+        switch self {
+        case .home: return "house"
+        case .library: return "books.vertical"
+        case .reader: return "book"
+        case .discover: return "magnifyingglass"
+        case .health: return "stethoscope"
+        }
+    }
+}
+
+enum ColumnMeasure: String, CaseIterable, Identifiable {
+    case narrow = "Narrow (560)"
+    case standard = "Standard (680)"
+    case wide = "Wide (820)"
+
+    var id: String { rawValue }
+
+    var width: CGFloat {
+        switch self {
+        case .narrow: return 560
+        case .standard: return 680
+        case .wide: return 820
+        }
+    }
+}
+
+@MainActor
+final class AppViewModel: ObservableObject {
+    @Published var selectedSection: SidebarSection = .home
+    @Published var statusBanner: String?
+    @Published var statusIsError: Bool = false
+    @Published var coreStatus: String = "Starting Nemalo core..."
+
+    @Published var themeMode: String = "system"
+    @Published var themeSpec: ThemeSpec?
+
+    @Published var libraryPath: String = ""
+    @Published var libraryStateSummary: String = "No library selected yet."
+    @Published var doctorSummary: String = "Checking local capabilities..."
+    @Published var speechBadgeText: String = "Read Aloud: Checking..."
+    @Published var networkAllowed: Bool = false
+
+    @Published var bookmarksEnabled: Bool = false
+    @Published var bookmarks: [BookmarkEntry] = []
+
+    @Published var libraryQuery: String = ""
+    @Published var formatFilter: String = "all"
+    @Published var holdings: [ManagedHolding] = []
+    @Published var selectedHolding: ManagedHolding?
+    @Published var coverImage: NSImage?
+    @Published var passageHits: [PassageHit] = []
+    @Published var passageHeader: String = ""
+
+    @Published var readerState = ReaderSessionState()
+    @Published var fontSize: CGFloat = 20
+    @Published var columnMeasure: ColumnMeasure = .standard
+    @Published var focusMode: Bool = false
+    @Published var activeSpokenWord: String = ""
+
+    @Published var importSourcePath: String = ""
+    @Published var importPreviewText: String = ""
+    @Published var pendingImportPlan: String?
+    @Published var pendingImportSource: String?
+
+    @Published var discoverSource: String = "openlibrary"
+    @Published var discoverQuery: String = ""
+    @Published var discoverResults: [DiscoveryRecord] = []
+
+    @Published var libraryCheckOutput: String = "Run an integrity check to verify recorded holdings and cleanups."
+    @Published var jobs: [RecordedJob] = []
+
+    private var rpc: RpcClient?
+    private var coreBinaryPath: String?
+    private let speechEngine = MacSpeechEngine()
+    private var pacingTask: Task<Void, Never>?
+    private var speechTask: Task<Void, Never>?
+
+    init() {
+        speechEngine.onWordBoundary = { [weak self] range in
+            Task { @MainActor in
+                guard let self, self.readerState.mode == .readAloud, self.readerState.isPlaying,
+                      let utt = self.readerState.currentUtterance else { return }
+                let ns = utt.text as NSString
+                if range.location != NSNotFound && range.location + range.length <= ns.length {
+                    self.activeSpokenWord = ns.substring(with: range)
+                }
+            }
+        }
+        Task {
+            await startCore(allowNetwork: false)
+        }
+    }
+
+    func activePalette(colorScheme: ColorScheme) -> ThemePalette {
+        ThemePaletteResolver.resolve(spec: themeSpec, mode: themeMode, osPrefersDark: colorScheme == .dark)
+    }
+
+    var preferredColorScheme: ColorScheme? {
+        switch ThemePaletteResolver.normalizeMode(themeMode) {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+
+    func cycleTheme() {
+        themeMode = ThemePaletteResolver.nextMode(themeMode)
+    }
+
+    func toggleFocusMode() {
+        focusMode.toggle()
+    }
+
+    func startCore(allowNetwork: Bool) async {
+        stopPlayback()
+        if let existing = rpc {
+            existing.close()
+            rpc = nil
+        }
+        networkAllowed = allowNetwork
+
+        if coreBinaryPath == nil {
+            coreBinaryPath = CoreLocator.resolveBinary()
+        }
+        guard let binPath = coreBinaryPath else {
+            coreStatus = "nemalo binary not found (set NEMALO_CORE_BIN or place on PATH)"
+            showBanner("Nemalo core binary not found. Place nemalo on PATH or set NEMALO_CORE_BIN.", isError: true)
+            return
+        }
+
+        let lib = libraryPath.isEmpty ? nil : libraryPath
+        let mode = themeMode
+        do {
+            let client = try await Task.detached {
+                try RpcClient.start(binaryPath: binPath, libraryPath: lib, allowNetwork: allowNetwork, theme: mode)
+            }.value
+            rpc = client
+
+            let hello: HelloResult = try await callRpc("system.hello")
+            coreStatus = "Core \(hello.release.version) (\(hello.protocolName))"
+
+            let themeRes: ThemeResult = try await callRpc("theme.spec")
+            themeSpec = themeRes.spec
+            if !themeRes.configuredMode.isEmpty {
+                themeMode = ThemePaletteResolver.normalizeMode(themeRes.configuredMode)
+            }
+
+            if libraryPath.isEmpty, let configured = hello.configuredLibrary, !configured.isEmpty {
+                libraryPath = configured
+            }
+
+            await refreshDoctor()
+            if !libraryPath.isEmpty {
+                await refreshLibraryOverview()
+            }
+        } catch {
+            coreStatus = "Core failed to start"
+            showBanner("Unable to start Nemalo core: \(error.localizedDescription)", isError: true)
+        }
+    }
+
+    func shutdown() {
+        stopPlayback()
+        rpc?.close()
+        rpc = nil
+    }
+
+    func refreshDoctor() async {
+        do {
+            let doc: DoctorReport = try await callRpc("doctor.report")
+            let caps = doc.capabilities.filter(\.available).map(\.name).joined(separator: ", ")
+            doctorSummary =
+                "Platform: \(doc.platform)  |  Security: \(doc.securityStatus)\n" +
+                "Scanner guidance: \(doc.scannerRecommendation)\n" +
+                "Available capabilities: \(caps)"
+            speechBadgeText = speechEngine.isAvailable
+                ? "Read Aloud: Offline (\(speechEngine.activeVoiceName))"
+                : "Read Aloud: No macOS speech voice installed"
+        } catch {
+            doctorSummary = "Unable to inspect environment: \(error.localizedDescription)"
+        }
+    }
+
+    func pickLibraryFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            libraryPath = url.path
+            Task { await refreshLibraryOverview() }
+        }
+    }
+
+    func openOrInitLibrary() async {
+        let trimmed = libraryPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            showBanner("Choose a library directory first.", isError: true)
+            return
+        }
+        libraryPath = trimmed
+        do {
+            var state: LibraryState = try await callRpc("library.status", params: ["library": trimmed])
+            if state.status != "initialized" {
+                state = try await callRpc("library.init", params: ["library": trimmed])
+            }
+            showBanner("Library ready (\(state.status)).", isError: false)
+            await refreshLibraryOverview()
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func refreshLibraryOverview() async {
+        guard !libraryPath.isEmpty else { return }
+        do {
+            let state: LibraryState = try await callRpc("library.status", params: ["library": libraryPath])
+            libraryStateSummary =
+                "Status: \(state.status)  |  Library ID: \(state.libraryID ?? "none")  |  Journal records: \(state.journalRecords)"
+            if state.status == "initialized" {
+                await loadHoldings()
+                await refreshBookmarks()
+            }
+        } catch {
+            libraryStateSummary = "Unable to inspect library: \(error.localizedDescription)"
+        }
+    }
+
+    func refreshBookmarks() async {
+        guard !libraryPath.isEmpty else { return }
+        do {
+            let state: BookmarkState = try await callRpc("bookmarks.list", params: ["library": libraryPath])
+            bookmarksEnabled = state.enabled
+            bookmarks = state.bookmarks ?? []
+        } catch {
+            // Leave prior state intact.
+        }
+    }
+
+    func enableBookmarks() async {
+        guard !libraryPath.isEmpty else { return }
+        do {
+            let _: BookmarkState = try await callRpc("bookmarks.enable", params: ["library": libraryPath])
+            await refreshBookmarks()
+            showBanner("Explicit bookmarks enabled for this library.", isError: false)
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func loadHoldings() async {
+        guard !libraryPath.isEmpty else { return }
+        passageHits = []
+        passageHeader = ""
+        do {
+            let page: ManagedPage = try await callRpc("library.holdings", params: [
+                "library": libraryPath,
+                "query": libraryQuery.trimmingCharacters(in: .whitespacesAndNewlines),
+                "format": formatFilter,
+                "limit": 100,
+            ])
+            holdings = page.holdings
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func searchPassages() async {
+        guard !libraryPath.isEmpty else { return }
+        let q = libraryQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else {
+            showBanner("Enter search words to search passages offline.", isError: false)
+            return
+        }
+        do {
+            let res: PassageResult = try await callRpc("content.search", params: [
+                "library": libraryPath,
+                "query": q,
+                "limit": 25,
+            ])
+            passageHeader = "Passage Matches (\(res.hits.count), \(res.status))"
+            passageHits = res.hits
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func selectHolding(_ holding: ManagedHolding?) {
+        selectedHolding = holding
+        coverImage = nil
+        guard let holding, !libraryPath.isEmpty, holding.format.lowercased() == "epub" else { return }
+        let lib = libraryPath
+        Task {
+            do {
+                let cov: CoverResult = try await callRpc("content.cover", params: [
+                    "catalog": lib,
+                    "asset_id": holding.id,
+                ])
+                if let b64 = cov.dataBase64, let data = Data(base64Encoded: b64), let img = NSImage(data: data) {
+                    if self.selectedHolding?.id == holding.id {
+                        self.coverImage = img
+                    }
+                }
+            } catch {
+                // Missing covers are silently omitted.
+            }
+        }
+    }
+
+    func openInReader(assetID: String, unit: Int = 0, offset: Int = 0, cursor: String? = nil) async {
+        guard !libraryPath.isEmpty else { return }
+        stopPlayback()
+        var params: [String: Any] = [
+            "catalog": libraryPath,
+            "asset_id": assetID,
+            "unit": unit,
+            "offset": offset,
+            "rate": readerState.rateWpm,
+        ]
+        if let cursor, !cursor.isEmpty {
+            params["cursor"] = cursor
+        }
+        do {
+            let chunk: ReaderLoadResult = try await callRpc("reader.load", params: params)
+            readerState.load(chunk)
+            selectedSection = .reader
+        } catch {
+            showBanner("Cannot open in reader: \(error.localizedDescription)", isError: true)
+        }
+    }
+
+    func loadNextChunk() async {
+        guard let chunk = readerState.chunk, let cont = chunk.continuation, !cont.isEmpty else { return }
+        await openInReader(assetID: chunk.assetID, unit: chunk.unit, offset: chunk.endOffset, cursor: cont)
+    }
+
+    func openExternalCopy() async {
+        guard let holding = selectedHolding, !libraryPath.isEmpty else { return }
+        do {
+            let res: ExportResult = try await callRpc("library.open", params: [
+                "library": libraryPath,
+                "asset_id": holding.id,
+            ])
+            showBanner("Opened verified read-only handoff copy: \(res.path)", isError: false)
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func copyCitation() async {
+        guard let assetID = readerState.chunk?.assetID ?? selectedHolding?.id, !libraryPath.isEmpty else { return }
+        do {
+            let cite: CitationResult = try await callRpc("library.citation", params: [
+                "library": libraryPath,
+                "asset_id": assetID,
+            ])
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(cite.cslJSON ?? [])
+            if let text = String(data: data, encoding: .utf8) {
+                let pb = NSPasteboard.general
+                pb.clearContents()
+                pb.setString(text, forType: .string)
+                showBanner("Copied CSL-JSON citation to clipboard.", isError: false)
+            }
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func saveBookmark() async {
+        guard let chunk = readerState.chunk, !libraryPath.isEmpty else { return }
+        let tok = readerState.currentToken
+        let unit = tok?.unit ?? chunk.unit
+        let offset = tok?.offset ?? chunk.offset
+        var params: [String: Any] = [
+            "library": libraryPath,
+            "asset_id": chunk.assetID,
+            "representation": chunk.representation,
+            "unit": unit,
+            "offset": offset,
+        ]
+        if let repID = chunk.representationID {
+            params["representation_id"] = repID
+        }
+        do {
+            let _: BookmarkState = try await callRpc("bookmarks.save", params: params)
+            await refreshBookmarks()
+            showBanner("Saved explicit bookmark at \(chunk.unitLabel) (offset \(offset)).", isError: false)
+        } catch {
+            showBanner("Enable bookmarks on Home first or check library state: \(error.localizedDescription)", isError: true)
+        }
+    }
+
+    func setReaderMode(_ mode: ReaderMode) {
+        stopPlayback()
+        readerState.setMode(mode)
+    }
+
+    func togglePlayPause() {
+        if readerState.mode == .pages {
+            showBanner("Switch to Guided Highlight, Speed RSVP, or Read Aloud to start paced playback.", isError: false)
+            return
+        }
+        if readerState.isPlaying {
+            stopPlayback()
+            return
+        }
+        readerState.togglePlay()
+        guard readerState.isPlaying else { return }
+        if readerState.mode == .readAloud {
+            startReadAloudLoop()
+        } else {
+            startPacingLoop()
+        }
+    }
+
+    func stopPlayback() {
+        pacingTask?.cancel()
+        pacingTask = nil
+        speechTask?.cancel()
+        speechTask = nil
+        speechEngine.stop()
+        activeSpokenWord = ""
+        readerState.pause()
+    }
+
+    func previousSentence() {
+        stopPlayback()
+        readerState.previousSentence()
+    }
+
+    func nextSentence() {
+        stopPlayback()
+        readerState.nextSentence()
+    }
+
+    func adjustRate(by delta: Int) {
+        readerState.adjustRate(by: delta)
+    }
+
+    private func startPacingLoop() {
+        pacingTask?.cancel()
+        pacingTask = Task { [weak self] in
+            while let self, !Task.isCancelled, self.readerState.isPlaying {
+                let dwellNs = UInt64(max(1.0, self.readerState.currentDwellSeconds() * 1_000_000_000.0))
+                try? await Task.sleep(nanoseconds: dwellNs)
+                guard !Task.isCancelled, self.readerState.isPlaying else { break }
+                if !self.readerState.advanceToken() {
+                    break
+                }
+            }
+        }
+    }
+
+    private func startReadAloudLoop() {
+        speechTask?.cancel()
+        speechTask = Task { [weak self] in
+            while let self, !Task.isCancelled, self.readerState.isPlaying {
+                guard let utt = self.readerState.currentUtterance else { break }
+                self.activeSpokenWord = ""
+                let finished = await self.speechEngine.speakUtterance(utt.text, rateWpm: self.readerState.rateWpm)
+                guard finished, !Task.isCancelled, self.readerState.isPlaying else { break }
+                if !self.readerState.nextSentence() {
+                    break
+                }
+            }
+            if let self {
+                self.activeSpokenWord = ""
+                self.readerState.pause()
+            }
+        }
+    }
+
+    func pickImportFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            importSourcePath = url.path
+            pendingImportPlan = nil
+            pendingImportSource = nil
+        }
+    }
+
+    func previewImport() async {
+        guard !libraryPath.isEmpty else {
+            showBanner("Open an initialized library on Home first.", isError: true)
+            return
+        }
+        let source = importSourcePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty else { return }
+        do {
+            let res: ImportResult = try await callRpc("library.import", params: [
+                "library": libraryPath,
+                "source": source,
+                "apply": false,
+            ])
+            pendingImportPlan = res.alreadyHeld ? nil : res.plan
+            pendingImportSource = source
+            importPreviewText =
+                "Status: \(res.status ?? "unknown")  |  Format: \(res.format ?? "unknown")  |  Antivirus: \(res.antivirus ?? "not_run")\n" +
+                "Plan digest: \(res.plan ?? "none")\n" +
+                (res.alreadyHeld ? "Already held in this library." : "Review plan and click Apply Plan to import (original file is preserved).")
+        } catch {
+            importPreviewText = "Preview failed: \(error.localizedDescription)"
+            pendingImportPlan = nil
+        }
+    }
+
+    func applyImport() async {
+        guard !libraryPath.isEmpty, let source = pendingImportSource, let plan = pendingImportPlan else { return }
+        do {
+            let res: ImportResult = try await callRpc("library.import", params: [
+                "library": libraryPath,
+                "source": source,
+                "apply": true,
+                "plan": plan,
+            ])
+            pendingImportPlan = nil
+            importPreviewText = "Imported asset \(res.assetID ?? "unknown") (\(res.status ?? "ok")). Original source preserved."
+            showBanner("Import applied cleanly.", isError: false)
+            await loadHoldings()
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func searchDiscovery() async {
+        let q = discoverQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        do {
+            let page: DiscoveryPage = try await callRpc("discovery.search", params: [
+                "source": discoverSource,
+                "query": q,
+                "limit": 20,
+            ])
+            discoverResults = page.results
+        } catch let err as RpcError where err.code == -32003 {
+            showBanner("Network is disabled. Turn on Allow Network above to query online catalogs.", isError: false)
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func runLibraryCheck() async {
+        guard !libraryPath.isEmpty else { return }
+        do {
+            let res: LibraryCheckResult = try await callRpc("library.check", params: ["library": libraryPath])
+            libraryCheckOutput =
+                "Healthy: \(res.healthy)  |  Holdings: \(res.holdings)  |  Verified: \(res.verified)  |  Unverified: \(res.unverified)  |  Cleanups: \(res.cleanups)"
+        } catch {
+            libraryCheckOutput = "Check failed: \(error.localizedDescription)"
+        }
+    }
+
+    func refreshJobs() async {
+        guard !libraryPath.isEmpty else { return }
+        do {
+            let snap: JobSnapshotResult = try await callRpc("jobs.snapshot", params: ["library": libraryPath, "limit": 50])
+            jobs = snap.jobs
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    private func callRpc<T: Decodable & Sendable>(_ method: String, params: [String: Any]? = nil) async throws -> T {
+        guard let client = rpc else {
+            throw RpcClientError.closed
+        }
+        let paramsJSON: Data? = try params.map { try JSONSerialization.data(withJSONObject: $0, options: []) }
+        return try await Task.detached {
+            try client.call(method, paramsJSON: paramsJSON, as: T.self)
+        }.value
+    }
+
+    private func showBanner(_ message: String, isError: Bool) {
+        statusBanner = message
+        statusIsError = isError
+    }
+}

@@ -1,0 +1,666 @@
+import AppKit
+import NemaloCore
+import SwiftUI
+
+extension Color {
+    init(nemaloHex hex: String) {
+        if let rgb = ThemePaletteResolver.parseHex(hex) {
+            self.init(
+                red: Double(rgb.r) / 255.0,
+                green: Double(rgb.g) / 255.0,
+                blue: Double(rgb.b) / 255.0
+            )
+        } else {
+            self = .primary
+        }
+    }
+}
+
+struct ContentView: View {
+    @ObservedObject var vm: AppViewModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: ThemePalette {
+        vm.activePalette(colorScheme: colorScheme)
+    }
+
+    var body: some View {
+        Group {
+            if vm.focusMode && vm.selectedSection == .reader {
+                readerView
+            } else {
+                NavigationSplitView {
+                    sidebar
+                } detail: {
+                    detailContainer
+                }
+            }
+        }
+        .background(Color(nemaloHex: palette.surface))
+        .preferredColorScheme(vm.preferredColorScheme)
+        .onChange(of: vm.selectedSection) { _, next in
+            if next != .reader {
+                vm.stopPlayback()
+            }
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            List(SidebarSection.allCases, selection: $vm.selectedSection) { section in
+                Label(section.rawValue, systemImage: section.systemImage)
+                    .tag(section)
+                    .accessibilityLabel(section.rawValue)
+            }
+            .listStyle(.sidebar)
+
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                Button("Theme: \(vm.themeMode.capitalized)") {
+                    vm.cycleTheme()
+                }
+                .accessibilityLabel("Cycle color theme")
+
+                Text(vm.coreStatus)
+                    .font(.caption)
+                    .foregroundColor(Color(nemaloHex: palette.muted))
+                    .lineLimit(3)
+            }
+            .padding(12)
+        }
+        .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 260)
+    }
+
+    private var detailContainer: some View {
+        VStack(spacing: 0) {
+            if let banner = vm.statusBanner {
+                HStack(spacing: 10) {
+                    Text(banner)
+                        .font(.callout)
+                        .foregroundColor(Color(nemaloHex: vm.statusIsError ? palette.danger : palette.ink))
+                    Spacer()
+                    Button("Dismiss") { vm.statusBanner = nil }
+                        .buttonStyle(.borderless)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .background(Color(nemaloHex: palette.surfaceAlt))
+                .overlay(Rectangle().frame(height: 1).foregroundColor(Color(nemaloHex: palette.border)), alignment: .bottom)
+            }
+
+            Group {
+                switch vm.selectedSection {
+                case .home:
+                    homeView
+                case .library:
+                    libraryView
+                case .reader:
+                    readerView
+                case .discover:
+                    discoverView
+                case .health:
+                    healthView
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nemaloHex: palette.surface))
+        }
+    }
+
+    // MARK: - Home
+
+    private var homeView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Nemalo")
+                        .font(.largeTitle.weight(.semibold))
+                        .foregroundColor(Color(nemaloHex: palette.ink))
+                    Text("Local-first library and calm distraction-free reader. Offline by default.")
+                        .font(.subheadline)
+                        .foregroundColor(Color(nemaloHex: palette.muted))
+                }
+
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Active Library").font(.headline)
+                        HStack(spacing: 8) {
+                            TextField("Choose or enter a local library folder...", text: $vm.libraryPath)
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityLabel("Library directory path")
+                            Button("Browse...") { vm.pickLibraryFolder() }
+                            Button("Open / Initialize") { Task { await vm.openOrInitLibrary() } }
+                        }
+                        Text(vm.libraryStateSummary)
+                            .font(.callout)
+                            .foregroundColor(Color(nemaloHex: palette.muted))
+                    }
+                }
+
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Environment & Protection").font(.headline)
+                        Text(vm.doctorSummary)
+                            .font(.callout)
+                            .foregroundColor(Color(nemaloHex: palette.ink))
+                        HStack(spacing: 10) {
+                            badge(
+                                vm.networkAllowed ? "Network: Enabled (Explicit)" : "Network: Offline",
+                                borderHex: vm.networkAllowed ? palette.network : palette.border
+                            )
+                            badge(vm.speechBadgeText, borderHex: palette.border)
+                        }
+                    }
+                }
+
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Explicit Bookmarks").font(.headline)
+                                Text("Only positions you explicitly save appear here. No reading history is tracked automatically.")
+                                    .font(.caption)
+                                    .foregroundColor(Color(nemaloHex: palette.muted))
+                            }
+                            Spacer()
+                            Button(vm.bookmarksEnabled ? "Bookmarks Enabled" : "Enable Bookmarks") {
+                                Task { await vm.enableBookmarks() }
+                            }
+                            .disabled(vm.bookmarksEnabled)
+                        }
+                        if vm.bookmarks.isEmpty {
+                            Text("No saved bookmarks yet.")
+                                .font(.callout)
+                                .foregroundColor(Color(nemaloHex: palette.muted))
+                        } else {
+                            ForEach(vm.bookmarks) { bm in
+                                Button {
+                                    Task { await vm.openInReader(assetID: bm.assetID, unit: bm.unit, offset: bm.offset, cursor: bm.cursor) }
+                                } label: {
+                                    HStack {
+                                        Text(bm.displaySummary)
+                                            .font(.callout)
+                                            .foregroundColor(Color(nemaloHex: palette.ink))
+                                        Spacer()
+                                        Text("Resume").font(.caption).foregroundColor(Color(nemaloHex: palette.accent))
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 920, alignment: .leading)
+            .padding(24)
+        }
+    }
+
+    // MARK: - Library
+
+    private var libraryView: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 8) {
+                TextField("Filter holdings by title or search exact passages offline...", text: $vm.libraryQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Library filter and passage search")
+                Picker("Format", selection: $vm.formatFilter) {
+                    ForEach(["all", "epub", "pdf", "cbz", "mp3", "m4b"], id: \.self) { fmt in
+                        Text(fmt).tag(fmt)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 100)
+                Button("Filter Library") { Task { await vm.loadHoldings() } }
+                Button("Search Passages") { Task { await vm.searchPassages() } }
+            }
+
+            HStack(alignment: .top, spacing: 16) {
+                VStack(spacing: 12) {
+                    card {
+                        List(vm.holdings, selection: Binding(
+                            get: { vm.selectedHolding?.id },
+                            set: { id in vm.selectHolding(vm.holdings.first { $0.id == id }) }
+                        )) { item in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.displayTitle).font(.headline)
+                                Text(item.displayMeta).font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
+                            }
+                            .padding(.vertical, 3)
+                            .tag(item.id)
+                        }
+                        .frame(minHeight: 260)
+                    }
+
+                    if !vm.passageHits.isEmpty {
+                        card {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(vm.passageHeader).font(.headline)
+                                ScrollView {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        ForEach(vm.passageHits) { hit in
+                                            Button {
+                                                Task { await vm.openInReader(assetID: hit.assetID, unit: hit.unit, offset: hit.start, cursor: hit.cursor) }
+                                            } label: {
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text(hit.displayHeader).font(.subheadline.weight(.semibold))
+                                                    Text(hit.excerpt).font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
+                                                }
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding(.vertical, 3)
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                                .frame(maxHeight: 160)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+
+                card {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if let img = vm.coverImage {
+                                Image(nsImage: img)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(maxHeight: 220)
+                                    .cornerRadius(6)
+                                    .accessibilityLabel("Book cover artwork")
+                            }
+                            if let holding = vm.selectedHolding {
+                                Text(holding.displayTitle).font(.title3.weight(.semibold))
+                                Text(holding.displayMeta).font(.callout).foregroundColor(Color(nemaloHex: palette.muted))
+                                if let reason = holding.reason, !reason.isEmpty {
+                                    Text("Reason: \(reason)").font(.caption)
+                                }
+                                Text("Asset ID: \(holding.id)")
+                                    .font(.caption2)
+                                    .textSelection(.enabled)
+                                    .foregroundColor(Color(nemaloHex: palette.muted))
+
+                                Divider()
+                                Button("Open in Reader") {
+                                    Task { await vm.openInReader(assetID: holding.id) }
+                                }
+                                .frame(maxWidth: .infinity)
+                                Button("Open Verified Copy Externally") {
+                                    Task { await vm.openExternalCopy() }
+                                }
+                                .frame(maxWidth: .infinity)
+                                Button("Copy CSL Citation JSON") {
+                                    Task { await vm.copyCitation() }
+                                }
+                                .frame(maxWidth: .infinity)
+                            } else {
+                                Text("Select a holding to inspect metadata, cover artwork, or open in the reader.")
+                                    .foregroundColor(Color(nemaloHex: palette.muted))
+                            }
+                        }
+                    }
+                }
+                .frame(width: 280)
+            }
+        }
+        .padding(24)
+    }
+
+    // MARK: - Reader
+
+    private var readerView: some View {
+        VStack(spacing: 12) {
+            card {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        if let chunk = vm.readerState.chunk, !chunk.units.isEmpty {
+                            Picker("Section", selection: Binding(
+                                get: { chunk.unit },
+                                set: { idx in Task { await vm.openInReader(assetID: chunk.assetID, unit: idx, offset: 0) } }
+                            )) {
+                                ForEach(chunk.units) { u in
+                                    Text(u.displayLabel).tag(u.index)
+                                }
+                            }
+                            .labelsHidden()
+                            .accessibilityLabel("Chapter or unit picker")
+                        } else {
+                            Text("No book open").foregroundColor(Color(nemaloHex: palette.muted))
+                            Spacer()
+                        }
+
+                        Picker("Mode", selection: Binding(
+                            get: { vm.readerState.mode },
+                            set: { vm.setReaderMode($0) }
+                        )) {
+                            ForEach(ReaderMode.allCases) { m in
+                                Text(m.rawValue).tag(m)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(maxWidth: 420)
+                        .accessibilityLabel("Reading mode")
+
+                        Button("Bookmark") { Task { await vm.saveBookmark() } }
+                        Button("Cite") { Task { await vm.copyCitation() } }
+                        Button(vm.focusMode ? "Exit Focus" : "Focus") { vm.toggleFocusMode() }
+                    }
+
+                    HStack(spacing: 8) {
+                        Button(vm.readerState.isPlaying ? "Pause" : "Play") { vm.togglePlayPause() }
+                        Button("Prev Sentence") { vm.previousSentence() }
+                        Button("Next Sentence") { vm.nextSentence() }
+                        Divider().frame(height: 16)
+                        Button("-25") { vm.adjustRate(by: -ReaderSessionState.coarseStep) }
+                        Button("-10") { vm.adjustRate(by: -ReaderSessionState.fineStep) }
+                        Text("\(vm.readerState.rateWpm) WPM")
+                            .font(.callout.monospacedDigit().weight(.semibold))
+                            .frame(minWidth: 74)
+                        Button("+10") { vm.adjustRate(by: ReaderSessionState.fineStep) }
+                        Button("+25") { vm.adjustRate(by: ReaderSessionState.coarseStep) }
+                        Divider().frame(height: 16)
+                        Button("A-") { vm.fontSize = max(14, vm.fontSize - 2) }
+                        Button("A+") { vm.fontSize = min(34, vm.fontSize + 2) }
+                        Picker("Measure", selection: $vm.columnMeasure) {
+                            ForEach(ColumnMeasure.allCases) { m in
+                                Text(m.rawValue).tag(m)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 145)
+                        Spacer()
+                        if !readerNotice.isEmpty {
+                            Text(readerNotice)
+                                .font(.caption)
+                                .foregroundColor(Color(nemaloHex: palette.readerAccent))
+                        }
+                    }
+                }
+            }
+
+            if vm.readerState.mode == .speedRsvp {
+                rsvpStage
+            } else {
+                proseSurface
+            }
+
+            HStack {
+                Text(readerFooter)
+                    .font(.caption)
+                    .foregroundColor(Color(nemaloHex: palette.muted))
+                Spacer()
+                Button("Load Next Chunk") { Task { await vm.loadNextChunk() } }
+                    .disabled((vm.readerState.chunk?.continuation ?? "").isEmpty)
+            }
+        }
+        .padding(24)
+    }
+
+    private var readerNotice: String {
+        if vm.readerState.mode == .readAloud {
+            if vm.readerState.isPlaying && !vm.activeSpokenWord.isEmpty {
+                return "Read Aloud (synthesized): \"\(vm.activeSpokenWord)\""
+            }
+            return vm.readerState.isPlaying
+                ? "Read Aloud (synthesized, offline)"
+                : "Read Aloud paused (synthesized voice, offline)"
+        }
+        if vm.readerState.isSkimming {
+            return "Skimming pace (>350 WPM): comprehension drops at high speeds."
+        }
+        return ""
+    }
+
+    private var readerFooter: String {
+        guard let chunk = vm.readerState.chunk else {
+            return "Open a holding from Library to start reading."
+        }
+        var line = "\(chunk.unitLabel)  |  token \(vm.readerState.tokenIndex + 1)/\(max(1, chunk.tokens.count))"
+        if let tok = vm.readerState.currentToken {
+            line += "  |  unit \(tok.unit + 1), offset \(tok.offset)"
+        }
+        return line
+    }
+
+    private var proseSurface: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let chunk = vm.readerState.chunk {
+                    Text(buildProseAttributedString(chunk))
+                        .font(.system(size: vm.fontSize, design: .serif))
+                        .lineSpacing(vm.fontSize * 0.55)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: vm.columnMeasure.width, alignment: .leading)
+                } else {
+                    Text("Open an EPUB or PDF from Library to begin reading.")
+                        .foregroundColor(Color(nemaloHex: palette.muted))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 22)
+            .padding(.horizontal, 24)
+        }
+    }
+
+    private func buildProseAttributedString(_ chunk: ReaderLoadResult) -> AttributedString {
+        var result = AttributedString()
+        let activeUtterance = vm.readerState.mode == .readAloud ? vm.readerState.currentUtterance : nil
+        let inkColor = Color(nemaloHex: palette.ink)
+        let mutedColor = Color(nemaloHex: palette.muted)
+        let accentColor = Color(nemaloHex: palette.readerAccent)
+        let highlightBg = Color(nemaloHex: palette.highlightBg)
+        var atParagraphStart = true
+
+        for (i, tok) in chunk.tokens.enumerated() {
+            if tok.kind == "break" {
+                if !atParagraphStart {
+                    result.append(AttributedString("\n\n"))
+                    atParagraphStart = true
+                }
+                continue
+            }
+
+            if !atParagraphStart && !(tok.join ?? false) {
+                result.append(AttributedString(" "))
+            }
+            atParagraphStart = false
+
+            let isGuided = vm.readerState.mode == .guidedHighlight && i == vm.readerState.tokenIndex
+            let isAloud = activeUtterance != nil && i >= activeUtterance!.startIndex && i < activeUtterance!.endIndex
+
+            var seg = AttributedString(tok.text)
+            if tok.kind == "heading" {
+                seg.font = .system(size: vm.fontSize * 1.15, weight: .semibold, design: .serif)
+                seg.foregroundColor = (isGuided || isAloud) ? accentColor : inkColor
+            } else if tok.kind == "gap" {
+                seg.font = .system(size: vm.fontSize * 0.95, design: .serif).italic()
+                seg.foregroundColor = (isGuided || isAloud) ? accentColor : mutedColor
+            } else if isGuided || isAloud {
+                seg.font = .system(size: vm.fontSize, weight: .semibold, design: .serif)
+                seg.foregroundColor = accentColor
+                seg.backgroundColor = highlightBg
+            } else {
+                seg.foregroundColor = inkColor
+            }
+            result.append(seg)
+        }
+        return result
+    }
+
+    private var rsvpStage: some View {
+        VStack {
+            Spacer()
+            card {
+                VStack(spacing: 16) {
+                    Text("|").font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
+                    rsvpWordView
+                        .font(.system(size: 44, design: .serif))
+                        .accessibilityLabel("Current RSVP word")
+                    Text("|").font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
+                    Text(
+                        vm.readerState.isPlaying
+                            ? "\(vm.readerState.rateWpm) WPM  |  Press Pause to hold position"
+                            : "Paused  |  Press Play to resume with a gentle 4-word ramp-up"
+                    )
+                    .font(.callout)
+                    .foregroundColor(Color(nemaloHex: palette.muted))
+                }
+                .padding(.horizontal, 44)
+                .padding(.vertical, 32)
+            }
+            .frame(maxWidth: 680)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var rsvpWordView: Text {
+        guard let tok = vm.readerState.currentToken else {
+            return Text("End of chunk").foregroundColor(Color(nemaloHex: palette.muted))
+        }
+        if tok.kind == "word", let focus = tok.focus, !focus.isEmpty {
+            return Text(tok.before ?? "")
+                .foregroundColor(Color(nemaloHex: palette.ink))
+                + Text(focus)
+                    .bold()
+                    .foregroundColor(Color(nemaloHex: palette.readerAccent))
+                + Text(tok.after ?? "")
+                    .foregroundColor(Color(nemaloHex: palette.ink))
+        }
+        return Text(tok.text).bold().foregroundColor(Color(nemaloHex: palette.readerAccent))
+    }
+
+    // MARK: - Discover & Intake
+
+    private var discoverView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Local File Intake (Offline, Preview First)").font(.headline)
+                        Text("Nemalo preserves your original source files and requires an explicit plan preview before importing.")
+                            .font(.callout)
+                            .foregroundColor(Color(nemaloHex: palette.muted))
+                        HStack(spacing: 8) {
+                            TextField("Select a local EPUB, PDF, CBZ, MP3, or M4B file...", text: $vm.importSourcePath)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Pick File...") { vm.pickImportFile() }
+                            Button("Preview Plan") { Task { await vm.previewImport() } }
+                            Button("Apply Plan") { Task { await vm.applyImport() } }
+                                .disabled(vm.pendingImportPlan == nil)
+                        }
+                        if !vm.importPreviewText.isEmpty {
+                            Text(vm.importPreviewText).font(.callout)
+                        }
+                    }
+                }
+
+                card {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Catalog Discovery").font(.headline)
+                                Text("Network providers stay disabled until you explicitly switch Allow Network on.")
+                                    .font(.caption)
+                                    .foregroundColor(Color(nemaloHex: palette.muted))
+                            }
+                            Spacer()
+                            Toggle("Allow Network", isOn: Binding(
+                                get: { vm.networkAllowed },
+                                set: { enabled in Task { await vm.startCore(allowNetwork: enabled) } }
+                            ))
+                            .toggleStyle(.switch)
+                        }
+
+                        HStack(spacing: 8) {
+                            Picker("Source", selection: $vm.discoverSource) {
+                                ForEach(["openlibrary", "openalex", "gutenberg"], id: \.self) { src in
+                                    Text(src).tag(src)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 140)
+                            TextField("Search title, author, or topic...", text: $vm.discoverQuery)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Search") { Task { await vm.searchDiscovery() } }
+                        }
+
+                        ForEach(vm.discoverResults) { rec in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(rec.title).font(.subheadline.weight(.semibold))
+                                Text(rec.displaySubtitle).font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
+                                Text(rec.id).font(.caption2).foregroundColor(Color(nemaloHex: palette.muted))
+                            }
+                            .padding(.vertical, 4)
+                            Divider()
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 920, alignment: .leading)
+            .padding(24)
+        }
+    }
+
+    // MARK: - Jobs & Health
+
+    private var healthView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            Button("Verify Library Integrity") { Task { await vm.runLibraryCheck() } }
+                            Button("Refresh Jobs Snapshot") { Task { await vm.refreshJobs() } }
+                        }
+                        Text(vm.libraryCheckOutput).font(.callout)
+                    }
+                }
+
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Recorded Jobs").font(.headline)
+                        if vm.jobs.isEmpty {
+                            Text("No recorded jobs yet.").font(.callout).foregroundColor(Color(nemaloHex: palette.muted))
+                        } else {
+                            ForEach(vm.jobs) { job in
+                                Text(job.displaySummary).font(.callout)
+                                Divider()
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 920, alignment: .leading)
+            .padding(24)
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(16)
+            .background(Color(nemaloHex: palette.surfaceAlt))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color(nemaloHex: palette.border), lineWidth: 1)
+            )
+            .cornerRadius(8)
+    }
+
+    private func badge(_ text: String, borderHex: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundColor(Color(nemaloHex: palette.ink))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .overlay(
+                RoundedRectangle(cornerRadius: 5)
+                    .stroke(Color(nemaloHex: borderHex), lineWidth: 1)
+            )
+    }
+}
