@@ -90,7 +90,7 @@ func (m *model) openLinks() tea.Cmd {
 		p.notes = &notesState{}
 	}
 	n := p.notes
-	if p.speed && p.playing {
+	if p.paced() && p.playing {
 		p.playing, p.waiting = false, false
 		p.gen = m.nextSeq()
 	}

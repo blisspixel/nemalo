@@ -42,7 +42,7 @@ type Envelope struct {
 
 func Run(ctx context.Context, args []string, out, errOut io.Writer) int {
 	return Execute(ctx, args, out, errOut, app.New(), os.Getenv, config.DefaultPaths, func(ctx context.Context, s app.Service, o TerminalOptions) error {
-		return tui.Run(ctx, s, os.Stdin, out, tui.Options{Plain: o.Plain, Library: o.Library, Doctor: o.Doctor, CoversOff: o.CoversOff})
+		return tui.Run(ctx, s, os.Stdin, out, tui.Options{Plain: o.Plain, Library: o.Library, Doctor: o.Doctor, CoversOff: o.CoversOff, Theme: o.Theme})
 	})
 }
 
@@ -52,6 +52,7 @@ type TerminalOptions struct {
 	Library   string
 	Doctor    *app.Doctor
 	CoversOff bool
+	Theme     string
 }
 
 type runCtx struct {
@@ -254,7 +255,7 @@ func (rc *runCtx) loadConfig() (int, bool) {
 			libOverride = abs
 		}
 	}
-	c, err := config.Load(cfgFile, explicit, rc.env, config.Config{Library: libOverride, Review: rc.v.review, GutenbergCatalog: rc.v.catalogPath})
+	c, err := config.Load(cfgFile, explicit, rc.env, config.Config{Library: libOverride, Review: rc.v.review, GutenbergCatalog: rc.v.catalogPath, Theme: rc.v.theme})
 	if err != nil {
 		if rc.command != "doctor" {
 			return rc.write(nil, err, 2), true

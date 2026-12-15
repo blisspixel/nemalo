@@ -169,13 +169,13 @@ func (m *model) contentsKey(key string) tea.Cmd {
 			n.notice = "This declared entry has no resolved source location; nothing was opened."
 			return nil
 		}
-		catalog, root, asset, only, speed, rate := p.catalog, p.root, p.asset, p.only, p.speed, p.rate
+		catalog, root, asset, only, speed, guided, rate := p.catalog, p.root, p.asset, p.only, p.speed, p.guided, p.rate
 		m.closeContents()
 		if p.cancel != nil {
 			p.cancel()
 		}
 		cmd := m.openChapter(catalog, root, asset, choice.source, e.Order, reader.Position{Unit: *e.Unit, Offset: *e.Offset}, speed)
-		m.pager.only, m.pager.rate = only, rate
+		m.pager.only, m.pager.guided, m.pager.rate = only, guided, rate
 		return tea.Batch(cmd, tea.ClearScreen)
 	}
 	return nil

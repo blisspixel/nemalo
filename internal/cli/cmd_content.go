@@ -156,6 +156,9 @@ func cmdRead(rc *runCtx) int {
 		}
 		return code
 	}
+	if rc.v.speed && rc.v.guided {
+		return rc.write(nil, errors.New("use either --speed or --guided"), 2)
+	}
 	if rc.v.rate < reader.MinRate || rc.v.rate > reader.MaxRate {
 		return rc.write(nil, fmt.Errorf("--rate must be %d through %d words per minute", reader.MinRate, reader.MaxRate), 2)
 	}
@@ -166,8 +169,11 @@ func cmdRead(rc *runCtx) int {
 	}
 	stop, err := readTerminal(rc.ctx, rc.service, rc.out, tui.ReadOptions{
 		Catalog: req.Catalog, Root: req.Root, Asset: req.AssetID,
-		Start: reader.Position{Unit: req.Unit, Offset: req.Offset},
-		Speed: rc.v.speed, Rate: rc.v.rate,
+		Start:  reader.Position{Unit: req.Unit, Offset: req.Offset},
+		Speed:  rc.v.speed,
+		Guided: rc.v.guided,
+		Rate:   rc.v.rate,
+		Theme:  rc.cfg.Theme,
 	})
 	if err != nil {
 		return rc.write(nil, err, 1)

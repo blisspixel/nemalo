@@ -210,3 +210,31 @@ func TestConfigurationFaultNamesTheFileAndPosition(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestThemeConfigPrecedenceAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(file, []byte(`{"theme":"light"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(file, true, environment(nil), Config{})
+	if err != nil || c.Theme != "light" {
+		t.Fatalf("file theme: %+v %v", c, err)
+	}
+	c, err = Load(file, true, environment(map[string]string{"NEMALO_THEME": "dark"}), Config{})
+	if err != nil || c.Theme != "dark" {
+		t.Fatalf("env theme: %+v %v", c, err)
+	}
+	c, err = Load(file, true, environment(map[string]string{"NEMALO_THEME": "dark"}), Config{Theme: "system"})
+	if err != nil || c.Theme != "system" {
+		t.Fatalf("flag theme: %+v %v", c, err)
+	}
+	for _, bad := range []string{`{"theme":"Dark"}`, `{"theme":"sepia"}`} {
+		if err := os.WriteFile(file, []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(file, true, environment(nil), Config{}); err == nil || !strings.Contains(err.Error(), "theme must be system, light, or dark") {
+			t.Fatalf("accepted invalid theme %s: %v", bad, err)
+		}
+	}
+}

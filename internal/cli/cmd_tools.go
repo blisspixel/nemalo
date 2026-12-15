@@ -78,7 +78,7 @@ func cmdTUI(rc *runCtx) int {
 	}
 	d := rc.service.Doctor(rc.cfgPaths, rc.cfg, app.Lookup)
 	if err := rc.terminal(rc.ctx, rc.service, TerminalOptions{
-		Plain: rc.v.plain, Library: rc.cfg.Library, Doctor: &d, CoversOff: rc.cfg.Covers == "off",
+		Plain: rc.v.plain, Library: rc.cfg.Library, Doctor: &d, CoversOff: rc.cfg.Covers == "off", Theme: rc.cfg.Theme,
 	}); err != nil {
 		return rc.write(nil, err, 1)
 	}

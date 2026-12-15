@@ -29,6 +29,9 @@ type Config struct {
 	// Covers is "off" to stop the TUI drawing EPUB covers; empty or "on"
 	// draws them where the terminal supports it (decision 0105).
 	Covers string `json:"covers,omitempty"`
+	// Theme selects the visual appearance: "system" (the default when empty),
+	// "light", or "dark" (decision 0122).
+	Theme string `json:"theme,omitempty"`
 	// Network is whether mcp serve registers catalog tools. Nil and true
 	// leave them on. False turns them off. --no-network and --allow-network
 	// override this field (decision 0111).
@@ -156,6 +159,9 @@ func Load(path string, explicit bool, env func(string) string, overrides Config)
 	if v := env("NEMALO_GUTENBERG_CATALOG"); v != "" {
 		c.GutenbergCatalog = v
 	}
+	if v := env("NEMALO_THEME"); v != "" {
+		c.Theme = v
+	}
 	if overrides.Library != "" {
 		c.Library = overrides.Library
 	}
@@ -164,6 +170,9 @@ func Load(path string, explicit bool, env func(string) string, overrides Config)
 	}
 	if overrides.GutenbergCatalog != "" {
 		c.GutenbergCatalog = overrides.GutenbergCatalog
+	}
+	if overrides.Theme != "" {
+		c.Theme = overrides.Theme
 	}
 	for _, value := range []string{c.Library, c.Review} {
 		if value != "" && !filepath.IsAbs(value) {
@@ -178,6 +187,9 @@ func Load(path string, explicit bool, env func(string) string, overrides Config)
 	}
 	if c.Covers != "" && c.Covers != "on" && c.Covers != "off" {
 		return c, configFault(path, "covers must be on or off")
+	}
+	if c.Theme != "" && c.Theme != "system" && c.Theme != "light" && c.Theme != "dark" {
+		return c, configFault(path, "theme must be system, light, or dark")
 	}
 	if c.Library != "" && c.Review != "" && (within(c.Library, c.Review) || within(c.Review, c.Library)) {
 		return c, configFault(path, "library and review directories must not overlap")

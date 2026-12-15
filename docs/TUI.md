@@ -168,6 +168,7 @@ item's other files for a new, deliberate review. See
 | Alt+C | Passages. The earlier Alt keys are unchanged |
 | Ctrl+O | Searchable palette of every action |
 | Ctrl+\ | Cycle the sidebar and the side details: width, no sidebar, no side details, neither |
+| Ctrl+T | Cycle the session theme: system, light, or dark (does not write config.json) |
 | Space / ? / : in results | Selected item's actions / every key / the palette |
 | y in results | Copy the selected item's full identity (OSC 52) |
 | Enter in Home | Open the selected start when the library field is empty; otherwise read the offline overview, or open the selected section or bookmark in results |
@@ -207,7 +208,7 @@ item's other files for a new, deliberate review. See
 | n / r / u in Read results | Next range / repeat last request / list units |
 | c / g in Read results | List the EPUB's declared contents / declared page labels, such as iv or 42. Enter reads from the selection |
 | F2 / F4 in Read | Recorded citation metadata / evidence for the last successful bounded excerpt |
-| p / s in Read results | Open as pages / one word at a time: the selected unit or entry of a listing, else where the last excerpt began, else the first unit |
+| p / w / s in Read results | Open as pages / guided page highlight / one word at a time: the selected unit or entry of a listing, else where the last excerpt began, else the first unit |
 | Escape | Back; cancel active work |
 | Ctrl+C | Quit |
 
@@ -365,10 +366,12 @@ reported by the reader's own read. Word mode opens paused.
 | PageDown, Right, l, n | Next page | Right, l: next sentence |
 | b, PageUp, Left, h | Previous page | Left, h: previous sentence |
 | j, Down, Enter / k, Up | One line down / up | Slower / faster by 25 |
+| , / . | | Slower / faster by 10 |
 | - / + | Narrower / wider | Slower / faster by 25 |
 | g / G | Start / end of the loaded text | |
 | [ / ] | Previous / next unit. Inside a declared entry, these stay in that entry | Previous / next unit. Inside a declared entry, these stay in that entry |
-| s / p | s: paused word mode; return to the same word after page context unless you navigated | p: page context at this word, paused |
+| p / w / s | w: paused guided highlight on full pages; s: paused one-word mode | p: page context at this word, paused; w / s switch between guided highlight and one-word mode |
+| t | Cycle session theme (system, light, dark) | Cycle session theme (system, light, dark) |
 | c | Choose declared contents or a physical PDF page | Pause and open the same chooser |
 | / | Find exact text in the whole book | Pause and open the same search dialog |
 | m | Save this location. Closing does not save | Save this location. Closing does not save |
@@ -434,16 +437,20 @@ text has no links to follow.
 
 ## Appearance and boundaries
 
-Colours are the terminal's own ANSI colours, so the terminal theme sets their
-shade and their contrast on its background: blue for the brand, the current
-section and step, focus and headings; green for done (imported, verified,
-checked); yellow for active work, reviews, and results that need attention; red
-for failures and detections; cyan for actions that use the network; dim for
-context and hints. No truecolor value is emitted and the
-background is not queried. The status line's colour is the operation's
-outcome, read from its result, never from the status wording, and every
-outcome also has explicit text. `NO_COLOR` and `TERM=dumb` disable styling;
-`TERM=dumb` also selects the plain layout. Minimum size is 40 columns by 20 rows;
+Colours default to `system` mode using the terminal's own ANSI colours, so the
+terminal theme sets their shade and their contrast on its background without
+querying the background: blue for the brand, the current section and step, focus
+and headings; green for done (imported, verified, checked); yellow for active
+work, reviews, and results that need attention; red for failures and detections;
+cyan for actions that use the network; dim for context and hints. Explicit
+`light` and `dark` modes (`"theme"` in `config.json`, `NEMALO_THEME`, `--theme`,
+`Ctrl+T` in the TUI, or `t` in the reader) apply the shared WCAG-verified
+selective palette on 256-color and truecolor terminals, including a warm focal
+accent reserved for the RSVP pivot grapheme and guided page highlight
+([decision 0122](decisions/0122-selective-color-themes-and-guided-reading.md)).
+The status line's colour is the operation's outcome, read from its result, never
+from the status wording, and every outcome also has explicit text. `NO_COLOR`
+and `TERM=dumb` disable styling; `TERM=dumb` also selects the plain layout. Minimum size is 40 columns by 20 rows;
 state survives the resize prompt. No image, animation, or color is required for
 navigation. Section names stay whole and wrap below 80 columns. Field hints end
 at a whole word with `...`; each step's empty view keeps the full explanation,

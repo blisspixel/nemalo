@@ -249,9 +249,9 @@ func (m *model) findKey(key string) tea.Cmd {
 			return nil
 		}
 		catalog, root, asset, representation := p.catalog, p.root, p.asset, f.representation
-		speed, rate, only := p.speed, p.rate, p.only
+		speed, guided, rate, only := p.speed, p.guided, p.rate, p.only
 		cmd := m.openPager(catalog, root, asset, representation, reader.Position{Unit: match.Unit, Offset: match.Start}, speed, rate)
-		m.pager.initialCursor, m.pager.only = match.Cursor, only
+		m.pager.initialCursor, m.pager.guided, m.pager.only = match.Cursor, guided, only
 		m.pager.notice = "Opened an exact whole-book match by your choice; paused."
 		return tea.Batch(cmd, tea.ClearScreen)
 	}

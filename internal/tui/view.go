@@ -9,11 +9,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/blisspixel/nemalo/internal/present"
+	"github.com/blisspixel/nemalo/internal/theme"
 )
 
-// role is a colour's meaning. Each is one of the terminal's own ANSI
-// colours, so the terminal theme sets its shade and its contrast on that
-// theme's background; nothing depends on guessing the background.
+// role is a colour's meaning. In system mode each role uses one of the
+// terminal's own ANSI colours so the terminal theme sets shade and contrast
+// without querying the background. Explicit light or dark themes apply the
+// shared WCAG-verified semantic palette (decision 0122).
 type role int
 
 const (
@@ -26,6 +28,8 @@ const (
 	netRole
 	// strong bolds keycaps and headings without imposing a colour.
 	strong
+	// readerAccent marks only the active focal cue in RSVP or guided reading.
+	readerAccent
 )
 
 // paint styles text in a role. Without colour, text is plain; meaning never
@@ -35,8 +39,27 @@ func (m *model) paint(text string, r role, bold bool) string {
 		return text
 	}
 	style := lipgloss.NewStyle().Bold(bold)
+	if pal, ok := theme.ForMode(m.theme); ok && m.colorProfile != "ANSI" {
+		switch r {
+		case accent:
+			style = style.Foreground(lipgloss.Color(pal.Accent))
+		case success:
+			style = style.Foreground(lipgloss.Color(pal.Success))
+		case warning:
+			style = style.Foreground(lipgloss.Color(pal.Warning))
+		case danger:
+			style = style.Foreground(lipgloss.Color(pal.Danger))
+		case muted:
+			style = style.Foreground(lipgloss.Color(pal.Muted))
+		case netRole:
+			style = style.Foreground(lipgloss.Color(pal.Network))
+		case readerAccent:
+			style = style.Foreground(lipgloss.Color(pal.ReaderAccent))
+		}
+		return style.Render(text)
+	}
 	switch r {
-	case accent:
+	case accent, readerAccent:
 		style = style.Foreground(lipgloss.Blue)
 	case success:
 		style = style.Foreground(lipgloss.Green)
@@ -50,6 +73,18 @@ func (m *model) paint(text string, r role, bold bool) string {
 		style = style.Foreground(lipgloss.Cyan)
 	}
 	return style.Render(text)
+}
+
+// highlightWord marks the active word in guided page reading. Without colour,
+// brackets identify the word cleanly.
+func (m *model) highlightWord(text string) string {
+	if !m.color {
+		return "[" + text + "]"
+	}
+	if pal, ok := theme.ForMode(m.theme); ok && m.colorProfile != "ANSI" {
+		return lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(pal.ReaderAccent)).Background(lipgloss.Color(pal.HighlightBg)).Render(text)
+	}
+	return lipgloss.NewStyle().Bold(true).Underline(true).Foreground(lipgloss.Blue).Render(text)
 }
 
 // navigation is plain mode's location line: the section and its steps, the

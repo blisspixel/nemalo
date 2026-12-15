@@ -27,6 +27,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/present"
 	"github.com/blisspixel/nemalo/internal/reader"
 	"github.com/blisspixel/nemalo/internal/textsafe"
+	"github.com/blisspixel/nemalo/internal/theme"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -91,6 +92,8 @@ type model struct {
 	height             int
 	width              int
 	color              bool
+	colorProfile       string
+	theme              theme.Mode
 	// outcome colours the status line. A key press clears it; a result,
 	// or a refusal before any request, sets it from the operation itself.
 	outcome               outcome
@@ -176,7 +179,7 @@ func newModel(ctx context.Context, service app.Service) *model {
 	intake.SetStyles(textinput.Styles{Cursor: textinput.CursorStyle{Blink: true}})
 	view := viewport.New(viewport.WithWidth(80), viewport.WithHeight(16))
 	view.SoftWrap = true
-	m := &model{ctx: ctx, service: service, input: input, secondary: secondary, intake: intake, width: 80, height: 25, viewport: view, mode: "search", source: "openlibrary", format: "epub", drafts: map[string]draft{}, status: "Ready. Network activity only on explicit search/evaluation."}
+	m := &model{ctx: ctx, service: service, input: input, secondary: secondary, intake: intake, width: 80, height: 25, theme: theme.ModeSystem, viewport: view, mode: "search", source: "openlibrary", format: "epub", drafts: map[string]draft{}, status: "Ready. Network activity only on explicit search/evaluation."}
 	if g, ok := service.Providers["gutenberg"].(*discovery.Gutenberg); ok {
 		m.catalog = g.Catalog
 	}
@@ -311,6 +314,7 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.mouse(msg)
 	case tea.ColorProfileMsg:
 		profile := msg.Profile.String()
+		m.colorProfile = profile
 		m.color = (profile == "ANSI" || profile == "ANSI256" || profile == "TrueColor") && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb"
 		if m.covers.protocol != "" && profile != "ANSI256" && profile != "TrueColor" {
 			// Placeholder cells carry the image number as a 256-colour foreground.
@@ -698,6 +702,10 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.cyclePanes()
 			return m, nil
 		}
+		if msg.Keystroke() == "ctrl+t" {
+			m.cycleTheme()
+			return m, nil
+		}
 		if m.filter != nil && m.filter.editing && !m.busy {
 			return m, m.filterKey(msg)
 		}
@@ -996,6 +1004,18 @@ type Options struct {
 	Doctor  *app.Doctor
 	// CoversOff is the configured switch that turns covers off.
 	CoversOff bool
+	// Theme selects the appearance: system (default), light, or dark.
+	Theme string
+}
+
+func (m *model) cycleTheme() {
+	if m.busy || m.reviewing() || m.overlay != nil || m.logOpen {
+		return
+	}
+	m.theme = theme.Next(m.theme)
+	m.outcome = outcomeNone
+	m.status = fmt.Sprintf("Theme: %s (session only; set theme in config.json to persist).", m.theme)
+	m.resize()
 }
 
 func Run(ctx context.Context, service app.Service, in io.Reader, out io.Writer, options Options) error {
@@ -1003,6 +1023,9 @@ func Run(ctx context.Context, service app.Service, in io.Reader, out io.Writer, 
 		return errors.New("tui requires an interactive terminal")
 	}
 	m := newModel(ctx, service)
+	if mode, err := theme.Normalize(options.Theme); err == nil {
+		m.theme = mode
+	}
 	m.plain = options.Plain || os.Getenv("TERM") == "dumb"
 	m.reduceMotion = m.plain || os.Getenv("NEMALO_REDUCE_MOTION") != ""
 	m.covers.protocol, m.covers.off = coverProtocol(os.Getenv, m.plain, options.CoversOff, runtime.GOOS == "windows")
