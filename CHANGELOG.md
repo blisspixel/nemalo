@@ -1,5 +1,68 @@
 # Changelog
 
+## 0.2.0
+
+- Updated the Go toolchain baseline to Go `1.27.5` and `golang.org/x/net` to
+  `v0.65.0` (resolving reachable `govulncheck` advisories `GO-2026-7038`,
+  `GO-2026-7049`, `GO-2026-7051`, and `GO-2026-7052`), and updated pinned
+  modules and verification tools (`bubbletea/v2` `v2.3.0`, `go-sdk` `v1.9.1`,
+  `jsonschema-go` `v0.4.4`, `x/sys` `v0.51.0`, `x/text` `v0.45.0`, and
+  `x/vuln` `v1.11.0`; decision 0112).
+- Unified single-term and multi-term passage search ranking on the shortest
+  covering window in extended grapheme clusters (earliest on ties) while
+  preserving exact original UTF-8 byte offsets and excerpt bytes, verified with
+  a 23,344-case brute-force Unicode reference test (issue 121, decision 0114).
+- Added cross-edition citation replay proof across shared services, CLI, stdio
+  MCP, and `nativecheck --cross-edition` on all six native CI architectures:
+  original and nearby translated editions reopen bound content, refuse
+  wrong-edition references/cursors and changed holdings without leaking text or
+  continuations, and issue distinct immutable identities for fresh citations.
+- Added WCAG-verified selective-color Light, Dark, and System semantic palettes
+  in `internal/theme`, configurable via `config.json`, `NEMALO_THEME`,
+  `--theme`, and live session cycling (`Ctrl+T` in TUI, `t` in the reader);
+  added fine 10-WPM pacing steps (`,` / `.`), 4-word unpause ramp-up
+  (`reader.RampDwell`), and Guided Page Highlight mode (`w` in Read and the
+  reader, `nemalo read --guided`) sharing exact source coordinates with Pages
+  and ORP RSVP (decision 0122).
+- Added offline Read Aloud (`internal/reader/speech.go` utterance segmentation
+  with explicit gap announcements, `internal/speech` stdin-isolated drivers for
+  macOS `say`, Windows `System.Speech`, and Linux `spd-say`/`espeak-ng`,
+  `doctor` speech capability reporting, C1 and Unicode bidi control stripping,
+  and paused Read Aloud mode via `a` or `nemalo read --speak` with zero
+  recorded reading history; decision 0123).
+- Added the local newline-delimited JSON-RPC 2.0 stdio bridge
+  (`nemalo rpc --transport stdio`, `nemalo-rpc/1`, 37 methods, zero TCP ports,
+  zero CGO, clean EOF exit), verified on the real native binary across all six
+  CI targets via `nativecheck --rpc` (decision 0124).
+- Accepted decision 0125 and added three thin, non-web-wrapper native desktop
+  UI shells over the local stdio JSON-RPC bridge with zero Python dependencies:
+  - Windows (`apps/windows`): .NET 10 LTS + WinUI 3 (Windows App SDK `2.7.2`,
+    unpackaged `x64` & `ARM64`, DirectWrite typography, `UISettings` OS theme
+    tracking, WinRT `SpeechSynthesizer` word-boundary Read Aloud, xUnit v3
+    unit + live stdio RPC integration tests).
+  - macOS (`apps/macos`): Swift Package Manager native macOS 14+ SwiftUI /
+    AppKit + `AVSpeechSynthesizer` word-boundary Read Aloud with zero
+    third-party Swift packages and XCTest unit + live stdio RPC tests.
+  - Linux (`apps/linux`): pure C17 + plain `Makefile` + GTK4 / libadwaita /
+    GLib / JSON-GLib / Pango (zero WebKitGTK, zero Python) with headless C17
+    unit + live stdio RPC tests.
+  - Shared cross-platform desktop craft: pixel-pinned true-center ORP RSVP
+    focal alignment, Pages / Guided Highlight / ORP RSVP / offline Read Aloud,
+    smooth auto-scroll, seamless chunk auto-continuation, chapter picker and
+    Prev/Next Chapter controls, inline exact Find-in-Book (`content.locate`),
+    Focus Mode, explicit bookmark lifecycle with notes and deletion,
+    format-aware holding inspection, verified external handoff, SHA-256
+    verified copy export (`library.export`), per-view CSL-JSON citation copy,
+    full Discover / Evaluate / Acquire / preview-first Local Intake, Tool &
+    Security Capabilities diagnostics (`doctor.report` with scanner signature
+    freshness), and atomic local UI preferences with zero reading history.
+- Added four auto-discovered Go fuzz targets (`FuzzRPCFramingAndDispatch`,
+  `FuzzFocusAndUtterances`, `FuzzSanitizeText`, and `FuzzNormalizeAndContrast`,
+  bringing the suite to 30 targets), added Dependabot NuGet tracking for
+  `/apps/windows`, documented native desktop source builds in
+  `docs/INSTALLING.md`, and recorded 2026-12-15 hosted fuzz, installed-tools,
+  and native desktop/RPC gates in `docs/VALIDATION.md`.
+
 ## 0.1.0
 
 - A configuration fault names the file. JSON syntax and type faults also

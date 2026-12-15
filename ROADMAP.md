@@ -234,11 +234,12 @@ configuration/init/retry/cancel/path-containment fixes
 [108](https://github.com/blisspixel/nemalo/issues/108),
 [112](https://github.com/blisspixel/nemalo/issues/112)), and replaces
 deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
-[`v0.1.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0) is now the
-newest published release (`08367985956c`), with tag-triggered SLSA build
+[`v0.1.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0) is the
+previous published release (`08367985956c`), with tag-triggered SLSA build
 provenance verified on all six published archives and `SHA256SUMS` (closing
-[94](https://github.com/blisspixel/nemalo/issues/94)). `main` is the only
-branch. The bounded PMC provider wave is delivered in
+[94](https://github.com/blisspixel/nemalo/issues/94)). Source is prepared for
+`v0.2.0` after completing waves 10 through 21. `main` is the only branch. The
+bounded PMC provider wave is delivered in
 [`0.1.0-alpha.19`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.19),
 with its acceptance and publication receipt in
 [64](https://github.com/blisspixel/nemalo/issues/64).
