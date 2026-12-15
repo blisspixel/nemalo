@@ -68,6 +68,8 @@ final class AppViewModel: ObservableObject {
     @Published var libraryPath: String = ""
     @Published var libraryStateSummary: String = "No library selected yet."
     @Published var doctorSummary: String = "Checking local capabilities..."
+    @Published var doctorSignaturesSummary: String = "Checking scanner signatures and installed tools..."
+    @Published var doctorCapabilities: [Capability] = []
     @Published var speechBadgeText: String = "Read Aloud: Checking..."
     @Published var networkAllowed: Bool = false
 
@@ -236,7 +238,7 @@ final class AppViewModel: ObservableObject {
         rpc = nil
     }
 
-    func refreshDoctor() async {
+    func refreshDoctor(showNotice: Bool = false) async {
         do {
             let doc: DoctorReport = try await callRpc("doctor.report")
             let caps = doc.capabilities.filter(\.available).map(\.name).joined(separator: ", ")
@@ -244,11 +246,27 @@ final class AppViewModel: ObservableObject {
                 "Platform: \(doc.platform)  |  Security: \(doc.securityStatus)\n" +
                 "Scanner guidance: \(doc.scannerRecommendation)\n" +
                 "Available capabilities: \(caps)"
+            let sigText: String
+            if let sig = doc.signatures {
+                sigText = sig.displaySummary
+            } else if let setup = doc.scannerSetup, !setup.isEmpty {
+                sigText = "Scanner setup: \(setup)"
+            } else {
+                sigText = "Security status: \(doc.securityStatus)"
+            }
+            doctorSignaturesSummary = "\(doc.platform)  |  Go \(doc.go)\n\(sigText)"
+            doctorCapabilities = doc.capabilities
             speechBadgeText = speechEngine.isAvailable
                 ? "Read Aloud: Offline (\(speechEngine.activeVoiceName))"
                 : "Read Aloud: No macOS speech voice installed"
+            if showNotice {
+                showBanner("Refreshed tool and security diagnostics.", isError: false)
+            }
         } catch {
             doctorSummary = "Unable to inspect environment: \(error.localizedDescription)"
+            if showNotice {
+                showBanner(error.localizedDescription, isError: true)
+            }
         }
     }
 
@@ -520,8 +538,34 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func copyCitation() async {
-        guard let assetID = readerState.chunk?.assetID ?? selectedHolding?.id, !libraryPath.isEmpty else { return }
+    func exportVerifiedCopy() async {
+        guard let holding = selectedHolding, !libraryPath.isEmpty else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let dirURL = panel.url else { return }
+        do {
+            let res: ExportResult = try await callRpc("library.export", params: [
+                "library": libraryPath,
+                "asset_id": holding.id,
+                "directory": dirURL.path,
+            ])
+            let digest: String
+            if let sha = res.sha256, sha.count >= 12 {
+                digest = String(sha.prefix(12))
+            } else {
+                digest = res.sha256 ?? "verified"
+            }
+            showBanner("Exported verified copy (\(res.bytes) bytes, sha256 \(digest)...): \(res.path)", isError: false)
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func copyCitation(assetID explicitAssetID: String? = nil) async {
+        guard let assetID = explicitAssetID ?? readerState.chunk?.assetID ?? selectedHolding?.id, !libraryPath.isEmpty else { return }
         do {
             let cite: CitationResult = try await callRpc("library.citation", params: [
                 "library": libraryPath,

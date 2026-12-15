@@ -287,22 +287,32 @@ struct ContentView: View {
                                 if let reason = holding.reason, !reason.isEmpty {
                                     Text("Reason: \(reason)").font(.caption)
                                 }
+                                if !holding.isBuiltInReadable {
+                                    Text("External/audio format: open verified copy externally or export a verified copy.")
+                                        .font(.caption)
+                                        .foregroundColor(Color(nemaloHex: palette.muted))
+                                }
                                 Text("Asset ID: \(holding.id)")
                                     .font(.caption2)
                                     .textSelection(.enabled)
                                     .foregroundColor(Color(nemaloHex: palette.muted))
 
                                 Divider()
-                                Button("Open in Reader") {
+                                Button(holding.isBuiltInReadable ? "Open in Reader" : "Open in Reader (EPUB/PDF only)") {
                                     Task { await vm.openInReader(assetID: holding.id) }
                                 }
+                                .disabled(!holding.isBuiltInReadable)
                                 .frame(maxWidth: .infinity)
                                 Button("Open Verified Copy Externally") {
                                     Task { await vm.openExternalCopy() }
                                 }
                                 .frame(maxWidth: .infinity)
+                                Button("Export Verified Copy...") {
+                                    Task { await vm.exportVerifiedCopy() }
+                                }
+                                .frame(maxWidth: .infinity)
                                 Button("Copy CSL Citation JSON") {
-                                    Task { await vm.copyCitation() }
+                                    Task { await vm.copyCitation(assetID: holding.id) }
                                 }
                                 .frame(maxWidth: .infinity)
                             } else {
@@ -359,7 +369,7 @@ struct ContentView: View {
 
                         Button("Find") { vm.toggleFindBar() }
                         Button("Bookmark") { Task { await vm.saveBookmark() } }
-                        Button("Cite") { Task { await vm.copyCitation() } }
+                        Button("Cite") { Task { await vm.copyCitation(assetID: vm.readerState.chunk?.assetID) } }
                         Button(vm.focusMode ? "Exit Focus" : "Focus") { vm.toggleFocusMode() }
                     }
 
@@ -714,8 +724,30 @@ struct ContentView: View {
                         HStack(spacing: 10) {
                             Button("Verify Library Integrity") { Task { await vm.runLibraryCheck() } }
                             Button("Refresh Jobs Snapshot") { Task { await vm.refreshJobs() } }
+                            Button("Refresh Diagnostics") { Task { await vm.refreshDoctor(showNotice: true) } }
                         }
                         Text(vm.libraryCheckOutput).font(.callout)
+                    }
+                }
+
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Tool & Security Capabilities").font(.headline)
+                        Text(vm.doctorSignaturesSummary)
+                            .font(.callout)
+                            .foregroundColor(Color(nemaloHex: palette.muted))
+                        if vm.doctorCapabilities.isEmpty {
+                            Text("No capability report loaded yet.")
+                                .font(.callout)
+                                .foregroundColor(Color(nemaloHex: palette.muted))
+                        } else {
+                            ForEach(vm.doctorCapabilities) { cap in
+                                Text(cap.displaySummary)
+                                    .font(.caption)
+                                    .foregroundColor(Color(nemaloHex: palette.ink))
+                                Divider()
+                            }
+                        }
                     }
                 }
 

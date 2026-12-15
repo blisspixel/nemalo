@@ -490,7 +490,45 @@ static void test_live_go_core_round_trip(void) {
     g_assert_no_error(err);
     json_node_unref(bm_dl_r);
 
+    // Doctor capability report.
+    JsonNode *doc_r = nemalo_rpc_client_call(client, "doctor.report", NULL, &code, &err);
+    g_assert_no_error(err);
+    JsonArray *caps = json_object_get_array_member(json_node_get_object(doc_r), "capabilities");
+    g_assert_cmpuint(json_array_get_length(caps), >, 0);
+    json_node_unref(doc_r);
+
+    // Library citation export.
+    JsonObject *cite_p = json_object_new();
+    json_object_set_string_member(cite_p, "library", lib_dir);
+    json_object_set_string_member(cite_p, "asset_id", asset_id);
+    JsonNode *cite_r = nemalo_rpc_client_call(client, "library.citation", cite_p, &code, &err);
+    json_object_unref(cite_p);
+    g_assert_no_error(err);
+    g_assert_cmpstr(json_object_get_string_member(json_node_get_object(cite_r), "status"), ==, "declared_metadata");
+    json_node_unref(cite_r);
+
+    // Verified copy export.
+    char *exp_dir = g_build_filename(tmp, "exported", NULL);
+    g_assert_cmpint(g_mkdir_with_parents(exp_dir, 0700), ==, 0);
+    JsonObject *exp_p = json_object_new();
+    json_object_set_string_member(exp_p, "library", lib_dir);
+    json_object_set_string_member(exp_p, "asset_id", asset_id);
+    json_object_set_string_member(exp_p, "directory", exp_dir);
+    JsonNode *exp_r = nemalo_rpc_client_call(client, "library.export", exp_p, &code, &err);
+    json_object_unref(exp_p);
+    g_assert_no_error(err);
+    JsonObject *exp_obj = json_node_get_object(exp_r);
+    const char *exp_path = json_object_get_string_member(exp_obj, "path");
+    g_assert_nonnull(exp_path);
+    g_assert_true(g_file_test(exp_path, G_FILE_TEST_EXISTS));
+    g_assert_cmpint(json_object_get_int_member(exp_obj, "bytes"), >, 0);
+    const char *exp_sha = json_object_get_string_member(exp_obj, "sha256");
+    g_assert_nonnull(exp_sha);
+    g_assert_cmpuint(strlen(exp_sha), ==, 64);
+    json_node_unref(exp_r);
+
     nemalo_rpc_client_free(client);
+    g_free(exp_dir);
     g_free(rep_id);
     g_free(asset_id);
     g_free(epub_path);

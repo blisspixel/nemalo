@@ -9,12 +9,21 @@ Python dependencies.
 - `Nemalo.Core`: pure .NET 10 library containing the newline-delimited local
   stdio JSON-RPC 2.0 client (`nemalo rpc --transport stdio`), typed protocol
   models, WCAG-verified selective-color Light / Dark / System theme resolver,
-  and paused reader pacing state machine.
+  paused reader pacing state machine, and atomic local UI preference store
+  (theme, font size, column measure, WPM, and last library directory only; zero
+  reading history).
 - `Nemalo.Windows`: unpackaged WinUI 3 desktop UI with native DirectWrite
   typography, `UISettings` OS appearance tracking, native `FolderPicker` and
-  `FileOpenPicker` dialogs, cover art display, offline passage search, Pages /
-  Guided Highlight / ORP RSVP reading modes, and offline WinRT
-  `SpeechSynthesizer` Read Aloud with live `SpeechCue` word-boundary updates.
+  `FileOpenPicker` dialogs, cover art display, offline passage search,
+  format-aware holding details with verified external handoff, SHA-256 verified
+  copy export (`library.export`), and CSL-JSON citation copy, Pages / Guided
+  Highlight / pixel-pinned true-center ORP RSVP / offline WinRT
+  `SpeechSynthesizer` Read Aloud with live `SpeechCue` word-boundary updates,
+  auto-scroll and seamless chunk auto-continuation, chapter picker and
+  Prev/Next Chapter controls, inline exact Find-in-Book (`Ctrl+F`), Focus Mode
+  (`F11`), explicit bookmark lifecycle with notes and deletion, full Discover /
+  Evaluate / Acquire / preview-first Local Intake, and live tool and security
+  diagnostics (`doctor.report`).
 - `Nemalo.Core.Tests`: xUnit v3 unit tests and live `nemalo.exe rpc` stdio
   round-trip integration tests (activated when `NEMALO_TEST_BINARY` points to a
   compiled `nemalo.exe`).

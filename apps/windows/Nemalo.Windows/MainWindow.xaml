@@ -306,11 +306,17 @@
                                         IsEnabled="False"
                                         Click="OnOpenExternalClick" />
                                     <Button
+                                        x:Name="ExportVerifiedButton"
+                                        HorizontalAlignment="Stretch"
+                                        Content="Export Verified Copy..."
+                                        IsEnabled="False"
+                                        Click="OnExportVerifiedClick" />
+                                    <Button
                                         x:Name="CopyCitationButton"
                                         HorizontalAlignment="Stretch"
                                         Content="Copy CSL Citation JSON"
                                         IsEnabled="False"
-                                        Click="OnCopyCitationClick" />
+                                        Click="OnCopySelectedCitationClick" />
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
@@ -385,7 +391,7 @@
                                     x:Name="ReaderCitationButton"
                                     Grid.Column="6"
                                     Content="Cite"
-                                    Click="OnCopyCitationClick"
+                                    Click="OnCopyReaderCitationClick"
                                     AutomationProperties.Name="Copy citation" />
                                 <Button
                                     x:Name="FocusModeButton"
@@ -715,8 +721,25 @@
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Button Content="Verify Library Integrity" Click="OnRunLibraryCheckClick" />
                                     <Button Content="Refresh Jobs Snapshot" Click="OnRefreshJobsClick" />
+                                    <Button Content="Refresh Diagnostics" Click="OnRefreshDiagnosticsClick" />
                                 </StackPanel>
                                 <TextBlock x:Name="LibraryCheckOutput" FontSize="13" TextWrapping="Wrap" Text="Run an integrity check to verify recorded holdings and cleanups." />
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="DiagnosticsCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Tool &amp; Security Capabilities" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock x:Name="DoctorSignaturesText" FontSize="13" TextWrapping="Wrap" Text="Checking scanner signatures and installed tools..." />
+                                <ListView x:Name="CapabilitiesList" MaxHeight="240" AutomationProperties.Name="Installed tool capabilities">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Padding="4,6">
+                                                <TextBlock Text="{Binding DisplaySummary}" FontSize="12" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
                             </StackPanel>
                         </Border>
 

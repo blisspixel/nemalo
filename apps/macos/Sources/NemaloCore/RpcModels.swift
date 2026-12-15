@@ -116,8 +116,41 @@ public struct Capability: Codable, Equatable, Identifiable, Sendable {
     public var id: String { name }
     public let name: String
     public let available: Bool
-    public let recommended: Bool
+    public let recommended: Bool?
     public let use: String
+
+    public var displaySummary: String {
+        let status = available ? "Available" : "Unavailable"
+        let rec = (recommended == true) ? " (recommended)" : ""
+        return "[\(status)] \(name)\(rec) - \(use)"
+    }
+}
+
+public struct ScannerSignatures: Codable, Equatable, Sendable {
+    public let tool: String
+    public let status: String
+    public let version: String?
+    public let ageDays: Int?
+    public let advice: String?
+
+    public var displaySummary: String {
+        var parts = ["Signatures (\(tool)): \(status)"]
+        if let v = version, !v.isEmpty {
+            parts.append("version \(v)")
+        }
+        if let age = ageDays {
+            parts.append("age \(age)d")
+        }
+        if let adv = advice, !adv.isEmpty {
+            parts.append(adv)
+        }
+        return parts.joined(separator: "  |  ")
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case tool, status, version, advice
+        case ageDays = "age_days"
+    }
 }
 
 public struct DoctorReport: Codable, Equatable, Sendable {
@@ -126,10 +159,11 @@ public struct DoctorReport: Codable, Equatable, Sendable {
     public let securityStatus: String
     public let scannerRecommendation: String
     public let scannerSetup: String?
+    public let signatures: ScannerSignatures?
     public let capabilities: [Capability]
 
     enum CodingKeys: String, CodingKey {
-        case platform, go, capabilities
+        case platform, go, signatures, capabilities
         case securityStatus = "security_status"
         case scannerRecommendation = "scanner_recommendation"
         case scannerSetup = "scanner_setup"
@@ -176,6 +210,11 @@ public struct ManagedHolding: Codable, Equatable, Identifiable, Sendable {
             parts.append(langs.joined(separator: ", "))
         }
         return parts.joined(separator: "  |  ")
+    }
+
+    public var isBuiltInReadable: Bool {
+        let fmt = format.lowercased()
+        return fmt == "epub" || fmt == "pdf"
     }
 
     private static func formatBytes(_ bytes: Int64) -> String {
@@ -466,11 +505,12 @@ public struct ExportResult: Codable, Equatable, Sendable {
     public let title: String?
     public let path: String
     public let bytes: Int64
+    public let sha256: String?
     public let readOnly: Bool
     public let launched: String?
 
     enum CodingKeys: String, CodingKey {
-        case format, title, path, bytes, launched
+        case format, title, path, bytes, sha256, launched
         case assetID = "asset_id"
         case readOnly = "read_only"
     }

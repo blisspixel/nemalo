@@ -15,11 +15,21 @@ runtime dependencies.
   honest >350 WPM skimming notice, sentence navigation).
 - `src/theme.c`: WCAG-verified selective-color Light / Dark / System palette
   resolver and GTK4 CSS builder synchronized with `AdwStyleManager`.
+- `src/prefs.c`: atomic local UI preference store (`XDG_CONFIG_HOME/nemalo/desktop-prefs.json`)
+  storing theme mode, font size, column measure, WPM, and last library
+  directory only, with clamping, corrupt-JSON fallback, and zero reading
+  history.
 - `src/window.c` and `src/main.c`: native GTK4 + libadwaita desktop shell
   (`AdwNavigationSplitView`, `GtkFileDialog`, `GdkTexture` covers, Pango serif
-  typography, Pages / Guided Highlight / ORP RSVP / offline Read Aloud via
-  `spd-say` or `espeak-ng`, AT-SPI accessibility labels, and keyboard
-  shortcuts).
+  typography, format-aware holding details with verified external handoff,
+  SHA-256 verified copy export via `library.export`, and CSL-JSON citation
+  copy, Pages / Guided Highlight / pixel-pinned true-center ORP RSVP via
+  `GtkSizeGroup` / offline Read Aloud via `spd-say` or `espeak-ng`, auto-scroll
+  and seamless chunk auto-continuation, chapter picker and Prev/Next Chapter
+  controls, inline exact Find-in-Book via `Ctrl+F`, Focus Mode via `F11`,
+  explicit bookmark lifecycle with notes and deletion, full Discover / Evaluate
+  / Acquire / preview-first Local Intake, live tool and security diagnostics via
+  `doctor.report`, AT-SPI accessibility labels, and keyboard shortcuts).
 - `tests/test_core.c`: headless GLib unit tests and live `nemalo rpc` stdio
   round-trip integration tests (activated when `NEMALO_TEST_BINARY` points to a
   compiled `nemalo` binary).
