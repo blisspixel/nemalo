@@ -231,16 +231,24 @@ func (m *model) listNavigation() tea.Cmd {
 // text coordinates and also reads books those refuse; PDFs read as pdf-text/1.
 // A declared-entry excerpt reopens that entry, so pages stop at its end.
 func (m *model) readSelected(speed bool) tea.Cmd {
-	return m.readSelectedMode(speed, false)
+	return m.readSelectedKind(speed, false, false)
 }
 
 func (m *model) readSelectedMode(speed, guided bool) tea.Cmd {
+	return m.readSelectedKind(speed, guided, false)
+}
+
+func (m *model) readSelectedKind(speed, guided, aloud bool) tea.Cmd {
 	if m.busy {
 		return nil
 	}
 	finish := func(cmd tea.Cmd) tea.Cmd {
-		if guided && !speed && m.pager != nil {
-			m.pager.guided = true
+		if m.pager != nil && !speed {
+			if guided {
+				m.pager.guided = true
+			} else if aloud {
+				m.pager.aloud = true
+			}
 		}
 		return cmd
 	}

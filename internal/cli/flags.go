@@ -70,6 +70,7 @@ type flagValues struct {
 	maxRecording     int64
 	speed            bool
 	guided           bool
+	speak            bool
 	rate             int
 	contentRequest   content.Request
 	representationID string
@@ -153,6 +154,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"max-recording-bytes": {name: "max-recording-bytes", arg: "N", usage: "declared recording size budget (default 4 GiB, max 16 GiB)"},
 	"speed":               {name: "speed", usage: "read one word at a time, starting paused"},
 	"guided":              {name: "guided", usage: "read full pages with a paced word highlight, starting paused"},
+	"speak":               {name: "speak", usage: "read full pages aloud with offline synthesized speech, starting paused"},
 	"rate":                {name: "rate", arg: "WPM", usage: "speed reading rate in words per minute (100-1000, default 250)"},
 	"asset":               {name: "asset", arg: "sha256:HASH", usage: "exact catalog or library asset ID"},
 	"unit":                {name: "unit", arg: "N", usage: "zero-based unit, page, or entry index (0-9999, default 0)"},
@@ -301,6 +303,8 @@ func bindContentFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 		fs.BoolVar(&v.speed, "speed", false, spec.usage)
 	case "guided":
 		fs.BoolVar(&v.guided, "guided", false, spec.usage)
+	case "speak":
+		fs.BoolVar(&v.speak, "speak", false, spec.usage)
 	case "rate":
 		fs.IntVar(&v.rate, "rate", v.rate, spec.usage)
 	case "asset":

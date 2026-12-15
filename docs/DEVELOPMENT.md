@@ -608,6 +608,7 @@ nemalo content search /path/to/library --query "whole words"
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --guided --rate 250 --theme light
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --speed --rate 300 --theme dark
+nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --speak --rate 240
 ```
 
 `content search` finds whole words across a library

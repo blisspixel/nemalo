@@ -203,6 +203,7 @@ func buildRegistry() []command {
 		{key: "p", name: "Read the selection as pages", label: "pages", footer: 3, focus: listFocus, steps: read, when: notBusy},
 		{key: "w", name: "Read pages with a guided highlight, paused at 250 words per minute", label: "guided", focus: listFocus, steps: read, when: notBusy},
 		{key: "s", name: "Read one word at a time, paused at 250 words per minute", label: "words", footer: 3, focus: listFocus, steps: read, when: notBusy},
+		{key: "a", name: "Read aloud with offline synthesized speech, paused", label: "read aloud", focus: listFocus, steps: read, when: notBusy},
 		{key: "m", name: "Save a bookmark", focus: listFocus, steps: read, effect: writes, when: notBusy},
 		{key: "'", name: "Restore the saved bookmark", focus: listFocus, steps: read, when: notBusy},
 

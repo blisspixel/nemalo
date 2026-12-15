@@ -23,6 +23,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/library"
 	"github.com/blisspixel/nemalo/internal/safeio"
 	"github.com/blisspixel/nemalo/internal/scanner"
+	"github.com/blisspixel/nemalo/internal/speech"
 	"github.com/blisspixel/nemalo/internal/staging"
 )
 
@@ -126,6 +127,27 @@ type Service struct {
 	// Launch opens a file with app, or the default application when app is
 	// empty. Nil uses the platform launcher; tests substitute it.
 	Launch func(ctx context.Context, app, file string) error
+	// Speaker is the optional offline synthesized speech driver for explicit
+	// Read Aloud sessions. Nil uses speech.New(); tests inject a double.
+	Speaker speech.Speaker
+}
+
+func (s Service) speaker() speech.Speaker {
+	if s.Speaker != nil {
+		return s.Speaker
+	}
+	return speech.New()
+}
+
+// SpeechStatus reports offline synthesized speech availability without running
+// any speech synthesizer.
+func (s Service) SpeechStatus() speech.Status {
+	return s.speaker().Status()
+}
+
+// Speak synthesizes one plain-text utterance offline when requested by the user.
+func (s Service) Speak(ctx context.Context, req speech.Request) error {
+	return s.speaker().Speak(ctx, req)
 }
 
 // Export copies a holding into an explicit directory, verified and never
@@ -676,6 +698,8 @@ func (s Service) doctor(paths config.Paths, cfg config.Config, lookup func(strin
 		d.Capabilities = append(d.Capabilities, Capability{Name: item.name, Available: err == nil, Recommended: recommendedScanner(item.name), Use: item.use})
 	}
 	d.Capabilities = append(d.Capabilities, Capability{Name: "descriptor_bridge", Available: safeio.DescriptorBridge() == nil, Use: "required on Linux (/proc/self/fd) and macOS (/dev/fd) to reopen a library directory"})
+	sp := speech.Detect(runtime.GOOS, lookup)
+	d.Capabilities = append(d.Capabilities, Capability{Name: "speech", Available: sp.Available, Use: "optional offline synthesized speech for read aloud (" + sp.Detail + ")"})
 	defaultScanner := "clamscan"
 	if runtime.GOOS == "windows" {
 		defaultScanner = "MpCmdRun.exe"

@@ -270,7 +270,7 @@ func contentSpecs() []cmdSpec {
 			command: "read", needsConfig: true, run: cmdRead,
 			usage:   "nemalo read [LIBRARY|CATALOG] [--root DIRECTORY] --asset sha256:HASH [options]",
 			summary: "Open the interactive terminal reader for EPUB or PDF text.",
-			flags:   makeFlagSpecs("root", "asset", "unit", "text-offset", "speed", "guided", "rate", "theme", "library", "config"),
+			flags:   makeFlagSpecs("root", "asset", "unit", "text-offset", "speed", "guided", "speak", "rate", "theme", "library", "config"),
 			notes:   "Requires an interactive terminal and writes no reading position. Closing prints the unit and offset to return to.",
 		},
 		{command: "bookmark", action: "enable", needsConfig: true, run: cmdBookmark, usage: "nemalo bookmark enable [LIBRARY]", summary: "Enable explicit local bookmarks in a library.", flags: makeFlagSpecs("library", "config", "json")},

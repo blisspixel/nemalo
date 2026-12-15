@@ -359,6 +359,15 @@ CI and updated documentation before moving to the next:
     and the reader, `nemalo read --guided`) switching seamlessly with Pages
     (`p`) and RSVP (`s`) at the exact same source coordinates
     ([decision 0122](docs/decisions/0122-selective-color-themes-and-guided-reading.md)).
+14. **Wave 14 (done in source: offline read aloud):**
+    Add deterministic source-bound utterance segmentation in
+    `internal/reader/speech.go` (announcing extraction gaps explicitly),
+    offline stdin-isolated OS speech drivers in `internal/speech` (`say` on
+    macOS, built-in `System.Speech` on Windows, `spd-say`/`espeak-ng` on
+    Linux), `doctor` speech capability reporting, and paused Read Aloud mode
+    (`a` in Read and the reader, `nemalo read --speak`) labeled explicitly as
+    synthesized speech with immediate cancellation and zero recorded history
+    ([decision 0123](docs/decisions/0123-offline-read-aloud.md)).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
