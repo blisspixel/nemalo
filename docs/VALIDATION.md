@@ -505,6 +505,43 @@ targets commit `08367985956c120177cf787a783f674e9bd4b41f` (`go1.27.4`,
   (PowerShell 7), pinned `-Version 0.1.0` (Windows PowerShell 5.1), and
   `-Uninstall` on both. Issue 94 closed with that receipt.
 
+### Hosted fuzz, installed-tools, RPC, and native desktop gates on 2026-12-15
+
+Following waves 10 through 19 (Go `1.27.5` security update, grapheme-span
+passage ranking, cross-edition citation replay proof, selective-color themes
+and Guided Page Highlight, offline Read Aloud, `nemalo-rpc/1` stdio JSON-RPC
+bridge, native Windows WinUI 3 / macOS SwiftUI / Linux GTK4 desktop shells, and
+four new Go fuzz targets), hosted gates ran cleanly on `main` at `b613adf`:
+
+- **CI and 5-language CodeQL at `b613adf`:**
+  [CI 49579527297](https://github.com/blisspixel/nemalo/actions/runs/49579527297)
+  (15/15 jobs passed: six native Go targets running `cmd/verify`, `-race`,
+  Windows reparse/snapshot checks, `nativecheck --terminal --cross-edition --rpc`;
+  six installer targets; plus `desktop-windows`, `desktop-macos`, and
+  `desktop-linux` running unit tests, live stdio JSON-RPC integration tests
+  against the freshly compiled cgo-free Go binary, and native release builds)
+  and
+  [CodeQL 49579517365](https://github.com/blisspixel/nemalo/actions/runs/49579517365)
+  (5/5 languages passed: `actions`, `c-cpp`, `csharp`, `go`, and `swift`, with
+  zero open code-scanning alerts).
+- **Hosted fuzz suite at `b613adf`:**
+  [Fuzz 49586521941](https://github.com/blisspixel/nemalo/actions/runs/49586521941)
+  (`fuzztime=30s`) discovered and ran all 30 `Fuzz*` targets with `failed=0`
+  and approximately 33.8 million executions, including the four new Wave 19
+  targets: `FuzzFocusAndUtterances` (124,205 execs),
+  `FuzzRPCFramingAndDispatch` (336,745 execs), `FuzzSanitizeText` (548,789
+  execs), and `FuzzNormalizeAndContrast` (2,534,910 execs).
+- **Hosted installed-tools suite at `b613adf`:**
+  [Installed tools 49586529682](https://github.com/blisspixel/nemalo/actions/runs/49586529682)
+  passed 3/3 OS targets (`ubuntu-latest` ClamAV/7-Zip/FFmpeg, `macos-latest`
+  ClamAV/7-Zip/FFmpeg, and `windows-latest` Windows Defender/7-Zip/FFmpeg).
+
+These automated hosted runs verify the Go core, stdio JSON-RPC bridge, native
+desktop shell core libraries, live stdio round trips, and native compilation on
+all three desktop OSes. Person-run interactive GUI, screen-reader, magnifier,
+audible speech playback, and terminal mouse/WezTerm cover checks remain
+separate observations tracked on open issues 62, 65, 70, and 72.
+
 ### Installed-tool acceptance
 
 The `--installed-tools` mode in

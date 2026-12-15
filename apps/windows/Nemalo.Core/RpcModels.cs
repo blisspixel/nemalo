@@ -48,7 +48,27 @@ public sealed record Capability(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("available")] bool Available,
     [property: JsonPropertyName("recommended")] bool Recommended,
-    [property: JsonPropertyName("use")] string Use);
+    [property: JsonPropertyName("use")] string Use)
+{
+    public string DisplaySummary =>
+        $"[{ (Available ? "Available" : "Unavailable") }] {Name}" +
+        (Recommended ? " (recommended)" : string.Empty) +
+        $" - {Use}";
+}
+
+public sealed record ScannerSignatures(
+    [property: JsonPropertyName("tool")] string Tool,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("version")] string? Version,
+    [property: JsonPropertyName("age_days")] int? AgeDays,
+    [property: JsonPropertyName("advice")] string? Advice)
+{
+    public string DisplaySummary =>
+        $"Signatures ({Tool}): {Status}" +
+        (!string.IsNullOrWhiteSpace(Version) ? $"  |  version {Version}" : string.Empty) +
+        (AgeDays.HasValue ? $"  |  age {AgeDays.Value}d" : string.Empty) +
+        (!string.IsNullOrWhiteSpace(Advice) ? $"  |  {Advice}" : string.Empty);
+}
 
 public sealed record DoctorReport(
     [property: JsonPropertyName("platform")] string Platform,
@@ -56,6 +76,7 @@ public sealed record DoctorReport(
     [property: JsonPropertyName("security_status")] string SecurityStatus,
     [property: JsonPropertyName("scanner_recommendation")] string ScannerRecommendation,
     [property: JsonPropertyName("scanner_setup")] string? ScannerSetup,
+    [property: JsonPropertyName("signatures")] ScannerSignatures? Signatures,
     [property: JsonPropertyName("capabilities")] IReadOnlyList<Capability> Capabilities);
 
 public sealed record LibraryState(
@@ -88,6 +109,10 @@ public sealed record ManagedHolding(
         + (Languages is { Count: > 0 } l ? $"  |  {string.Join(", ", l)}" : string.Empty);
 
     public string ShortId => Id.Length > 16 ? Id[..16] : Id;
+
+    public bool IsBuiltInReadable =>
+        Format.Equals("epub", StringComparison.OrdinalIgnoreCase) ||
+        Format.Equals("pdf", StringComparison.OrdinalIgnoreCase);
 
     private static string FormatBytes(long bytes) => bytes switch
     {
@@ -212,6 +237,7 @@ public sealed record ExportResult(
     [property: JsonPropertyName("title")] string? Title,
     [property: JsonPropertyName("path")] string Path,
     [property: JsonPropertyName("bytes")] long Bytes,
+    [property: JsonPropertyName("sha256")] string? Sha256,
     [property: JsonPropertyName("read_only")] bool ReadOnly,
     [property: JsonPropertyName("launched")] string? Launched);
 

@@ -1226,7 +1226,7 @@ Configuration is an optional strict JSON object with an optional `schema_version
 `covers` (`on`, the default, or `off`) for EPUB covers in the TUI
 ([decision 0105](decisions/0105-local-epub-covers.md)), and `network`
 (`true`, the default, or `false`) for MCP provider lookup
-([decision 0111](decisions/0111-mcp-default-catalog-network.md)). Both
+([decision 0111](decisions/0111-mcp-catalog-tools-by-default.md)). Both
 library paths must be absolute and must not overlap. Unknown fields, multiple JSON
 values, nonregular files, and files over 64 KiB are rejected. `mcp serve` adds the
 configured library and review folders to its scopes, Gutenberg search and

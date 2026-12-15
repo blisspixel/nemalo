@@ -281,6 +281,28 @@ final class NemaloCoreTests: XCTestCase {
             "asset_id": assetID,
         ])
         XCTAssertTrue((deleted.bookmarks ?? []).isEmpty)
+
+        let doctor: DoctorReport = try client.call("doctor.report")
+        XCTAssertFalse(doctor.capabilities.isEmpty)
+        XCTAssertTrue(doctor.capabilities.contains { $0.name == "speech" })
+
+        let cite: CitationResult = try client.call("library.citation", params: [
+            "library": libDir,
+            "asset_id": assetID,
+        ])
+        XCTAssertEqual(cite.status, "declared_metadata")
+        XCTAssertTrue((cite.cslJSON ?? []).contains { $0.title == "macOS Shell Fixture" })
+
+        let exportDir = tempDir.appendingPathComponent("exported").path
+        try FileManager.default.createDirectory(atPath: exportDir, withIntermediateDirectories: true)
+        let exported: ExportResult = try client.call("library.export", params: [
+            "library": libDir,
+            "asset_id": assetID,
+            "directory": exportDir,
+        ])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: exported.path))
+        XCTAssertGreaterThan(exported.bytes, 0)
+        XCTAssertFalse((exported.sha256 ?? "").isEmpty)
     }
 
     // Minimal pure-Swift stored-mode ZIP writer so tests have zero external dependencies.

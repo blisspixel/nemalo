@@ -72,6 +72,7 @@ typedef struct {
     GtkLabel *detail_id;
     GtkButton *read_holding_button;
     GtkButton *open_external_button;
+    GtkButton *export_verified_button;
     GtkButton *copy_citation_button;
 
     /* Reader */
@@ -135,6 +136,8 @@ typedef struct {
 
     /* Jobs & Health */
     GtkLabel *library_check_label;
+    GtkLabel *doctor_signatures_label;
+    GtkListBox *capabilities_list;
     GtkListBox *jobs_list;
 
     /* Core state */
@@ -489,19 +492,43 @@ static void refresh_doctor(NemaloAppState *st) {
     }
     JsonObject *obj = json_node_get_object(res);
     const char *plat = get_string_member_safe(obj, "platform");
+    const char *go_ver = get_string_member_safe(obj, "go");
     const char *sec = get_string_member_safe(obj, "security_status");
     const char *rec = get_string_member_safe(obj, "scanner_recommendation");
+    const char *setup = get_string_member_safe(obj, "scanner_setup");
 
     GString *caps = g_string_new("");
+    if (st->capabilities_list) {
+        gtk_list_box_remove_all(st->capabilities_list);
+    }
     JsonArray *arr = get_array_member_safe(obj, "capabilities");
     if (arr) {
         guint len = json_array_get_length(arr);
         for (guint i = 0; i < len; i++) {
             JsonObject *c = json_array_get_object_element(arr, i);
-            if (json_object_get_boolean_member(c, "available")) {
+            gboolean avail = json_object_get_boolean_member(c, "available");
+            gboolean is_rec = json_object_has_member(c, "recommended") && json_object_get_boolean_member(c, "recommended");
+            const char *cname = get_string_member_safe(c, "name");
+            const char *cuse = get_string_member_safe(c, "use");
+            if (avail && cname) {
                 if (caps->len > 0) g_string_append(caps, ", ");
-                const char *cname = get_string_member_safe(c, "name");
-                if (cname) g_string_append(caps, cname);
+                g_string_append(caps, cname);
+            }
+            if (st->capabilities_list) {
+                char *cap_line = g_strdup_printf(
+                    "[%s] %s%s - %s",
+                    avail ? "Available" : "Unavailable",
+                    cname ? cname : "",
+                    is_rec ? " (recommended)" : "",
+                    cuse ? cuse : ""
+                );
+                GtkWidget *cl = gtk_label_new(cap_line);
+                gtk_label_set_xalign(GTK_LABEL(cl), 0.0f);
+                gtk_label_set_wrap(GTK_LABEL(cl), TRUE);
+                gtk_widget_set_margin_top(cl, 4);
+                gtk_widget_set_margin_bottom(cl, 4);
+                gtk_list_box_append(st->capabilities_list, cl);
+                g_free(cap_line);
             }
         }
     }
@@ -512,6 +539,36 @@ static void refresh_doctor(NemaloAppState *st) {
     );
     gtk_label_set_text(st->doctor_label, text);
     g_free(text);
+
+    if (st->doctor_signatures_label) {
+        GString *sig_line = g_string_new("");
+        g_string_append_printf(sig_line, "%s  |  Go %s\n", plat ? plat : "", go_ver ? go_ver : "");
+        JsonNode *sig_node = json_object_has_member(obj, "signatures") ? json_object_get_member(obj, "signatures") : NULL;
+        if (sig_node && JSON_NODE_HOLDS_OBJECT(sig_node)) {
+            JsonObject *sig_obj = json_node_get_object(sig_node);
+            const char *stool = get_string_member_safe(sig_obj, "tool");
+            const char *sstat = get_string_member_safe(sig_obj, "status");
+            const char *sver = get_string_member_safe(sig_obj, "version");
+            const char *sadv = get_string_member_safe(sig_obj, "advice");
+            g_string_append_printf(sig_line, "Signatures (%s): %s", stool ? stool : "scanner", sstat ? sstat : "unknown");
+            if (sver && sver[0] != '\0') {
+                g_string_append_printf(sig_line, "  |  version %s", sver);
+            }
+            if (json_object_has_member(sig_obj, "age_days") && !json_object_get_null_member(sig_obj, "age_days")) {
+                g_string_append_printf(sig_line, "  |  age %" G_GINT64_FORMAT "d", json_object_get_int_member(sig_obj, "age_days"));
+            }
+            if (sadv && sadv[0] != '\0') {
+                g_string_append_printf(sig_line, "  |  %s", sadv);
+            }
+        } else if (setup && setup[0] != '\0') {
+            g_string_append_printf(sig_line, "Scanner setup: %s", setup);
+        } else {
+            g_string_append_printf(sig_line, "Security status: %s", sec ? sec : "unknown");
+        }
+        gtk_label_set_text(st->doctor_signatures_label, sig_line->str);
+        g_string_free(sig_line, TRUE);
+    }
+
     g_string_free(caps, TRUE);
     json_node_unref(res);
 
@@ -1243,6 +1300,10 @@ static void on_passage_activated(GtkListBox *box, GtkListBoxRow *row, gpointer u
     }
 }
 
+static bool is_built_in_readable(const char *fmt) {
+    return fmt && (g_ascii_strcasecmp(fmt, "epub") == 0 || g_ascii_strcasecmp(fmt, "pdf") == 0);
+}
+
 static void on_holding_selected(GtkListBox *box, GtkListBoxRow *row, gpointer user_data) {
     (void)box;
     NemaloAppState *st = (NemaloAppState *)user_data;
@@ -1251,8 +1312,10 @@ static void on_holding_selected(GtkListBox *box, GtkListBoxRow *row, gpointer us
 
     if (!row) {
         st->selected_holding = NULL;
+        gtk_button_set_label(st->read_holding_button, "Open in Reader");
         gtk_widget_set_sensitive(GTK_WIDGET(st->read_holding_button), FALSE);
         gtk_widget_set_sensitive(GTK_WIDGET(st->open_external_button), FALSE);
+        gtk_widget_set_sensitive(GTK_WIDGET(st->export_verified_button), FALSE);
         gtk_widget_set_sensitive(GTK_WIDGET(st->copy_citation_button), FALSE);
         return;
     }
@@ -1262,18 +1325,25 @@ static void on_holding_selected(GtkListBox *box, GtkListBoxRow *row, gpointer us
     HoldingItem *h = (HoldingItem *)g_ptr_array_index(st->holdings, (guint)idx);
     st->selected_holding = h;
 
+    bool readable = is_built_in_readable(h->format);
     gtk_label_set_text(st->detail_title, h->title);
-    char *meta = (h->reason && h->reason[0] != '\0')
-        ? g_strdup_printf("%s\nReason: %s", h->meta, h->reason)
-        : g_strdup(h->meta);
-    gtk_label_set_text(st->detail_meta, meta);
-    g_free(meta);
+    GString *meta_str = g_string_new(h->meta);
+    if (h->reason && h->reason[0] != '\0') {
+        g_string_append_printf(meta_str, "\nReason: %s", h->reason);
+    }
+    if (!readable) {
+        g_string_append(meta_str, "\nExternal/audio format: open verified copy externally or export a verified copy.");
+    }
+    gtk_label_set_text(st->detail_meta, meta_str->str);
+    g_string_free(meta_str, TRUE);
     char *id_str = g_strdup_printf("Asset ID: %s", h->id);
     gtk_label_set_text(st->detail_id, id_str);
     g_free(id_str);
 
-    gtk_widget_set_sensitive(GTK_WIDGET(st->read_holding_button), TRUE);
+    gtk_button_set_label(st->read_holding_button, readable ? "Open in Reader" : "Open in Reader (EPUB/PDF only)");
+    gtk_widget_set_sensitive(GTK_WIDGET(st->read_holding_button), readable);
     gtk_widget_set_sensitive(GTK_WIDGET(st->open_external_button), TRUE);
+    gtk_widget_set_sensitive(GTK_WIDGET(st->export_verified_button), TRUE);
     gtk_widget_set_sensitive(GTK_WIDGET(st->copy_citation_button), TRUE);
 
     if (st->rpc && st->library_path && h->format && g_ascii_strcasecmp(h->format, "epub") == 0) {
@@ -1337,10 +1407,61 @@ static void on_open_external(GtkButton *btn, gpointer user_data) {
     json_node_unref(res);
 }
 
-static void on_copy_citation(GtkButton *btn, gpointer user_data) {
+static void on_export_folder_picked(GObject *source, GAsyncResult *res, gpointer user_data) {
+    NemaloAppState *st = (NemaloAppState *)user_data;
+    GError *err = NULL;
+    GFile *folder = gtk_file_dialog_select_folder_finish(GTK_FILE_DIALOG(source), res, &err);
+    if (!folder) {
+        g_clear_error(&err);
+        return;
+    }
+    char *dir_path = g_file_get_path(folder);
+    g_object_unref(folder);
+    if (!dir_path || !st->rpc || !st->library_path || !st->selected_holding) {
+        g_free(dir_path);
+        return;
+    }
+
+    JsonObject *params = json_object_new();
+    json_object_set_string_member(params, "library", st->library_path);
+    json_object_set_string_member(params, "asset_id", st->selected_holding->id);
+    json_object_set_string_member(params, "directory", dir_path);
+    g_free(dir_path);
+
+    JsonNode *rpc_res = nemalo_rpc_client_call(st->rpc, "library.export", params, NULL, &err);
+    json_object_unref(params);
+    if (!rpc_res) {
+        show_banner(st, err ? err->message : "Unable to export verified copy");
+        g_clear_error(&err);
+        return;
+    }
+
+    JsonObject *obj = json_node_get_object(rpc_res);
+    const char *path = get_string_member_safe(obj, "path");
+    const char *sha = get_string_member_safe(obj, "sha256");
+    gint64 bytes = json_object_get_int_member(obj, "bytes");
+    char *digest = (sha && sha[0] != '\0') ? g_strndup(sha, 12) : g_strdup("verified");
+    char *msg = g_strdup_printf(
+        "Exported verified copy (%" G_GINT64_FORMAT " bytes, sha256 %s...): %s",
+        bytes, digest, path ? path : ""
+    );
+    show_banner(st, msg);
+    g_free(msg);
+    g_free(digest);
+    json_node_unref(rpc_res);
+}
+
+static void on_export_verified(GtkButton *btn, gpointer user_data) {
     (void)btn;
     NemaloAppState *st = (NemaloAppState *)user_data;
-    const char *aid = st->reader_state.chunk ? st->reader_state.chunk->asset_id : (st->selected_holding ? st->selected_holding->id : NULL);
+    if (!st->rpc || !st->library_path || !st->selected_holding) return;
+    GtkFileDialog *dlg = gtk_file_dialog_new();
+    gtk_file_dialog_set_title(dlg, "Choose Destination Folder for Verified Export");
+    gtk_file_dialog_select_folder(dlg, GTK_WINDOW(st->window), NULL, on_export_folder_picked, st);
+    g_object_unref(dlg);
+}
+
+static void copy_citation_for_asset(NemaloAppState *st, const char *aid) {
     if (!st->rpc || !st->library_path || !aid) return;
 
     JsonObject *params = json_object_new();
@@ -1368,6 +1489,19 @@ static void on_copy_citation(GtkButton *btn, gpointer user_data) {
     g_free(text);
     json_node_unref(res);
     show_banner(st, "Copied CSL-JSON citation to clipboard.");
+}
+
+static void on_copy_selected_citation(GtkButton *btn, gpointer user_data) {
+    (void)btn;
+    NemaloAppState *st = (NemaloAppState *)user_data;
+    copy_citation_for_asset(st, st->selected_holding ? st->selected_holding->id : NULL);
+}
+
+static void on_copy_reader_citation(GtkButton *btn, gpointer user_data) {
+    (void)btn;
+    NemaloAppState *st = (NemaloAppState *)user_data;
+    const char *aid = st->reader_state.chunk ? st->reader_state.chunk->asset_id : (st->selected_holding ? st->selected_holding->id : NULL);
+    copy_citation_for_asset(st, aid);
 }
 
 static void on_save_bookmark(GtkButton *btn, gpointer user_data) {
@@ -2108,6 +2242,13 @@ static void on_refresh_jobs(GtkButton *btn, gpointer user_data) {
     json_node_unref(res);
 }
 
+static void on_refresh_diagnostics(GtkButton *btn, gpointer user_data) {
+    (void)btn;
+    NemaloAppState *st = (NemaloAppState *)user_data;
+    refresh_doctor(st);
+    show_banner(st, "Refreshed tool and security diagnostics.");
+}
+
 static gboolean on_key_pressed(
     GtkEventControllerKey *ctrl,
     guint keyval,
@@ -2376,9 +2517,12 @@ static GtkWidget *build_library_page(NemaloAppState *st) {
     st->open_external_button = GTK_BUTTON(gtk_button_new_with_label("Open Verified Copy Externally"));
     gtk_widget_set_sensitive(GTK_WIDGET(st->open_external_button), FALSE);
     g_signal_connect(st->open_external_button, "clicked", G_CALLBACK(on_open_external), st);
+    st->export_verified_button = GTK_BUTTON(gtk_button_new_with_label("Export Verified Copy..."));
+    gtk_widget_set_sensitive(GTK_WIDGET(st->export_verified_button), FALSE);
+    g_signal_connect(st->export_verified_button, "clicked", G_CALLBACK(on_export_verified), st);
     st->copy_citation_button = GTK_BUTTON(gtk_button_new_with_label("Copy CSL Citation JSON"));
     gtk_widget_set_sensitive(GTK_WIDGET(st->copy_citation_button), FALSE);
-    g_signal_connect(st->copy_citation_button, "clicked", G_CALLBACK(on_copy_citation), st);
+    g_signal_connect(st->copy_citation_button, "clicked", G_CALLBACK(on_copy_selected_citation), st);
 
     gtk_box_append(GTK_BOX(detail), GTK_WIDGET(st->cover_picture));
     gtk_box_append(GTK_BOX(detail), GTK_WIDGET(st->detail_title));
@@ -2386,6 +2530,7 @@ static GtkWidget *build_library_page(NemaloAppState *st) {
     gtk_box_append(GTK_BOX(detail), GTK_WIDGET(st->detail_id));
     gtk_box_append(GTK_BOX(detail), GTK_WIDGET(st->read_holding_button));
     gtk_box_append(GTK_BOX(detail), GTK_WIDGET(st->open_external_button));
+    gtk_box_append(GTK_BOX(detail), GTK_WIDGET(st->export_verified_button));
     gtk_box_append(GTK_BOX(detail), GTK_WIDGET(st->copy_citation_button));
 
     gtk_box_append(GTK_BOX(cols), left);
@@ -2424,7 +2569,7 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
     GtkWidget *bm_btn = gtk_button_new_with_label("Bookmark");
     g_signal_connect(bm_btn, "clicked", G_CALLBACK(on_save_bookmark), st);
     GtkWidget *cite_btn = gtk_button_new_with_label("Cite");
-    g_signal_connect(cite_btn, "clicked", G_CALLBACK(on_copy_citation), st);
+    g_signal_connect(cite_btn, "clicked", G_CALLBACK(on_copy_reader_citation), st);
     st->focus_button = GTK_BUTTON(gtk_button_new_with_label("Focus"));
     g_signal_connect(st->focus_button, "clicked", G_CALLBACK(on_toggle_focus), st);
 
@@ -2713,8 +2858,11 @@ static GtkWidget *build_health_page(NemaloAppState *st) {
     g_signal_connect(chk_btn, "clicked", G_CALLBACK(on_run_library_check), st);
     GtkWidget *jobs_btn = gtk_button_new_with_label("Refresh Jobs Snapshot");
     g_signal_connect(jobs_btn, "clicked", G_CALLBACK(on_refresh_jobs), st);
+    GtkWidget *diag_btn = gtk_button_new_with_label("Refresh Diagnostics");
+    g_signal_connect(diag_btn, "clicked", G_CALLBACK(on_refresh_diagnostics), st);
     gtk_box_append(GTK_BOX(btns), chk_btn);
     gtk_box_append(GTK_BOX(btns), jobs_btn);
+    gtk_box_append(GTK_BOX(btns), diag_btn);
     gtk_box_append(GTK_BOX(chk_card), btns);
 
     st->library_check_label = GTK_LABEL(gtk_label_new("Run an integrity check to verify recorded holdings and cleanups."));
@@ -2722,6 +2870,20 @@ static GtkWidget *build_health_page(NemaloAppState *st) {
     gtk_label_set_wrap(st->library_check_label, TRUE);
     gtk_box_append(GTK_BOX(chk_card), GTK_WIDGET(st->library_check_label));
     gtk_box_append(GTK_BOX(outer), chk_card);
+
+    GtkWidget *diag_card = make_card();
+    GtkWidget *dh = gtk_label_new("Tool & Security Capabilities");
+    gtk_label_set_xalign(GTK_LABEL(dh), 0.0f);
+    gtk_widget_add_css_class(dh, "heading");
+    gtk_box_append(GTK_BOX(diag_card), dh);
+    st->doctor_signatures_label = GTK_LABEL(gtk_label_new("Checking scanner signatures and installed tools..."));
+    gtk_label_set_xalign(st->doctor_signatures_label, 0.0f);
+    gtk_label_set_wrap(st->doctor_signatures_label, TRUE);
+    gtk_widget_add_css_class(GTK_WIDGET(st->doctor_signatures_label), "nemalo-muted");
+    gtk_box_append(GTK_BOX(diag_card), GTK_WIDGET(st->doctor_signatures_label));
+    st->capabilities_list = GTK_LIST_BOX(gtk_list_box_new());
+    gtk_box_append(GTK_BOX(diag_card), GTK_WIDGET(st->capabilities_list));
+    gtk_box_append(GTK_BOX(outer), diag_card);
 
     GtkWidget *j_card = make_card();
     GtkWidget *jh = gtk_label_new("Recorded Jobs");

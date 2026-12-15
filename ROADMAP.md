@@ -62,7 +62,10 @@ one real discovery/acquisition provider, preservation checks, local access, and
 initial agent integration. Destructive cleanup remains unavailable until milestone 4
 passes. Further providers, paper/audio policies, TUI, and richer content retrieval
 broaden this same system rather than create separate applications. CLI and TUI
-are first-class 1.0 interfaces; web/desktop interfaces are outside the current scope.
+are first-class 1.0 interfaces; thin native non-web-wrapper desktop UI shells
+(`apps/windows`, `apps/macos`, `apps/linux`) consume the local stdio JSON-RPC
+bridge under [decision 0125](docs/decisions/0125-native-desktop-shells-over-stdio-rpc.md),
+while browser-based web interfaces remain outside the current scope.
 
 ## Order of work to 1.0
 
@@ -423,6 +426,17 @@ CI and updated documentation before moving to the next:
     (`discovery.evaluate`) -> Acquire (`acquisition.start`) -> Preview/Apply
     intake pipeline, and persistent local UI preferences (theme, font size,
     column measure, WPM, and last library directory with zero reading history).
+21. **Wave 21 (done in source: verified desktop export, security diagnostics, Dependabot NuGet coverage, and validation receipts):**
+    Add format-aware holding inspection (distinguishing EPUB/PDF built-in
+    reading from audio/external formats), SHA-256 verified copy export
+    (`library.export`) via native folder pickers, dedicated Tool & Security
+    Capabilities diagnostics (`doctor.report` with scanner signature freshness)
+    in Jobs & Health, accurate per-view CSL citation targets, and expanded live
+    `nemalo rpc` tests across `apps/windows`, `apps/macos`, and `apps/linux`;
+    enable Dependabot NuGet tracking for `/apps/windows`; reconcile desktop
+    READMEs and roadmap references; and record 2026-12-15 hosted fuzz,
+    installed-tools, and native desktop verification receipts in
+    [VALIDATION.md](docs/VALIDATION.md).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -1383,7 +1397,7 @@ govulncheck in the verifier on all three OSes; race tests on all three; the
 cgo-free executable smoke, the 39-case lifecycle harness and 55 terminal cases
 in native CI; installers against the published release; hostile archive,
 scanner skip/timeout and cleanup crash/fault tests in the ordinary suites.
-Parser fuzzing covers every `Fuzz*` test, 26 on 2026-11-09: ordinary tests
+Parser fuzzing covers every `Fuzz*` test, 30 on 2026-12-15: ordinary tests
 replay their seeds, and the dispatched `fuzz.yml` workflow discovers and
 fuzzes each one. Installed tools use the
 dispatched `installed-tools.yml`. Both dispatched workflows are release steps
@@ -1425,8 +1439,11 @@ delivered before or after it as their dependencies allow:
 - Richer edition matching, metadata correction previews, and optional language inference.
 - SQLite indexing if measured size, query time, or recovery complexity justifies it.
 - Extend the first-class TUI alongside CLI/JSON as library operations arrive.
-- Background watchers and scheduled library jobs. Cloud sync, web/desktop interfaces,
-  and multi-user access are separate future proposals, outside the CLI/TUI 1.0 scope.
+- Background watchers and scheduled library jobs. Cloud sync, browser-based web
+  interfaces, and multi-user access are separate future proposals, outside the
+  CLI/TUI 1.0 scope (thin native desktop UI shells over the local stdio
+  JSON-RPC bridge are implemented under
+  [decision 0125](docs/decisions/0125-native-desktop-shells-over-stdio-rpc.md)).
 - Optional reader/server export, additional audio formats, and full-text indexing
   only after demonstrated use and separate resource/quality evaluation.
 

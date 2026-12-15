@@ -9,12 +9,21 @@ Swift packages, zero web views, zero browser wrappers, and zero Python.
 - `Sources/NemaloCore`: pure Swift library providing the newline-delimited
   local stdio JSON-RPC 2.0 client (`nemalo rpc --transport stdio`), typed
   protocol models, WCAG-verified selective-color Light / Dark / System theme
-  resolver, and paused reader pacing state machine.
+  resolver, paused reader pacing state machine, and atomic local UI preference
+  store (theme, font size, column measure, WPM, and last library directory
+  only; zero reading history).
 - `Sources/NemaloMac`: native macOS 14+ SwiftUI and AppKit shell with
   `NavigationSplitView`, native `NSOpenPanel` pickers, `NSImage` cover display,
-  offline passage search, CoreText serif typography, Pages / Guided Highlight /
-  ORP RSVP reading modes, and offline `AVSpeechSynthesizer` Read Aloud with
-  live `willSpeakRangeOfSpeechString` word-boundary updates.
+  offline passage search, format-aware holding details with verified external
+  handoff, SHA-256 verified copy export (`library.export`), and CSL-JSON
+  citation copy, CoreText serif typography, Pages / Guided Highlight /
+  pixel-pinned true-center ORP RSVP / offline `AVSpeechSynthesizer` Read Aloud
+  with live `willSpeakRangeOfSpeechString` word-boundary updates, auto-scroll
+  and seamless chunk auto-continuation, chapter picker and Prev/Next Chapter
+  controls (`Cmd+[` / `Cmd+]`), inline exact Find-in-Book (`Cmd+F`), Focus Mode
+  (`Cmd+Shift+F`), explicit bookmark lifecycle with notes and deletion, full
+  Discover / Evaluate / Acquire / preview-first Local Intake, and live tool and
+  security diagnostics (`doctor.report`).
 - `Tests/NemaloCoreTests`: XCTest unit tests and live `nemalo rpc` stdio
   round-trip integration tests (activated when `NEMALO_TEST_BINARY` points to a
   compiled `nemalo` binary).

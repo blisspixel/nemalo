@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-15
-- Amends: [decision 0013](0013-go-only-tooling-and-installer-boundary.md)
+- Amends: [decision 0013](0013-release-installer-scripts.md)
 
 ## Context
 

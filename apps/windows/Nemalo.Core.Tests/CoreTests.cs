@@ -262,6 +262,31 @@ public sealed class RpcClientTests
                 asset_id = applied.AssetId,
             }, ct);
             Assert.Empty(deleted.Bookmarks ?? Array.Empty<BookmarkEntry>());
+
+            var doctor = await client.CallAsync<DoctorReport>("doctor.report", cancellationToken: ct);
+            Assert.NotEmpty(doctor.Capabilities);
+            Assert.Contains(doctor.Capabilities, c => c.Name == "speech");
+
+            var cite = await client.CallAsync<CitationResult>("library.citation", new
+            {
+                library = libDir,
+                asset_id = applied.AssetId,
+            }, ct);
+            Assert.Equal("declared_metadata", cite.Status);
+            Assert.NotNull(cite.CslJson);
+            Assert.Contains(cite.CslJson, item => item.Title == "Windows Shell Fixture");
+
+            var exportDir = Path.Combine(tempDir, "exported");
+            Directory.CreateDirectory(exportDir);
+            var exported = await client.CallAsync<ExportResult>("library.export", new
+            {
+                library = libDir,
+                asset_id = applied.AssetId,
+                directory = exportDir,
+            }, ct);
+            Assert.True(File.Exists(exported.Path));
+            Assert.True(exported.Bytes > 0);
+            Assert.False(string.IsNullOrWhiteSpace(exported.Sha256));
         }
         finally
         {

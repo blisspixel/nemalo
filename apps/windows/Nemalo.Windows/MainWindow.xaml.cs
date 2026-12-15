@@ -147,6 +147,11 @@ public sealed partial class MainWindow : Window
             $"Scanner guidance: {doc.ScannerRecommendation}\n" +
             $"Available capabilities: {string.Join(", ", availableCaps)}";
 
+        var sigSummary = doc.Signatures?.DisplaySummary
+            ?? (!string.IsNullOrWhiteSpace(doc.ScannerSetup) ? $"Scanner setup: {doc.ScannerSetup}" : $"Security status: {doc.SecurityStatus}");
+        DoctorSignaturesText.Text = $"{doc.Platform}  |  Go {doc.Go}\n{sigSummary}";
+        CapabilitiesList.ItemsSource = doc.Capabilities;
+
         SpeechBadgeText.Text = _speechEngine.IsAvailable
             ? $"Read Aloud: Offline ({_speechEngine.ActiveVoiceName})"
             : "Read Aloud: No Windows speech voice installed";
@@ -390,18 +395,26 @@ public sealed partial class MainWindow : Window
             DetailTitle.Text = "Select a holding";
             DetailMeta.Text = string.Empty;
             DetailId.Text = string.Empty;
+            ReadHoldingButton.Content = "Open in Reader";
             ReadHoldingButton.IsEnabled = false;
             OpenExternalButton.IsEnabled = false;
+            ExportVerifiedButton.IsEnabled = false;
             CopyCitationButton.IsEnabled = false;
             return;
         }
 
         DetailTitle.Text = _selectedHolding.DisplayTitle;
+        var formatHint = _selectedHolding.IsBuiltInReadable
+            ? string.Empty
+            : "\nExternal/audio format: open verified copy externally or export a verified copy.";
         DetailMeta.Text = _selectedHolding.DisplayMeta
-            + (!string.IsNullOrWhiteSpace(_selectedHolding.Reason) ? $"\nReason: {_selectedHolding.Reason}" : string.Empty);
+            + (!string.IsNullOrWhiteSpace(_selectedHolding.Reason) ? $"\nReason: {_selectedHolding.Reason}" : string.Empty)
+            + formatHint;
         DetailId.Text = $"Asset ID: {_selectedHolding.Id}";
-        ReadHoldingButton.IsEnabled = true;
+        ReadHoldingButton.Content = _selectedHolding.IsBuiltInReadable ? "Open in Reader" : "Open in Reader (EPUB/PDF only)";
+        ReadHoldingButton.IsEnabled = _selectedHolding.IsBuiltInReadable;
         OpenExternalButton.IsEnabled = true;
+        ExportVerifiedButton.IsEnabled = true;
         CopyCitationButton.IsEnabled = true;
 
         if (_rpc is not null && !string.IsNullOrWhiteSpace(_libraryPath) && _selectedHolding.Format.Equals("epub", StringComparison.OrdinalIgnoreCase))
@@ -659,9 +672,49 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnCopyCitationClick(object sender, RoutedEventArgs e)
+    private async void OnExportVerifiedClick(object sender, RoutedEventArgs e)
     {
-        var assetId = _readerState.Chunk?.AssetId ?? _selectedHolding?.Id;
+        if (_rpc is null || _selectedHolding is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        var picker = new FolderPicker();
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder is null)
+        {
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<ExportResult>("library.export", new
+            {
+                library = _libraryPath,
+                asset_id = _selectedHolding.Id,
+                directory = folder.Path,
+            });
+            var digest = !string.IsNullOrWhiteSpace(res.Sha256) && res.Sha256.Length >= 12 ? res.Sha256[..12] : res.Sha256 ?? "verified";
+            ShowBanner($"Exported verified copy ({res.Bytes} bytes, sha256 {digest}...): {res.Path}", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnCopySelectedCitationClick(object sender, RoutedEventArgs e)
+    {
+        await CopyCitationForAssetAsync(_selectedHolding?.Id);
+    }
+
+    private async void OnCopyReaderCitationClick(object sender, RoutedEventArgs e)
+    {
+        await CopyCitationForAssetAsync(_readerState.Chunk?.AssetId ?? _selectedHolding?.Id);
+    }
+
+    private async Task CopyCitationForAssetAsync(string? assetId)
+    {
         if (_rpc is null || string.IsNullOrWhiteSpace(assetId) || string.IsNullOrWhiteSpace(_libraryPath))
         {
             return;
@@ -1444,6 +1497,19 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async void OnRefreshDiagnosticsClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await RefreshDoctorAsync();
+            ShowBanner("Refreshed tool and security diagnostics.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
     private void OnCycleThemeClick(object sender, RoutedEventArgs e) => CycleTheme();
 
     private void OnThemeShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -1498,7 +1564,7 @@ public sealed partial class MainWindow : Window
         foreach (var card in new[]
         {
             LibraryCard, DoctorCard, BookmarksCard, HoldingsCard, PassagesCard, DetailCard,
-            ReaderToolbarCard, FindBarCard, RsvpCard, LocalIntakeCard, NetworkDiscoverCard, CheckCard, JobsCard,
+            ReaderToolbarCard, FindBarCard, RsvpCard, LocalIntakeCard, NetworkDiscoverCard, CheckCard, DiagnosticsCard, JobsCard,
         })
         {
             if (card is not null)
