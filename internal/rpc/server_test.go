@@ -34,14 +34,13 @@ func (f *fakeSpeaker) Speak(_ context.Context, r speech.Request) error {
 
 type fakeSearcher struct{}
 
-func (fakeSearcher) Search(_ context.Context, query string, limit, offset int) (discovery.Page, error) {
+func (fakeSearcher) Search(_ context.Context, query string, _, offset int) (discovery.Page, error) {
 	return discovery.Page{
 		Source:  "openlibrary",
 		Query:   query,
-		Limit:   limit,
 		Offset:  offset,
 		Total:   1,
-		Results: []discovery.Record{{ID: "openlibrary:OL1W", Title: "Fixture Treatise"}},
+		Results: []discovery.Result{{ID: "openlibrary:OL1W", Title: "Fixture Treatise"}},
 	}, nil
 }
 
