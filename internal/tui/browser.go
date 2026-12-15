@@ -524,6 +524,9 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 			m.requestRecording()
 			return true, nil
 		}
+		if m.mode == "read" {
+			return true, m.readSelectedKind(false, false, true)
+		}
 	case "esc":
 		if m.filter != nil {
 			m.clearFilter()
@@ -717,9 +720,9 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 		if m.mode == "read" {
 			return true, m.restoreBookmark()
 		}
-	case "p", "s", "w", "a":
+	case "p", "s", "w":
 		if m.mode == "read" {
-			return true, m.readSelectedKind(key == "s", key == "w", key == "a")
+			return true, m.readSelectedKind(key == "s", key == "w", false)
 		}
 	}
 	return false, nil
