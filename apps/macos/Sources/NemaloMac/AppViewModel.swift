@@ -557,10 +557,10 @@ final class AppViewModel: ObservableObject {
             params["representation_id"] = repID
         }
         do {
-            let _: BookmarkState = try await callRpc("bookmarks.save", params: params)
+            let _: BookmarkEntry = try await callRpc("bookmarks.save", params: params)
             let note = bookmarkNoteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
             if !note.isEmpty {
-                let _: BookmarkState = try await callRpc("bookmarks.note", params: [
+                let _: BookmarkEntry = try await callRpc("bookmarks.note", params: [
                     "library": libraryPath,
                     "asset_id": chunk.assetID,
                     "text": note,

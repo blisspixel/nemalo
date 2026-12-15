@@ -416,6 +416,7 @@ static void test_live_go_core_round_trip(void) {
     g_assert_nonnull(strstr(chunk->text, "Quiet typography"));
     g_assert_cmpuint(chunk->token_count, >, 0);
     g_assert_cmpuint(chunk->utterance_count, >, 0);
+    char *rep_id = g_strdup(chunk->representation_id ? chunk->representation_id : "");
 
     NemaloReaderState st;
     nemalo_reader_state_init(&st);
@@ -461,6 +462,9 @@ static void test_live_go_core_round_trip(void) {
     json_object_set_string_member(bm_sv_p, "library", lib_dir);
     json_object_set_string_member(bm_sv_p, "asset_id", asset_id);
     json_object_set_string_member(bm_sv_p, "representation", "epub-text/2");
+    if (rep_id[0] != '\0') {
+        json_object_set_string_member(bm_sv_p, "representation_id", rep_id);
+    }
     json_object_set_int_member(bm_sv_p, "unit", 0);
     json_object_set_int_member(bm_sv_p, "offset", 0);
     JsonNode *bm_sv_r = nemalo_rpc_client_call(client, "bookmarks.save", bm_sv_p, &code, &err);
@@ -475,6 +479,7 @@ static void test_live_go_core_round_trip(void) {
     JsonNode *bm_nt_r = nemalo_rpc_client_call(client, "bookmarks.note", bm_nt_p, &code, &err);
     json_object_unref(bm_nt_p);
     g_assert_no_error(err);
+    g_assert_cmpstr(json_object_get_string_member(json_node_get_object(bm_nt_r), "note"), ==, "Opening note");
     json_node_unref(bm_nt_r);
 
     JsonObject *bm_dl_p = json_object_new();
@@ -486,6 +491,7 @@ static void test_live_go_core_round_trip(void) {
     json_node_unref(bm_dl_r);
 
     nemalo_rpc_client_free(client);
+    g_free(rep_id);
     g_free(asset_id);
     g_free(epub_path);
     g_free(lib_dir);

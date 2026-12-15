@@ -266,13 +266,15 @@ final class NemaloCoreTests: XCTestCase {
         if let repID = reader.representationID {
             saveParams["representation_id"] = repID
         }
-        let _: BookmarkState = try client.call("bookmarks.save", params: saveParams)
-        let noted: BookmarkState = try client.call("bookmarks.note", params: [
+        let saved: BookmarkEntry = try client.call("bookmarks.save", params: saveParams)
+        XCTAssertEqual(saved.assetID, assetID)
+
+        let noted: BookmarkEntry = try client.call("bookmarks.note", params: [
             "library": libDir,
             "asset_id": assetID,
             "text": "Opening note",
         ])
-        XCTAssertTrue((noted.bookmarks ?? []).contains(where: { $0.note == "Opening note" }))
+        XCTAssertEqual(noted.note, "Opening note")
 
         let deleted: BookmarkState = try client.call("bookmarks.delete", params: [
             "library": libDir,

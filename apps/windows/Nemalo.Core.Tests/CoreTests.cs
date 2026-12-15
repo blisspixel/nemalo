@@ -237,7 +237,7 @@ public sealed class RpcClientTests
             var enabledBm = await client.CallAsync<BookmarkState>("bookmarks.enable", new { library = libDir }, ct);
             Assert.True(enabledBm.Enabled);
 
-            await client.CallAsync<BookmarkState>("bookmarks.save", new
+            var saved = await client.CallAsync<BookmarkEntry>("bookmarks.save", new
             {
                 library = libDir,
                 asset_id = applied.AssetId,
@@ -246,13 +246,15 @@ public sealed class RpcClientTests
                 unit = 0,
                 offset = 0,
             }, ct);
-            var noted = await client.CallAsync<BookmarkState>("bookmarks.note", new
+            Assert.Equal(applied.AssetId, saved.AssetId);
+
+            var noted = await client.CallAsync<BookmarkEntry>("bookmarks.note", new
             {
                 library = libDir,
                 asset_id = applied.AssetId,
                 text = "Key opening quote",
             }, ct);
-            Assert.Contains(noted.Bookmarks ?? Array.Empty<BookmarkEntry>(), b => b.Note == "Key opening quote");
+            Assert.Equal("Key opening quote", noted.Note);
 
             var deleted = await client.CallAsync<BookmarkState>("bookmarks.delete", new
             {

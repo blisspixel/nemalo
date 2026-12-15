@@ -708,7 +708,7 @@ public sealed partial class MainWindow : Window
         var offset = tok?.Offset ?? chunk.Offset;
         try
         {
-            await _rpc.CallAsync<BookmarkState>("bookmarks.save", new
+            await _rpc.CallAsync<BookmarkEntry>("bookmarks.save", new
             {
                 library = _libraryPath,
                 asset_id = chunk.AssetId,
@@ -720,7 +720,7 @@ public sealed partial class MainWindow : Window
             var note = BookmarkNoteBox.Text?.Trim();
             if (!string.IsNullOrEmpty(note))
             {
-                await _rpc.CallAsync<BookmarkState>("bookmarks.note", new
+                await _rpc.CallAsync<BookmarkEntry>("bookmarks.note", new
                 {
                     library = _libraryPath,
                     asset_id = chunk.AssetId,
