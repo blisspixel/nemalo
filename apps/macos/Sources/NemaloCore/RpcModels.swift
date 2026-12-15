@@ -116,12 +116,12 @@ public struct Capability: Codable, Equatable, Identifiable, Sendable {
     public var id: String { name }
     public let name: String
     public let available: Bool
-    public let recommended: Bool
+    public let recommended: Bool?
     public let use: String
 
     public var displaySummary: String {
         let status = available ? "Available" : "Unavailable"
-        let rec = recommended ? " (recommended)" : ""
+        let rec = (recommended == true) ? " (recommended)" : ""
         return "[\(status)] \(name)\(rec) - \(use)"
     }
 }
