@@ -18,6 +18,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/inventory"
 	"github.com/blisspixel/nemalo/internal/library"
 	"github.com/blisspixel/nemalo/internal/scanner"
+	"github.com/blisspixel/nemalo/internal/speech"
 )
 
 type catalog struct{}
@@ -66,12 +67,16 @@ func TestSharedServices(t *testing.T) {
 		}
 		return "", errors.New("not installed")
 	})
-	if d.Security != "not_scanned" || len(d.Capabilities) != 7 || d.Capabilities[0].Available || !d.Capabilities[2].Available || d.Capabilities[4].Name != "ffmpeg" {
+	if d.Security != "not_scanned" || len(d.Capabilities) != 8 || d.Capabilities[0].Available || !d.Capabilities[2].Available || d.Capabilities[4].Name != "ffmpeg" {
 		t.Fatalf("tool availability became scan coverage: %+v", d)
 	}
 	bridge := d.Capabilities[6]
 	if bridge.Name != "descriptor_bridge" || !bridge.Available {
 		t.Fatal(bridge)
+	}
+	sp := d.Capabilities[7]
+	if sp.Name != "speech" || sp.Available {
+		t.Fatal(sp)
 	}
 	if d.ScannerRecommendation == "" || d.ChecksumRecommendation == "" || !strings.Contains(d.ChecksumRecommendation, "does not prove") {
 		t.Fatal(d.ScannerRecommendation, d.ChecksumRecommendation)
@@ -101,6 +106,29 @@ func TestSharedServices(t *testing.T) {
 		t.Fatal("unexpected tool")
 	}
 	_, _ = Lookup("MpCmdRun.exe")
+}
+
+type stubSpeaker struct {
+	st   speech.Status
+	reqs []speech.Request
+}
+
+func (s *stubSpeaker) Status() speech.Status { return s.st }
+func (s *stubSpeaker) Speak(_ context.Context, r speech.Request) error {
+	s.reqs = append(s.reqs, r)
+	return nil
+}
+
+func TestServiceSpeechDelegatesToInjectedSpeaker(t *testing.T) {
+	stub := &stubSpeaker{st: speech.Status{Available: true, Engine: "stub", Detail: "ready"}}
+	svc := Service{Speaker: stub}
+	if st := svc.SpeechStatus(); !st.Available || st.Engine != "stub" {
+		t.Fatalf("SpeechStatus = %+v", st)
+	}
+	if err := svc.Speak(context.Background(), speech.Request{Text: "hello", Rate: 250}); err != nil || len(stub.reqs) != 1 || stub.reqs[0].Text != "hello" {
+		t.Fatalf("Speak = %v reqs=%+v", err, stub.reqs)
+	}
+	_ = (Service{}).SpeechStatus()
 }
 
 type orderedCatalog struct{ catalog }

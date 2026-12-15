@@ -65,6 +65,7 @@ func (m *model) openFind() tea.Cmd {
 		p.notice = "Wait for source text before finding a passage."
 		return nil
 	}
+	m.stopSpeech()
 	p.playing, p.waiting = false, false
 	p.gen = m.nextSeq()
 	input := textinput.New()
@@ -249,9 +250,9 @@ func (m *model) findKey(key string) tea.Cmd {
 			return nil
 		}
 		catalog, root, asset, representation := p.catalog, p.root, p.asset, f.representation
-		speed, guided, rate, only := p.speed, p.guided, p.rate, p.only
+		speed, guided, aloud, rate, only := p.speed, p.guided, p.aloud, p.rate, p.only
 		cmd := m.openPager(catalog, root, asset, representation, reader.Position{Unit: match.Unit, Offset: match.Start}, speed, rate)
-		m.pager.initialCursor, m.pager.guided, m.pager.only = match.Cursor, guided, only
+		m.pager.initialCursor, m.pager.guided, m.pager.aloud, m.pager.only = match.Cursor, guided, aloud, only
 		m.pager.notice = "Opened an exact whole-book match by your choice; paused."
 		return tea.Batch(cmd, tea.ClearScreen)
 	}

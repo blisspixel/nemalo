@@ -208,7 +208,7 @@ item's other files for a new, deliberate review. See
 | n / r / u in Read results | Next range / repeat last request / list units |
 | c / g in Read results | List the EPUB's declared contents / declared page labels, such as iv or 42. Enter reads from the selection |
 | F2 / F4 in Read | Recorded citation metadata / evidence for the last successful bounded excerpt |
-| p / w / s in Read results | Open as pages / guided page highlight / one word at a time: the selected unit or entry of a listing, else where the last excerpt began, else the first unit |
+| p / w / s / a in Read results | Open as pages / guided page highlight / one word at a time / read aloud (offline synthesized speech): the selected unit or entry of a listing, else where the last excerpt began, else the first unit |
 | Escape | Back; cancel active work |
 | Ctrl+C | Quit |
 
@@ -370,7 +370,7 @@ reported by the reader's own read. Word mode opens paused.
 | - / + | Narrower / wider | Slower / faster by 25 |
 | g / G | Start / end of the loaded text | |
 | [ / ] | Previous / next unit. Inside a declared entry, these stay in that entry | Previous / next unit. Inside a declared entry, these stay in that entry |
-| p / w / s | w: paused guided highlight on full pages; s: paused one-word mode | p: page context at this word, paused; w / s switch between guided highlight and one-word mode |
+| p / w / s / a | w: paused guided highlight on full pages; s: paused one-word mode; a: paused offline read aloud | p: page context at this word, paused; w / s / a switch between guided highlight, one-word mode, and offline read aloud |
 | t | Cycle session theme (system, light, dark) | Cycle session theme (system, light, dark) |
 | c | Choose declared contents or a physical PDF page | Pause and open the same chooser |
 | / | Find exact text in the whole book | Pause and open the same search dialog |

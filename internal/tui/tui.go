@@ -283,6 +283,8 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case pagerTick:
 		return m, m.pagerTick(msg)
+	case pagerSpoken:
+		return m, m.pagerSpoken(msg)
 	case noteChunk:
 		return m, m.noteChunk(msg)
 	case pagerAux:

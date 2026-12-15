@@ -91,6 +91,7 @@ func (m *model) openLinks() tea.Cmd {
 	}
 	n := p.notes
 	if p.paced() && p.playing {
+		m.stopSpeech()
 		p.playing, p.waiting = false, false
 		p.gen = m.nextSeq()
 	}

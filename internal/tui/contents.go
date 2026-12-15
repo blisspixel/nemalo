@@ -43,6 +43,7 @@ func (m *model) openContents() tea.Cmd {
 		p.notice = "Wait for the source text before opening contents."
 		return nil
 	}
+	m.stopSpeech()
 	p.playing, p.waiting = false, false
 	p.gen = m.nextSeq()
 	n := &readerContents{request: m.nextSeq(), notice: "Retrieving source-declared contents."}
@@ -169,13 +170,13 @@ func (m *model) contentsKey(key string) tea.Cmd {
 			n.notice = "This declared entry has no resolved source location; nothing was opened."
 			return nil
 		}
-		catalog, root, asset, only, speed, guided, rate := p.catalog, p.root, p.asset, p.only, p.speed, p.guided, p.rate
+		catalog, root, asset, only, speed, guided, aloud, rate := p.catalog, p.root, p.asset, p.only, p.speed, p.guided, p.aloud, p.rate
 		m.closeContents()
 		if p.cancel != nil {
 			p.cancel()
 		}
 		cmd := m.openChapter(catalog, root, asset, choice.source, e.Order, reader.Position{Unit: *e.Unit, Offset: *e.Offset}, speed)
-		m.pager.only, m.pager.guided, m.pager.rate = only, guided, rate
+		m.pager.only, m.pager.guided, m.pager.aloud, m.pager.rate = only, guided, aloud, rate
 		return tea.Batch(cmd, tea.ClearScreen)
 	}
 	return nil

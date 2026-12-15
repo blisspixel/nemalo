@@ -78,13 +78,26 @@ func TestCLIThemeAndGuidedFlags(t *testing.T) {
 		t.Fatalf("read --guided --theme dark: code=%d got=%+v err=%q", code, gotRead, errOut.String())
 	}
 
-	// --speed and --guided together are refused with exit code 2.
+	// --speed, --guided, and --speak are mutually exclusive (exit code 2).
+	for _, pair := range [][]string{{"--speed", "--guided"}, {"--speed", "--speak"}, {"--guided", "--speak"}} {
+		out.Reset()
+		errOut.Reset()
+		args := append([]string{"read", "catalog.json", "--root", "books", "--asset", asset}, pair...)
+		code = Execute(context.Background(), args, &out, &errOut, app.New(), func(string) string { return "" }, paths, func(context.Context, app.Service, TerminalOptions) error {
+			return nil
+		})
+		if code != 2 || !strings.Contains(errOut.String(), "use at most one of --speed, --guided, or --speak") {
+			t.Fatalf("read %v: code=%d err=%q", pair, code, errOut.String())
+		}
+	}
+
+	// read --speak --rate 240 passes Speak: true cleanly.
 	out.Reset()
 	errOut.Reset()
-	code = Execute(context.Background(), []string{"read", "catalog.json", "--root", "books", "--asset", asset, "--speed", "--guided"}, &out, &errOut, app.New(), func(string) string { return "" }, paths, func(context.Context, app.Service, TerminalOptions) error {
+	code = Execute(context.Background(), []string{"read", "catalog.json", "--root", "books", "--asset", asset, "--speak", "--rate", "240"}, &out, &errOut, app.New(), func(string) string { return "" }, paths, func(context.Context, app.Service, TerminalOptions) error {
 		return nil
 	})
-	if code != 2 || !strings.Contains(errOut.String(), "use either --speed or --guided") {
-		t.Fatalf("read --speed --guided: code=%d err=%q", code, errOut.String())
+	if code != 0 || !gotRead.Speak || gotRead.Speed || gotRead.Guided || gotRead.Rate != 240 {
+		t.Fatalf("read --speak: code=%d got=%+v err=%q", code, gotRead, errOut.String())
 	}
 }

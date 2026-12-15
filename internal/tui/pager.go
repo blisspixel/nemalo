@@ -16,6 +16,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/library"
 	"github.com/blisspixel/nemalo/internal/present"
 	"github.com/blisspixel/nemalo/internal/reader"
+	"github.com/blisspixel/nemalo/internal/speech"
 	"github.com/blisspixel/nemalo/internal/theme"
 )
 
@@ -47,12 +48,14 @@ type pager struct {
 	word                                 int
 	// pageWord preserves an exact word while showing its page context. Explicit
 	// page navigation discards it; this anchor never leaves the current session.
-	pageWord         *reader.Position
-	measure          int
-	rate             int
-	speed, guided    bool
-	playing, waiting bool
-	ramp             int
+	pageWord             *reader.Position
+	measure              int
+	rate                 int
+	speed, guided, aloud bool
+	playing, waiting     bool
+	ramp                 int
+	speechCancel         context.CancelFunc
+	speechGen            int
 	// blocked stops continuing after a range failed; failed is its unit and
 	// failure the explanation, shown once the reader reaches the end of the
 	// delivered text rather than when read-ahead meets it.
@@ -103,6 +106,12 @@ type pagerChunk struct {
 
 type pagerTick struct{ gen int }
 
+type pagerSpoken struct {
+	gen      int
+	nextItem int
+	err      error
+}
+
 var fullNotice = fmt.Sprintf("This session holds its %d MiB text limit. ] continues from here in a new session.", reader.MaxText>>20)
 
 // nextSeq numbers fetches and scheduled words across every reader session,
@@ -130,6 +139,7 @@ func (m *model) openPassage() tea.Cmd {
 // name spine documents. A declared entry uses openChapter.
 func (m *model) openPager(catalog, root, asset, representation string, start reader.Position, speed bool, rate int) tea.Cmd {
 	if p := m.pager; p != nil {
+		m.stopSpeech()
 		if p.cancel != nil {
 			p.cancel()
 		}
@@ -165,11 +175,12 @@ type ReadOptions struct {
 	Start                reader.Position
 	Speed                bool
 	Guided               bool
+	Speak                bool
 	Rate                 int
 	Theme                string
 }
 
-func (p *pager) paced() bool { return p != nil && (p.speed || p.guided) }
+func (p *pager) paced() bool { return p != nil && (p.speed || p.guided || p.aloud) }
 
 // Read runs only the reader and returns where it closed and the closing
 // line, so the caller can show how to return there. Nothing is recorded.
@@ -191,15 +202,20 @@ func Read(ctx context.Context, service app.Service, in io.Reader, out io.Writer,
 	m.reader.asset = o.Asset
 	m.reader.only = true
 	m.initial = m.openPager(o.Catalog, o.Root, o.Asset, units.Representation, o.Start, o.Speed, o.Rate)
-	if o.Guided && !o.Speed {
-		m.pager.guided = true
+	if !o.Speed {
+		if o.Guided {
+			m.pager.guided = true
+		} else if o.Speak {
+			m.pager.aloud = true
+		}
 	}
 	m.pager.only = true
 	defer func() {
-		if m.pager != nil && m.pager.cancel != nil {
-			m.pager.cancel()
-		}
 		if m.pager != nil {
+			m.stopSpeech()
+			if m.pager.cancel != nil {
+				m.pager.cancel()
+			}
 			m.closeContents()
 			m.closeFind()
 		}
@@ -249,6 +265,7 @@ func (m *model) pagerJump(unit int) tea.Cmd {
 // pagerOpen starts a new session at at, discarding the current one.
 func (m *model) pagerOpen(at reader.Position, note string) tea.Cmd {
 	p := m.pager
+	m.stopSpeech()
 	m.closeContents()
 	m.closeFind()
 	p.pageWord = nil
@@ -327,6 +344,9 @@ func (m *model) pagerChunk(msg pagerChunk) tea.Cmd {
 		if p.word < len(p.doc.Items) {
 			p.waiting = false
 			m.pagerFollowWord()
+			if p.aloud {
+				return tea.Batch(m.pagerSpeak(), m.pagerMore())
+			}
 			return tea.Batch(m.pagerSchedule(), m.pagerMore())
 		}
 		return m.pagerAwait()
@@ -336,6 +356,7 @@ func (m *model) pagerChunk(msg pagerChunk) tea.Cmd {
 
 func (m *model) pagerFailed(msg pagerChunk) tea.Cmd {
 	p := m.pager
+	m.stopSpeech()
 	p.blocked, p.playing, p.waiting = true, false, false
 	at := p.start
 	if p.doc != nil && len(p.doc.Items) > 0 {
@@ -436,10 +457,10 @@ func (m *model) pagerLayout() {
 }
 
 // pagerFollowWord keeps the active word inside the visible viewport in guided
-// page mode without line-by-line jitter.
+// page or read-aloud mode without line-by-line jitter.
 func (m *model) pagerFollowWord() {
 	p := m.pager
-	if p == nil || !p.guided || p.doc == nil || len(p.layout.Lines) == 0 || p.word >= len(p.doc.Items) {
+	if p == nil || (!p.guided && !p.aloud) || p.doc == nil || len(p.layout.Lines) == 0 || p.word >= len(p.doc.Items) {
 		return
 	}
 	row := p.layout.RowOf(p.doc.Items[p.word].Pos)
@@ -447,6 +468,73 @@ func (m *model) pagerFollowWord() {
 	if row < p.top || row >= p.top+body {
 		p.top = max(0, row-1)
 	}
+}
+
+func (m *model) stopSpeech() {
+	p := m.pager
+	if p == nil {
+		return
+	}
+	if p.speechCancel != nil {
+		p.speechCancel()
+		p.speechCancel = nil
+	}
+	p.speechGen = m.nextSeq()
+}
+
+func (m *model) pagerSpeak() tea.Cmd {
+	p := m.pager
+	if p == nil || !p.aloud || !p.playing || p.doc == nil {
+		return nil
+	}
+	st := m.service.SpeechStatus()
+	if !st.Available {
+		m.stopSpeech()
+		p.playing, p.waiting = false, false
+		p.notice = "Offline read aloud unavailable: " + st.Detail
+		return nil
+	}
+	if p.word >= len(p.doc.Items) {
+		return m.pagerAwait()
+	}
+	u, ok := p.doc.UtteranceAt(p.word)
+	if !ok {
+		return m.pagerAwait()
+	}
+	p.word = u.StartItem
+	m.pagerFollowWord()
+	m.stopSpeech()
+	ctx, cancel := context.WithCancel(m.ctx)
+	p.speechCancel = cancel
+	gen := p.speechGen
+	rate := p.rate
+	service := m.service
+	return func() tea.Msg {
+		err := service.Speak(ctx, speech.Request{Text: u.Text, Rate: rate})
+		return pagerSpoken{gen: gen, nextItem: u.EndItem, err: err}
+	}
+}
+
+func (m *model) pagerSpoken(msg pagerSpoken) tea.Cmd {
+	p := m.pager
+	if p == nil || msg.gen != p.speechGen || !p.aloud || !p.playing {
+		return nil
+	}
+	if p.speechCancel != nil {
+		p.speechCancel()
+		p.speechCancel = nil
+	}
+	if msg.err != nil {
+		p.playing, p.waiting = false, false
+		p.notice = "Read aloud stopped: " + present.Error(msg.err)
+		return nil
+	}
+	p.word = p.doc.NextWord(msg.nextItem)
+	if p.word < len(p.doc.Items) {
+		m.pagerFollowWord()
+		return tea.Batch(m.pagerSpeak(), m.pagerMore())
+	}
+	return m.pagerAwait()
 }
 
 func (m *model) pagerSchedule() tea.Cmd {
@@ -525,6 +613,7 @@ func (m *model) pagerPosition() (reader.Position, bool) {
 
 func (m *model) closePager() tea.Cmd {
 	p := m.pager
+	m.stopSpeech()
 	m.closeContents()
 	m.closeFind()
 	if p.cancel != nil {
@@ -577,6 +666,7 @@ func (m *model) pagerKey(key string) tea.Cmd {
 		if p.help {
 			// Hidden text must not advance behind help or resume from a
 			// late range. Returning to the passage stays paused.
+			m.stopSpeech()
 			p.playing, p.waiting = false, false
 			p.gen = m.nextSeq()
 		}
@@ -694,7 +784,7 @@ func (m *model) pageKey(key string) tea.Cmd {
 			at = *p.pageWord
 		}
 		p.pageWord = nil
-		p.speed, p.guided, p.playing, p.ramp, p.word = true, false, false, 0, p.doc.ItemFor(at)
+		p.speed, p.guided, p.aloud, p.playing, p.ramp, p.word = true, false, false, false, 0, p.doc.ItemFor(at)
 		p.gen = m.nextSeq()
 		p.notice = "Paused. Space starts at " + strconv.Itoa(p.rate) + " words per minute."
 		return tea.Batch(m.pagerMore(), tea.ClearScreen)
@@ -704,10 +794,21 @@ func (m *model) pageKey(key string) tea.Cmd {
 			at = *p.pageWord
 		}
 		p.pageWord = nil
-		p.speed, p.guided, p.playing, p.ramp, p.word = false, true, false, 0, p.doc.ItemFor(at)
+		p.speed, p.guided, p.aloud, p.playing, p.ramp, p.word = false, true, false, false, 0, p.doc.ItemFor(at)
 		p.gen = m.nextSeq()
 		m.pagerFollowWord()
 		p.notice = "Guided highlight paused. Space starts at " + strconv.Itoa(p.rate) + " words per minute."
+		return tea.Batch(m.pagerMore(), tea.ClearScreen)
+	case "a":
+		at, _ := m.pagerPosition()
+		if p.pageWord != nil {
+			at = *p.pageWord
+		}
+		p.pageWord = nil
+		p.speed, p.guided, p.aloud, p.playing, p.ramp, p.word = false, false, true, false, 0, p.doc.ItemFor(at)
+		p.gen = m.nextSeq()
+		m.pagerFollowWord()
+		p.notice = "Read aloud (synthesized speech) paused. Space starts at " + strconv.Itoa(p.rate) + " words per minute."
 		return tea.Batch(m.pagerMore(), tea.ClearScreen)
 	}
 	return m.pagerMore()
@@ -718,6 +819,7 @@ func (m *model) speedKey(key string) tea.Cmd {
 	switch key {
 	case "space":
 		if p.playing {
+			m.stopSpeech()
 			p.playing, p.waiting = false, false
 			p.gen = m.nextSeq()
 			return nil
@@ -727,11 +829,16 @@ func (m *model) speedKey(key string) tea.Cmd {
 			return m.pagerAwait()
 		}
 		m.pagerFollowWord()
+		if p.aloud {
+			return tea.Batch(m.pagerSpeak(), m.pagerMore())
+		}
 		return tea.Batch(m.pagerSchedule(), m.pagerMore())
 	case "left", "h":
+		m.stopSpeech()
 		p.word = p.doc.PreviousSentence(p.word)
 		m.pagerFollowWord()
 	case "right", "l":
+		m.stopSpeech()
 		next := p.doc.NextSentence(p.word)
 		if next >= len(p.doc.Items) {
 			return m.pagerAwait()
@@ -747,28 +854,41 @@ func (m *model) speedKey(key string) tea.Cmd {
 	case ",", "<":
 		p.rate = reader.AdjustRate(p.rate, -reader.FineRateStep)
 	case "p":
+		m.stopSpeech()
 		at, _ := m.pagerPosition()
 		p.pageWord = &at
-		p.speed, p.guided, p.playing, p.waiting, p.ramp = false, false, false, false, 0
+		p.speed, p.guided, p.aloud, p.playing, p.waiting, p.ramp = false, false, false, false, false, 0
 		p.gen = m.nextSeq()
 		p.top = p.layout.LineFor(at)
 		return tea.Batch(m.pagerMore(), tea.ClearScreen)
 	case "w":
-		if !p.speed {
+		if p.guided {
 			return nil
 		}
-		p.speed, p.guided, p.playing, p.waiting, p.ramp = false, true, false, false, 0
+		m.stopSpeech()
+		p.speed, p.guided, p.aloud, p.playing, p.waiting, p.ramp = false, true, false, false, false, 0
 		p.gen = m.nextSeq()
 		m.pagerFollowWord()
 		p.notice = "Guided highlight paused. Space starts at " + strconv.Itoa(p.rate) + " words per minute."
 		return tea.Batch(m.pagerMore(), tea.ClearScreen)
 	case "s":
-		if !p.guided {
+		if p.speed {
 			return nil
 		}
-		p.speed, p.guided, p.playing, p.waiting, p.ramp = true, false, false, false, 0
+		m.stopSpeech()
+		p.speed, p.guided, p.aloud, p.playing, p.waiting, p.ramp = true, false, false, false, false, 0
 		p.gen = m.nextSeq()
 		p.notice = "Paused. Space starts at " + strconv.Itoa(p.rate) + " words per minute."
+		return tea.Batch(m.pagerMore(), tea.ClearScreen)
+	case "a":
+		if p.aloud {
+			return nil
+		}
+		m.stopSpeech()
+		p.speed, p.guided, p.aloud, p.playing, p.waiting, p.ramp = false, false, true, false, false, 0
+		p.gen = m.nextSeq()
+		m.pagerFollowWord()
+		p.notice = "Read aloud (synthesized speech) paused. Space starts at " + strconv.Itoa(p.rate) + " words per minute."
 		return tea.Batch(m.pagerMore(), tea.ClearScreen)
 	default:
 		return nil
@@ -781,6 +901,9 @@ func (m *model) speedKey(key string) tea.Cmd {
 		return m.pagerAwait()
 	}
 	p.waiting = false
+	if p.aloud {
+		return tea.Batch(m.pagerSpeak(), m.pagerMore())
+	}
 	return tea.Batch(m.pagerSchedule(), m.pagerMore())
 }
 
@@ -817,7 +940,7 @@ func (m *model) pagerView() string {
 	var body []string
 	noteNotice, inNotes := "", p.notes.active() && !p.help
 	if p.help {
-		help := readerHelp(p.speed, p.guided, p.chapter)
+		help := readerHelp(p.speed, p.guided, p.aloud, p.chapter)
 		if p.chooser != nil {
 			help = contentsHelp()
 		}
@@ -845,22 +968,37 @@ func (m *model) pagerView() string {
 		if !m.narrowSpeedFooter() {
 			position = rateStatus + "  " + position
 		}
-	} else if p.guided && p.doc != nil {
-		var mark reader.Position
+	} else if (p.guided || p.aloud) && p.doc != nil {
+		var markStart, markEnd reader.Position
 		marked := false
 		if len(p.doc.Items) > 0 && p.word < len(p.doc.Items) {
-			mark = p.doc.Items[p.word].Pos
-			marked = true
+			if p.aloud {
+				if u, ok := p.doc.UtteranceAt(p.word); ok {
+					markStart, markEnd, marked = u.Start, u.End, true
+				}
+			} else {
+				markStart = p.doc.Items[p.word].Pos
+				markEnd = markStart
+				marked = true
+			}
 		}
 		end := min(len(p.layout.Lines), p.top+m.pagerBody())
 		for _, line := range p.layout.Lines[min(p.top, end):end] {
-			body = append(body, margin+m.pagerLine(line, mark, marked))
+			body = append(body, margin+m.pagerLineSpan(line, markStart, markEnd, marked))
 		}
 		state := "paused"
 		if p.playing {
-			state = "playing"
+			if p.aloud {
+				state = "speaking"
+			} else {
+				state = "playing"
+			}
 		}
-		rateStatus = fmt.Sprintf("guided, %d wpm nominal, %s", p.rate, state)
+		if p.aloud {
+			rateStatus = fmt.Sprintf("read aloud (synthesized), %d wpm nominal, %s", p.rate, state)
+		} else {
+			rateStatus = fmt.Sprintf("guided, %d wpm nominal, %s", p.rate, state)
+		}
 		if !m.narrowSpeedFooter() {
 			position = rateStatus + "  " + position
 		}
@@ -887,17 +1025,19 @@ func (m *model) pagerView() string {
 		notice = p.failure
 	}
 	if p.paced() && !p.help && notice == "" {
-		if p.rate > reader.SkimRate {
+		if p.rate > reader.SkimRate && !p.aloud {
 			notice = "Above 350 words per minute, studies found comprehension falls; treat this as skimming."
 		} else if !p.playing {
-			if p.guided {
+			if p.aloud {
+				notice = "Read aloud (synthesized speech) paused. Space plays. Closing saves nothing."
+			} else if p.guided {
 				notice = "Guided highlight paused. Space plays. Closing saves nothing."
 			} else {
 				notice = "Paused. Space plays. Closing saves nothing."
 			}
 		}
 	}
-	keys := readerKeys(p.speed, p.guided, p.chapter, max(1, m.width-2))
+	keys := readerKeys(p.speed, p.guided, p.aloud, p.chapter, max(1, m.width-2))
 	if (p.chooser != nil || p.finder != nil) && p.help {
 		keys = fitKeys("", max(1, m.width-2))
 	}
@@ -922,7 +1062,9 @@ func (m *model) pagerView() string {
 	if m.narrowSpeedFooter() {
 		// Keep source coordinates and coverage notices independent of pacing.
 		if rateStatus == "" {
-			if p.guided {
+			if p.aloud {
+				rateStatus = fmt.Sprintf("read aloud (synthesized), %d wpm nominal, paused", p.rate)
+			} else if p.guided {
 				rateStatus = fmt.Sprintf("guided, %d wpm nominal, paused", p.rate)
 			} else {
 				rateStatus = fmt.Sprintf("%d wpm nominal, paused", p.rate)
@@ -941,16 +1083,19 @@ func (m *model) pagerView() string {
 }
 
 // readerKeys keeps ? and q close on screen when the terminal is narrow.
-func readerKeys(speed, guided, chapter bool, width int) string {
-	body := "Space/b page  j/k line  [ ] unit  +/- width  w guided  s word  c contents  / find  f notes  m save"
-	if chapter && !speed && !guided {
-		body = "Space/b page  j/k line  +/- width  w guided  s word  c contents  / find  f notes  m save"
+func readerKeys(speed, guided, aloud, chapter bool, width int) string {
+	body := "Space/b page  j/k line  [ ] unit  +/- width  w guided  s word  a aloud  c contents  / find  f notes  m save"
+	if chapter && !speed && !guided && !aloud {
+		body = "Space/b page  j/k line  +/- width  w guided  s word  a aloud  c contents  / find  f notes  m save"
+	}
+	if aloud {
+		body = "Space speak/pause  Left/Right sentence  Up/Down rate  ,/. fine  p pages  w guided  s word  c contents"
 	}
 	if guided {
-		body = "Space play/pause  Left/Right sentence  Up/Down rate  ,/. fine  p pages  s word  c contents  / find"
+		body = "Space play/pause  Left/Right sentence  Up/Down rate  ,/. fine  p pages  s word  a aloud  c contents"
 	}
 	if speed {
-		body = "Space play/pause  Left/Right sentence  Up/Down rate  ,/. fine  w guided  p pages  c contents  / find"
+		body = "Space play/pause  Left/Right sentence  Up/Down rate  ,/. fine  w guided  a aloud  p pages  c contents"
 	}
 	return fitKeys(body, width)
 }
@@ -993,13 +1138,19 @@ func fitKeys(body string, width int) string {
 	return strings.Join(kept, "  ") + tail
 }
 
-func readerHelp(speed, guided, chapter bool) []string {
-	if speed || guided {
-		modeLine := "w           guided highlight on full page (pauses)"
-		if guided {
-			modeLine = "s           one word at a time (pauses)"
+func readerHelp(speed, guided, aloud, chapter bool) []string {
+	if speed || guided || aloud {
+		var modeLines []string
+		if !guided {
+			modeLines = append(modeLines, "w           guided highlight on full page (pauses)")
 		}
-		return []string{
+		if !speed {
+			modeLines = append(modeLines, "s           one word at a time (pauses)")
+		}
+		if !aloud {
+			modeLines = append(modeLines, "a           read aloud with offline synthesized speech (pauses)")
+		}
+		out := []string{
 			"Reader keys",
 			"Space       play or pause",
 			"Left/Right  previous or next sentence",
@@ -1007,7 +1158,9 @@ func readerHelp(speed, guided, chapter bool) []string {
 			", / .       slower or faster by 10 wpm",
 			"[ ]         previous or next unit",
 			"p           pages at this word",
-			modeLine,
+		}
+		out = append(out, modeLines...)
+		return append(out,
 			"t           cycle theme (system, light, dark)",
 			"c           declared contents or physical PDF pages (pauses)",
 			"/           exact whole-book search (pauses)",
@@ -1016,7 +1169,7 @@ func readerHelp(speed, guided, chapter bool) []string {
 			"'           restore the saved location",
 			"q, Escape   close; nothing is recorded",
 			"?           hide this list",
-		}
+		)
 	}
 	lines := []string{
 		"Reader keys",
@@ -1034,6 +1187,7 @@ func readerHelp(speed, guided, chapter bool) []string {
 		"+, -                wider or narrower",
 		"w                    guided highlight on pages",
 		"s                    one word at a time",
+		"a                    read aloud (offline synthesized speech)",
 		"t                    cycle theme (system, light, dark)",
 		"c                    declared contents or physical PDF pages",
 		"/                    exact whole-book search",
@@ -1063,6 +1217,12 @@ func padCells(line string, width int) string {
 
 // pagerLine renders a row; in speed mode the word at mark is emphasized.
 func (m *model) pagerLine(line reader.Line, mark reader.Position, marked bool) string {
+	return m.pagerLineSpan(line, mark, mark, marked)
+}
+
+// pagerLineSpan renders a row, highlighting any word whose source position
+// falls within [markStart, markEnd].
+func (m *model) pagerLineSpan(line reader.Line, markStart, markEnd reader.Position, marked bool) string {
 	switch line.Kind {
 	case reader.Heading:
 		return m.paint(m.pager.layout.Text(line), accent, true)
@@ -1082,8 +1242,8 @@ func (m *model) pagerLine(line reader.Line, mark reader.Position, marked bool) s
 		if i > 0 && !it.Join {
 			b.WriteByte(' ')
 		}
-		if it.Pos == mark {
-			if m.pager != nil && m.pager.guided {
+		if !it.Pos.Less(markStart) && !markEnd.Less(it.Pos) {
+			if m.pager != nil && (m.pager.guided || m.pager.aloud) {
 				b.WriteString(m.highlightWord(it.Text))
 			} else {
 				b.WriteString(m.emphasize(it.Text))

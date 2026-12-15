@@ -156,8 +156,14 @@ func cmdRead(rc *runCtx) int {
 		}
 		return code
 	}
-	if rc.v.speed && rc.v.guided {
-		return rc.write(nil, errors.New("use either --speed or --guided"), 2)
+	modeCount := 0
+	for _, set := range []bool{rc.v.speed, rc.v.guided, rc.v.speak} {
+		if set {
+			modeCount++
+		}
+	}
+	if modeCount > 1 {
+		return rc.write(nil, errors.New("use at most one of --speed, --guided, or --speak"), 2)
 	}
 	if rc.v.rate < reader.MinRate || rc.v.rate > reader.MaxRate {
 		return rc.write(nil, fmt.Errorf("--rate must be %d through %d words per minute", reader.MinRate, reader.MaxRate), 2)
@@ -172,6 +178,7 @@ func cmdRead(rc *runCtx) int {
 		Start:  reader.Position{Unit: req.Unit, Offset: req.Offset},
 		Speed:  rc.v.speed,
 		Guided: rc.v.guided,
+		Speak:  rc.v.speak,
 		Rate:   rc.v.rate,
 		Theme:  rc.cfg.Theme,
 	})
