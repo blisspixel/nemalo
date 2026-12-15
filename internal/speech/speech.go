@@ -133,7 +133,8 @@ func SanitizeText(raw string) string {
 	var b strings.Builder
 	space := false
 	for _, r := range raw {
-		if r == 0 || (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0x7f {
+		if r == 0 || (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0x7f ||
+			(r >= 0x80 && r <= 0x9f) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
 			continue
 		}
 		if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
