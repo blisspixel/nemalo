@@ -34,6 +34,82 @@ public sealed class ReaderSessionState
 
     public bool IsSkimming => RateWpm > SkimRate && Mode is ReaderMode.GuidedHighlight or ReaderMode.SpeedRsvp;
 
+    public int TotalParagraphs
+    {
+        get
+        {
+            if (Chunk is null || Chunk.Tokens.Count == 0)
+            {
+                return 0;
+            }
+            var count = 0;
+            var hasTokens = false;
+            foreach (var tok in Chunk.Tokens)
+            {
+                if (tok.Kind == "break")
+                {
+                    if (hasTokens)
+                    {
+                        count++;
+                        hasTokens = false;
+                    }
+                }
+                else
+                {
+                    hasTokens = true;
+                }
+            }
+            return hasTokens ? count + 1 : count;
+        }
+    }
+
+    public int ActiveParagraphIndex
+    {
+        get
+        {
+            if (Chunk is null || Chunk.Tokens.Count == 0)
+            {
+                return 0;
+            }
+            var para = 0;
+            var hasTokens = false;
+            var limit = Math.Min(TokenIndex, Chunk.Tokens.Count - 1);
+            for (var i = 0; i <= limit; i++)
+            {
+                if (Chunk.Tokens[i].Kind == "break")
+                {
+                    if (hasTokens)
+                    {
+                        para++;
+                        hasTokens = false;
+                    }
+                }
+                else
+                {
+                    hasTokens = true;
+                }
+            }
+            return para;
+        }
+    }
+
+    public void JumpToOffset(int unit, int offset)
+    {
+        if (Chunk is null || Chunk.Tokens.Count == 0)
+        {
+            return;
+        }
+        for (var i = 0; i < Chunk.Tokens.Count; i++)
+        {
+            var tok = Chunk.Tokens[i];
+            if (tok.Kind != "break" && tok.Unit == unit && tok.Offset >= offset)
+            {
+                TokenIndex = i;
+                return;
+            }
+        }
+    }
+
     public ReaderToken? CurrentToken =>
         Chunk is not null && TokenIndex >= 0 && TokenIndex < Chunk.Tokens.Count
             ? Chunk.Tokens[TokenIndex]

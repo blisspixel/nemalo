@@ -299,3 +299,58 @@ public sealed record JobSnapshotResult(
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("catalog_observation")] string CatalogObservation,
     [property: JsonPropertyName("jobs")] IReadOnlyList<RecordedJob> Jobs);
+
+public sealed record LocateMatch(
+    [property: JsonPropertyName("unit")] int Unit,
+    [property: JsonPropertyName("start")] int Start,
+    [property: JsonPropertyName("end")] int End,
+    [property: JsonPropertyName("page_label")] string? PageLabel,
+    [property: JsonPropertyName("member")] string? Member,
+    [property: JsonPropertyName("cursor")] string Cursor)
+{
+    public string DisplaySummary =>
+        !string.IsNullOrWhiteSpace(PageLabel)
+            ? $"Page {PageLabel} (offset {Start})"
+            : $"Unit {Unit + 1} (offset {Start})";
+}
+
+public sealed record LocateResult(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("representation")] string? Representation,
+    [property: JsonPropertyName("matches")] IReadOnlyList<LocateMatch>? Matches);
+
+public sealed record OfferedFile(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("source_format")] string? SourceFormat,
+    [property: JsonPropertyName("candidate_kind")] string? CandidateKind,
+    [property: JsonPropertyName("declared_bytes")] long? DeclaredBytes,
+    [property: JsonPropertyName("access_status")] string? AccessStatus,
+    [property: JsonPropertyName("rights_status")] string? RightsStatus,
+    [property: JsonPropertyName("drm_status")] string? DrmStatus,
+    [property: JsonPropertyName("download_url")] string? DownloadUrl)
+{
+    public bool CanAcquire => !string.IsNullOrWhiteSpace(DownloadUrl);
+
+    public string DisplaySummary =>
+        $"{Name}  |  {SourceFormat ?? "unknown"}  |  {AccessStatus ?? "unknown"}"
+        + (CanAcquire ? "  |  acquirable" : "  |  metadata only");
+}
+
+public sealed record DiscoveryEvaluation(
+    [property: JsonPropertyName("complete")] bool Complete,
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("source")] string Source,
+    [property: JsonPropertyName("titles")] IReadOnlyList<string>? Titles,
+    [property: JsonPropertyName("creators")] IReadOnlyList<string>? Creators,
+    [property: JsonPropertyName("rights_statements")] IReadOnlyList<string>? RightsStatements,
+    [property: JsonPropertyName("landing_page")] string? LandingPage,
+    [property: JsonPropertyName("access_status")] string? AccessStatus,
+    [property: JsonPropertyName("files")] IReadOnlyList<OfferedFile>? Files,
+    [property: JsonPropertyName("limitations")] IReadOnlyList<string>? Limitations);
+
+public sealed record AcquisitionResult(
+    [property: JsonPropertyName("complete")] bool Complete,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("output")] string? Output,
+    [property: JsonPropertyName("content_path")] string? ContentPath,
+    [property: JsonPropertyName("antivirus")] string? Antivirus);

@@ -30,6 +30,22 @@ enum ColumnMeasure: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var index: Int {
+        switch self {
+        case .narrow: return 0
+        case .standard: return 1
+        case .wide: return 2
+        }
+    }
+
+    static func fromIndex(_ idx: Int) -> ColumnMeasure {
+        switch idx {
+        case 0: return .narrow
+        case 2: return .wide
+        default: return .standard
+        }
+    }
+
     var width: CGFloat {
         switch self {
         case .narrow: return 560
@@ -71,6 +87,13 @@ final class AppViewModel: ObservableObject {
     @Published var columnMeasure: ColumnMeasure = .standard
     @Published var focusMode: Bool = false
     @Published var activeSpokenWord: String = ""
+    @Published var bookmarkNoteDraft: String = ""
+
+    @Published var showFindBar: Bool = false
+    @Published var findQuery: String = ""
+    @Published var locateMatches: [LocateMatch] = []
+    @Published var locateIndex: Int = -1
+    @Published var findStatusText: String = ""
 
     @Published var importSourcePath: String = ""
     @Published var importPreviewText: String = ""
@@ -80,6 +103,12 @@ final class AppViewModel: ObservableObject {
     @Published var discoverSource: String = "openlibrary"
     @Published var discoverQuery: String = ""
     @Published var discoverResults: [DiscoveryRecord] = []
+    @Published var evaluateID: String = ""
+    @Published var evaluationSummary: String = ""
+    @Published var currentEvaluation: DiscoveryEvaluation?
+    @Published var offeredFiles: [OfferedFile] = []
+    @Published var selectedOfferedFile: OfferedFile?
+    @Published var acquireOutputDir: String = ""
 
     @Published var libraryCheckOutput: String = "Run an integrity check to verify recorded holdings and cleanups."
     @Published var jobs: [RecordedJob] = []
@@ -91,6 +120,15 @@ final class AppViewModel: ObservableObject {
     private var speechTask: Task<Void, Never>?
 
     init() {
+        let prefs = DesktopPreferences.load()
+        themeMode = prefs.themeMode
+        fontSize = CGFloat(prefs.fontSize)
+        columnMeasure = ColumnMeasure.fromIndex(prefs.measureIndex)
+        readerState.adjustRate(by: prefs.rateWpm - ReaderSessionState.defaultRate)
+        if let lib = prefs.lastLibraryPath {
+            libraryPath = lib
+        }
+
         speechEngine.onWordBoundary = { [weak self] range in
             Task { @MainActor in
                 guard let self, self.readerState.mode == .readAloud, self.readerState.isPlaying,
@@ -104,6 +142,16 @@ final class AppViewModel: ObservableObject {
         Task {
             await startCore(allowNetwork: false)
         }
+    }
+
+    func savePreferences() {
+        DesktopPreferences(
+            themeMode: themeMode,
+            fontSize: Double(fontSize),
+            measureIndex: columnMeasure.index,
+            rateWpm: readerState.rateWpm,
+            lastLibraryPath: libraryPath.isEmpty ? nil : libraryPath
+        ).save()
     }
 
     func activePalette(colorScheme: ColorScheme) -> ThemePalette {
@@ -120,10 +168,17 @@ final class AppViewModel: ObservableObject {
 
     func cycleTheme() {
         themeMode = ThemePaletteResolver.nextMode(themeMode)
+        savePreferences()
     }
 
     func toggleFocusMode() {
         focusMode.toggle()
+    }
+
+    func toggleFindBar() {
+        if selectedSection == .reader {
+            showFindBar.toggle()
+        }
     }
 
     func startCore(allowNetwork: Bool) async {
@@ -156,7 +211,7 @@ final class AppViewModel: ObservableObject {
 
             let themeRes: ThemeResult = try await callRpc("theme.spec")
             themeSpec = themeRes.spec
-            if !themeRes.configuredMode.isEmpty {
+            if themeMode == "system" && !themeRes.configuredMode.isEmpty {
                 themeMode = ThemePaletteResolver.normalizeMode(themeRes.configuredMode)
             }
 
@@ -176,6 +231,7 @@ final class AppViewModel: ObservableObject {
 
     func shutdown() {
         stopPlayback()
+        savePreferences()
         rpc?.close()
         rpc = nil
     }
@@ -204,6 +260,7 @@ final class AppViewModel: ObservableObject {
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
             libraryPath = url.path
+            savePreferences()
             Task { await refreshLibraryOverview() }
         }
     }
@@ -215,6 +272,7 @@ final class AppViewModel: ObservableObject {
             return
         }
         libraryPath = trimmed
+        savePreferences()
         do {
             var state: LibraryState = try await callRpc("library.status", params: ["library": trimmed])
             if state.status != "initialized" {
@@ -234,6 +292,7 @@ final class AppViewModel: ObservableObject {
             libraryStateSummary =
                 "Status: \(state.status)  |  Library ID: \(state.libraryID ?? "none")  |  Journal records: \(state.journalRecords)"
             if state.status == "initialized" {
+                savePreferences()
                 await loadHoldings()
                 await refreshBookmarks()
             }
@@ -259,6 +318,20 @@ final class AppViewModel: ObservableObject {
             let _: BookmarkState = try await callRpc("bookmarks.enable", params: ["library": libraryPath])
             await refreshBookmarks()
             showBanner("Explicit bookmarks enabled for this library.", isError: false)
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func deleteBookmark(assetID: String) async {
+        guard !libraryPath.isEmpty else { return }
+        do {
+            let _: BookmarkState = try await callRpc("bookmarks.delete", params: [
+                "library": libraryPath,
+                "asset_id": assetID,
+            ])
+            await refreshBookmarks()
+            showBanner("Deleted explicit bookmark.", isError: false)
         } catch {
             showBanner(error.localizedDescription, isError: true)
         }
@@ -323,9 +396,18 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func openInReader(assetID: String, unit: Int = 0, offset: Int = 0, cursor: String? = nil) async {
-        guard !libraryPath.isEmpty else { return }
-        stopPlayback()
+    @discardableResult
+    func openInReader(
+        assetID: String,
+        unit: Int = 0,
+        offset: Int = 0,
+        cursor: String? = nil,
+        resumePlaybackAfter: Bool = false
+    ) async -> Bool {
+        guard !libraryPath.isEmpty else { return false }
+        if !resumePlaybackAfter {
+            stopPlayback()
+        }
         var params: [String: Any] = [
             "catalog": libraryPath,
             "asset_id": assetID,
@@ -339,15 +421,90 @@ final class AppViewModel: ObservableObject {
         do {
             let chunk: ReaderLoadResult = try await callRpc("reader.load", params: params)
             readerState.load(chunk)
+            if offset > 0 {
+                readerState.jumpToOffset(unit: unit, offset: offset)
+            }
             selectedSection = .reader
+            if resumePlaybackAfter {
+                readerState.togglePlay()
+            }
+            return true
         } catch {
+            stopPlayback()
             showBanner("Cannot open in reader: \(error.localizedDescription)", isError: true)
+            return false
         }
+    }
+
+    func previousChapter() async {
+        guard let chunk = readerState.chunk,
+              let curIdx = chunk.units.firstIndex(where: { $0.index == chunk.unit }),
+              curIdx > 0 else { return }
+        await openInReader(assetID: chunk.assetID, unit: chunk.units[curIdx - 1].index, offset: 0)
+    }
+
+    func nextChapter() async {
+        guard let chunk = readerState.chunk,
+              let curIdx = chunk.units.firstIndex(where: { $0.index == chunk.unit }),
+              curIdx + 1 < chunk.units.count else { return }
+        await openInReader(assetID: chunk.assetID, unit: chunk.units[curIdx + 1].index, offset: 0)
+    }
+
+    var canGoPreviousChapter: Bool {
+        guard let chunk = readerState.chunk,
+              let curIdx = chunk.units.firstIndex(where: { $0.index == chunk.unit }) else { return false }
+        return curIdx > 0
+    }
+
+    var canGoNextChapter: Bool {
+        guard let chunk = readerState.chunk,
+              let curIdx = chunk.units.firstIndex(where: { $0.index == chunk.unit }) else { return false }
+        return curIdx + 1 < chunk.units.count
     }
 
     func loadNextChunk() async {
         guard let chunk = readerState.chunk, let cont = chunk.continuation, !cont.isEmpty else { return }
         await openInReader(assetID: chunk.assetID, unit: chunk.unit, offset: chunk.endOffset, cursor: cont)
+    }
+
+    func findInBook() async {
+        guard let chunk = readerState.chunk, !libraryPath.isEmpty, !findQuery.isEmpty else { return }
+        do {
+            let res: LocateResult = try await callRpc("content.locate", params: [
+                "catalog": libraryPath,
+                "asset_id": chunk.assetID,
+                "representation": chunk.representation,
+                "text": findQuery,
+            ])
+            locateMatches = res.matches ?? []
+            locateIndex = locateMatches.isEmpty ? -1 : 0
+            if locateIndex >= 0 {
+                await jumpToLocateMatch(locateIndex)
+            } else {
+                findStatusText = "No exact matches"
+            }
+        } catch {
+            findStatusText = error.localizedDescription
+        }
+    }
+
+    func previousMatch() async {
+        guard !locateMatches.isEmpty else { return }
+        locateIndex = (locateIndex - 1 + locateMatches.count) % locateMatches.count
+        await jumpToLocateMatch(locateIndex)
+    }
+
+    func nextMatch() async {
+        guard !locateMatches.isEmpty else { return }
+        locateIndex = (locateIndex + 1) % locateMatches.count
+        await jumpToLocateMatch(locateIndex)
+    }
+
+    private func jumpToLocateMatch(_ idx: Int) async {
+        guard let chunk = readerState.chunk, idx >= 0, idx < locateMatches.count else { return }
+        let m = locateMatches[idx]
+        findStatusText = "Match \(idx + 1)/\(locateMatches.count) (\(m.displaySummary))"
+        await openInReader(assetID: chunk.assetID, unit: m.unit, offset: m.start, cursor: m.cursor)
     }
 
     func openExternalCopy() async {
@@ -400,7 +557,16 @@ final class AppViewModel: ObservableObject {
             params["representation_id"] = repID
         }
         do {
-            let _: BookmarkState = try await callRpc("bookmarks.save", params: params)
+            let _: BookmarkEntry = try await callRpc("bookmarks.save", params: params)
+            let note = bookmarkNoteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !note.isEmpty {
+                let _: BookmarkEntry = try await callRpc("bookmarks.note", params: [
+                    "library": libraryPath,
+                    "asset_id": chunk.assetID,
+                    "text": note,
+                ])
+                bookmarkNoteDraft = ""
+            }
             await refreshBookmarks()
             showBanner("Saved explicit bookmark at \(chunk.unitLabel) (offset \(offset)).", isError: false)
         } catch {
@@ -453,6 +619,17 @@ final class AppViewModel: ObservableObject {
 
     func adjustRate(by delta: Int) {
         readerState.adjustRate(by: delta)
+        savePreferences()
+    }
+
+    func adjustFontSize(by delta: CGFloat) {
+        fontSize = min(34, max(14, fontSize + delta))
+        savePreferences()
+    }
+
+    func setMeasure(_ measure: ColumnMeasure) {
+        columnMeasure = measure
+        savePreferences()
     }
 
     private func startPacingLoop() {
@@ -463,6 +640,18 @@ final class AppViewModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: dwellNs)
                 guard !Task.isCancelled, self.readerState.isPlaying else { break }
                 if !self.readerState.advanceToken() {
+                    if let chunk = self.readerState.chunk, let cont = chunk.continuation, !cont.isEmpty {
+                        let continued = await self.openInReader(
+                            assetID: chunk.assetID,
+                            unit: chunk.unit,
+                            offset: chunk.endOffset,
+                            cursor: cont,
+                            resumePlaybackAfter: true
+                        )
+                        if continued && self.readerState.isPlaying {
+                            continue
+                        }
+                    }
                     break
                 }
             }
@@ -478,6 +667,18 @@ final class AppViewModel: ObservableObject {
                 let finished = await self.speechEngine.speakUtterance(utt.text, rateWpm: self.readerState.rateWpm)
                 guard finished, !Task.isCancelled, self.readerState.isPlaying else { break }
                 if !self.readerState.nextSentence() {
+                    if let chunk = self.readerState.chunk, let cont = chunk.continuation, !cont.isEmpty {
+                        let continued = await self.openInReader(
+                            assetID: chunk.assetID,
+                            unit: chunk.unit,
+                            offset: chunk.endOffset,
+                            cursor: cont,
+                            resumePlaybackAfter: true
+                        )
+                        if continued && self.readerState.isPlaying {
+                            continue
+                        }
+                    }
                     break
                 }
             }
@@ -557,6 +758,66 @@ final class AppViewModel: ObservableObject {
             showBanner("Network is disabled. Turn on Allow Network above to query online catalogs.", isError: false)
         } catch {
             showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func evaluateSource() async {
+        let id = evaluateID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return }
+        do {
+            let isGutenberg = id.lowercased().hasPrefix("gutenberg:")
+            let eval: DiscoveryEvaluation = try await callRpc("discovery.evaluate", params: [
+                "id": id,
+                "files": isGutenberg,
+            ])
+            currentEvaluation = eval
+            selectedOfferedFile = nil
+            offeredFiles = eval.files ?? []
+            let title = eval.titles?.first ?? eval.id
+            let rights = (eval.rightsStatements?.isEmpty == false) ? eval.rightsStatements!.joined(separator: "; ") : "none declared"
+            evaluationSummary =
+                "\(title) (\(eval.source))  |  Access: \(eval.accessStatus ?? "unknown")\n" +
+                "Rights: \(rights)\n" +
+                "Landing page: \(eval.landingPage ?? "none")"
+        } catch let err as RpcError where err.code == -32003 {
+            showBanner("Network is disabled. Turn on Allow Network above to evaluate remote items.", isError: false)
+        } catch {
+            evaluationSummary = "Evaluation failed: \(error.localizedDescription)"
+        }
+    }
+
+    func pickAcquireOutputFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            acquireOutputDir = url.path
+        }
+    }
+
+    func acquireSelectedFile() async {
+        guard let eval = currentEvaluation, let file = selectedOfferedFile, file.canAcquire else { return }
+        let outDir = acquireOutputDir.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !outDir.isEmpty else {
+            showBanner("Choose an explicit destination intake folder first.", isError: true)
+            return
+        }
+        do {
+            let res: AcquisitionResult = try await callRpc("acquisition.start", params: [
+                "source_id": eval.id,
+                "source_file": file.name,
+                "output": outDir,
+            ])
+            importSourcePath = (res.output?.isEmpty == false) ? res.output! : outDir
+            pendingImportPlan = nil
+            pendingImportSource = nil
+            showBanner("Acquired into intake packet (\(res.status), antivirus: \(res.antivirus ?? "unknown")). Click Preview Plan above to import.", isError: false)
+        } catch let err as RpcError where err.code == -32003 {
+            showBanner("Network is disabled. Turn on Allow Network to acquire selected files.", isError: false)
+        } catch {
+            showBanner("Acquisition failed: \(error.localizedDescription)", isError: true)
         }
     }
 

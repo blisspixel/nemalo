@@ -36,6 +36,70 @@ public struct ReaderSessionState: Sendable {
         rateWpm > Self.skimRate && (mode == .guidedHighlight || mode == .speedRsvp)
     }
 
+    public var totalParagraphs: Int {
+        guard let chunk = chunk, !chunk.tokens.isEmpty else { return 0 }
+        var count = 0
+        var hasTokens = false
+        for tok in chunk.tokens {
+            if tok.kind == "break" {
+                if hasTokens {
+                    count += 1
+                    hasTokens = false
+                }
+            } else {
+                hasTokens = true
+            }
+        }
+        return hasTokens ? count + 1 : count
+    }
+
+    public var activeParagraphIndex: Int {
+        guard let chunk = chunk, !chunk.tokens.isEmpty else { return 0 }
+        var para = 0
+        var hasTokens = false
+        let limit = min(tokenIndex, chunk.tokens.count - 1)
+        if limit < 0 { return 0 }
+        for i in 0...limit {
+            if chunk.tokens[i].kind == "break" {
+                if hasTokens {
+                    para += 1
+                    hasTokens = false
+                }
+            } else {
+                hasTokens = true
+            }
+        }
+        return para
+    }
+
+    public func paragraphRanges() -> [Range<Int>] {
+        guard let chunk = chunk, !chunk.tokens.isEmpty else { return [] }
+        var ranges: [Range<Int>] = []
+        var start: Int? = nil
+        for i in 0..<chunk.tokens.count {
+            if chunk.tokens[i].kind == "break" {
+                if let s = start {
+                    ranges.append(s..<i)
+                    start = nil
+                }
+            } else if start == nil {
+                start = i
+            }
+        }
+        if let s = start {
+            ranges.append(s..<chunk.tokens.count)
+        }
+        return ranges
+    }
+
+    public mutating func jumpToOffset(unit: Int, offset: Int) {
+        guard let chunk = chunk else { return }
+        for (i, tok) in chunk.tokens.enumerated() where tok.kind != "break" && tok.unit == unit && tok.offset >= offset {
+            tokenIndex = i
+            return
+        }
+    }
+
     public var currentToken: ReaderToken? {
         guard let chunk = chunk, tokenIndex >= 0, tokenIndex < chunk.tokens.count else {
             return nil

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -27,20 +26,39 @@ public sealed partial class MainWindow : Window
 
     private RpcClient? _rpc;
     private ThemeSpec? _themeSpec;
+    private DesktopPreferences _prefs;
     private string _themeMode = "system";
     private string? _coreBinaryPath;
     private string? _libraryPath;
     private bool _networkAllowed;
     private bool _focusMode;
     private bool _suppressUnitEvent;
+    private bool _loadingChunk;
     private ManagedHolding? _selectedHolding;
+    private BookmarkEntry? _selectedBookmark;
     private string? _pendingImportPlan;
     private string? _pendingImportSource;
+    private DiscoveryEvaluation? _currentEvaluation;
+    private OfferedFile? _selectedOfferedFile;
+    private IReadOnlyList<LocateMatch> _locateMatches = Array.Empty<LocateMatch>();
+    private int _locateIndex = -1;
     private CancellationTokenSource? _speechCts;
 
     public MainWindow()
     {
         InitializeComponent();
+
+        _prefs = DesktopPreferences.Load();
+        _themeMode = _prefs.ThemeMode;
+        _libraryPath = _prefs.LastLibraryPath;
+        if (!string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            LibraryPathBox.Text = _libraryPath;
+        }
+        ProseTextBlock.FontSize = _prefs.FontSize;
+        ProseTextBlock.LineHeight = _prefs.FontSize * 1.65;
+        MeasurePicker.SelectedIndex = _prefs.MeasureIndex;
+        _readerState.AdjustRate(_prefs.RateWpm - ReaderSessionState.DefaultRate);
 
         _pacingTimer.Tick += OnPacingTick;
         _speechEngine.WordBoundaryReached += OnSpeechWordBoundary;
@@ -50,6 +68,17 @@ public sealed partial class MainWindow : Window
         ApplyTheme();
         NavView.SelectedItem = NavView.MenuItems[0];
         _ = InitializeCoreAsync(allowNetwork: false);
+    }
+
+    private void SavePreferences()
+    {
+        _prefs = new DesktopPreferences(
+            ThemeMode: _themeMode,
+            FontSize: ProseTextBlock.FontSize,
+            MeasureIndex: MeasurePicker.SelectedIndex >= 0 ? MeasurePicker.SelectedIndex : 1,
+            RateWpm: _readerState.RateWpm,
+            LastLibraryPath: _libraryPath).Sanitized();
+        _prefs.Save();
     }
 
     private async Task InitializeCoreAsync(bool allowNetwork)
@@ -80,7 +109,7 @@ public sealed partial class MainWindow : Window
 
             var themeRes = await _rpc.CallAsync<ThemeResult>("theme.spec");
             _themeSpec = themeRes.Spec;
-            if (!string.IsNullOrWhiteSpace(themeRes.ConfiguredMode))
+            if (_themeMode == "system" && !string.IsNullOrWhiteSpace(themeRes.ConfiguredMode))
             {
                 _themeMode = ThemePaletteResolver.NormalizeMode(themeRes.ConfiguredMode);
             }
@@ -136,6 +165,7 @@ public sealed partial class MainWindow : Window
 
             if (state.Status == "initialized")
             {
+                SavePreferences();
                 await LoadHoldingsAsync();
                 await RefreshBookmarksAsync();
             }
@@ -156,6 +186,9 @@ public sealed partial class MainWindow : Window
         EnableBookmarksButton.Content = state.Enabled ? "Bookmarks Enabled" : "Enable Bookmarks";
         EnableBookmarksButton.IsEnabled = !state.Enabled;
         BookmarksList.ItemsSource = state.Bookmarks ?? Array.Empty<BookmarkEntry>();
+        _selectedBookmark = null;
+        ResumeBookmarkButton.IsEnabled = false;
+        DeleteBookmarkButton.IsEnabled = false;
     }
 
     private async Task LoadHoldingsAsync()
@@ -202,6 +235,7 @@ public sealed partial class MainWindow : Window
         {
             LibraryPathBox.Text = folder.Path;
             _libraryPath = folder.Path;
+            SavePreferences();
             await RefreshLibraryOverviewAsync();
         }
     }
@@ -219,6 +253,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         _libraryPath = path;
+        SavePreferences();
         try
         {
             var state = await _rpc.CallAsync<LibraryState>("library.status", new { library = _libraryPath });
@@ -253,6 +288,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void OnBookmarkSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedBookmark = BookmarksList.SelectedItem as BookmarkEntry;
+        var hasSelection = _selectedBookmark is not null;
+        ResumeBookmarkButton.IsEnabled = hasSelection;
+        DeleteBookmarkButton.IsEnabled = hasSelection;
+    }
+
     private async void OnBookmarkClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not BookmarkEntry bm)
@@ -260,6 +303,37 @@ public sealed partial class MainWindow : Window
             return;
         }
         await OpenReaderChunkAsync(bm.AssetId, bm.Unit, bm.Offset, cursor: bm.Cursor);
+    }
+
+    private async void OnResumeSelectedBookmarkClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedBookmark is null)
+        {
+            return;
+        }
+        await OpenReaderChunkAsync(_selectedBookmark.AssetId, _selectedBookmark.Unit, _selectedBookmark.Offset, cursor: _selectedBookmark.Cursor);
+    }
+
+    private async void OnDeleteSelectedBookmarkClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || _selectedBookmark is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        try
+        {
+            await _rpc.CallAsync<BookmarkState>("bookmarks.delete", new
+            {
+                library = _libraryPath,
+                asset_id = _selectedBookmark.AssetId,
+            });
+            await RefreshBookmarksAsync();
+            ShowBanner("Deleted explicit bookmark.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
     }
 
     private async void OnFilterLibraryClick(object sender, RoutedEventArgs e)
@@ -380,13 +454,17 @@ public sealed partial class MainWindow : Window
         await OpenReaderChunkAsync(hit.AssetId, hit.Unit, hit.Start, cursor: hit.Cursor);
     }
 
-    private async Task OpenReaderChunkAsync(string assetId, int unit, int offset, string? cursor)
+    private async Task<bool> OpenReaderChunkAsync(string assetId, int unit, int offset, string? cursor, bool resumePlaybackAfter = false)
     {
-        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath) || _loadingChunk)
         {
-            return;
+            return false;
         }
-        StopPlayback();
+        _loadingChunk = true;
+        if (!resumePlaybackAfter)
+        {
+            StopPlayback();
+        }
         try
         {
             var chunk = await _rpc.CallAsync<ReaderLoadResult>("reader.load", new
@@ -399,6 +477,10 @@ public sealed partial class MainWindow : Window
                 rate = _readerState.RateWpm,
             });
             _readerState.Load(chunk);
+            if (offset > 0)
+            {
+                _readerState.JumpToOffset(unit, offset);
+            }
 
             _suppressUnitEvent = true;
             UnitPicker.ItemsSource = chunk.Units;
@@ -416,15 +498,144 @@ public sealed partial class MainWindow : Window
             {
                 UnitPicker.SelectedIndex = activeUnitIdx;
             }
+            PrevChapterButton.IsEnabled = activeUnitIdx > 0;
+            NextChapterButton.IsEnabled = activeUnitIdx + 1 < chunk.Units.Count;
             _suppressUnitEvent = false;
 
             NavView.SelectedItem = NavView.MenuItems[2];
+            if (resumePlaybackAfter)
+            {
+                _readerState.TogglePlay();
+            }
             RenderReader();
+            return true;
         }
         catch (Exception ex)
         {
+            StopPlayback();
             ShowBanner($"Cannot open in reader: {ex.Message}", InfoBarSeverity.Error);
+            return false;
         }
+        finally
+        {
+            _loadingChunk = false;
+        }
+    }
+
+    private async void OnPrevChapterClick(object sender, RoutedEventArgs e)
+    {
+        var chunk = _readerState.Chunk;
+        if (chunk is null || UnitPicker.SelectedIndex <= 0)
+        {
+            return;
+        }
+        var target = chunk.Units[UnitPicker.SelectedIndex - 1];
+        await OpenReaderChunkAsync(chunk.AssetId, target.Index, offset: 0, cursor: null);
+    }
+
+    private async void OnNextChapterClick(object sender, RoutedEventArgs e)
+    {
+        var chunk = _readerState.Chunk;
+        if (chunk is null || UnitPicker.SelectedIndex < 0 || UnitPicker.SelectedIndex + 1 >= chunk.Units.Count)
+        {
+            return;
+        }
+        var target = chunk.Units[UnitPicker.SelectedIndex + 1];
+        await OpenReaderChunkAsync(chunk.AssetId, target.Index, offset: 0, cursor: null);
+    }
+
+    private void OnToggleFindBarClick(object sender, RoutedEventArgs e) => ToggleFindBar();
+
+    private void OnFindInBookShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (ReaderPanel.Visibility == Visibility.Visible)
+        {
+            args.Handled = true;
+            ToggleFindBar(forceOpen: true);
+        }
+    }
+
+    private void ToggleFindBar(bool forceOpen = false)
+    {
+        var show = forceOpen || FindBarCard.Visibility != Visibility.Visible;
+        FindBarCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show)
+        {
+            FindInBookBox.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void OnCloseFindBarClick(object sender, RoutedEventArgs e)
+    {
+        FindBarCard.Visibility = Visibility.Collapsed;
+    }
+
+    private async void OnRunFindInBookClick(object sender, RoutedEventArgs e)
+    {
+        var chunk = _readerState.Chunk;
+        var text = FindInBookBox.Text;
+        if (_rpc is null || chunk is null || string.IsNullOrWhiteSpace(_libraryPath) || string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<LocateResult>("content.locate", new
+            {
+                catalog = _libraryPath,
+                asset_id = chunk.AssetId,
+                representation = chunk.Representation,
+                text,
+            });
+            _locateMatches = res.Matches ?? Array.Empty<LocateMatch>();
+            _locateIndex = _locateMatches.Count > 0 ? 0 : -1;
+            PrevMatchButton.IsEnabled = _locateMatches.Count > 1;
+            NextMatchButton.IsEnabled = _locateMatches.Count > 1;
+            if (_locateIndex >= 0)
+            {
+                await JumpToLocateMatchAsync(_locateIndex);
+            }
+            else
+            {
+                FindStatusText.Text = "No exact matches";
+            }
+        }
+        catch (Exception ex)
+        {
+            FindStatusText.Text = ex.Message;
+        }
+    }
+
+    private async void OnPrevMatchClick(object sender, RoutedEventArgs e)
+    {
+        if (_locateMatches.Count == 0)
+        {
+            return;
+        }
+        _locateIndex = (_locateIndex - 1 + _locateMatches.Count) % _locateMatches.Count;
+        await JumpToLocateMatchAsync(_locateIndex);
+    }
+
+    private async void OnNextMatchClick(object sender, RoutedEventArgs e)
+    {
+        if (_locateMatches.Count == 0)
+        {
+            return;
+        }
+        _locateIndex = (_locateIndex + 1) % _locateMatches.Count;
+        await JumpToLocateMatchAsync(_locateIndex);
+    }
+
+    private async Task JumpToLocateMatchAsync(int index)
+    {
+        var chunk = _readerState.Chunk;
+        if (chunk is null || index < 0 || index >= _locateMatches.Count)
+        {
+            return;
+        }
+        var m = _locateMatches[index];
+        FindStatusText.Text = $"Match {index + 1}/{_locateMatches.Count} ({m.DisplaySummary})";
+        await OpenReaderChunkAsync(chunk.AssetId, m.Unit, m.Start, cursor: m.Cursor);
     }
 
     private async void OnOpenExternalClick(object sender, RoutedEventArgs e)
@@ -497,7 +708,7 @@ public sealed partial class MainWindow : Window
         var offset = tok?.Offset ?? chunk.Offset;
         try
         {
-            await _rpc.CallAsync<BookmarkState>("bookmarks.save", new
+            await _rpc.CallAsync<BookmarkEntry>("bookmarks.save", new
             {
                 library = _libraryPath,
                 asset_id = chunk.AssetId,
@@ -506,6 +717,17 @@ public sealed partial class MainWindow : Window
                 unit,
                 offset,
             });
+            var note = BookmarkNoteBox.Text?.Trim();
+            if (!string.IsNullOrEmpty(note))
+            {
+                await _rpc.CallAsync<BookmarkEntry>("bookmarks.note", new
+                {
+                    library = _libraryPath,
+                    asset_id = chunk.AssetId,
+                    text = note,
+                });
+                BookmarkNoteBox.Text = string.Empty;
+            }
             await RefreshBookmarksAsync();
             ShowBanner($"Saved explicit bookmark at {chunk.UnitLabel} (offset {offset}).", InfoBarSeverity.Success);
         }
@@ -613,7 +835,7 @@ public sealed partial class MainWindow : Window
         _pacingTimer.Start();
     }
 
-    private void OnPacingTick(object? sender, object e)
+    private async void OnPacingTick(object? sender, object e)
     {
         _pacingTimer.Stop();
         if (!_readerState.IsPlaying)
@@ -624,11 +846,21 @@ public sealed partial class MainWindow : Window
         {
             RenderReader();
             ScheduleNextTick();
+            return;
         }
-        else
+
+        // Seamless auto-continuation across chunk boundaries within a chapter.
+        var chunk = _readerState.Chunk;
+        if (chunk is not null && !string.IsNullOrWhiteSpace(chunk.Continuation))
         {
-            RenderReader();
+            var continued = await OpenReaderChunkAsync(chunk.AssetId, chunk.Unit, chunk.EndOffset, cursor: chunk.Continuation, resumePlaybackAfter: true);
+            if (continued && _readerState.IsPlaying)
+            {
+                ScheduleNextTick();
+                return;
+            }
         }
+        RenderReader();
     }
 
     private async Task RunReadAloudLoopAsync()
@@ -657,6 +889,20 @@ public sealed partial class MainWindow : Window
                 }
                 if (!_readerState.NextSentence())
                 {
+                    var chunk = _readerState.Chunk;
+                    if (chunk is not null && !string.IsNullOrWhiteSpace(chunk.Continuation))
+                    {
+                        var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        DispatcherQueue.TryEnqueue(async () =>
+                        {
+                            var ok = await OpenReaderChunkAsync(chunk.AssetId, chunk.Unit, chunk.EndOffset, cursor: chunk.Continuation, resumePlaybackAfter: true);
+                            loaded.TrySetResult(ok);
+                        });
+                        if (await loaded.Task && _readerState.IsPlaying)
+                        {
+                            continue;
+                        }
+                    }
                     break;
                 }
             }
@@ -717,6 +963,7 @@ public sealed partial class MainWindow : Window
     private void AdjustReaderRate(int delta)
     {
         _readerState.AdjustRate(delta);
+        SavePreferences();
         RenderReader();
     }
 
@@ -724,12 +971,14 @@ public sealed partial class MainWindow : Window
     {
         ProseTextBlock.FontSize = Math.Max(14, ProseTextBlock.FontSize - 2);
         ProseTextBlock.LineHeight = ProseTextBlock.FontSize * 1.65;
+        SavePreferences();
     }
 
     private void OnFontLargerClick(object sender, RoutedEventArgs e)
     {
         ProseTextBlock.FontSize = Math.Min(34, ProseTextBlock.FontSize + 2);
         ProseTextBlock.LineHeight = ProseTextBlock.FontSize * 1.65;
+        SavePreferences();
     }
 
     private void OnMeasureChanged(object sender, SelectionChangedEventArgs e)
@@ -744,6 +993,7 @@ public sealed partial class MainWindow : Window
             2 => 820,
             _ => 680,
         };
+        SavePreferences();
     }
 
     private void OnToggleFocusModeClick(object sender, RoutedEventArgs e) => ToggleFocusMode();
@@ -752,6 +1002,20 @@ public sealed partial class MainWindow : Window
     {
         args.Handled = true;
         ToggleFocusMode();
+    }
+
+    private void OnEscapeShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (FindBarCard.Visibility == Visibility.Visible)
+        {
+            args.Handled = true;
+            FindBarCard.Visibility = Visibility.Collapsed;
+        }
+        else if (_focusMode)
+        {
+            args.Handled = true;
+            ToggleFocusMode();
+        }
     }
 
     private void ToggleFocusMode()
@@ -819,30 +1083,30 @@ public sealed partial class MainWindow : Window
     {
         RsvpGuideTop.Foreground = mutedBrush;
         RsvpGuideBottom.Foreground = mutedBrush;
-        RsvpBeforeRun.Foreground = inkBrush;
-        RsvpFocusRun.Foreground = accentBrush;
-        RsvpAfterRun.Foreground = inkBrush;
+        RsvpBeforeBlock.Foreground = inkBrush;
+        RsvpFocusBlock.Foreground = accentBrush;
+        RsvpAfterBlock.Foreground = inkBrush;
 
         if (tok is null)
         {
-            RsvpBeforeRun.Text = string.Empty;
-            RsvpFocusRun.Text = "End of chunk";
-            RsvpAfterRun.Text = string.Empty;
+            RsvpBeforeBlock.Text = string.Empty;
+            RsvpFocusBlock.Text = "End of chunk";
+            RsvpAfterBlock.Text = string.Empty;
             RsvpContextHint.Text = "Load next chunk or switch back to Pages.";
             return;
         }
 
         if (tok.Kind == "word" && !string.IsNullOrEmpty(tok.Focus))
         {
-            RsvpBeforeRun.Text = tok.Before ?? string.Empty;
-            RsvpFocusRun.Text = tok.Focus;
-            RsvpAfterRun.Text = tok.After ?? string.Empty;
+            RsvpBeforeBlock.Text = tok.Before ?? string.Empty;
+            RsvpFocusBlock.Text = tok.Focus;
+            RsvpAfterBlock.Text = tok.After ?? string.Empty;
         }
         else
         {
-            RsvpBeforeRun.Text = string.Empty;
-            RsvpFocusRun.Text = tok.Text;
-            RsvpAfterRun.Text = string.Empty;
+            RsvpBeforeBlock.Text = string.Empty;
+            RsvpFocusBlock.Text = tok.Text;
+            RsvpAfterBlock.Text = string.Empty;
         }
 
         RsvpContextHint.Text = _readerState.IsPlaying
@@ -903,6 +1167,14 @@ public sealed partial class MainWindow : Window
         if (para.Inlines.Count > 0)
         {
             ProseTextBlock.Blocks.Add(para);
+        }
+
+        // Keep active paragraph comfortably in view during Guided Highlight and Read Aloud.
+        if (_readerState.Mode is ReaderMode.GuidedHighlight or ReaderMode.ReadAloud && _readerState.TotalParagraphs > 1)
+        {
+            var ratio = (double)_readerState.ActiveParagraphIndex / Math.Max(1, _readerState.TotalParagraphs - 1);
+            var targetOffset = Math.Clamp(ratio * ProseScrollViewer.ScrollableHeight, 0, ProseScrollViewer.ScrollableHeight);
+            ProseScrollViewer.ChangeView(null, targetOffset, null, disableAnimation: false);
         }
     }
 
@@ -1029,6 +1301,114 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void OnDiscoverResultSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (DiscoverResultsList.SelectedItem is DiscoveryRecord rec)
+        {
+            EvaluateIdBox.Text = rec.Id;
+        }
+    }
+
+    private async void OnEvaluateSourceClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null)
+        {
+            return;
+        }
+        var id = EvaluateIdBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return;
+        }
+        try
+        {
+            var evalFiles = id.StartsWith("gutenberg:", StringComparison.OrdinalIgnoreCase);
+            var eval = await _rpc.CallAsync<DiscoveryEvaluation>("discovery.evaluate", new
+            {
+                id,
+                files = evalFiles,
+            });
+            _currentEvaluation = eval;
+            _selectedOfferedFile = null;
+            AcquireFileButton.IsEnabled = false;
+
+            var title = eval.Titles is { Count: > 0 } ? eval.Titles[0] : eval.Id;
+            var rights = eval.RightsStatements is { Count: > 0 } ? string.Join("; ", eval.RightsStatements) : "none declared";
+            EvaluationSummaryText.Text =
+                $"{title} ({eval.Source})  |  Access: {eval.AccessStatus ?? "unknown"}\n" +
+                $"Rights: {rights}\n" +
+                $"Landing page: {eval.LandingPage ?? "none"}";
+
+            var files = eval.Files ?? Array.Empty<OfferedFile>();
+            OfferedFilesList.ItemsSource = files;
+            OfferedFilesList.Visibility = files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AcquireRow.Visibility = files.Any(f => f.CanAcquire) ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch (RpcException ex) when (ex.Code == -32003)
+        {
+            ShowBanner("Network is disabled. Turn on Allow Network above to evaluate remote items.", InfoBarSeverity.Informational);
+        }
+        catch (Exception ex)
+        {
+            EvaluationSummaryText.Text = $"Evaluation failed: {ex.Message}";
+        }
+    }
+
+    private void OnOfferedFileSelected(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedOfferedFile = OfferedFilesList.SelectedItem as OfferedFile;
+        AcquireFileButton.IsEnabled = _selectedOfferedFile is { CanAcquire: true };
+    }
+
+    private async void OnPickAcquireFolderClick(object sender, RoutedEventArgs e)
+    {
+        var picker = new FolderPicker();
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder is not null)
+        {
+            AcquireOutputBox.Text = folder.Path;
+        }
+    }
+
+    private async void OnAcquireSelectedFileClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || _currentEvaluation is null || _selectedOfferedFile is null)
+        {
+            return;
+        }
+        var output = AcquireOutputBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            ShowBanner("Choose an explicit destination intake folder first.", InfoBarSeverity.Warning);
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<AcquisitionResult>("acquisition.start", new
+            {
+                source_id = _currentEvaluation.Id,
+                source_file = _selectedOfferedFile.Name,
+                output,
+            });
+            var packetPath = !string.IsNullOrWhiteSpace(res.Output) ? res.Output : output;
+            ImportSourceBox.Text = packetPath;
+            _pendingImportPlan = null;
+            _pendingImportSource = null;
+            ApplyImportButton.IsEnabled = false;
+            ShowBanner($"Acquired into intake packet ({res.Status}, antivirus: {res.Antivirus ?? "unknown"}). Preview Plan above to import.", InfoBarSeverity.Success);
+        }
+        catch (RpcException ex) when (ex.Code == -32003)
+        {
+            ShowBanner("Network is disabled. Turn on Allow Network to acquire selected files.", InfoBarSeverity.Informational);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner($"Acquisition failed: {ex.Message}", InfoBarSeverity.Error);
+        }
+    }
+
     private async void OnRunLibraryCheckClick(object sender, RoutedEventArgs e)
     {
         if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
@@ -1075,6 +1455,7 @@ public sealed partial class MainWindow : Window
     private void CycleTheme()
     {
         _themeMode = ThemePaletteResolver.NextMode(_themeMode);
+        SavePreferences();
         ApplyTheme();
         RenderReader();
     }
@@ -1117,7 +1498,7 @@ public sealed partial class MainWindow : Window
         foreach (var card in new[]
         {
             LibraryCard, DoctorCard, BookmarksCard, HoldingsCard, PassagesCard, DetailCard,
-            ReaderToolbarCard, RsvpCard, LocalIntakeCard, NetworkDiscoverCard, CheckCard, JobsCard,
+            ReaderToolbarCard, FindBarCard, RsvpCard, LocalIntakeCard, NetworkDiscoverCard, CheckCard, JobsCard,
         })
         {
             if (card is not null)
@@ -1158,6 +1539,7 @@ public sealed partial class MainWindow : Window
     private async void OnWindowClosed(object sender, WindowEventArgs args)
     {
         StopPlayback();
+        SavePreferences();
         _speechEngine.WordBoundaryReached -= OnSpeechWordBoundary;
         _uiSettings.ColorValuesChanged -= OnSystemColorValuesChanged;
         _speechEngine.Dispose();

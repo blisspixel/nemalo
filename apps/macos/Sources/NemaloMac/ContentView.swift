@@ -174,19 +174,28 @@ struct ContentView: View {
                                 .foregroundColor(Color(nemaloHex: palette.muted))
                         } else {
                             ForEach(vm.bookmarks) { bm in
-                                Button {
-                                    Task { await vm.openInReader(assetID: bm.assetID, unit: bm.unit, offset: bm.offset, cursor: bm.cursor) }
-                                } label: {
-                                    HStack {
+                                HStack(spacing: 10) {
+                                    Button {
+                                        Task { await vm.openInReader(assetID: bm.assetID, unit: bm.unit, offset: bm.offset, cursor: bm.cursor) }
+                                    } label: {
                                         Text(bm.displaySummary)
                                             .font(.callout)
                                             .foregroundColor(Color(nemaloHex: palette.ink))
-                                        Spacer()
-                                        Text("Resume").font(.caption).foregroundColor(Color(nemaloHex: palette.accent))
+                                            .frame(maxWidth: .infinity, alignment: .leading)
                                     }
-                                    .padding(.vertical, 4)
+                                    .buttonStyle(.plain)
+
+                                    Button("Resume") {
+                                        Task { await vm.openInReader(assetID: bm.assetID, unit: bm.unit, offset: bm.offset, cursor: bm.cursor) }
+                                    }
+                                    .controlSize(.small)
+
+                                    Button("Delete") {
+                                        Task { await vm.deleteBookmark(assetID: bm.assetID) }
+                                    }
+                                    .controlSize(.small)
                                 }
-                                .buttonStyle(.plain)
+                                .padding(.vertical, 3)
                             }
                         }
                     }
@@ -316,6 +325,8 @@ struct ContentView: View {
             card {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
+                        Button("Prev Ch") { Task { await vm.previousChapter() } }
+                            .disabled(!vm.canGoPreviousChapter)
                         if let chunk = vm.readerState.chunk, !chunk.units.isEmpty {
                             Picker("Section", selection: Binding(
                                 get: { chunk.unit },
@@ -331,6 +342,8 @@ struct ContentView: View {
                             Text("No book open").foregroundColor(Color(nemaloHex: palette.muted))
                             Spacer()
                         }
+                        Button("Next Ch") { Task { await vm.nextChapter() } }
+                            .disabled(!vm.canGoNextChapter)
 
                         Picker("Mode", selection: Binding(
                             get: { vm.readerState.mode },
@@ -341,9 +354,10 @@ struct ContentView: View {
                             }
                         }
                         .pickerStyle(.segmented)
-                        .frame(maxWidth: 420)
+                        .frame(maxWidth: 400)
                         .accessibilityLabel("Reading mode")
 
+                        Button("Find") { vm.toggleFindBar() }
                         Button("Bookmark") { Task { await vm.saveBookmark() } }
                         Button("Cite") { Task { await vm.copyCitation() } }
                         Button(vm.focusMode ? "Exit Focus" : "Focus") { vm.toggleFocusMode() }
@@ -362,21 +376,46 @@ struct ContentView: View {
                         Button("+10") { vm.adjustRate(by: ReaderSessionState.fineStep) }
                         Button("+25") { vm.adjustRate(by: ReaderSessionState.coarseStep) }
                         Divider().frame(height: 16)
-                        Button("A-") { vm.fontSize = max(14, vm.fontSize - 2) }
-                        Button("A+") { vm.fontSize = min(34, vm.fontSize + 2) }
-                        Picker("Measure", selection: $vm.columnMeasure) {
+                        Button("A-") { vm.adjustFontSize(by: -2) }
+                        Button("A+") { vm.adjustFontSize(by: 2) }
+                        Picker("Measure", selection: Binding(
+                            get: { vm.columnMeasure },
+                            set: { vm.setMeasure($0) }
+                        )) {
                             ForEach(ColumnMeasure.allCases) { m in
                                 Text(m.rawValue).tag(m)
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 145)
+                        .frame(width: 140)
+                        TextField("Optional bookmark note...", text: $vm.bookmarkNoteDraft)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 165)
                         Spacer()
                         if !readerNotice.isEmpty {
                             Text(readerNotice)
                                 .font(.caption)
                                 .foregroundColor(Color(nemaloHex: palette.readerAccent))
                         }
+                    }
+                }
+            }
+
+            if vm.showFindBar {
+                card {
+                    HStack(spacing: 8) {
+                        TextField("Find exact case-sensitive text in this book...", text: $vm.findQuery)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { Task { await vm.findInBook() } }
+                        Button("Locate") { Task { await vm.findInBook() } }
+                        Button("Prev Match") { Task { await vm.previousMatch() } }
+                            .disabled(vm.locateMatches.count < 2)
+                        Button("Next Match") { Task { await vm.nextMatch() } }
+                            .disabled(vm.locateMatches.count < 2)
+                        Text(vm.findStatusText)
+                            .font(.caption)
+                            .foregroundColor(Color(nemaloHex: palette.muted))
+                        Button("Close") { vm.showFindBar = false }
                     }
                 }
             }
@@ -426,47 +465,53 @@ struct ContentView: View {
     }
 
     private var proseSurface: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let chunk = vm.readerState.chunk {
-                    Text(buildProseAttributedString(chunk))
-                        .font(.system(size: vm.fontSize, design: .serif))
-                        .lineSpacing(vm.fontSize * 0.55)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: vm.columnMeasure.width, alignment: .leading)
-                } else {
-                    Text("Open an EPUB or PDF from Library to begin reading.")
-                        .foregroundColor(Color(nemaloHex: palette.muted))
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let chunk = vm.readerState.chunk {
+                        let ranges = vm.readerState.paragraphRanges()
+                        ForEach(Array(ranges.enumerated()), id: \.offset) { paraIdx, range in
+                            Text(buildParagraphAttributedString(chunk, range: range))
+                                .font(.system(size: vm.fontSize, design: .serif))
+                                .lineSpacing(vm.fontSize * 0.55)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: vm.columnMeasure.width, alignment: .leading)
+                                .id(paraIdx)
+                        }
+                    } else {
+                        Text("Open an EPUB or PDF from Library to begin reading.")
+                            .foregroundColor(Color(nemaloHex: palette.muted))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 22)
+                .padding(.horizontal, 24)
+            }
+            .onChange(of: vm.readerState.activeParagraphIndex) { _, activePara in
+                if vm.readerState.mode == .guidedHighlight || vm.readerState.mode == .readAloud {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        proxy.scrollTo(activePara, anchor: .center)
+                    }
                 }
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 22)
-            .padding(.horizontal, 24)
         }
     }
 
-    private func buildProseAttributedString(_ chunk: ReaderLoadResult) -> AttributedString {
+    private func buildParagraphAttributedString(_ chunk: ReaderLoadResult, range: Range<Int>) -> AttributedString {
         var result = AttributedString()
         let activeUtterance = vm.readerState.mode == .readAloud ? vm.readerState.currentUtterance : nil
         let inkColor = Color(nemaloHex: palette.ink)
         let mutedColor = Color(nemaloHex: palette.muted)
         let accentColor = Color(nemaloHex: palette.readerAccent)
         let highlightBg = Color(nemaloHex: palette.highlightBg)
-        var atParagraphStart = true
+        var first = true
 
-        for (i, tok) in chunk.tokens.enumerated() {
-            if tok.kind == "break" {
-                if !atParagraphStart {
-                    result.append(AttributedString("\n\n"))
-                    atParagraphStart = true
-                }
-                continue
-            }
-
-            if !atParagraphStart && !(tok.join ?? false) {
+        for i in range {
+            let tok = chunk.tokens[i]
+            if !first && !(tok.join ?? false) {
                 result.append(AttributedString(" "))
             }
-            atParagraphStart = false
+            first = false
 
             let isGuided = vm.readerState.mode == .guidedHighlight && i == vm.readerState.tokenIndex
             let isAloud = activeUtterance != nil && i >= activeUtterance!.startIndex && i < activeUtterance!.endIndex
@@ -490,16 +535,17 @@ struct ContentView: View {
         return result
     }
 
+    // Pixel-pinned true-center ORP stage: left and right wings have identical
+    // infinite width so the focal character stays locked at exact x = 50%.
     private var rsvpStage: some View {
         VStack {
             Spacer()
             card {
                 VStack(spacing: 16) {
-                    Text("|").font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
-                    rsvpWordView
-                        .font(.system(size: 44, design: .serif))
+                    Text("|").font(.callout.weight(.semibold)).foregroundColor(Color(nemaloHex: palette.muted))
+                    rsvpPinnedRow
                         .accessibilityLabel("Current RSVP word")
-                    Text("|").font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
+                    Text("|").font(.callout.weight(.semibold)).foregroundColor(Color(nemaloHex: palette.muted))
                     Text(
                         vm.readerState.isPlaying
                             ? "\(vm.readerState.rateWpm) WPM  |  Press Pause to hold position"
@@ -508,29 +554,42 @@ struct ContentView: View {
                     .font(.callout)
                     .foregroundColor(Color(nemaloHex: palette.muted))
                 }
-                .padding(.horizontal, 44)
+                .padding(.horizontal, 28)
                 .padding(.vertical, 32)
             }
-            .frame(maxWidth: 680)
+            .frame(width: 680)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var rsvpWordView: Text {
-        guard let tok = vm.readerState.currentToken else {
-            return Text("End of chunk").foregroundColor(Color(nemaloHex: palette.muted))
-        }
-        if tok.kind == "word", let focus = tok.focus, !focus.isEmpty {
-            return Text(tok.before ?? "")
-                .foregroundColor(Color(nemaloHex: palette.ink))
-                + Text(focus)
-                    .bold()
+    @ViewBuilder
+    private var rsvpPinnedRow: some View {
+        if let tok = vm.readerState.currentToken {
+            if tok.kind == "word", let focus = tok.focus, !focus.isEmpty {
+                HStack(spacing: 0) {
+                    Text(tok.before ?? "")
+                        .font(.system(size: 44, design: .serif))
+                        .foregroundColor(Color(nemaloHex: palette.ink))
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    Text(focus)
+                        .font(.system(size: 44, weight: .bold, design: .serif))
+                        .foregroundColor(Color(nemaloHex: palette.readerAccent))
+                    Text(tok.after ?? "")
+                        .font(.system(size: 44, design: .serif))
+                        .foregroundColor(Color(nemaloHex: palette.ink))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                Text(tok.text)
+                    .font(.system(size: 38, weight: .bold, design: .serif))
                     .foregroundColor(Color(nemaloHex: palette.readerAccent))
-                + Text(tok.after ?? "")
-                    .foregroundColor(Color(nemaloHex: palette.ink))
+            }
+        } else {
+            Text("End of chunk")
+                .font(.system(size: 36, design: .serif))
+                .foregroundColor(Color(nemaloHex: palette.muted))
         }
-        return Text(tok.text).bold().foregroundColor(Color(nemaloHex: palette.readerAccent))
     }
 
     // MARK: - Discover & Intake
@@ -545,7 +604,7 @@ struct ContentView: View {
                             .font(.callout)
                             .foregroundColor(Color(nemaloHex: palette.muted))
                         HStack(spacing: 8) {
-                            TextField("Select a local EPUB, PDF, CBZ, MP3, or M4B file...", text: $vm.importSourcePath)
+                            TextField("Select a local EPUB, PDF, CBZ, MP3, M4B file or intake packet directory...", text: $vm.importSourcePath)
                                 .textFieldStyle(.roundedBorder)
                             Button("Pick File...") { vm.pickImportFile() }
                             Button("Preview Plan") { Task { await vm.previewImport() } }
@@ -562,7 +621,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Catalog Discovery").font(.headline)
+                                Text("Catalog Discovery & Evaluation").font(.headline)
                                 Text("Network providers stay disabled until you explicitly switch Allow Network on.")
                                     .font(.caption)
                                     .foregroundColor(Color(nemaloHex: palette.muted))
@@ -577,7 +636,7 @@ struct ContentView: View {
 
                         HStack(spacing: 8) {
                             Picker("Source", selection: $vm.discoverSource) {
-                                ForEach(["openlibrary", "openalex", "gutenberg"], id: \.self) { src in
+                                ForEach(["openlibrary", "archive", "openalex", "gutenberg"], id: \.self) { src in
                                     Text(src).tag(src)
                                 }
                             }
@@ -589,13 +648,53 @@ struct ContentView: View {
                         }
 
                         ForEach(vm.discoverResults) { rec in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(rec.title).font(.subheadline.weight(.semibold))
-                                Text(rec.displaySubtitle).font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
-                                Text(rec.id).font(.caption2).foregroundColor(Color(nemaloHex: palette.muted))
+                            Button {
+                                vm.evaluateID = rec.id
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(rec.title).font(.subheadline.weight(.semibold))
+                                    Text(rec.displaySubtitle).font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
+                                    Text(rec.id).font(.caption2).foregroundColor(Color(nemaloHex: palette.muted))
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 4)
                             }
-                            .padding(.vertical, 4)
+                            .buttonStyle(.plain)
                             Divider()
+                        }
+
+                        HStack(spacing: 8) {
+                            TextField("Source ID to evaluate (e.g. archive:..., gutenberg:1342, arxiv:..., oapen:...)", text: $vm.evaluateID)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Evaluate Source") { Task { await vm.evaluateSource() } }
+                        }
+                        if !vm.evaluationSummary.isEmpty {
+                            Text(vm.evaluationSummary).font(.callout)
+                        }
+                        if !vm.offeredFiles.isEmpty {
+                            ForEach(vm.offeredFiles) { file in
+                                Button {
+                                    vm.selectedOfferedFile = file
+                                } label: {
+                                    HStack {
+                                        Text(file.displaySummary)
+                                            .font(.callout)
+                                            .foregroundColor(Color(nemaloHex: vm.selectedOfferedFile?.id == file.id ? palette.accent : palette.ink))
+                                        Spacer()
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            if vm.offeredFiles.contains(where: \.canAcquire) {
+                                HStack(spacing: 8) {
+                                    TextField("Explicit intake destination folder...", text: $vm.acquireOutputDir)
+                                        .textFieldStyle(.roundedBorder)
+                                    Button("Pick Folder...") { vm.pickAcquireOutputFolder() }
+                                    Button("Acquire Selected File") { Task { await vm.acquireSelectedFile() } }
+                                        .disabled(vm.selectedOfferedFile?.canAcquire != true)
+                                }
+                            }
                         }
                     }
                 }
