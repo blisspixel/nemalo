@@ -59,6 +59,27 @@ The executable is `bin/nemalo` (`bin/nemalo.exe` on Windows). No Python or Node
 runtime is needed. Run `nemalo help` for the command overview and `nemalo doctor`
 for scanner setup and optional tool availability. Neither installs tools.
 
+## Native desktop shells (build from source)
+
+Thin native desktop shells under `apps/` call the local `nemalo rpc --transport stdio`
+bridge with zero web views and zero Python ([decision 0125](decisions/0125-native-desktop-shells-over-stdio-rpc.md)).
+Build the cgo-free Go core (`bin/nemalo` or `bin/nemalo.exe`) first, then build
+the shell for your operating system:
+
+- **Windows (WinUI 3, .NET 10 LTS):**
+  `dotnet build apps/windows/Nemalo.Windows/Nemalo.Windows.csproj -c Release -p:Platform=x64`
+  (or `-p:Platform=ARM64`). See [apps/windows/README.md](../apps/windows/README.md).
+- **macOS (SwiftUI / AppKit, macOS 14+):**
+  `swift build --package-path apps/macos -c release`.
+  See [apps/macos/README.md](../apps/macos/README.md).
+- **Linux (C17 + GTK4 / libadwaita):**
+  `make -C apps/linux all` (requires `build-essential`, `pkg-config`,
+  `libgtk-4-dev`, `libadwaita-1-dev`, and `libjson-glib-dev`).
+  See [apps/linux/README.md](../apps/linux/README.md).
+
+Place `nemalo` (`nemalo.exe` on Windows) beside the desktop executable, on
+`PATH`, or point `NEMALO_CORE_BIN` to it before launching.
+
 ## Agent hosts
 
 With `nemalo` on PATH, install the read-only tools in Claude Code:

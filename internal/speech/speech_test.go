@@ -48,7 +48,7 @@ func TestDetectAcrossPlatforms(t *testing.T) {
 }
 
 func TestSanitizeTextAndInjectionIsolation(t *testing.T) {
-	raw := "  Hello\x00\x07\n\tworld $(rm -rf /) `whoami` \"quoted\"  "
+	raw := "  Hello\x00\x07\u0085\u202e\u2066\n\tworld $(rm -rf /) `whoami` \"quoted\"  "
 	got := SanitizeText(raw)
 	if got != `Hello world $(rm -rf /) `+"`whoami`"+` "quoted"` {
 		t.Fatalf("SanitizeText = %q", got)

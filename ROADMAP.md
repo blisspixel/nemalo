@@ -404,6 +404,14 @@ CI and updated documentation before moving to the next:
     search, preview-first intake, explicit network toggle, and headless C17
     unit plus live `nemalo rpc` stdio integration tests enforced in CI via
     `desktop-linux`).
+19. **Wave 19 (done in source: core fuzz targets, speech C1/bidi hardening, and desktop install docs):**
+    Harden `internal/speech.SanitizeText` against C1 and Unicode bidi override
+    controls, add auto-discovered Go fuzz targets for `internal/rpc` framing
+    and offline dispatch (`FuzzRPCFramingAndDispatch`), `internal/reader` focus
+    and utterance segmentation (`FuzzFocusAndUtterances`), `internal/speech`
+    (`FuzzSanitizeText`), and `internal/theme` (`FuzzNormalizeAndContrast`),
+    and document native desktop shell source builds in
+    [INSTALLING.md](docs/INSTALLING.md).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
