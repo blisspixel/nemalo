@@ -159,6 +159,7 @@ public sealed class RpcClientTests
         try
         {
             var libDir = Path.Combine(tempDir, "library");
+            Directory.CreateDirectory(libDir);
             var epubPath = Path.Combine(tempDir, "sample.epub");
             CreateSyntheticEpub(epubPath, "Windows Shell Fixture", "Quiet typography keeps attention on the text.");
 
