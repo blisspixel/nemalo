@@ -14,12 +14,35 @@ import (
 // minute and fell above that, so the default is 250 and higher rates are
 // labeled as skimming. See decision 0025.
 const (
-	DefaultRate = 250
-	MinRate     = 100
-	MaxRate     = 1000
-	RateStep    = 25
-	SkimRate    = 350
+	DefaultRate  = 250
+	MinRate      = 100
+	MaxRate      = 1000
+	RateStep     = 25
+	FineRateStep = 10
+	SkimRate     = 350
+	// RampWords is the number of spoken/flashed words that gently ease in
+	// after resuming paced reading before reaching full nominal speed.
+	RampWords = 4
 )
+
+var rampFactors = [RampWords]float64{1.40, 1.25, 1.12, 1.05}
+
+// AdjustRate changes rate by delta and clamps it to [MinRate, MaxRate].
+func AdjustRate(rate, delta int) int {
+	return min(MaxRate, max(MinRate, rate+delta))
+}
+
+// RampDwell eases the first RampWords words after resuming paced reading so
+// playback starts calmly (~71% of nominal speed on the first word) and reaches
+// full Dwell speed by word RampWords. Headings, gaps, and breaks keep their
+// exact Dwell duration.
+func RampDwell(it Item, rate, wordStep int) time.Duration {
+	d := Dwell(it, rate)
+	if it.Kind != Word || wordStep < 0 || wordStep >= RampWords {
+		return d
+	}
+	return time.Duration(float64(d) * rampFactors[wordStep])
+}
 
 // Dwell is how long one item stays on screen. A sentence end gets twice the
 // base time, following evidence that pauses between sentences aid

@@ -117,6 +117,15 @@ func buildRegistry() []command {
 			}
 			return ""
 		}},
+		{key: "ctrl+t", name: "Cycle the theme (system, light, dark)", label: "theme", when: func(m *model) string {
+			if m.busy {
+				return reasonBusy
+			}
+			if m.reviewing() || m.overlay != nil || m.logOpen {
+				return "Close this view first"
+			}
+			return ""
+		}},
 		{key: "ctrl+c", name: "Quit Nemalo", label: "quit", footer: 99, when: func(*model) string { return "" }},
 		{key: "esc", name: "Go back, or cancel running work", label: "back", footer: 6, focus: listFocus, when: func(*model) string { return "" }},
 		{key: "esc", name: "Cancel running work", label: "cancel", focus: formFocus, when: func(*model) string { return "" }},
@@ -192,6 +201,7 @@ func buildRegistry() []command {
 		{key: "c", name: "List the declared contents", focus: listFocus, steps: read, when: notBusy},
 		{key: "g", name: "List the declared page labels", focus: listFocus, steps: read, when: notBusy},
 		{key: "p", name: "Read the selection as pages", label: "pages", footer: 3, focus: listFocus, steps: read, when: notBusy},
+		{key: "w", name: "Read pages with a guided highlight, paused at 250 words per minute", label: "guided", focus: listFocus, steps: read, when: notBusy},
 		{key: "s", name: "Read one word at a time, paused at 250 words per minute", label: "words", footer: 3, focus: listFocus, steps: read, when: notBusy},
 		{key: "m", name: "Save a bookmark", focus: listFocus, steps: read, effect: writes, when: notBusy},
 		{key: "'", name: "Restore the saved bookmark", focus: listFocus, steps: read, when: notBusy},

@@ -589,3 +589,36 @@ func TestUnspacedScriptDwellPacesPerCharacter(t *testing.T) {
 		t.Fatal("dash-prefixed Mr. paused as Sentence")
 	}
 }
+
+func TestRampDwellAndAdjustRate(t *testing.T) {
+	word := Item{Kind: Word, Text: "book"}
+	base := Dwell(word, DefaultRate)
+	prev := time.Hour
+	for step := range RampWords {
+		got := RampDwell(word, DefaultRate, step)
+		if got <= base {
+			t.Fatalf("step %d dwell %v did not exceed base %v", step, got, base)
+		}
+		if got >= prev {
+			t.Fatalf("step %d dwell %v did not decrease from %v", step, got, prev)
+		}
+		prev = got
+	}
+	if got := RampDwell(word, DefaultRate, RampWords); got != base {
+		t.Fatalf("steady dwell = %v, want %v", got, base)
+	}
+	if got := RampDwell(word, DefaultRate, -1); got != base {
+		t.Fatalf("negative step dwell = %v, want %v", got, base)
+	}
+	for _, nonWord := range []Item{{Kind: Heading, Text: "Chapter 1"}, {Kind: Gap, Text: "[image]"}, {Kind: Break}} {
+		if got, want := RampDwell(nonWord, DefaultRate, 0), Dwell(nonWord, DefaultRate); got != want {
+			t.Fatalf("non-word %v ramp dwell = %v, want %v", nonWord.Kind, got, want)
+		}
+	}
+	if AdjustRate(250, FineRateStep) != 260 || AdjustRate(250, -FineRateStep) != 240 {
+		t.Fatal("fine rate adjustment mismatch")
+	}
+	if AdjustRate(MinRate, -FineRateStep) != MinRate || AdjustRate(MaxRate, FineRateStep) != MaxRate {
+		t.Fatal("AdjustRate did not clamp bounds")
+	}
+}

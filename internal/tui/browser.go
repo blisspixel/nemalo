@@ -717,9 +717,9 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 		if m.mode == "read" {
 			return true, m.restoreBookmark()
 		}
-	case "p", "s":
+	case "p", "s", "w":
 		if m.mode == "read" {
-			return true, m.readSelected(key == "s")
+			return true, m.readSelectedMode(key == "s", key == "w")
 		}
 	}
 	return false, nil

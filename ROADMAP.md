@@ -349,6 +349,16 @@ CI and updated documentation before moving to the next:
     wrong-edition cursors, and changed holding/metadata with zero leaked
     quotation/range/continuation, and issue new immutable identities for fresh
     citations.
+13. **Wave 13 (done in source: selective-color light/dark/system themes and
+    guided paced reading):**
+    Add shared WCAG-verified light, dark, and system semantic palettes in
+    `internal/theme`, optional `theme` configuration (`config.json`,
+    `NEMALO_THEME`, `--theme`, live session cycling with `Ctrl+T` in TUI and
+    `t` in the reader), fine 10-WPM rate adjustment (`,`/`.`), 4-word unpause
+    ramp-up (`reader.RampDwell`), and Guided Page Highlight mode (`w` in Read
+    and the reader, `nemalo read --guided`) switching seamlessly with Pages
+    (`p`) and RSVP (`s`) at the exact same source coordinates
+    ([decision 0122](docs/decisions/0122-selective-color-themes-and-guided-reading.md)).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

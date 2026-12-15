@@ -231,8 +231,18 @@ func (m *model) listNavigation() tea.Cmd {
 // text coordinates and also reads books those refuse; PDFs read as pdf-text/1.
 // A declared-entry excerpt reopens that entry, so pages stop at its end.
 func (m *model) readSelected(speed bool) tea.Cmd {
+	return m.readSelectedMode(speed, false)
+}
+
+func (m *model) readSelectedMode(speed, guided bool) tea.Cmd {
 	if m.busy {
 		return nil
+	}
+	finish := func(cmd tea.Cmd) tea.Cmd {
+		if guided && !speed && m.pager != nil {
+			m.pager.guided = true
+		}
+		return cmd
 	}
 	switch {
 	case m.reader.asset == "" || m.input.Value() == "" || m.secondary.Value() == "":
@@ -254,7 +264,7 @@ func (m *model) readSelected(speed bool) tea.Cmd {
 				m.status = "This page label has no resolved location in the book."
 				break
 			}
-			return m.openPager(catalog, root, asset, representation, reader.Position{Unit: e.pageUnit, Offset: e.pageOffset}, speed, reader.DefaultRate)
+			return finish(m.openPager(catalog, root, asset, representation, reader.Position{Unit: e.pageUnit, Offset: e.pageOffset}, speed, reader.DefaultRate))
 		}
 		if bound && len(m.entries) > 0 && m.entries[m.selected].nav {
 			e := m.entries[m.selected]
@@ -262,26 +272,26 @@ func (m *model) readSelected(speed bool) tea.Cmd {
 				m.status = "This declared entry has no resolved location in the book."
 				break
 			}
-			return m.openChapter(catalog, root, asset, e.navEvidence, e.navOrder, reader.Position{Unit: e.navUnit, Offset: e.navOffset}, speed)
+			return finish(m.openChapter(catalog, root, asset, e.navEvidence, e.navOrder, reader.Position{Unit: e.navUnit, Offset: e.navOffset}, speed))
 		}
 		// A listing on screen is a deliberate choice; it comes before the
 		// last excerpt.
 		if bound && len(m.entries) > 0 {
-			return m.openPager(catalog, root, asset, representation, reader.Position{Unit: m.selected}, speed, reader.DefaultRate)
+			return finish(m.openPager(catalog, root, asset, representation, reader.Position{Unit: m.selected}, speed, reader.DefaultRate))
 		}
 		at, ok := m.handoff(representation)
 		switch {
 		case ok && m.reader.markNav && m.reader.markCursor == "":
 			m.status = "That declared entry cannot be reopened at the last passage. Choose it again in the contents list (c)."
 		case ok && m.reader.markNav:
-			cmd := m.openChapter(catalog, root, asset, m.reader.markNavEvidence, m.reader.markNavOrder, at, speed)
+			cmd := finish(m.openChapter(catalog, root, asset, m.reader.markNavEvidence, m.reader.markNavOrder, at, speed))
 			// The entry continues at the excerpt's start, in its own representation.
 			m.pager.chapterCursor = m.reader.markCursor
 			return cmd
 		case ok:
-			return m.openPager(catalog, root, asset, representation, at, speed, reader.DefaultRate)
+			return finish(m.openPager(catalog, root, asset, representation, at, speed, reader.DefaultRate))
 		default:
-			return m.openPager(catalog, root, asset, representation, reader.Position{}, speed, reader.DefaultRate)
+			return finish(m.openPager(catalog, root, asset, representation, reader.Position{}, speed, reader.DefaultRate))
 		}
 	}
 	m.resize()

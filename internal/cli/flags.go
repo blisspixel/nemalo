@@ -28,6 +28,7 @@ type flagValues struct {
 	review           string
 	catalogPath      string
 	plain            bool
+	theme            string
 	updateCheck      bool
 	updateRollback   bool
 	updateVersion    string
@@ -68,6 +69,7 @@ type flagValues struct {
 	resume           bool
 	maxRecording     int64
 	speed            bool
+	guided           bool
 	rate             int
 	contentRequest   content.Request
 	representationID string
@@ -110,6 +112,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"review":              {name: "review", arg: "DIRECTORY", usage: "review directory (overrides NEMALO_REVIEW and config.json)"},
 	"catalog":             {name: "catalog", arg: "FILE", usage: "absolute pg_catalog.csv path (or NEMALO_GUTENBERG_CATALOG)"},
 	"plain":               {name: "plain", usage: "linear terminal layout without panels"},
+	"theme":               {name: "theme", arg: "MODE", usage: "appearance theme: system (default), light, or dark"},
 	"check":               {name: "check", usage: "report whether a newer release is published"},
 	"rollback":            {name: "rollback", usage: "restore the retained previous executable"},
 	"version":             {name: "version", arg: "TAG", usage: "published release tag to install"},
@@ -149,6 +152,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"resume":              {name: "resume", usage: "continue an interrupted transfer or recording"},
 	"max-recording-bytes": {name: "max-recording-bytes", arg: "N", usage: "declared recording size budget (default 4 GiB, max 16 GiB)"},
 	"speed":               {name: "speed", usage: "read one word at a time, starting paused"},
+	"guided":              {name: "guided", usage: "read full pages with a paced word highlight, starting paused"},
 	"rate":                {name: "rate", arg: "WPM", usage: "speed reading rate in words per minute (100-1000, default 250)"},
 	"asset":               {name: "asset", arg: "sha256:HASH", usage: "exact catalog or library asset ID"},
 	"unit":                {name: "unit", arg: "N", usage: "zero-based unit, page, or entry index (0-9999, default 0)"},
@@ -205,6 +209,8 @@ func bindCoreFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 		fs.StringVar(&v.catalogPath, "catalog", "", spec.usage)
 	case "plain":
 		fs.BoolVar(&v.plain, "plain", false, spec.usage)
+	case "theme":
+		fs.StringVar(&v.theme, "theme", "", spec.usage)
 	case "check":
 		fs.BoolVar(&v.updateCheck, "check", false, spec.usage)
 	case "rollback":
@@ -293,6 +299,8 @@ func bindContentFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 	switch spec.name {
 	case "speed":
 		fs.BoolVar(&v.speed, "speed", false, spec.usage)
+	case "guided":
+		fs.BoolVar(&v.guided, "guided", false, spec.usage)
 	case "rate":
 		fs.IntVar(&v.rate, "rate", v.rate, spec.usage)
 	case "asset":

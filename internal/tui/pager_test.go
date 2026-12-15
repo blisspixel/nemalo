@@ -349,8 +349,12 @@ func TestSpeedReadingStartsPausedAndPacesBySentence(t *testing.T) {
 	}
 	for i, d := range got {
 		it := p.doc.Items[p.doc.NextWord(i+1)]
-		if d != reader.Dwell(it, reader.DefaultRate) {
-			t.Fatal("dwell differs from the pace rule", i, it, d)
+		want := reader.RampDwell(it, reader.DefaultRate, i)
+		if d != want {
+			t.Fatal("dwell differs from the ramp/pace rule", i, it, d, want)
+		}
+		if i >= reader.RampWords && d != reader.Dwell(it, reader.DefaultRate) {
+			t.Fatal("steady dwell differs from the pace rule", i, it, d)
 		}
 	}
 	if !slices.Contains(got, 2*base) || !slices.Contains(got, base*3/2) {

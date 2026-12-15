@@ -628,6 +628,7 @@ internal/app.Doctor configuration.network *bool ,omitempty
 internal/app.Doctor configuration.on_detection string ,omitempty
 internal/app.Doctor configuration.review string ,omitempty
 internal/app.Doctor configuration.schema_version int ,omitempty
+internal/app.Doctor configuration.theme string ,omitempty
 internal/app.Doctor go string
 internal/app.Doctor paths config.Paths
 internal/app.Doctor paths.cache string
@@ -984,6 +985,7 @@ internal/config.Config network *bool ,omitempty
 internal/config.Config on_detection string ,omitempty
 internal/config.Config review string ,omitempty
 internal/config.Config schema_version int ,omitempty
+internal/config.Config theme string ,omitempty
 internal/content.Capabilities budgets *ExtractionBudgets ,omitempty
 internal/content.Capabilities budgets.max_chunk_bytes int
 internal/content.Capabilities budgets.max_epub_units int

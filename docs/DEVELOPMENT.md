@@ -606,7 +606,8 @@ nemalo content locate /path/to/library --root /path/to/library --asset sha256:HA
 nemalo content search --library /path/to/library --query "whole words"
 nemalo content search /path/to/library --query "whole words"
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH
-nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --speed --rate 300
+nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --guided --rate 250 --theme light
+nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --speed --rate 300 --theme dark
 ```
 
 `content search` finds whole words across a library
@@ -1226,7 +1227,7 @@ explicit directory unless configured via `--library` or config). CLI `--library`
 resolves relative paths to absolute paths before loading config, and managed
 library directories imply `--root` for `content` and `read` commands.
 
-Precedence: file, then `NEMALO_LIBRARY`/`NEMALO_REVIEW`/`NEMALO_GUTENBERG_CATALOG`/`NEMALO_COVERS`,
+Precedence: file, then `NEMALO_LIBRARY`/`NEMALO_REVIEW`/`NEMALO_GUTENBERG_CATALOG`/`NEMALO_COVERS`/`NEMALO_THEME`,
 then command flags.
 `--config FILE` overrides `NEMALO_CONFIG`, which overrides the default config path.
 An explicitly selected missing file is an error. Flags can precede/follow positional
