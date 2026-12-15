@@ -1,0 +1,1170 @@
+using System.Text.Json;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Nemalo.Core;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Pickers;
+using Windows.Storage.Streams;
+using Windows.UI;
+using Windows.UI.ViewManagement;
+using WinRT.Interop;
+
+namespace Nemalo.Windows;
+
+public sealed partial class MainWindow : Window
+{
+    private readonly ReaderSessionState _readerState = new();
+    private readonly WindowsSpeechEngine _speechEngine = new();
+    private readonly UISettings _uiSettings = new();
+    private readonly DispatcherTimer _pacingTimer = new();
+
+    private RpcClient? _rpc;
+    private ThemeSpec? _themeSpec;
+    private string _themeMode = "system";
+    private string? _coreBinaryPath;
+    private string? _libraryPath;
+    private bool _networkAllowed;
+    private bool _focusMode;
+    private bool _suppressUnitEvent;
+    private ManagedHolding? _selectedHolding;
+    private string? _pendingImportPlan;
+    private string? _pendingImportSource;
+    private CancellationTokenSource? _speechCts;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        _pacingTimer.Tick += OnPacingTick;
+        _speechEngine.WordBoundaryReached += OnSpeechWordBoundary;
+        _uiSettings.ColorValuesChanged += OnSystemColorValuesChanged;
+        Closed += OnWindowClosed;
+
+        ApplyTheme();
+        NavView.SelectedItem = NavView.MenuItems[0];
+        _ = InitializeCoreAsync(allowNetwork: false);
+    }
+
+    private async Task InitializeCoreAsync(bool allowNetwork)
+    {
+        StopPlayback();
+        if (_rpc is not null)
+        {
+            await _rpc.DisposeAsync();
+            _rpc = null;
+        }
+
+        _networkAllowed = allowNetwork;
+        UpdateNetworkBadge();
+
+        _coreBinaryPath ??= CoreLocator.ResolveBinary();
+        if (string.IsNullOrWhiteSpace(_coreBinaryPath))
+        {
+            CoreStatusText.Text = "nemalo.exe not found (set NEMALO_CORE_BIN or place next to app)";
+            ShowBanner("Nemalo core binary not found. Place nemalo.exe beside Nemalo.Windows.exe or set NEMALO_CORE_BIN.", InfoBarSeverity.Warning);
+            return;
+        }
+
+        try
+        {
+            _rpc = RpcClient.Start(_coreBinaryPath, _libraryPath, allowNetwork, _themeMode);
+            var hello = await _rpc.CallAsync<HelloResult>("system.hello");
+            CoreStatusText.Text = $"Core {hello.Release.Version} ({hello.Protocol})";
+
+            var themeRes = await _rpc.CallAsync<ThemeResult>("theme.spec");
+            _themeSpec = themeRes.Spec;
+            if (!string.IsNullOrWhiteSpace(themeRes.ConfiguredMode))
+            {
+                _themeMode = ThemePaletteResolver.NormalizeMode(themeRes.ConfiguredMode);
+            }
+            ApplyTheme();
+
+            if (string.IsNullOrWhiteSpace(_libraryPath) && !string.IsNullOrWhiteSpace(hello.ConfiguredLibrary))
+            {
+                _libraryPath = hello.ConfiguredLibrary;
+                LibraryPathBox.Text = _libraryPath;
+            }
+
+            await RefreshDoctorAsync();
+            if (!string.IsNullOrWhiteSpace(_libraryPath))
+            {
+                await RefreshLibraryOverviewAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            CoreStatusText.Text = "Core failed to start";
+            ShowBanner($"Unable to start Nemalo core: {ex.Message}", InfoBarSeverity.Error);
+        }
+    }
+
+    private async Task RefreshDoctorAsync()
+    {
+        if (_rpc is null)
+        {
+            return;
+        }
+        var doc = await _rpc.CallAsync<DoctorReport>("doctor.report");
+        var availableCaps = doc.Capabilities.Where(c => c.Available).Select(c => c.Name);
+        DoctorSummaryText.Text =
+            $"Platform: {doc.Platform}  |  Security: {doc.SecurityStatus}\n" +
+            $"Scanner guidance: {doc.ScannerRecommendation}\n" +
+            $"Available capabilities: {string.Join(", ", availableCaps)}";
+
+        SpeechBadgeText.Text = _speechEngine.IsAvailable
+            ? $"Read Aloud: Offline ({_speechEngine.ActiveVoiceName})"
+            : "Read Aloud: No Windows speech voice installed";
+    }
+
+    private async Task RefreshLibraryOverviewAsync()
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        try
+        {
+            var state = await _rpc.CallAsync<LibraryState>("library.status", new { library = _libraryPath });
+            LibraryStateSummary.Text = $"Status: {state.Status}  |  Library ID: {state.LibraryId ?? "none"}  |  Journal records: {state.JournalRecords}";
+
+            if (state.Status == "initialized")
+            {
+                await LoadHoldingsAsync();
+                await RefreshBookmarksAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            LibraryStateSummary.Text = $"Unable to inspect library: {ex.Message}";
+        }
+    }
+
+    private async Task RefreshBookmarksAsync()
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        var state = await _rpc.CallAsync<BookmarkState>("bookmarks.list", new { library = _libraryPath });
+        EnableBookmarksButton.Content = state.Enabled ? "Bookmarks Enabled" : "Enable Bookmarks";
+        EnableBookmarksButton.IsEnabled = !state.Enabled;
+        BookmarksList.ItemsSource = state.Bookmarks ?? Array.Empty<BookmarkEntry>();
+    }
+
+    private async Task LoadHoldingsAsync()
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        var format = (FormatFilterBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "all";
+        var page = await _rpc.CallAsync<ManagedPage>("library.holdings", new
+        {
+            library = _libraryPath,
+            query = LibraryQueryBox.Text?.Trim() ?? string.Empty,
+            format,
+            limit = 100,
+        });
+        HoldingsList.ItemsSource = page.Holdings;
+    }
+
+    private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        if (args.SelectedItemContainer?.Tag is not string tag)
+        {
+            return;
+        }
+        if (tag != "reader")
+        {
+            StopPlayback();
+        }
+        HomePanel.Visibility = tag == "home" ? Visibility.Visible : Visibility.Collapsed;
+        LibraryPanel.Visibility = tag == "library" ? Visibility.Visible : Visibility.Collapsed;
+        ReaderPanel.Visibility = tag == "reader" ? Visibility.Visible : Visibility.Collapsed;
+        DiscoverPanel.Visibility = tag == "discover" ? Visibility.Visible : Visibility.Collapsed;
+        HealthPanel.Visibility = tag == "health" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnBrowseLibraryClick(object sender, RoutedEventArgs e)
+    {
+        var picker = new FolderPicker();
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder is not null)
+        {
+            LibraryPathBox.Text = folder.Path;
+            _libraryPath = folder.Path;
+            await RefreshLibraryOverviewAsync();
+        }
+    }
+
+    private async void OnOpenLibraryClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null)
+        {
+            return;
+        }
+        var path = LibraryPathBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            ShowBanner("Choose a library directory first.", InfoBarSeverity.Warning);
+            return;
+        }
+        _libraryPath = path;
+        try
+        {
+            var state = await _rpc.CallAsync<LibraryState>("library.status", new { library = _libraryPath });
+            if (state.Status != "initialized")
+            {
+                state = await _rpc.CallAsync<LibraryState>("library.init", new { library = _libraryPath });
+            }
+            ShowBanner($"Library ready ({state.Status}).", InfoBarSeverity.Success);
+            await RefreshLibraryOverviewAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnEnableBookmarksClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        try
+        {
+            await _rpc.CallAsync<BookmarkState>("bookmarks.enable", new { library = _libraryPath });
+            await RefreshBookmarksAsync();
+            ShowBanner("Explicit bookmarks enabled for this library.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnBookmarkClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not BookmarkEntry bm)
+        {
+            return;
+        }
+        await OpenReaderChunkAsync(bm.AssetId, bm.Unit, bm.Offset, cursor: bm.Cursor);
+    }
+
+    private async void OnFilterLibraryClick(object sender, RoutedEventArgs e)
+    {
+        PassagesCard.Visibility = Visibility.Collapsed;
+        try
+        {
+            await LoadHoldingsAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnSearchPassagesClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        var q = LibraryQueryBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            ShowBanner("Enter search words to search passages offline.", InfoBarSeverity.Informational);
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<PassageResult>("content.search", new
+            {
+                library = _libraryPath,
+                query = q,
+                limit = 25,
+            });
+            PassagesHeader.Text = $"Passage Matches ({res.Hits.Count}, {res.Status})";
+            PassagesList.ItemsSource = res.Hits;
+            PassagesCard.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnHoldingSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedHolding = HoldingsList.SelectedItem as ManagedHolding;
+        CoverImage.Visibility = Visibility.Collapsed;
+        CoverImage.Source = null;
+
+        if (_selectedHolding is null)
+        {
+            DetailTitle.Text = "Select a holding";
+            DetailMeta.Text = string.Empty;
+            DetailId.Text = string.Empty;
+            ReadHoldingButton.IsEnabled = false;
+            OpenExternalButton.IsEnabled = false;
+            CopyCitationButton.IsEnabled = false;
+            return;
+        }
+
+        DetailTitle.Text = _selectedHolding.DisplayTitle;
+        DetailMeta.Text = _selectedHolding.DisplayMeta
+            + (!string.IsNullOrWhiteSpace(_selectedHolding.Reason) ? $"\nReason: {_selectedHolding.Reason}" : string.Empty);
+        DetailId.Text = $"Asset ID: {_selectedHolding.Id}";
+        ReadHoldingButton.IsEnabled = true;
+        OpenExternalButton.IsEnabled = true;
+        CopyCitationButton.IsEnabled = true;
+
+        if (_rpc is not null && !string.IsNullOrWhiteSpace(_libraryPath) && _selectedHolding.Format.Equals("epub", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var cover = await _rpc.CallAsync<CoverResult>("content.cover", new
+                {
+                    catalog = _libraryPath,
+                    asset_id = _selectedHolding.Id,
+                });
+                if (!string.IsNullOrWhiteSpace(cover.DataBase64))
+                {
+                    var bytes = Convert.FromBase64String(cover.DataBase64);
+                    using var stream = new InMemoryRandomAccessStream();
+                    using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+                    {
+                        writer.WriteBytes(bytes);
+                        await writer.StoreAsync();
+                    }
+                    stream.Seek(0);
+                    var bmp = new BitmapImage();
+                    await bmp.SetSourceAsync(stream);
+                    CoverImage.Source = bmp;
+                    CoverImage.Visibility = Visibility.Visible;
+                }
+            }
+            catch
+            {
+                // Missing or unreadable covers are silently omitted without failing inspection.
+            }
+        }
+    }
+
+    private async void OnReadSelectedHoldingClick(object sender, RoutedEventArgs e)
+    {
+        if (_selectedHolding is null)
+        {
+            return;
+        }
+        await OpenReaderChunkAsync(_selectedHolding.Id, unit: 0, offset: 0, cursor: null);
+    }
+
+    private async void OnPassageHitClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not PassageHit hit)
+        {
+            return;
+        }
+        await OpenReaderChunkAsync(hit.AssetId, hit.Unit, hit.Start, cursor: hit.Cursor);
+    }
+
+    private async Task OpenReaderChunkAsync(string assetId, int unit, int offset, string? cursor)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        StopPlayback();
+        try
+        {
+            var chunk = await _rpc.CallAsync<ReaderLoadResult>("reader.load", new
+            {
+                catalog = _libraryPath,
+                asset_id = assetId,
+                unit,
+                offset,
+                cursor,
+                rate = _readerState.RateWpm,
+            });
+            _readerState.Load(chunk);
+
+            _suppressUnitEvent = true;
+            UnitPicker.ItemsSource = chunk.Units;
+            UnitPicker.DisplayMemberPath = nameof(ContentUnit.DisplayLabel);
+            var activeUnitIdx = 0;
+            for (var i = 0; i < chunk.Units.Count; i++)
+            {
+                if (chunk.Units[i].Index == chunk.Unit)
+                {
+                    activeUnitIdx = i;
+                    break;
+                }
+            }
+            if (chunk.Units.Count > 0)
+            {
+                UnitPicker.SelectedIndex = activeUnitIdx;
+            }
+            _suppressUnitEvent = false;
+
+            NavView.SelectedItem = NavView.MenuItems[2];
+            RenderReader();
+        }
+        catch (Exception ex)
+        {
+            ShowBanner($"Cannot open in reader: {ex.Message}", InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnOpenExternalClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || _selectedHolding is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<ExportResult>("library.open", new
+            {
+                library = _libraryPath,
+                asset_id = _selectedHolding.Id,
+            });
+            ShowBanner($"Opened verified read-only handoff copy: {res.Path}", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnCopyCitationClick(object sender, RoutedEventArgs e)
+    {
+        var assetId = _readerState.Chunk?.AssetId ?? _selectedHolding?.Id;
+        if (_rpc is null || string.IsNullOrWhiteSpace(assetId) || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        try
+        {
+            var cite = await _rpc.CallAsync<CitationResult>("library.citation", new
+            {
+                library = _libraryPath,
+                asset_id = assetId,
+            });
+            var json = JsonSerializer.Serialize(cite.CslJson ?? Array.Empty<CslItem>(), new JsonSerializerOptions { WriteIndented = true });
+            var pkg = new DataPackage();
+            pkg.SetText(json);
+            Clipboard.SetContent(pkg);
+            ShowBanner("Copied CSL-JSON citation to clipboard.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnSaveBookmarkClick(object sender, RoutedEventArgs e)
+    {
+        await SaveCurrentBookmarkAsync();
+    }
+
+    private async void OnBookmarkShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        await SaveCurrentBookmarkAsync();
+    }
+
+    private async Task SaveCurrentBookmarkAsync()
+    {
+        var chunk = _readerState.Chunk;
+        if (_rpc is null || chunk is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        var tok = _readerState.CurrentToken;
+        var unit = tok?.Unit ?? chunk.Unit;
+        var offset = tok?.Offset ?? chunk.Offset;
+        try
+        {
+            await _rpc.CallAsync<BookmarkState>("bookmarks.save", new
+            {
+                library = _libraryPath,
+                asset_id = chunk.AssetId,
+                representation = chunk.Representation,
+                representation_id = chunk.RepresentationId,
+                unit,
+                offset,
+            });
+            await RefreshBookmarksAsync();
+            ShowBanner($"Saved explicit bookmark at {chunk.UnitLabel} (offset {offset}).", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner($"Enable bookmarks on Home first or check library state: {ex.Message}", InfoBarSeverity.Warning);
+        }
+    }
+
+    private async void OnUnitSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressUnitEvent || _readerState.Chunk is null || UnitPicker.SelectedItem is not ContentUnit unit)
+        {
+            return;
+        }
+        await OpenReaderChunkAsync(_readerState.Chunk.AssetId, unit.Index, offset: 0, cursor: null);
+    }
+
+    private async void OnNextChunkClick(object sender, RoutedEventArgs e)
+    {
+        var chunk = _readerState.Chunk;
+        if (chunk is null || string.IsNullOrWhiteSpace(chunk.Continuation))
+        {
+            return;
+        }
+        await OpenReaderChunkAsync(chunk.AssetId, chunk.Unit, chunk.EndOffset, cursor: chunk.Continuation);
+    }
+
+    private void OnReaderModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ProseScrollViewer is null || RsvpStage is null)
+        {
+            return;
+        }
+        StopPlayback();
+        var mode = ReaderModePicker.SelectedIndex switch
+        {
+            1 => ReaderMode.GuidedHighlight,
+            2 => ReaderMode.SpeedRsvp,
+            3 => ReaderMode.ReadAloud,
+            _ => ReaderMode.Pages,
+        };
+        _readerState.SetMode(mode);
+        RenderReader();
+    }
+
+    private void OnPlayPauseClick(object sender, RoutedEventArgs e)
+    {
+        if (_readerState.Mode == ReaderMode.Pages)
+        {
+            ShowBanner("Switch to Guided Highlight, Speed RSVP, or Read Aloud to start paced playback.", InfoBarSeverity.Informational);
+            return;
+        }
+        if (_readerState.IsPlaying)
+        {
+            StopPlayback();
+        }
+        else
+        {
+            StartPlayback();
+        }
+        RenderReader();
+    }
+
+    private void StartPlayback()
+    {
+        _readerState.TogglePlay();
+        if (!_readerState.IsPlaying)
+        {
+            return;
+        }
+        if (_readerState.Mode == ReaderMode.ReadAloud)
+        {
+            _ = RunReadAloudLoopAsync();
+            return;
+        }
+        ScheduleNextTick();
+    }
+
+    private void StopPlayback()
+    {
+        _pacingTimer.Stop();
+        _readerState.Pause();
+        try
+        {
+            _speechCts?.Cancel();
+            _speechCts?.Dispose();
+        }
+        catch
+        {
+            // Ignore cancellation race.
+        }
+        _speechCts = null;
+        _speechEngine.Stop();
+    }
+
+    private void ScheduleNextTick()
+    {
+        _pacingTimer.Stop();
+        if (!_readerState.IsPlaying || _readerState.Mode is not (ReaderMode.GuidedHighlight or ReaderMode.SpeedRsvp))
+        {
+            return;
+        }
+        _pacingTimer.Interval = _readerState.CurrentDwell();
+        _pacingTimer.Start();
+    }
+
+    private void OnPacingTick(object? sender, object e)
+    {
+        _pacingTimer.Stop();
+        if (!_readerState.IsPlaying)
+        {
+            return;
+        }
+        if (_readerState.AdvanceToken())
+        {
+            RenderReader();
+            ScheduleNextTick();
+        }
+        else
+        {
+            RenderReader();
+        }
+    }
+
+    private async Task RunReadAloudLoopAsync()
+    {
+        _speechCts?.Cancel();
+        _speechCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _speechCts = cts;
+        var token = cts.Token;
+
+        try
+        {
+            while (_readerState.IsPlaying && !token.IsCancellationRequested)
+            {
+                var utt = _readerState.CurrentUtterance;
+                if (utt is null)
+                {
+                    break;
+                }
+                DispatcherQueue.TryEnqueue(RenderReader);
+
+                var completed = await _speechEngine.SpeakUtteranceAsync(utt.Text, _readerState.RateWpm, token);
+                if (!completed || token.IsCancellationRequested || !_readerState.IsPlaying)
+                {
+                    break;
+                }
+                if (!_readerState.NextSentence())
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected on pause, navigation, or close.
+        }
+        catch (Exception ex)
+        {
+            DispatcherQueue.TryEnqueue(() => ShowBanner($"Read Aloud stopped: {ex.Message}", InfoBarSeverity.Warning));
+        }
+        finally
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                _readerState.Pause();
+                RenderReader();
+            });
+        }
+    }
+
+    private void OnSpeechWordBoundary(int start, int length)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_readerState.Mode == ReaderMode.ReadAloud && _readerState.IsPlaying)
+            {
+                var utt = _readerState.CurrentUtterance;
+                if (utt is not null && start >= 0 && start < utt.Text.Length)
+                {
+                    var len = Math.Min(length, utt.Text.Length - start);
+                    ReaderNoticeText.Text = $"Read Aloud (synthesized): \"{utt.Text.Substring(start, len)}\"";
+                }
+            }
+        });
+    }
+
+    private void OnPrevSentenceClick(object sender, RoutedEventArgs e)
+    {
+        StopPlayback();
+        _readerState.PreviousSentence();
+        RenderReader();
+    }
+
+    private void OnNextSentenceClick(object sender, RoutedEventArgs e)
+    {
+        StopPlayback();
+        _readerState.NextSentence();
+        RenderReader();
+    }
+
+    private void OnRateCoarseDownClick(object sender, RoutedEventArgs e) => AdjustReaderRate(-ReaderSessionState.CoarseStep);
+    private void OnRateFineDownClick(object sender, RoutedEventArgs e) => AdjustReaderRate(-ReaderSessionState.FineStep);
+    private void OnRateFineUpClick(object sender, RoutedEventArgs e) => AdjustReaderRate(ReaderSessionState.FineStep);
+    private void OnRateCoarseUpClick(object sender, RoutedEventArgs e) => AdjustReaderRate(ReaderSessionState.CoarseStep);
+
+    private void AdjustReaderRate(int delta)
+    {
+        _readerState.AdjustRate(delta);
+        RenderReader();
+    }
+
+    private void OnFontSmallerClick(object sender, RoutedEventArgs e)
+    {
+        ProseTextBlock.FontSize = Math.Max(14, ProseTextBlock.FontSize - 2);
+        ProseTextBlock.LineHeight = ProseTextBlock.FontSize * 1.65;
+    }
+
+    private void OnFontLargerClick(object sender, RoutedEventArgs e)
+    {
+        ProseTextBlock.FontSize = Math.Min(34, ProseTextBlock.FontSize + 2);
+        ProseTextBlock.LineHeight = ProseTextBlock.FontSize * 1.65;
+    }
+
+    private void OnMeasureChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ProseColumn is null)
+        {
+            return;
+        }
+        ProseColumn.MaxWidth = MeasurePicker.SelectedIndex switch
+        {
+            0 => 560,
+            2 => 820,
+            _ => 680,
+        };
+    }
+
+    private void OnToggleFocusModeClick(object sender, RoutedEventArgs e) => ToggleFocusMode();
+
+    private void OnFocusModeShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        ToggleFocusMode();
+    }
+
+    private void ToggleFocusMode()
+    {
+        _focusMode = !_focusMode;
+        NavView.IsPaneVisible = !_focusMode;
+        FocusModeButton.Content = _focusMode ? "Exit Focus" : "Focus";
+    }
+
+    private void RenderReader()
+    {
+        var palette = ActivePalette();
+        var accentBrush = BrushFromHex(palette.ReaderAccent);
+        var mutedBrush = BrushFromHex(palette.Muted);
+        var inkBrush = BrushFromHex(palette.Ink);
+
+        PlayPauseButton.Content = _readerState.IsPlaying ? "Pause" : "Play";
+        RateBadgeText.Text = $"{_readerState.RateWpm} WPM";
+
+        if (_readerState.Mode == ReaderMode.ReadAloud)
+        {
+            ReaderNoticeText.Text = _readerState.IsPlaying
+                ? "Read Aloud (synthesized, offline)"
+                : "Read Aloud paused (synthesized voice, offline)";
+        }
+        else if (_readerState.IsSkimming)
+        {
+            ReaderNoticeText.Text = "Skimming pace (>350 WPM): comprehension drops at high speeds.";
+        }
+        else
+        {
+            ReaderNoticeText.Text = string.Empty;
+        }
+
+        var chunk = _readerState.Chunk;
+        if (chunk is null)
+        {
+            ProseScrollViewer.Visibility = Visibility.Visible;
+            RsvpStage.Visibility = Visibility.Collapsed;
+            ProseTextBlock.Blocks.Clear();
+            NextChunkButton.IsEnabled = false;
+            return;
+        }
+
+        NextChunkButton.IsEnabled = !string.IsNullOrWhiteSpace(chunk.Continuation);
+        var tok = _readerState.CurrentToken;
+        ReaderFooterText.Text =
+            $"{chunk.UnitLabel}  |  token {_readerState.TokenIndex + 1}/{Math.Max(1, chunk.Tokens.Count)}" +
+            (tok is not null ? $"  |  unit {tok.Unit + 1}, offset {tok.Offset}" : string.Empty);
+
+        if (_readerState.Mode == ReaderMode.SpeedRsvp)
+        {
+            ProseScrollViewer.Visibility = Visibility.Collapsed;
+            RsvpStage.Visibility = Visibility.Visible;
+            RenderRsvpStage(tok, accentBrush, inkBrush, mutedBrush);
+            return;
+        }
+
+        ProseScrollViewer.Visibility = Visibility.Visible;
+        RsvpStage.Visibility = Visibility.Collapsed;
+        RenderProseSurface(chunk, accentBrush, inkBrush, mutedBrush);
+    }
+
+    private void RenderRsvpStage(ReaderToken? tok, SolidColorBrush accentBrush, SolidColorBrush inkBrush, SolidColorBrush mutedBrush)
+    {
+        RsvpGuideTop.Foreground = mutedBrush;
+        RsvpGuideBottom.Foreground = mutedBrush;
+        RsvpBeforeRun.Foreground = inkBrush;
+        RsvpFocusRun.Foreground = accentBrush;
+        RsvpAfterRun.Foreground = inkBrush;
+
+        if (tok is null)
+        {
+            RsvpBeforeRun.Text = string.Empty;
+            RsvpFocusRun.Text = "End of chunk";
+            RsvpAfterRun.Text = string.Empty;
+            RsvpContextHint.Text = "Load next chunk or switch back to Pages.";
+            return;
+        }
+
+        if (tok.Kind == "word" && !string.IsNullOrEmpty(tok.Focus))
+        {
+            RsvpBeforeRun.Text = tok.Before ?? string.Empty;
+            RsvpFocusRun.Text = tok.Focus;
+            RsvpAfterRun.Text = tok.After ?? string.Empty;
+        }
+        else
+        {
+            RsvpBeforeRun.Text = string.Empty;
+            RsvpFocusRun.Text = tok.Text;
+            RsvpAfterRun.Text = string.Empty;
+        }
+
+        RsvpContextHint.Text = _readerState.IsPlaying
+            ? $"{_readerState.RateWpm} WPM  |  Press Pause to hold position"
+            : "Paused  |  Press Play to resume with gentle ramp-up";
+    }
+
+    private void RenderProseSurface(ReaderLoadResult chunk, SolidColorBrush accentBrush, SolidColorBrush inkBrush, SolidColorBrush mutedBrush)
+    {
+        ProseTextBlock.Blocks.Clear();
+        var activeUtterance = _readerState.Mode == ReaderMode.ReadAloud ? _readerState.CurrentUtterance : null;
+        var para = new Paragraph { Margin = new Thickness(0, 0, 0, 14) };
+
+        for (var i = 0; i < chunk.Tokens.Count; i++)
+        {
+            var tok = chunk.Tokens[i];
+            if (tok.Kind == "break")
+            {
+                if (para.Inlines.Count > 0)
+                {
+                    ProseTextBlock.Blocks.Add(para);
+                    para = new Paragraph { Margin = new Thickness(0, 0, 0, 14) };
+                }
+                continue;
+            }
+
+            if (para.Inlines.Count > 0 && !tok.Join)
+            {
+                para.Inlines.Add(new Run { Text = " ", Foreground = inkBrush });
+            }
+
+            var isGuidedActive = _readerState.Mode == ReaderMode.GuidedHighlight && i == _readerState.TokenIndex;
+            var isAloudActive = activeUtterance is not null && i >= activeUtterance.StartIndex && i < activeUtterance.EndIndex;
+
+            var run = new Run { Text = tok.Text };
+            if (tok.Kind == "heading")
+            {
+                run.FontWeight = FontWeights.SemiBold;
+                run.Foreground = isGuidedActive || isAloudActive ? accentBrush : inkBrush;
+            }
+            else if (tok.Kind == "gap")
+            {
+                run.FontStyle = global::Windows.UI.Text.FontStyle.Italic;
+                run.Foreground = isGuidedActive || isAloudActive ? accentBrush : mutedBrush;
+            }
+            else if (isGuidedActive || isAloudActive)
+            {
+                run.FontWeight = FontWeights.SemiBold;
+                run.Foreground = accentBrush;
+            }
+            else
+            {
+                run.Foreground = inkBrush;
+            }
+            para.Inlines.Add(run);
+        }
+
+        if (para.Inlines.Count > 0)
+        {
+            ProseTextBlock.Blocks.Add(para);
+        }
+    }
+
+    private async void OnPickImportFileClick(object sender, RoutedEventArgs e)
+    {
+        var picker = new FileOpenPicker();
+        picker.FileTypeFilter.Add(".epub");
+        picker.FileTypeFilter.Add(".pdf");
+        picker.FileTypeFilter.Add(".cbz");
+        picker.FileTypeFilter.Add(".mp3");
+        picker.FileTypeFilter.Add(".m4b");
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        var file = await picker.PickSingleFileAsync();
+        if (file is not null)
+        {
+            ImportSourceBox.Text = file.Path;
+            _pendingImportPlan = null;
+            _pendingImportSource = null;
+            ApplyImportButton.IsEnabled = false;
+        }
+    }
+
+    private async void OnPreviewImportClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            ShowBanner("Open an initialized library on Home first.", InfoBarSeverity.Warning);
+            return;
+        }
+        var source = ImportSourceBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<ImportResult>("library.import", new
+            {
+                library = _libraryPath,
+                source,
+                apply = false,
+            });
+            _pendingImportPlan = res.Plan;
+            _pendingImportSource = source;
+            ApplyImportButton.IsEnabled = !string.IsNullOrWhiteSpace(res.Plan) && !res.AlreadyHeld;
+            ImportPreviewText.Text =
+                $"Status: {res.Status ?? "unknown"}  |  Format: {res.Format ?? "unknown"}  |  Antivirus: {res.Antivirus ?? "not_run"}\n" +
+                $"Plan digest: {res.Plan ?? "none"}\n" +
+                (res.AlreadyHeld ? "Already held in this library." : "Review plan and press Apply Plan to import (original file is preserved).");
+        }
+        catch (Exception ex)
+        {
+            ImportPreviewText.Text = $"Preview failed: {ex.Message}";
+            ApplyImportButton.IsEnabled = false;
+        }
+    }
+
+    private async void OnApplyImportClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath) || string.IsNullOrWhiteSpace(_pendingImportSource) || string.IsNullOrWhiteSpace(_pendingImportPlan))
+        {
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<ImportResult>("library.import", new
+            {
+                library = _libraryPath,
+                source = _pendingImportSource,
+                apply = true,
+                plan = _pendingImportPlan,
+            });
+            ApplyImportButton.IsEnabled = false;
+            _pendingImportPlan = null;
+            ImportPreviewText.Text = $"Imported asset {res.AssetId} ({res.Status}). Original source preserved.";
+            ShowBanner("Import applied cleanly.", InfoBarSeverity.Success);
+            await LoadHoldingsAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnNetworkToggled(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null)
+        {
+            return;
+        }
+        await InitializeCoreAsync(allowNetwork: NetworkToggle.IsOn);
+    }
+
+    private async void OnDiscoverSearchClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null)
+        {
+            return;
+        }
+        var query = DiscoverQueryBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return;
+        }
+        var source = (DiscoverSourcePicker.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "openlibrary";
+        try
+        {
+            var page = await _rpc.CallAsync<DiscoveryPage>("discovery.search", new
+            {
+                source,
+                query,
+                limit = 20,
+            });
+            DiscoverResultsList.ItemsSource = page.Results;
+        }
+        catch (RpcException ex) when (ex.Code == -32003)
+        {
+            ShowBanner("Network is disabled. Turn on Allow Network above to query online catalogs.", InfoBarSeverity.Informational);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnRunLibraryCheckClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<LibraryCheckResult>("library.check", new { library = _libraryPath });
+            LibraryCheckOutput.Text =
+                $"Healthy: {res.Healthy}  |  Holdings: {res.Holdings}  |  Verified: {res.Verified}  |  Unverified: {res.Unverified}  |  Cleanups: {res.Cleanups}";
+        }
+        catch (Exception ex)
+        {
+            LibraryCheckOutput.Text = $"Check failed: {ex.Message}";
+        }
+    }
+
+    private async void OnRefreshJobsClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        {
+            return;
+        }
+        try
+        {
+            var snap = await _rpc.CallAsync<JobSnapshotResult>("jobs.snapshot", new { library = _libraryPath, limit = 50 });
+            JobsList.ItemsSource = snap.Jobs;
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private void OnCycleThemeClick(object sender, RoutedEventArgs e) => CycleTheme();
+
+    private void OnThemeShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        CycleTheme();
+    }
+
+    private void CycleTheme()
+    {
+        _themeMode = ThemePaletteResolver.NextMode(_themeMode);
+        ApplyTheme();
+        RenderReader();
+    }
+
+    private void OnSystemColorValuesChanged(UISettings sender, object args)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_themeMode == "system")
+            {
+                ApplyTheme();
+                RenderReader();
+            }
+        });
+    }
+
+    private bool SystemPrefersDark()
+    {
+        var bg = _uiSettings.GetColorValue(UIColorType.Background);
+        return (bg.R + bg.G + bg.B) < 384;
+    }
+
+    private ThemePalette ActivePalette() => ThemePaletteResolver.Resolve(_themeSpec, _themeMode, SystemPrefersDark());
+
+    private void ApplyTheme()
+    {
+        var palette = ActivePalette();
+        RootGrid.RequestedTheme = _themeMode switch
+        {
+            "light" => ElementTheme.Light,
+            "dark" => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+
+        var surface = BrushFromHex(palette.Surface);
+        var surfaceAlt = BrushFromHex(palette.SurfaceAlt);
+        var border = BrushFromHex(palette.Border);
+
+        RootGrid.Background = surface;
+        foreach (var card in new[]
+        {
+            LibraryCard, DoctorCard, BookmarksCard, HoldingsCard, PassagesCard, DetailCard,
+            ReaderToolbarCard, RsvpCard, LocalIntakeCard, NetworkDiscoverCard, CheckCard, JobsCard,
+        })
+        {
+            if (card is not null)
+            {
+                card.Background = surfaceAlt;
+                card.BorderBrush = border;
+            }
+        }
+
+        if (SpeechBadge is not null)
+        {
+            SpeechBadge.BorderBrush = border;
+        }
+        ThemeButtonText.Text = $"Theme: {char.ToUpperInvariant(_themeMode[0])}{_themeMode[1..]}";
+        UpdateNetworkBadge();
+    }
+
+    private void UpdateNetworkBadge()
+    {
+        var palette = ActivePalette();
+        OfflineBadgeText.Text = _networkAllowed ? "Network: Enabled (Explicit)" : "Network: Offline";
+        OfflineBadge.BorderBrush = BrushFromHex(_networkAllowed ? palette.Network : palette.Border);
+    }
+
+    private static SolidColorBrush BrushFromHex(string hex)
+    {
+        var c = ThemePaletteResolver.ParseHex(hex);
+        return new SolidColorBrush(Color.FromArgb(255, c.R, c.G, c.B));
+    }
+
+    private void ShowBanner(string message, InfoBarSeverity severity)
+    {
+        StatusBanner.Message = message;
+        StatusBanner.Severity = severity;
+        StatusBanner.IsOpen = true;
+    }
+
+    private async void OnWindowClosed(object sender, WindowEventArgs args)
+    {
+        StopPlayback();
+        _speechEngine.WordBoundaryReached -= OnSpeechWordBoundary;
+        _uiSettings.ColorValuesChanged -= OnSystemColorValuesChanged;
+        _speechEngine.Dispose();
+        if (_rpc is not null)
+        {
+            await _rpc.DisposeAsync();
+            _rpc = null;
+        }
+    }
+}

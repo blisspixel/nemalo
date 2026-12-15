@@ -1,0 +1,47 @@
+# Nemalo for Windows (WinUI 3)
+
+Native Windows desktop shell for Nemalo built on .NET 10 LTS and WinUI 3
+(Windows App SDK, unpackaged). Zero web views, zero browser wrappers, and zero
+Python dependencies.
+
+## Architecture
+
+- `Nemalo.Core`: pure .NET 10 library containing the newline-delimited local
+  stdio JSON-RPC 2.0 client (`nemalo rpc --transport stdio`), typed protocol
+  models, WCAG-verified selective-color Light / Dark / System theme resolver,
+  and paused reader pacing state machine.
+- `Nemalo.Windows`: unpackaged WinUI 3 desktop UI with native DirectWrite
+  typography, `UISettings` OS appearance tracking, native `FolderPicker` and
+  `FileOpenPicker` dialogs, cover art display, offline passage search, Pages /
+  Guided Highlight / ORP RSVP reading modes, and offline WinRT
+  `SpeechSynthesizer` Read Aloud with live `SpeechCue` word-boundary updates.
+- `Nemalo.Core.Tests`: xUnit v3 unit tests and live `nemalo.exe rpc` stdio
+  round-trip integration tests (activated when `NEMALO_TEST_BINARY` points to a
+  compiled `nemalo.exe`).
+
+## Build and test
+
+Build the cgo-free Go core first from the repository root:
+
+```powershell
+$env:CGO_ENABLED = '0'
+go build -trimpath -o bin/nemalo.exe ./cmd/nemalo
+```
+
+Run unit and live stdio JSON-RPC integration tests:
+
+```powershell
+$env:NEMALO_TEST_BINARY = (Resolve-Path 'bin/nemalo.exe').Path
+Set-Location apps/windows
+dotnet test --project Nemalo.Core.Tests/Nemalo.Core.Tests.csproj -c Release
+```
+
+Build the unpackaged WinUI 3 desktop app (x64 or ARM64):
+
+```powershell
+Set-Location apps/windows
+dotnet build Nemalo.Windows/Nemalo.Windows.csproj -c Release -p:Platform=x64
+```
+
+Place `nemalo.exe` alongside `Nemalo.Windows.exe` or set `NEMALO_CORE_BIN` to
+its path before launching.

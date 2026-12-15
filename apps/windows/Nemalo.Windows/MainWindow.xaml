@@ -1,0 +1,580 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Nemalo.Windows.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Nemalo">
+
+    <Grid x:Name="RootGrid">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="OnThemeShortcut" />
+            <KeyboardAccelerator Key="B" Modifiers="Control" Invoked="OnBookmarkShortcut" />
+            <KeyboardAccelerator Key="F11" Invoked="OnFocusModeShortcut" />
+        </Grid.KeyboardAccelerators>
+
+        <NavigationView
+            x:Name="NavView"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="False"
+            PaneDisplayMode="Left"
+            OpenPaneLength="220"
+            SelectionChanged="OnNavSelectionChanged">
+
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="Home" Tag="home" AutomationProperties.Name="Home">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Home" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Library" Tag="library" AutomationProperties.Name="Library">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Library" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Reader" Tag="reader" AutomationProperties.Name="Reader">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Read" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Discover &amp; Intake" Tag="discover" AutomationProperties.Name="Discover and Intake">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Find" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Jobs &amp; Health" Tag="health" AutomationProperties.Name="Jobs and Health">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Repair" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <NavigationView.PaneFooter>
+                <StackPanel Padding="12,8" Spacing="8">
+                    <Button
+                        x:Name="ThemeButton"
+                        HorizontalAlignment="Stretch"
+                        Click="OnCycleThemeClick"
+                        AutomationProperties.Name="Cycle color theme">
+                        <TextBlock x:Name="ThemeButtonText" Text="Theme: System" />
+                    </Button>
+                    <TextBlock
+                        x:Name="CoreStatusText"
+                        FontSize="12"
+                        TextWrapping="Wrap"
+                        Text="Starting Nemalo core..." />
+                </StackPanel>
+            </NavigationView.PaneFooter>
+
+            <Grid Padding="24,20">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <InfoBar
+                    x:Name="StatusBanner"
+                    Grid.Row="0"
+                    Margin="0,0,0,12"
+                    IsOpen="False"
+                    IsClosable="True" />
+
+                <!-- HOME VIEW -->
+                <ScrollViewer x:Name="HomePanel" Grid.Row="1" Visibility="Visible">
+                    <StackPanel Spacing="18" MaxWidth="920" HorizontalAlignment="Left">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Nemalo" FontSize="28" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Name="HomeSubtitle"
+                                FontSize="14"
+                                Text="Local-first library and calm distraction-free reader. Offline by default." />
+                        </StackPanel>
+
+                        <Border x:Name="LibraryCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Active Library" FontSize="16" FontWeight="SemiBold" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="LibraryPathBox"
+                                        Grid.Column="0"
+                                        PlaceholderText="Choose or enter a local library folder..."
+                                        AutomationProperties.Name="Library directory path" />
+                                    <Button
+                                        Grid.Column="1"
+                                        Content="Browse..."
+                                        Click="OnBrowseLibraryClick"
+                                        AutomationProperties.Name="Browse for library folder" />
+                                    <Button
+                                        Grid.Column="2"
+                                        Content="Open / Initialize"
+                                        Click="OnOpenLibraryClick"
+                                        AutomationProperties.Name="Open or initialize library" />
+                                </Grid>
+                                <TextBlock x:Name="LibraryStateSummary" FontSize="13" Text="No library selected yet." />
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="DoctorCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Environment &amp; Protection" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock x:Name="DoctorSummaryText" FontSize="13" TextWrapping="Wrap" Text="Checking local capabilities..." />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border x:Name="OfflineBadge" CornerRadius="4" BorderThickness="1" Padding="10,4">
+                                        <TextBlock x:Name="OfflineBadgeText" FontSize="12" Text="Network: Offline" />
+                                    </Border>
+                                    <Border x:Name="SpeechBadge" CornerRadius="4" BorderThickness="1" Padding="10,4">
+                                        <TextBlock x:Name="SpeechBadgeText" FontSize="12" Text="Read Aloud: Checking..." />
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="BookmarksCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Explicit Bookmarks" FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock
+                                            FontSize="12"
+                                            Text="Only positions you explicitly save appear here. No reading history is tracked automatically." />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="1"
+                                        x:Name="EnableBookmarksButton"
+                                        Content="Enable Bookmarks"
+                                        Click="OnEnableBookmarksClick"
+                                        AutomationProperties.Name="Enable explicit bookmarks for library" />
+                                </Grid>
+                                <ListView
+                                    x:Name="BookmarksList"
+                                    MaxHeight="240"
+                                    SelectionMode="Single"
+                                    ItemClick="OnBookmarkClick"
+                                    IsItemClickEnabled="True"
+                                    AutomationProperties.Name="Saved bookmarks">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Padding="4,6">
+                                                <TextBlock Text="{Binding DisplaySummary}" FontSize="13" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- LIBRARY VIEW -->
+                <Grid x:Name="LibraryPanel" Grid.Row="1" Visibility="Collapsed" ColumnSpacing="18" RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Spacing="10">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="LibraryQueryBox"
+                                Grid.Column="0"
+                                PlaceholderText="Filter holdings by title or search exact passages offline..."
+                                AutomationProperties.Name="Library filter and passage search" />
+                            <ComboBox
+                                x:Name="FormatFilterBox"
+                                Grid.Column="1"
+                                SelectedIndex="0"
+                                AutomationProperties.Name="Format filter">
+                                <ComboBoxItem Content="all" />
+                                <ComboBoxItem Content="epub" />
+                                <ComboBoxItem Content="pdf" />
+                                <ComboBoxItem Content="cbz" />
+                                <ComboBoxItem Content="mp3" />
+                                <ComboBoxItem Content="m4b" />
+                            </ComboBox>
+                            <Button
+                                Grid.Column="2"
+                                Content="Filter Library"
+                                Click="OnFilterLibraryClick" />
+                            <Button
+                                Grid.Column="3"
+                                Content="Search Passages"
+                                Click="OnSearchPassagesClick" />
+                        </Grid>
+                    </StackPanel>
+
+                    <Grid Grid.Row="1" Grid.Column="0" RowSpacing="12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Border x:Name="HoldingsCard" Grid.Row="0" CornerRadius="8" BorderThickness="1" Padding="10">
+                            <ListView
+                                x:Name="HoldingsList"
+                                SelectionMode="Single"
+                                SelectionChanged="OnHoldingSelectionChanged"
+                                AutomationProperties.Name="Library holdings">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Padding="4,8" Spacing="2">
+                                            <TextBlock Text="{Binding DisplayTitle}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding DisplayMeta}" FontSize="12" Opacity="0.75" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </Border>
+
+                        <Border x:Name="PassagesCard" Grid.Row="1" CornerRadius="8" BorderThickness="1" Padding="10" Visibility="Collapsed">
+                            <StackPanel Spacing="6">
+                                <TextBlock x:Name="PassagesHeader" Text="Passage Matches" FontSize="14" FontWeight="SemiBold" />
+                                <ListView
+                                    x:Name="PassagesList"
+                                    MaxHeight="180"
+                                    IsItemClickEnabled="True"
+                                    ItemClick="OnPassageHitClick"
+                                    AutomationProperties.Name="Passage search hits">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Padding="4,6" Spacing="2">
+                                                <TextBlock Text="{Binding DisplayHeader}" FontSize="13" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Excerpt}" FontSize="12" TextWrapping="Wrap" Opacity="0.85" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Border x:Name="DetailCard" Grid.Row="1" Grid.Column="1" CornerRadius="8" BorderThickness="1" Padding="16">
+                        <ScrollViewer>
+                            <StackPanel Spacing="12">
+                                <Image
+                                    x:Name="CoverImage"
+                                    MaxHeight="240"
+                                    Stretch="Uniform"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.Name="Book cover artwork" />
+                                <TextBlock x:Name="DetailTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Text="Select a holding" />
+                                <TextBlock x:Name="DetailMeta" FontSize="13" TextWrapping="Wrap" />
+                                <TextBlock x:Name="DetailId" FontSize="12" IsTextSelectionEnabled="True" TextWrapping="Wrap" Opacity="0.7" />
+
+                                <StackPanel Spacing="8" Margin="0,8,0,0">
+                                    <Button
+                                        x:Name="ReadHoldingButton"
+                                        HorizontalAlignment="Stretch"
+                                        Content="Open in Reader"
+                                        IsEnabled="False"
+                                        Click="OnReadSelectedHoldingClick" />
+                                    <Button
+                                        x:Name="OpenExternalButton"
+                                        HorizontalAlignment="Stretch"
+                                        Content="Open Verified Copy Externally"
+                                        IsEnabled="False"
+                                        Click="OnOpenExternalClick" />
+                                    <Button
+                                        x:Name="CopyCitationButton"
+                                        HorizontalAlignment="Stretch"
+                                        Content="Copy CSL Citation JSON"
+                                        IsEnabled="False"
+                                        Click="OnCopyCitationClick" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+
+                <!-- READER VIEW -->
+                <Grid x:Name="ReaderPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Calm compact reader toolbar -->
+                    <Border x:Name="ReaderToolbarCard" Grid.Row="0" CornerRadius="8" BorderThickness="1" Padding="12,10">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox
+                                    x:Name="UnitPicker"
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Stretch"
+                                    SelectionChanged="OnUnitSelectionChanged"
+                                    AutomationProperties.Name="Chapter or unit picker" />
+                                <ComboBox
+                                    x:Name="ReaderModePicker"
+                                    Grid.Column="1"
+                                    SelectedIndex="0"
+                                    SelectionChanged="OnReaderModeChanged"
+                                    AutomationProperties.Name="Reading mode">
+                                    <ComboBoxItem Content="Pages" />
+                                    <ComboBoxItem Content="Guided Highlight" />
+                                    <ComboBoxItem Content="Speed RSVP" />
+                                    <ComboBoxItem Content="Read Aloud" />
+                                </ComboBox>
+                                <Button
+                                    x:Name="SaveBookmarkButton"
+                                    Grid.Column="2"
+                                    Content="Bookmark"
+                                    Click="OnSaveBookmarkClick"
+                                    AutomationProperties.Name="Save explicit bookmark at current position" />
+                                <Button
+                                    x:Name="ReaderCitationButton"
+                                    Grid.Column="3"
+                                    Content="Cite"
+                                    Click="OnCopyCitationClick"
+                                    AutomationProperties.Name="Copy citation" />
+                                <Button
+                                    x:Name="FocusModeButton"
+                                    Grid.Column="4"
+                                    Content="Focus"
+                                    Click="OnToggleFocusModeClick"
+                                    AutomationProperties.Name="Toggle distraction-free focus mode" />
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="PlayPauseButton" Content="Play" Click="OnPlayPauseClick" AutomationProperties.Name="Play or pause reading" />
+                                <Button Content="Prev Sentence" Click="OnPrevSentenceClick" />
+                                <Button Content="Next Sentence" Click="OnNextSentenceClick" />
+                                <Button Content="-25" Click="OnRateCoarseDownClick" AutomationProperties.Name="Decrease speed by 25 WPM" />
+                                <Button Content="-10" Click="OnRateFineDownClick" AutomationProperties.Name="Decrease speed by 10 WPM" />
+                                <TextBlock x:Name="RateBadgeText" VerticalAlignment="Center" FontWeight="SemiBold" Text="250 WPM" Margin="4,0" />
+                                <Button Content="+10" Click="OnRateFineUpClick" AutomationProperties.Name="Increase speed by 10 WPM" />
+                                <Button Content="+25" Click="OnRateCoarseUpClick" AutomationProperties.Name="Increase speed by 25 WPM" />
+                                <Button Content="A-" Click="OnFontSmallerClick" AutomationProperties.Name="Smaller text" />
+                                <Button Content="A+" Click="OnFontLargerClick" AutomationProperties.Name="Larger text" />
+                                <ComboBox x:Name="MeasurePicker" SelectedIndex="1" SelectionChanged="OnMeasureChanged" AutomationProperties.Name="Line measure width">
+                                    <ComboBoxItem Content="Narrow (560)" />
+                                    <ComboBoxItem Content="Standard (680)" />
+                                    <ComboBoxItem Content="Wide (820)" />
+                                </ComboBox>
+                                <TextBlock x:Name="ReaderNoticeText" VerticalAlignment="Center" FontSize="12" Margin="6,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Pages / Guided Highlight / Read Aloud Surface -->
+                    <ScrollViewer
+                        x:Name="ProseScrollViewer"
+                        Grid.Row="1"
+                        HorizontalScrollMode="Disabled"
+                        VerticalScrollBarVisibility="Auto">
+                        <Border
+                            x:Name="ProseColumn"
+                            MaxWidth="680"
+                            HorizontalAlignment="Center"
+                            Padding="28,24">
+                            <RichTextBlock
+                                x:Name="ProseTextBlock"
+                                FontFamily="Georgia"
+                                FontSize="20"
+                                LineHeight="34"
+                                IsTextSelectionEnabled="True"
+                                TextWrapping="Wrap"
+                                AutomationProperties.Name="Book text surface" />
+                        </Border>
+                    </ScrollViewer>
+
+                    <!-- Speed RSVP Focal Surface -->
+                    <Grid x:Name="RsvpStage" Grid.Row="1" Visibility="Collapsed">
+                        <Border
+                            x:Name="RsvpCard"
+                            MaxWidth="680"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center"
+                            CornerRadius="12"
+                            BorderThickness="1"
+                            Padding="48,40">
+                            <StackPanel Spacing="18" HorizontalAlignment="Center">
+                                <TextBlock
+                                    x:Name="RsvpGuideTop"
+                                    HorizontalAlignment="Center"
+                                    FontSize="12"
+                                    Text="|" />
+                                <TextBlock
+                                    x:Name="RsvpWordBlock"
+                                    HorizontalAlignment="Center"
+                                    FontFamily="Georgia"
+                                    FontSize="44"
+                                    FontWeight="Normal"
+                                    AutomationProperties.Name="Current RSVP word">
+                                    <Run x:Name="RsvpBeforeRun" Text="" />
+                                    <Run x:Name="RsvpFocusRun" Text="Paused" FontWeight="Bold" />
+                                    <Run x:Name="RsvpAfterRun" Text="" />
+                                </TextBlock>
+                                <TextBlock
+                                    x:Name="RsvpGuideBottom"
+                                    HorizontalAlignment="Center"
+                                    FontSize="12"
+                                    Text="|" />
+                                <TextBlock
+                                    x:Name="RsvpContextHint"
+                                    HorizontalAlignment="Center"
+                                    FontSize="13"
+                                    Text="Press Play to begin with a gentle 4-word ramp-up." />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Reader Footer -->
+                    <Grid Grid.Row="2" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ReaderFooterText" Grid.Column="0" VerticalAlignment="Center" FontSize="12" Text="Open a holding from Library to start reading." />
+                        <Button
+                            x:Name="NextChunkButton"
+                            Grid.Column="1"
+                            Content="Load Next Chunk"
+                            IsEnabled="False"
+                            Click="OnNextChunkClick" />
+                    </Grid>
+                </Grid>
+
+                <!-- DISCOVER & INTAKE VIEW -->
+                <ScrollViewer x:Name="DiscoverPanel" Grid.Row="1" Visibility="Collapsed">
+                    <StackPanel Spacing="18" MaxWidth="920" HorizontalAlignment="Left">
+                        <Border x:Name="LocalIntakeCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Local File Intake (Offline, Preview First)" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock FontSize="13" Text="Nemalo preserves your original source files and requires an explicit plan preview before importing." />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="ImportSourceBox"
+                                        Grid.Column="0"
+                                        PlaceholderText="Select a local EPUB, PDF, CBZ, MP3, or M4B file..."
+                                        AutomationProperties.Name="Local file path to import" />
+                                    <Button Grid.Column="1" Content="Pick File..." Click="OnPickImportFileClick" />
+                                    <Button Grid.Column="2" Content="Preview Plan" Click="OnPreviewImportClick" />
+                                    <Button
+                                        x:Name="ApplyImportButton"
+                                        Grid.Column="3"
+                                        Content="Apply Plan"
+                                        IsEnabled="False"
+                                        Click="OnApplyImportClick" />
+                                </Grid>
+                                <TextBlock x:Name="ImportPreviewText" FontSize="13" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="NetworkDiscoverCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Catalog Discovery" FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock FontSize="12" Text="Network providers stay disabled until you explicitly switch Allow Network on." />
+                                    </StackPanel>
+                                    <ToggleSwitch
+                                        x:Name="NetworkToggle"
+                                        Grid.Column="1"
+                                        Header="Allow Network"
+                                        IsOn="False"
+                                        Toggled="OnNetworkToggled"
+                                        AutomationProperties.Name="Allow network discovery" />
+                                </Grid>
+
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="DiscoverSourcePicker" Grid.Column="0" SelectedIndex="0" AutomationProperties.Name="Discovery source">
+                                        <ComboBoxItem Content="openlibrary" />
+                                        <ComboBoxItem Content="openalex" />
+                                        <ComboBoxItem Content="gutenberg" />
+                                    </ComboBox>
+                                    <TextBox
+                                        x:Name="DiscoverQueryBox"
+                                        Grid.Column="1"
+                                        PlaceholderText="Search title, author, or topic..."
+                                        AutomationProperties.Name="Discovery query" />
+                                    <Button Grid.Column="2" Content="Search" Click="OnDiscoverSearchClick" />
+                                </Grid>
+
+                                <ListView x:Name="DiscoverResultsList" MaxHeight="340" AutomationProperties.Name="Discovery search results">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Padding="4,8" Spacing="2">
+                                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding DisplaySubtitle}" FontSize="12" Opacity="0.75" />
+                                                <TextBlock Text="{Binding Id}" FontSize="11" Opacity="0.65" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- JOBS & HEALTH VIEW -->
+                <ScrollViewer x:Name="HealthPanel" Grid.Row="1" Visibility="Collapsed">
+                    <StackPanel Spacing="18" MaxWidth="920" HorizontalAlignment="Left">
+                        <Border x:Name="CheckCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Button Content="Verify Library Integrity" Click="OnRunLibraryCheckClick" />
+                                    <Button Content="Refresh Jobs Snapshot" Click="OnRefreshJobsClick" />
+                                </StackPanel>
+                                <TextBlock x:Name="LibraryCheckOutput" FontSize="13" TextWrapping="Wrap" Text="Run an integrity check to verify recorded holdings and cleanups." />
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="JobsCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Recorded Jobs" FontSize="16" FontWeight="SemiBold" />
+                                <ListView x:Name="JobsList" MaxHeight="260" AutomationProperties.Name="Recorded library jobs">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Padding="4,6">
+                                                <TextBlock Text="{Binding DisplaySummary}" FontSize="13" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </NavigationView>
+    </Grid>
+</Window>

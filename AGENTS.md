@@ -11,9 +11,11 @@ cross-build.
 
 ## Layout and seams
 
-- Go only for application code, tests, and first-party tooling; no Python
+- Go only for core application code, tests, and first-party tooling; no Python
   source, runtime, build, or test dependency belongs here. The only non-Go
-  exception is `scripts/install.sh` and `scripts/install.ps1` (decision 0013).
+  exceptions are `scripts/install.sh` and `scripts/install.ps1` (decision 0013)
+  and thin native non-web-wrapper desktop UI shells under `apps/` calling the
+  local `nemalo rpc` stdio bridge (decision 0125).
 - Application services live in `internal/app`; CLI, JSON, TUI (`internal/tui`),
   and MCP (`internal/mcpserver`) call those services and share
   `internal/present`. Adapters (`internal/discovery`, `internal/inventory`,

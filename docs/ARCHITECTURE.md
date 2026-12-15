@@ -27,9 +27,11 @@ The apt/git analogy does not require implementing those tools inside Nemalo.
 
 Existing readers and audiobook servers can use the collection. A browser UI,
 playback server, cloud account, LLM, database server, and background daemon are
-unnecessary for the first release. CLI and TUI are first-class interfaces now;
-web/desktop interfaces are outside the current scope. Structured access and MCP
-must use the same application services.
+unnecessary. CLI, TUI, JSON, and scoped MCP call `internal/app` directly; thin
+native desktop UI shells under `apps/` (WinUI 3 on Windows, SwiftUI/AppKit on
+macOS, GTK4/libadwaita on Linux, zero web wrappers) call the same Go core over
+the local stdio JSON-RPC bridge (`nemalo rpc --transport stdio`; decisions 0124
+and 0125).
 
 Keep the core usable offline. Local metadata stays local unless the user invokes
 a provider lookup or another explicit network operation. Discovery queries expose

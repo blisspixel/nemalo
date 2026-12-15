@@ -1,0 +1,301 @@
+using System.Text.Json.Serialization;
+
+namespace Nemalo.Core;
+
+public sealed record ReleaseIdentity(
+    [property: JsonPropertyName("version")] string Version,
+    [property: JsonPropertyName("commit")] string? Commit,
+    [property: JsonPropertyName("go")] string? Go,
+    [property: JsonPropertyName("platform")] string? Platform,
+    [property: JsonPropertyName("release_url")] string? ReleaseUrl);
+
+public sealed record HelloResult(
+    [property: JsonPropertyName("protocol")] string Protocol,
+    [property: JsonPropertyName("protocol_version")] int ProtocolVersion,
+    [property: JsonPropertyName("release")] ReleaseIdentity Release,
+    [property: JsonPropertyName("platform")] string Platform,
+    [property: JsonPropertyName("network_enabled")] bool NetworkEnabled,
+    [property: JsonPropertyName("configured_library")] string? ConfiguredLibrary,
+    [property: JsonPropertyName("configured_theme")] string ConfiguredTheme,
+    [property: JsonPropertyName("methods")] IReadOnlyList<string> Methods);
+
+public sealed record ThemePalette(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("surface")] string Surface,
+    [property: JsonPropertyName("surface_alt")] string SurfaceAlt,
+    [property: JsonPropertyName("border")] string Border,
+    [property: JsonPropertyName("border_focus")] string BorderFocus,
+    [property: JsonPropertyName("ink")] string Ink,
+    [property: JsonPropertyName("muted")] string Muted,
+    [property: JsonPropertyName("accent")] string Accent,
+    [property: JsonPropertyName("success")] string Success,
+    [property: JsonPropertyName("warning")] string Warning,
+    [property: JsonPropertyName("danger")] string Danger,
+    [property: JsonPropertyName("network")] string Network,
+    [property: JsonPropertyName("reader_accent")] string ReaderAccent,
+    [property: JsonPropertyName("highlight_bg")] string HighlightBg);
+
+public sealed record ThemeSpec(
+    [property: JsonPropertyName("default_mode")] string DefaultMode,
+    [property: JsonPropertyName("light")] ThemePalette Light,
+    [property: JsonPropertyName("dark")] ThemePalette Dark);
+
+public sealed record ThemeResult(
+    [property: JsonPropertyName("configured_mode")] string ConfiguredMode,
+    [property: JsonPropertyName("spec")] ThemeSpec Spec);
+
+public sealed record Capability(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("available")] bool Available,
+    [property: JsonPropertyName("recommended")] bool Recommended,
+    [property: JsonPropertyName("use")] string Use);
+
+public sealed record DoctorReport(
+    [property: JsonPropertyName("platform")] string Platform,
+    [property: JsonPropertyName("go")] string Go,
+    [property: JsonPropertyName("security_status")] string SecurityStatus,
+    [property: JsonPropertyName("scanner_recommendation")] string ScannerRecommendation,
+    [property: JsonPropertyName("scanner_setup")] string? ScannerSetup,
+    [property: JsonPropertyName("capabilities")] IReadOnlyList<Capability> Capabilities);
+
+public sealed record LibraryState(
+    [property: JsonPropertyName("root")] string Root,
+    [property: JsonPropertyName("library_id")] string? LibraryId,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("journal_records")] int JournalRecords,
+    [property: JsonPropertyName("created")] bool Created,
+    [property: JsonPropertyName("resumed")] bool Resumed,
+    [property: JsonPropertyName("durability")] string Durability);
+
+public sealed record ManagedHolding(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("sha256")] string? Sha256,
+    [property: JsonPropertyName("bytes")] long Bytes,
+    [property: JsonPropertyName("format")] string Format,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("reason")] string? Reason,
+    [property: JsonPropertyName("path")] string? Path,
+    [property: JsonPropertyName("titles")] IReadOnlyList<string>? Titles,
+    [property: JsonPropertyName("languages")] IReadOnlyList<string>? Languages)
+{
+    public string DisplayTitle =>
+        Titles is { Count: > 0 } t && !string.IsNullOrWhiteSpace(t[0])
+            ? t[0]
+            : Id.Length > 22 ? Id[..20] + "..." : Id;
+
+    public string DisplayMeta =>
+        $"{Format.ToUpperInvariant()}  |  {Status}  |  {FormatBytes(Bytes)}"
+        + (Languages is { Count: > 0 } l ? $"  |  {string.Join(", ", l)}" : string.Empty);
+
+    public string ShortId => Id.Length > 16 ? Id[..16] : Id;
+
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        >= 1024 * 1024 => $"{bytes / (1024.0 * 1024.0):0.1} MiB",
+        >= 1024 => $"{bytes / 1024.0:0.0} KiB",
+        _ => $"{bytes} B",
+    };
+}
+
+public sealed record ManagedPage(
+    [property: JsonPropertyName("library_id")] string? LibraryId,
+    [property: JsonPropertyName("library")] string? Library,
+    [property: JsonPropertyName("total_holdings")] int TotalHoldings,
+    [property: JsonPropertyName("offset")] int Offset,
+    [property: JsonPropertyName("holdings")] IReadOnlyList<ManagedHolding> Holdings);
+
+public sealed record CoverResult(
+    [property: JsonPropertyName("asset_id")] string AssetId,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("member")] string? Member,
+    [property: JsonPropertyName("media")] string? Media,
+    [property: JsonPropertyName("declaration")] string? Declaration,
+    [property: JsonPropertyName("data_base64")] string? DataBase64);
+
+public sealed record PassageHit(
+    [property: JsonPropertyName("asset_id")] string AssetId,
+    [property: JsonPropertyName("format")] string Format,
+    [property: JsonPropertyName("title")] string? Title,
+    [property: JsonPropertyName("representation")] string Representation,
+    [property: JsonPropertyName("unit")] int Unit,
+    [property: JsonPropertyName("page_label")] string? PageLabel,
+    [property: JsonPropertyName("start")] int Start,
+    [property: JsonPropertyName("end")] int End,
+    [property: JsonPropertyName("excerpt")] string Excerpt,
+    [property: JsonPropertyName("cursor")] string? Cursor)
+{
+    public string DisplayHeader =>
+        $"{(string.IsNullOrWhiteSpace(Title) ? AssetId : Title)} ({Format.ToUpperInvariant()}, unit {Unit + 1})";
+}
+
+public sealed record PassageResult(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("complete")] bool Complete,
+    [property: JsonPropertyName("query")] string Query,
+    [property: JsonPropertyName("hits")] IReadOnlyList<PassageHit> Hits,
+    [property: JsonPropertyName("searched")] int Searched,
+    [property: JsonPropertyName("deferred")] int Deferred,
+    [property: JsonPropertyName("continuation")] string? Continuation);
+
+public sealed record ContentUnit(
+    [property: JsonPropertyName("index")] int Index,
+    [property: JsonPropertyName("kind")] string? Kind,
+    [property: JsonPropertyName("member")] string? Member,
+    [property: JsonPropertyName("text_bytes")] int TextBytes,
+    [property: JsonPropertyName("page_label")] string? PageLabel)
+{
+    public string DisplayLabel =>
+        !string.IsNullOrWhiteSpace(PageLabel)
+            ? $"Page {PageLabel}"
+            : !string.IsNullOrWhiteSpace(Member)
+                ? $"{Index + 1}. {Member}"
+                : $"Section {Index + 1}";
+}
+
+public sealed record ReaderToken(
+    [property: JsonPropertyName("index")] int Index,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("before")] string? Before,
+    [property: JsonPropertyName("focus")] string? Focus,
+    [property: JsonPropertyName("after")] string? After,
+    [property: JsonPropertyName("unit")] int Unit,
+    [property: JsonPropertyName("offset")] int Offset,
+    [property: JsonPropertyName("pause")] string? Pause,
+    [property: JsonPropertyName("dwell_ms")] long DwellMs,
+    [property: JsonPropertyName("join")] bool Join,
+    [property: JsonPropertyName("soft")] bool Soft);
+
+public sealed record ReaderUtterance(
+    [property: JsonPropertyName("start_index")] int StartIndex,
+    [property: JsonPropertyName("end_index")] int EndIndex,
+    [property: JsonPropertyName("start_unit")] int StartUnit,
+    [property: JsonPropertyName("start_offset")] int StartOffset,
+    [property: JsonPropertyName("end_unit")] int EndUnit,
+    [property: JsonPropertyName("end_offset")] int EndOffset,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("text")] string Text);
+
+public sealed record ReaderLoadResult(
+    [property: JsonPropertyName("asset_id")] string AssetId,
+    [property: JsonPropertyName("representation")] string Representation,
+    [property: JsonPropertyName("representation_id")] string? RepresentationId,
+    [property: JsonPropertyName("unit")] int Unit,
+    [property: JsonPropertyName("unit_label")] string UnitLabel,
+    [property: JsonPropertyName("offset")] int Offset,
+    [property: JsonPropertyName("end_offset")] int EndOffset,
+    [property: JsonPropertyName("continuation")] string? Continuation,
+    [property: JsonPropertyName("end_of_unit")] bool EndOfUnit,
+    [property: JsonPropertyName("range_status")] string? RangeStatus,
+    [property: JsonPropertyName("rate")] int Rate,
+    [property: JsonPropertyName("units")] IReadOnlyList<ContentUnit> Units,
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("tokens")] IReadOnlyList<ReaderToken> Tokens,
+    [property: JsonPropertyName("utterances")] IReadOnlyList<ReaderUtterance> Utterances);
+
+public sealed record ImportResult(
+    [property: JsonPropertyName("applied")] bool Applied,
+    [property: JsonPropertyName("already_held")] bool AlreadyHeld,
+    [property: JsonPropertyName("asset_id")] string? AssetId,
+    [property: JsonPropertyName("format")] string? Format,
+    [property: JsonPropertyName("status")] string? Status,
+    [property: JsonPropertyName("reason")] string? Reason,
+    [property: JsonPropertyName("plan")] string? Plan,
+    [property: JsonPropertyName("scan_requested")] bool ScanRequested,
+    [property: JsonPropertyName("antivirus")] string? Antivirus,
+    [property: JsonPropertyName("findings")] IReadOnlyList<string>? Findings,
+    [property: JsonPropertyName("limitations")] IReadOnlyList<string>? Limitations);
+
+public sealed record ExportResult(
+    [property: JsonPropertyName("asset_id")] string AssetId,
+    [property: JsonPropertyName("format")] string Format,
+    [property: JsonPropertyName("title")] string? Title,
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("bytes")] long Bytes,
+    [property: JsonPropertyName("read_only")] bool ReadOnly,
+    [property: JsonPropertyName("launched")] string? Launched);
+
+public sealed record CslItem(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("title")] string? Title,
+    [property: JsonPropertyName("language")] string? Language,
+    [property: JsonPropertyName("ISBN")] string? Isbn,
+    [property: JsonPropertyName("DOI")] string? Doi);
+
+public sealed record CitationResult(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("csl_json")] IReadOnlyList<CslItem>? CslJson,
+    [property: JsonPropertyName("limitations")] IReadOnlyList<string>? Limitations);
+
+public sealed record DiscoveryRecord(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("authors")] IReadOnlyList<string>? Authors,
+    [property: JsonPropertyName("languages")] IReadOnlyList<string>? Languages,
+    [property: JsonPropertyName("landing_page")] string? LandingPage,
+    [property: JsonPropertyName("access_type")] string? AccessType,
+    [property: JsonPropertyName("year")] int Year)
+{
+    public string DisplaySubtitle =>
+        (Authors is { Count: > 0 } a ? string.Join(", ", a) : "Unknown author")
+        + (!string.IsNullOrWhiteSpace(AccessType) ? $"  |  {AccessType}" : string.Empty)
+        + (Year > 0 ? $"  |  {Year}" : string.Empty);
+}
+
+public sealed record DiscoveryPage(
+    [property: JsonPropertyName("source")] string Source,
+    [property: JsonPropertyName("query")] string Query,
+    [property: JsonPropertyName("total")] int Total,
+    [property: JsonPropertyName("results")] IReadOnlyList<DiscoveryRecord> Results);
+
+public sealed record BookmarkEntry(
+    [property: JsonPropertyName("id")] string? Id,
+    [property: JsonPropertyName("asset_id")] string AssetId,
+    [property: JsonPropertyName("representation")] string Representation,
+    [property: JsonPropertyName("representation_id")] string? RepresentationId,
+    [property: JsonPropertyName("unit")] int Unit,
+    [property: JsonPropertyName("offset")] int Offset,
+    [property: JsonPropertyName("cursor")] string? Cursor,
+    [property: JsonPropertyName("note")] string? Note)
+{
+    public string DisplaySummary =>
+        $"{AssetId}  |  unit {Unit + 1}, offset {Offset}"
+        + (!string.IsNullOrWhiteSpace(Note) ? $"  |  {Note}" : string.Empty);
+}
+
+public sealed record BookmarkState(
+    [property: JsonPropertyName("library")] string? Library,
+    [property: JsonPropertyName("enabled")] bool Enabled,
+    [property: JsonPropertyName("bookmarks")] IReadOnlyList<BookmarkEntry>? Bookmarks);
+
+public sealed record SpeechStatus(
+    [property: JsonPropertyName("available")] bool Available,
+    [property: JsonPropertyName("engine")] string? Engine,
+    [property: JsonPropertyName("detail")] string Detail);
+
+public sealed record LibraryCheckResult(
+    [property: JsonPropertyName("healthy")] bool Healthy,
+    [property: JsonPropertyName("holdings")] int Holdings,
+    [property: JsonPropertyName("verified")] int Verified,
+    [property: JsonPropertyName("checked")] int Checked,
+    [property: JsonPropertyName("unverified")] int Unverified,
+    [property: JsonPropertyName("cleanups")] int Cleanups,
+    [property: JsonPropertyName("held_files")] int HeldFiles,
+    [property: JsonPropertyName("limitations")] IReadOnlyList<string>? Limitations);
+
+public sealed record RecordedJob(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("recorded_status")] string RecordedStatus,
+    [property: JsonPropertyName("recorded_updated")] string RecordedUpdated,
+    [property: JsonPropertyName("journal_integrity")] string JournalIntegrity,
+    [property: JsonPropertyName("relationship")] string Relationship)
+{
+    public string DisplaySummary => $"{Kind} ({RecordedStatus})  |  {JournalIntegrity}  |  {Relationship}";
+}
+
+public sealed record JobSnapshotResult(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("catalog_observation")] string CatalogObservation,
+    [property: JsonPropertyName("jobs")] IReadOnlyList<RecordedJob> Jobs);

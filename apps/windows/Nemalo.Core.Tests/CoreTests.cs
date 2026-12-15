@@ -1,0 +1,319 @@
+using System.IO.Compression;
+using System.Text;
+using Nemalo.Core;
+using Xunit;
+
+namespace Nemalo.Core.Tests;
+
+public sealed class ThemePaletteResolverTests
+{
+    [Fact]
+    public void FallbackPalettesMeetWcagContrastTargets()
+    {
+        var light = ThemePaletteResolver.FallbackLight;
+        var dark = ThemePaletteResolver.FallbackDark;
+
+        Assert.True(ThemePaletteResolver.ContrastRatio(light.Ink, light.Surface) >= 12.0);
+        Assert.True(ThemePaletteResolver.ContrastRatio(light.Muted, light.Surface) >= 4.5);
+        Assert.True(ThemePaletteResolver.ContrastRatio(light.ReaderAccent, light.Surface) >= 4.5);
+        Assert.True(ThemePaletteResolver.ContrastRatio(light.Accent, light.Surface) >= 4.5);
+
+        Assert.True(ThemePaletteResolver.ContrastRatio(dark.Ink, dark.Surface) >= 12.0);
+        Assert.True(ThemePaletteResolver.ContrastRatio(dark.Muted, dark.Surface) >= 4.5);
+        Assert.True(ThemePaletteResolver.ContrastRatio(dark.ReaderAccent, dark.Surface) >= 4.5);
+        Assert.True(ThemePaletteResolver.ContrastRatio(dark.Accent, dark.Surface) >= 4.5);
+    }
+
+    [Fact]
+    public void ModeNormalizationAndCyclingAreDeterministic()
+    {
+        Assert.Equal("system", ThemePaletteResolver.NormalizeMode(null));
+        Assert.Equal("system", ThemePaletteResolver.NormalizeMode("unknown"));
+        Assert.Equal("light", ThemePaletteResolver.NormalizeMode("LIGHT"));
+        Assert.Equal("dark", ThemePaletteResolver.NormalizeMode(" Dark "));
+
+        Assert.Equal("light", ThemePaletteResolver.NextMode("system"));
+        Assert.Equal("dark", ThemePaletteResolver.NextMode("light"));
+        Assert.Equal("system", ThemePaletteResolver.NextMode("dark"));
+
+        Assert.Equal("dark", ThemePaletteResolver.Resolve(null, "system", osPrefersDark: true).Name);
+        Assert.Equal("light", ThemePaletteResolver.Resolve(null, "system", osPrefersDark: false).Name);
+        Assert.Equal("light", ThemePaletteResolver.Resolve(null, "light", osPrefersDark: true).Name);
+        Assert.Equal("dark", ThemePaletteResolver.Resolve(null, "dark", osPrefersDark: false).Name);
+    }
+}
+
+public sealed class ReaderSessionStateTests
+{
+    private static ReaderLoadResult SampleChunk() => new(
+        AssetId: "sha256:test",
+        Representation: "epub-text/2",
+        RepresentationId: "rep-1",
+        Unit: 0,
+        UnitLabel: "Section 1",
+        Offset: 0,
+        EndOffset: 42,
+        Continuation: null,
+        EndOfUnit: true,
+        RangeStatus: "complete",
+        Rate: 250,
+        Units: [new ContentUnit(0, "xhtml", "ch1.xhtml", 42, null)],
+        Text: "Chapter One\n\nCalm reading works.",
+        Tokens:
+        [
+            new ReaderToken(0, "heading", "Chapter One", null, null, null, 0, 0, "paragraph", 1000, false, false),
+            new ReaderToken(1, "break", "", null, null, null, 0, 12, "paragraph", 480, false, false),
+            new ReaderToken(2, "word", "Calm", "C", "a", "lm", 0, 13, null, 240, false, false),
+            new ReaderToken(3, "word", "reading", "re", "a", "ding", 0, 18, null, 260, false, false),
+            new ReaderToken(4, "word", "works.", "wo", "r", "ks.", 0, 26, "sentence", 480, false, false),
+        ],
+        Utterances:
+        [
+            new ReaderUtterance(0, 1, 0, 0, 0, 11, "heading", "Chapter One"),
+            new ReaderUtterance(2, 5, 0, 13, 0, 32, "word", "Calm reading works."),
+        ]);
+
+    [Fact]
+    public void ModesStartPausedAndApplyRampUpAndSentenceNavigation()
+    {
+        var state = new ReaderSessionState();
+        state.Load(SampleChunk());
+
+        Assert.False(state.IsPlaying);
+        Assert.Equal(ReaderMode.Pages, state.Mode);
+        Assert.Equal(0, state.TokenIndex);
+
+        // Pages mode stays paused on TogglePlay.
+        state.TogglePlay();
+        Assert.False(state.IsPlaying);
+
+        // Switching to GuidedHighlight starts paused.
+        state.SetMode(ReaderMode.GuidedHighlight);
+        Assert.False(state.IsPlaying);
+        state.TogglePlay();
+        Assert.True(state.IsPlaying);
+
+        // First advance skips the break token and lands on "Calm".
+        Assert.True(state.AdvanceToken());
+        Assert.Equal(2, state.TokenIndex);
+        Assert.Equal("Calm", state.CurrentToken?.Text);
+
+        // First word gets 1.40x gentle ramp-up dwell (240 * 1.40 = 336ms).
+        Assert.Equal(TimeSpan.FromMilliseconds(336), state.CurrentDwell());
+
+        // Switching mode always pauses playback immediately.
+        state.SetMode(ReaderMode.SpeedRsvp);
+        Assert.False(state.IsPlaying);
+
+        // Rate clamping and honest skimming threshold.
+        state.AdjustRate(125); // 250 + 125 = 375 > 350
+        Assert.Equal(375, state.RateWpm);
+        Assert.True(state.IsSkimming);
+
+        state.AdjustRate(-1000);
+        Assert.Equal(ReaderSessionState.MinRate, state.RateWpm);
+        Assert.False(state.IsSkimming);
+
+        // Utterance / sentence navigation.
+        Assert.True(state.PreviousSentence());
+        Assert.Equal(0, state.TokenIndex);
+        Assert.True(state.NextSentence());
+        Assert.Equal(2, state.TokenIndex);
+        Assert.Equal("Calm reading works.", state.CurrentUtterance?.Text);
+    }
+}
+
+public sealed class RpcClientTests
+{
+    [Fact]
+    public async Task InMemoryPipeDecodesResponsesAndPropagatesRpcErrors()
+    {
+        var serverOutput = new StringReader(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"available\":true,\"engine\":\"native\",\"detail\":\"ready\"}}\n" +
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32003,\"message\":\"network disabled\"}}\n");
+        var clientRequests = new StringWriter();
+
+        var ct = TestContext.Current.CancellationToken;
+        await using var client = new RpcClient(serverOutput, clientRequests);
+        var speech = await client.CallAsync<SpeechStatus>("speech.status", cancellationToken: ct);
+        Assert.True(speech.Available);
+        Assert.Equal("native", speech.Engine);
+
+        var err = await Assert.ThrowsAsync<RpcException>(() => client.CallRawAsync("discovery.search", new { query = "test" }, ct));
+        Assert.Equal(-32003, err.Code);
+        Assert.Contains("network disabled", err.Message);
+    }
+
+    [Fact]
+    public async Task LiveGoCoreStdioRoundTripWhenBinaryProvided()
+    {
+        var binary = Environment.GetEnvironmentVariable("NEMALO_TEST_BINARY");
+        if (string.IsNullOrWhiteSpace(binary) || !File.Exists(binary))
+        {
+            return;
+        }
+
+        var ct = TestContext.Current.CancellationToken;
+        var tempDir = Path.Combine(Path.GetTempPath(), "nemalo-win-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var libDir = Path.Combine(tempDir, "library");
+            Directory.CreateDirectory(libDir);
+            var epubPath = Path.Combine(tempDir, "sample.epub");
+            CreateSyntheticEpub(epubPath, "Windows Shell Fixture", "Quiet typography keeps attention on the text.");
+
+            await using var client = RpcClient.Start(binary, libraryPath: libDir, allowNetwork: false, theme: "system");
+
+            var hello = await client.CallAsync<HelloResult>("system.hello", cancellationToken: ct);
+            Assert.Equal("nemalo-rpc/1", hello.Protocol);
+            Assert.Equal(1, hello.ProtocolVersion);
+            Assert.False(hello.NetworkEnabled);
+            Assert.Contains("reader.load", hello.Methods);
+
+            var theme = await client.CallAsync<ThemeResult>("theme.spec", cancellationToken: ct);
+            Assert.Equal("#FAF8F4", theme.Spec.Light.Surface);
+            Assert.Equal("#16181D", theme.Spec.Dark.Surface);
+
+            // Network discovery must fail closed with -32003 when launched with --no-network.
+            var netErr = await Assert.ThrowsAsync<RpcException>(
+                () => client.CallRawAsync("discovery.search", new { source = "openlibrary", query = "typography" }, ct));
+            Assert.Equal(-32003, netErr.Code);
+
+            // Initialize library, preview + apply import, list holdings, load reader tokens, and verify bookmarks.
+            var init = await client.CallAsync<LibraryState>("library.init", new { library = libDir }, ct);
+            Assert.Equal("initialized", init.Status);
+
+            var preview = await client.CallAsync<ImportResult>("library.import", new { library = libDir, source = epubPath, apply = false }, ct);
+            Assert.False(preview.Applied);
+            Assert.False(string.IsNullOrWhiteSpace(preview.Plan));
+
+            var applied = await client.CallAsync<ImportResult>(
+                "library.import",
+                new { library = libDir, source = epubPath, apply = true, plan = preview.Plan },
+                ct);
+            Assert.True(applied.Applied);
+            Assert.False(string.IsNullOrWhiteSpace(applied.AssetId));
+
+            var holdings = await client.CallAsync<ManagedPage>("library.holdings", new { library = libDir }, ct);
+            Assert.Equal(1, holdings.TotalHoldings);
+            Assert.Single(holdings.Holdings);
+            Assert.Equal("Windows Shell Fixture", holdings.Holdings[0].DisplayTitle);
+
+            var reader = await client.CallAsync<ReaderLoadResult>(
+                "reader.load",
+                new { catalog = libDir, asset_id = applied.AssetId, rate = 260 },
+                ct);
+            Assert.Contains("Quiet typography", reader.Text);
+            Assert.NotEmpty(reader.Tokens);
+            Assert.NotEmpty(reader.Utterances);
+
+            var state = new ReaderSessionState();
+            state.Load(reader);
+            Assert.Equal(260, state.RateWpm);
+            Assert.False(state.IsPlaying);
+
+            var passages = await client.CallAsync<PassageResult>(
+                "content.search",
+                new { library = libDir, query = "typography" },
+                ct);
+            Assert.NotEmpty(passages.Hits);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch
+            {
+                // Ignore temp cleanup races on Windows.
+            }
+        }
+    }
+
+    private static void CreateSyntheticEpub(string path, string title, string body)
+    {
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write);
+        using var zip = new ZipArchive(fs, ZipArchiveMode.Create);
+
+        var mime = zip.CreateEntry("mimetype", CompressionLevel.NoCompression);
+        using (var w = new StreamWriter(mime.Open(), new UTF8Encoding(false)))
+        {
+            w.Write("application/epub+zip");
+        }
+
+        WriteEntry(zip, "META-INF/container.xml",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+              <rootfiles>
+                <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+              </rootfiles>
+            </container>
+            """);
+
+        WriteEntry(zip, "OEBPS/content.opf",
+            $"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:identifier id="uid">urn:uuid:11111111-2222-3333-4444-555555555555</dc:identifier>
+                <dc:title>{title}</dc:title>
+                <dc:language>en</dc:language>
+              </metadata>
+              <manifest>
+                <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+              </manifest>
+              <spine>
+                <itemref idref="c1"/>
+              </spine>
+            </package>
+            """);
+
+        WriteEntry(zip, "OEBPS/ch1.xhtml",
+            $"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <html xmlns="http://www.w3.org/1999/xhtml">
+              <head><title>{title}</title></head>
+              <body>
+                <h1>{title}</h1>
+                <p>{body}</p>
+              </body>
+            </html>
+            """);
+    }
+
+    private static void WriteEntry(ZipArchive zip, string name, string content)
+    {
+        var entry = zip.CreateEntry(name, CompressionLevel.Fastest);
+        using var w = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+        w.Write(content);
+    }
+}
+
+public sealed class CoreLocatorTests
+{
+    [Fact]
+    public void ResolvesExplicitEnvAndSiblingExecutable()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "nemalo-locator-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var exeName = OperatingSystem.IsWindows() ? "nemalo.exe" : "nemalo";
+            var siblingPath = Path.Combine(tempDir, exeName);
+            File.WriteAllText(siblingPath, string.Empty);
+
+            var explicitPath = Path.Combine(tempDir, "custom-nemalo.exe");
+            File.WriteAllText(explicitPath, string.Empty);
+
+            Assert.Equal(Path.GetFullPath(explicitPath), CoreLocator.ResolveBinary(explicitEnv: explicitPath, appBaseDirectory: tempDir));
+            Assert.Equal(Path.GetFullPath(siblingPath), CoreLocator.ResolveBinary(explicitEnv: string.Empty, appBaseDirectory: tempDir));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+}
