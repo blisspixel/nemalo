@@ -140,6 +140,7 @@ final class NemaloCoreTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let libDir = tempDir.appendingPathComponent("library").path
+        try FileManager.default.createDirectory(atPath: libDir, withIntermediateDirectories: true)
         let epubURL = tempDir.appendingPathComponent("sample.epub")
         try Self.writeSyntheticEpub(
             to: epubURL,
