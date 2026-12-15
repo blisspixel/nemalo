@@ -1,4 +1,5 @@
 #include "../src/core_locator.h"
+#include "../src/prefs.h"
 #include "../src/reader_state.h"
 #include "../src/rpc_client.h"
 #include "../src/theme.h"
@@ -227,7 +228,52 @@ static void test_reader_state_machine(void) {
     g_assert_cmpuint(st.token_index, ==, 2);
     g_assert_cmpstr(nemalo_reader_state_current_utterance(&st)->text, ==, "Calm reading works.");
 
+    nemalo_reader_state_jump_to_offset(&st, 0, 26);
+    g_assert_cmpuint(st.token_index, ==, 4);
+    g_assert_cmpstr(nemalo_reader_state_current_token(&st)->text, ==, "works.");
+
     nemalo_reader_state_clear(&st);
+}
+
+static void test_desktop_prefs_round_trip(void) {
+    GError *err = NULL;
+    char *tmp = g_dir_make_tmp("nemalo-prefs-XXXXXX", &err);
+    g_assert_no_error(err);
+    char *path = g_build_filename(tmp, "desktop-prefs.json", NULL);
+
+    NemaloDesktopPrefs p;
+    nemalo_prefs_load(&p, path);
+    g_assert_cmpstr(p.theme_mode, ==, "system");
+    nemalo_prefs_clear(&p);
+
+    nemalo_prefs_defaults(&p);
+    g_strlcpy(p.theme_mode, " DARK ", sizeof(p.theme_mode));
+    p.font_size_pt = 99;
+    p.measure_index = 5;
+    p.rate_wpm = 2000;
+    p.last_library_path = g_strdup("  /home/reader/books  ");
+    nemalo_prefs_save(&p, path);
+    nemalo_prefs_clear(&p);
+
+    nemalo_prefs_load(&p, path);
+    g_assert_cmpstr(p.theme_mode, ==, "dark");
+    g_assert_cmpint(p.font_size_pt, ==, 34);
+    g_assert_cmpint(p.measure_index, ==, 2);
+    g_assert_cmpint(p.rate_wpm, ==, NEMALO_MAX_RATE);
+    g_assert_cmpstr(p.last_library_path, ==, "/home/reader/books");
+    nemalo_prefs_clear(&p);
+
+    g_assert_true(g_file_set_contents(path, "{corrupt", -1, &err));
+    g_assert_no_error(err);
+    nemalo_prefs_load(&p, path);
+    g_assert_cmpstr(p.theme_mode, ==, "system");
+    g_assert_cmpint(p.rate_wpm, ==, NEMALO_DEFAULT_RATE);
+    nemalo_prefs_clear(&p);
+
+    g_unlink(path);
+    g_rmdir(tmp);
+    g_free(path);
+    g_free(tmp);
 }
 
 static void test_in_memory_rpc_streams(void) {
@@ -389,6 +435,56 @@ static void test_live_go_core_round_trip(void) {
     g_assert_cmpuint(json_array_get_length(hits), >, 0);
     json_node_unref(search_res);
 
+    // Exact in-book locate.
+    JsonObject *loc_params = json_object_new();
+    json_object_set_string_member(loc_params, "catalog", lib_dir);
+    json_object_set_string_member(loc_params, "asset_id", asset_id);
+    json_object_set_string_member(loc_params, "representation", "epub-text/2");
+    json_object_set_string_member(loc_params, "text", "Quiet typography");
+    JsonNode *loc_res = nemalo_rpc_client_call(client, "content.locate", loc_params, &code, &err);
+    json_object_unref(loc_params);
+    g_assert_no_error(err);
+    JsonArray *matches = json_object_get_array_member(json_node_get_object(loc_res), "matches");
+    g_assert_cmpuint(json_array_get_length(matches), >, 0);
+    json_node_unref(loc_res);
+
+    // Explicit bookmark enable -> save -> note -> delete.
+    JsonObject *bm_en_p = json_object_new();
+    json_object_set_string_member(bm_en_p, "library", lib_dir);
+    JsonNode *bm_en_r = nemalo_rpc_client_call(client, "bookmarks.enable", bm_en_p, &code, &err);
+    json_object_unref(bm_en_p);
+    g_assert_no_error(err);
+    g_assert_true(json_object_get_boolean_member(json_node_get_object(bm_en_r), "enabled"));
+    json_node_unref(bm_en_r);
+
+    JsonObject *bm_sv_p = json_object_new();
+    json_object_set_string_member(bm_sv_p, "library", lib_dir);
+    json_object_set_string_member(bm_sv_p, "asset_id", asset_id);
+    json_object_set_string_member(bm_sv_p, "representation", "epub-text/2");
+    json_object_set_int_member(bm_sv_p, "unit", 0);
+    json_object_set_int_member(bm_sv_p, "offset", 0);
+    JsonNode *bm_sv_r = nemalo_rpc_client_call(client, "bookmarks.save", bm_sv_p, &code, &err);
+    json_object_unref(bm_sv_p);
+    g_assert_no_error(err);
+    json_node_unref(bm_sv_r);
+
+    JsonObject *bm_nt_p = json_object_new();
+    json_object_set_string_member(bm_nt_p, "library", lib_dir);
+    json_object_set_string_member(bm_nt_p, "asset_id", asset_id);
+    json_object_set_string_member(bm_nt_p, "text", "Opening note");
+    JsonNode *bm_nt_r = nemalo_rpc_client_call(client, "bookmarks.note", bm_nt_p, &code, &err);
+    json_object_unref(bm_nt_p);
+    g_assert_no_error(err);
+    json_node_unref(bm_nt_r);
+
+    JsonObject *bm_dl_p = json_object_new();
+    json_object_set_string_member(bm_dl_p, "library", lib_dir);
+    json_object_set_string_member(bm_dl_p, "asset_id", asset_id);
+    JsonNode *bm_dl_r = nemalo_rpc_client_call(client, "bookmarks.delete", bm_dl_p, &code, &err);
+    json_object_unref(bm_dl_p);
+    g_assert_no_error(err);
+    json_node_unref(bm_dl_r);
+
     nemalo_rpc_client_free(client);
     g_free(asset_id);
     g_free(epub_path);
@@ -400,6 +496,7 @@ int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/nemalo/theme/wcag_and_cycling", test_theme_wcag_and_cycling);
     g_test_add_func("/nemalo/reader/state_machine", test_reader_state_machine);
+    g_test_add_func("/nemalo/prefs/round_trip", test_desktop_prefs_round_trip);
     g_test_add_func("/nemalo/rpc/in_memory_streams", test_in_memory_rpc_streams);
     g_test_add_func("/nemalo/core/locator", test_core_locator);
     g_test_add_func("/nemalo/rpc/live_go_core_round_trip", test_live_go_core_round_trip);

@@ -101,5 +101,6 @@ guint nemalo_reader_state_current_dwell_ms(const NemaloReaderState *state);
 bool nemalo_reader_state_advance_token(NemaloReaderState *state);
 bool nemalo_reader_state_prev_sentence(NemaloReaderState *state);
 bool nemalo_reader_state_next_sentence(NemaloReaderState *state);
+void nemalo_reader_state_jump_to_offset(NemaloReaderState *state, int unit, int offset);
 
 #endif

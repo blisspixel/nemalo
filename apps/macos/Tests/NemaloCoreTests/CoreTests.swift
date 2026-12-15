@@ -94,9 +94,49 @@ final class NemaloCoreTests: XCTestCase {
 
         XCTAssertTrue(state.previousSentence())
         XCTAssertEqual(state.tokenIndex, 0)
+        XCTAssertEqual(state.activeParagraphIndex, 0)
+        XCTAssertEqual(state.totalParagraphs, 2)
+        XCTAssertEqual(state.paragraphRanges().count, 2)
+
         XCTAssertTrue(state.nextSentence())
         XCTAssertEqual(state.tokenIndex, 2)
+        XCTAssertEqual(state.activeParagraphIndex, 1)
         XCTAssertEqual(state.currentUtterance?.text, "Calm reading works.")
+
+        state.jumpToOffset(unit: 0, offset: 26)
+        XCTAssertEqual(state.tokenIndex, 4)
+        XCTAssertEqual(state.currentToken?.text, "works.")
+    }
+
+    func testDesktopPreferencesRoundTripAndSanitization() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nemalo-mac-prefs-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let fileURL = tempDir.appendingPathComponent("desktop-prefs.json")
+        XCTAssertEqual(DesktopPreferences.load(from: fileURL).themeMode, "system")
+
+        let prefs = DesktopPreferences(
+            themeMode: " DARK ",
+            fontSize: 99,
+            measureIndex: 5,
+            rateWpm: 2000,
+            lastLibraryPath: "  /Users/example/Books  "
+        )
+        prefs.save(to: fileURL)
+
+        let loaded = DesktopPreferences.load(from: fileURL)
+        XCTAssertEqual(loaded.themeMode, "dark")
+        XCTAssertEqual(loaded.fontSize, 34.0)
+        XCTAssertEqual(loaded.measureIndex, 2)
+        XCTAssertEqual(loaded.rateWpm, ReaderSessionState.maxRate)
+        XCTAssertEqual(loaded.lastLibraryPath, "/Users/example/Books")
+
+        try Data("{corrupt".utf8).write(to: fileURL)
+        let fallback = DesktopPreferences.load(from: fileURL)
+        XCTAssertEqual(fallback.themeMode, "system")
+        XCTAssertEqual(fallback.rateWpm, ReaderSessionState.defaultRate)
     }
 
     func testInMemoryPipeDecodesResponsesAndPropagatesErrors() throws {
@@ -204,6 +244,41 @@ final class NemaloCoreTests: XCTestCase {
             "query": "typography",
         ])
         XCTAssertFalse(passages.hits.isEmpty)
+
+        let located: LocateResult = try client.call("content.locate", params: [
+            "catalog": libDir,
+            "asset_id": assetID,
+            "representation": reader.representation,
+            "text": "Quiet typography",
+        ])
+        XCTAssertFalse((located.matches ?? []).isEmpty)
+
+        let enabledBm: BookmarkState = try client.call("bookmarks.enable", params: ["library": libDir])
+        XCTAssertTrue(enabledBm.enabled)
+
+        var saveParams: [String: Any] = [
+            "library": libDir,
+            "asset_id": assetID,
+            "representation": reader.representation,
+            "unit": 0,
+            "offset": 0,
+        ]
+        if let repID = reader.representationID {
+            saveParams["representation_id"] = repID
+        }
+        let _: BookmarkState = try client.call("bookmarks.save", params: saveParams)
+        let noted: BookmarkState = try client.call("bookmarks.note", params: [
+            "library": libDir,
+            "asset_id": assetID,
+            "text": "Opening note",
+        ])
+        XCTAssertTrue((noted.bookmarks ?? []).contains(where: { $0.note == "Opening note" }))
+
+        let deleted: BookmarkState = try client.call("bookmarks.delete", params: [
+            "library": libDir,
+            "asset_id": assetID,
+        ])
+        XCTAssertTrue((deleted.bookmarks ?? []).isEmpty)
     }
 
     // Minimal pure-Swift stored-mode ZIP writer so tests have zero external dependencies.

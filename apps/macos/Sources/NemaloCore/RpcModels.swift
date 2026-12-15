@@ -621,3 +621,96 @@ public struct JobSnapshotResult: Codable, Equatable, Sendable {
         case catalogObservation = "catalog_observation"
     }
 }
+
+public struct LocateMatch: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { "\(unit):\(start):\(end)" }
+    public let unit: Int
+    public let start: Int
+    public let end: Int
+    public let pageLabel: String?
+    public let member: String?
+    public let cursor: String
+
+    public var displaySummary: String {
+        if let label = pageLabel, !label.isEmpty {
+            return "Page \(label) (offset \(start))"
+        }
+        return "Unit \(unit + 1) (offset \(start))"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case unit, start, end, member, cursor
+        case pageLabel = "page_label"
+    }
+}
+
+public struct LocateResult: Codable, Equatable, Sendable {
+    public let status: String
+    public let representation: String?
+    public let matches: [LocateMatch]?
+}
+
+public struct OfferedFile: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { name }
+    public let name: String
+    public let sourceFormat: String?
+    public let candidateKind: String?
+    public let declaredBytes: Int64?
+    public let accessStatus: String?
+    public let rightsStatus: String?
+    public let drmStatus: String?
+    public let downloadURL: String?
+
+    public var canAcquire: Bool {
+        guard let url = downloadURL else { return false }
+        return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    public var displaySummary: String {
+        "\(name)  |  \(sourceFormat ?? "unknown")  |  \(accessStatus ?? "unknown")  |  \(canAcquire ? "acquirable" : "metadata only")"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case sourceFormat = "source_format"
+        case candidateKind = "candidate_kind"
+        case declaredBytes = "declared_bytes"
+        case accessStatus = "access_status"
+        case rightsStatus = "rights_status"
+        case drmStatus = "drm_status"
+        case downloadURL = "download_url"
+    }
+}
+
+public struct DiscoveryEvaluation: Codable, Equatable, Sendable {
+    public let complete: Bool
+    public let id: String
+    public let source: String
+    public let titles: [String]?
+    public let creators: [String]?
+    public let rightsStatements: [String]?
+    public let landingPage: String?
+    public let accessStatus: String?
+    public let files: [OfferedFile]?
+    public let limitations: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case complete, id, source, titles, creators, files, limitations
+        case rightsStatements = "rights_statements"
+        case landingPage = "landing_page"
+        case accessStatus = "access_status"
+    }
+}
+
+public struct AcquisitionResult: Codable, Equatable, Sendable {
+    public let complete: Bool
+    public let status: String
+    public let output: String?
+    public let contentPath: String?
+    public let antivirus: String?
+
+    enum CodingKeys: String, CodingKey {
+        case complete, status, output, antivirus
+        case contentPath = "content_path"
+    }
+}

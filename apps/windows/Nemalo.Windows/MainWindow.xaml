@@ -9,7 +9,9 @@
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="OnThemeShortcut" />
             <KeyboardAccelerator Key="B" Modifiers="Control" Invoked="OnBookmarkShortcut" />
+            <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFindInBookShortcut" />
             <KeyboardAccelerator Key="F11" Invoked="OnFocusModeShortcut" />
+            <KeyboardAccelerator Key="Escape" Invoked="OnEscapeShortcut" />
         </Grid.KeyboardAccelerators>
 
         <NavigationView
@@ -157,6 +159,7 @@
                                     x:Name="BookmarksList"
                                     MaxHeight="240"
                                     SelectionMode="Single"
+                                    SelectionChanged="OnBookmarkSelectionChanged"
                                     ItemClick="OnBookmarkClick"
                                     IsItemClickEnabled="True"
                                     AutomationProperties.Name="Saved bookmarks">
@@ -168,6 +171,18 @@
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button
+                                        x:Name="ResumeBookmarkButton"
+                                        Content="Resume Selected"
+                                        IsEnabled="False"
+                                        Click="OnResumeSelectedBookmarkClick" />
+                                    <Button
+                                        x:Name="DeleteBookmarkButton"
+                                        Content="Delete Selected"
+                                        IsEnabled="False"
+                                        Click="OnDeleteSelectedBookmarkClick" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -306,6 +321,7 @@
                 <Grid x:Name="ReaderPanel" Grid.Row="1" Visibility="Collapsed" RowSpacing="12">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
@@ -315,21 +331,36 @@
                         <StackPanel Spacing="8">
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <Button
+                                    x:Name="PrevChapterButton"
+                                    Grid.Column="0"
+                                    Content="Prev Ch"
+                                    Click="OnPrevChapterClick"
+                                    AutomationProperties.Name="Previous chapter or page" />
                                 <ComboBox
                                     x:Name="UnitPicker"
-                                    Grid.Column="0"
+                                    Grid.Column="1"
                                     HorizontalAlignment="Stretch"
                                     SelectionChanged="OnUnitSelectionChanged"
                                     AutomationProperties.Name="Chapter or unit picker" />
+                                <Button
+                                    x:Name="NextChapterButton"
+                                    Grid.Column="2"
+                                    Content="Next Ch"
+                                    Click="OnNextChapterClick"
+                                    AutomationProperties.Name="Next chapter or page" />
                                 <ComboBox
                                     x:Name="ReaderModePicker"
-                                    Grid.Column="1"
+                                    Grid.Column="3"
                                     SelectedIndex="0"
                                     SelectionChanged="OnReaderModeChanged"
                                     AutomationProperties.Name="Reading mode">
@@ -339,20 +370,26 @@
                                     <ComboBoxItem Content="Read Aloud" />
                                 </ComboBox>
                                 <Button
+                                    x:Name="FindInBookButton"
+                                    Grid.Column="4"
+                                    Content="Find"
+                                    Click="OnToggleFindBarClick"
+                                    AutomationProperties.Name="Find exact text in open book" />
+                                <Button
                                     x:Name="SaveBookmarkButton"
-                                    Grid.Column="2"
+                                    Grid.Column="5"
                                     Content="Bookmark"
                                     Click="OnSaveBookmarkClick"
                                     AutomationProperties.Name="Save explicit bookmark at current position" />
                                 <Button
                                     x:Name="ReaderCitationButton"
-                                    Grid.Column="3"
+                                    Grid.Column="6"
                                     Content="Cite"
                                     Click="OnCopyCitationClick"
                                     AutomationProperties.Name="Copy citation" />
                                 <Button
                                     x:Name="FocusModeButton"
-                                    Grid.Column="4"
+                                    Grid.Column="7"
                                     Content="Focus"
                                     Click="OnToggleFocusModeClick"
                                     AutomationProperties.Name="Toggle distraction-free focus mode" />
@@ -374,15 +411,44 @@
                                     <ComboBoxItem Content="Standard (680)" />
                                     <ComboBoxItem Content="Wide (820)" />
                                 </ComboBox>
+                                <TextBox
+                                    x:Name="BookmarkNoteBox"
+                                    Width="180"
+                                    PlaceholderText="Optional bookmark note..."
+                                    AutomationProperties.Name="Optional note to store with bookmark" />
                                 <TextBlock x:Name="ReaderNoticeText" VerticalAlignment="Center" FontSize="12" Margin="6,0" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
 
+                    <!-- Inline Find-in-Book Bar (Ctrl+F) -->
+                    <Border x:Name="FindBarCard" Grid.Row="1" CornerRadius="8" BorderThickness="1" Padding="10" Visibility="Collapsed">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="FindInBookBox"
+                                Grid.Column="0"
+                                PlaceholderText="Find exact case-sensitive text in this book..."
+                                AutomationProperties.Name="Exact text to locate in open book" />
+                            <Button Grid.Column="1" Content="Locate" Click="OnRunFindInBookClick" />
+                            <Button x:Name="PrevMatchButton" Grid.Column="2" Content="Prev Match" IsEnabled="False" Click="OnPrevMatchClick" />
+                            <Button x:Name="NextMatchButton" Grid.Column="3" Content="Next Match" IsEnabled="False" Click="OnNextMatchClick" />
+                            <TextBlock x:Name="FindStatusText" Grid.Column="4" VerticalAlignment="Center" FontSize="12" Margin="6,0" />
+                            <Button Grid.Column="5" Content="Close" Click="OnCloseFindBarClick" />
+                        </Grid>
+                    </Border>
+
                     <!-- Pages / Guided Highlight / Read Aloud Surface -->
                     <ScrollViewer
                         x:Name="ProseScrollViewer"
-                        Grid.Row="1"
+                        Grid.Row="2"
                         HorizontalScrollMode="Disabled"
                         VerticalScrollBarVisibility="Auto">
                         <Border
@@ -401,38 +467,77 @@
                         </Border>
                     </ScrollViewer>
 
-                    <!-- Speed RSVP Focal Surface -->
-                    <Grid x:Name="RsvpStage" Grid.Row="1" Visibility="Collapsed">
+                    <!-- Pixel-Pinned True-Center Speed RSVP Focal Surface -->
+                    <Grid x:Name="RsvpStage" Grid.Row="2" Visibility="Collapsed">
                         <Border
                             x:Name="RsvpCard"
-                            MaxWidth="680"
+                            Width="680"
                             VerticalAlignment="Center"
                             HorizontalAlignment="Center"
                             CornerRadius="12"
                             BorderThickness="1"
-                            Padding="48,40">
-                            <StackPanel Spacing="18" HorizontalAlignment="Center">
-                                <TextBlock
-                                    x:Name="RsvpGuideTop"
-                                    HorizontalAlignment="Center"
-                                    FontSize="12"
-                                    Text="|" />
-                                <TextBlock
-                                    x:Name="RsvpWordBlock"
-                                    HorizontalAlignment="Center"
-                                    FontFamily="Georgia"
-                                    FontSize="44"
-                                    FontWeight="Normal"
-                                    AutomationProperties.Name="Current RSVP word">
-                                    <Run x:Name="RsvpBeforeRun" Text="" />
-                                    <Run x:Name="RsvpFocusRun" Text="Paused" FontWeight="Bold" />
-                                    <Run x:Name="RsvpAfterRun" Text="" />
-                                </TextBlock>
-                                <TextBlock
-                                    x:Name="RsvpGuideBottom"
-                                    HorizontalAlignment="Center"
-                                    FontSize="12"
-                                    Text="|" />
+                            Padding="32,40">
+                            <StackPanel Spacing="18">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        x:Name="RsvpGuideTop"
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Center"
+                                        FontSize="14"
+                                        FontWeight="SemiBold"
+                                        Text="|" />
+                                </Grid>
+
+                                <Grid AutomationProperties.Name="Current RSVP word">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        x:Name="RsvpBeforeBlock"
+                                        Grid.Column="0"
+                                        HorizontalAlignment="Right"
+                                        FontFamily="Georgia"
+                                        FontSize="44"
+                                        Text="" />
+                                    <TextBlock
+                                        x:Name="RsvpFocusBlock"
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Center"
+                                        FontFamily="Georgia"
+                                        FontSize="44"
+                                        FontWeight="Bold"
+                                        Text="Paused" />
+                                    <TextBlock
+                                        x:Name="RsvpAfterBlock"
+                                        Grid.Column="2"
+                                        HorizontalAlignment="Left"
+                                        FontFamily="Georgia"
+                                        FontSize="44"
+                                        Text="" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        x:Name="RsvpGuideBottom"
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Center"
+                                        FontSize="14"
+                                        FontWeight="SemiBold"
+                                        Text="|" />
+                                </Grid>
+
                                 <TextBlock
                                     x:Name="RsvpContextHint"
                                     HorizontalAlignment="Center"
@@ -443,7 +548,7 @@
                     </Grid>
 
                     <!-- Reader Footer -->
-                    <Grid Grid.Row="2" ColumnSpacing="12">
+                    <Grid Grid.Row="3" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -460,7 +565,7 @@
 
                 <!-- DISCOVER & INTAKE VIEW -->
                 <ScrollViewer x:Name="DiscoverPanel" Grid.Row="1" Visibility="Collapsed">
-                    <StackPanel Spacing="18" MaxWidth="920" HorizontalAlignment="Left">
+                    <StackPanel Spacing="18" MaxWidth="960" HorizontalAlignment="Left">
                         <Border x:Name="LocalIntakeCard" CornerRadius="8" BorderThickness="1" Padding="18">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Local File Intake (Offline, Preview First)" FontSize="16" FontWeight="SemiBold" />
@@ -475,7 +580,7 @@
                                     <TextBox
                                         x:Name="ImportSourceBox"
                                         Grid.Column="0"
-                                        PlaceholderText="Select a local EPUB, PDF, CBZ, MP3, or M4B file..."
+                                        PlaceholderText="Select a local EPUB, PDF, CBZ, MP3, M4B file or intake packet directory..."
                                         AutomationProperties.Name="Local file path to import" />
                                     <Button Grid.Column="1" Content="Pick File..." Click="OnPickImportFileClick" />
                                     <Button Grid.Column="2" Content="Preview Plan" Click="OnPreviewImportClick" />
@@ -498,7 +603,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="Catalog Discovery" FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock Text="Catalog Discovery &amp; Evaluation" FontSize="16" FontWeight="SemiBold" />
                                         <TextBlock FontSize="12" Text="Network providers stay disabled until you explicitly switch Allow Network on." />
                                     </StackPanel>
                                     <ToggleSwitch
@@ -518,6 +623,7 @@
                                     </Grid.ColumnDefinitions>
                                     <ComboBox x:Name="DiscoverSourcePicker" Grid.Column="0" SelectedIndex="0" AutomationProperties.Name="Discovery source">
                                         <ComboBoxItem Content="openlibrary" />
+                                        <ComboBoxItem Content="archive" />
                                         <ComboBoxItem Content="openalex" />
                                         <ComboBoxItem Content="gutenberg" />
                                     </ComboBox>
@@ -529,7 +635,12 @@
                                     <Button Grid.Column="2" Content="Search" Click="OnDiscoverSearchClick" />
                                 </Grid>
 
-                                <ListView x:Name="DiscoverResultsList" MaxHeight="340" AutomationProperties.Name="Discovery search results">
+                                <ListView
+                                    x:Name="DiscoverResultsList"
+                                    MaxHeight="240"
+                                    SelectionMode="Single"
+                                    SelectionChanged="OnDiscoverResultSelected"
+                                    AutomationProperties.Name="Discovery search results">
                                     <ListView.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel Padding="4,8" Spacing="2">
@@ -540,6 +651,57 @@
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
+
+                                <!-- Evaluate & Acquire Panel -->
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="EvaluateIdBox"
+                                        Grid.Column="0"
+                                        PlaceholderText="Source ID to evaluate (e.g. archive:..., gutenberg:1342, arxiv:..., oapen:...)"
+                                        AutomationProperties.Name="Source identifier to evaluate" />
+                                    <Button Grid.Column="1" Content="Evaluate Source" Click="OnEvaluateSourceClick" />
+                                </Grid>
+                                <TextBlock x:Name="EvaluationSummaryText" FontSize="13" TextWrapping="Wrap" />
+
+                                <ListView
+                                    x:Name="OfferedFilesList"
+                                    MaxHeight="180"
+                                    SelectionMode="Single"
+                                    SelectionChanged="OnOfferedFileSelected"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.Name="Evaluated candidate files">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Padding="4,6">
+                                                <TextBlock Text="{Binding DisplaySummary}" FontSize="13" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+
+                                <Grid x:Name="AcquireRow" ColumnSpacing="8" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="AcquireOutputBox"
+                                        Grid.Column="0"
+                                        PlaceholderText="Explicit intake destination folder for acquired packet..."
+                                        AutomationProperties.Name="Intake destination directory" />
+                                    <Button Grid.Column="1" Content="Pick Folder..." Click="OnPickAcquireFolderClick" />
+                                    <Button
+                                        x:Name="AcquireFileButton"
+                                        Grid.Column="2"
+                                        Content="Acquire Selected File"
+                                        IsEnabled="False"
+                                        Click="OnAcquireSelectedFileClick" />
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </StackPanel>

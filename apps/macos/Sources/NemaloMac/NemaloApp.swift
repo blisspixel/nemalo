@@ -36,6 +36,12 @@ struct NemaloApp: App {
             CommandMenu("Reader") {
                 Button("Play / Pause") { vm.togglePlayPause() }
                     .keyboardShortcut("p", modifiers: [.command])
+                Button("Find Exact Text in Book") { vm.toggleFindBar() }
+                    .keyboardShortcut("f", modifiers: [.command])
+                Button("Previous Chapter") { Task { await vm.previousChapter() } }
+                    .keyboardShortcut("[", modifiers: [.command])
+                Button("Next Chapter") { Task { await vm.nextChapter() } }
+                    .keyboardShortcut("]", modifiers: [.command])
                 Button("Save Explicit Bookmark") { Task { await vm.saveBookmark() } }
                     .keyboardShortcut("b", modifiers: [.command])
                 Button("Cycle Theme (System / Light / Dark)") { vm.cycleTheme() }

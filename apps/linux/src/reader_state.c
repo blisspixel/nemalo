@@ -336,3 +336,16 @@ bool nemalo_reader_state_next_sentence(NemaloReaderState *state) {
     state->is_playing = false;
     return false;
 }
+
+void nemalo_reader_state_jump_to_offset(NemaloReaderState *state, int unit, int offset) {
+    if (!state || !state->chunk) {
+        return;
+    }
+    for (size_t i = 0; i < state->chunk->token_count; i++) {
+        const NemaloReaderToken *t = &state->chunk->tokens[i];
+        if ((!t->kind || strcmp(t->kind, "break") != 0) && t->unit == unit && t->offset >= offset) {
+            state->token_index = i;
+            return;
+        }
+    }
+}

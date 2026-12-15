@@ -412,6 +412,17 @@ CI and updated documentation before moving to the next:
     (`FuzzSanitizeText`), and `internal/theme` (`FuzzNormalizeAndContrast`),
     and document native desktop shell source builds in
     [INSTALLING.md](docs/INSTALLING.md).
+20. **Wave 20 (done in source: native desktop reader craft, full evaluation/acquisition lifecycle, and local UI preferences):**
+    Upgrade `apps/windows`, `apps/macos`, and `apps/linux` in parity with
+    pixel-pinned true-center ORP RSVP focal alignment (zero horizontal jitter),
+    seamless chunk auto-continuation across Guided Highlight / RSVP / Read
+    Aloud, Previous/Next Chapter navigation, inline exact Find-in-Book
+    (`content.locate`, `Ctrl+F`/`Cmd+F`), auto-scrolling to active prose during
+    paced reading and Read Aloud, explicit bookmark notes and deletion
+    (`bookmarks.note`, `bookmarks.delete`), full Discover -> Evaluate
+    (`discovery.evaluate`) -> Acquire (`acquisition.start`) -> Preview/Apply
+    intake pipeline, and persistent local UI preferences (theme, font size,
+    column measure, WPM, and last library directory with zero reading history).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

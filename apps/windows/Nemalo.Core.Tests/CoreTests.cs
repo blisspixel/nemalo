@@ -117,9 +117,17 @@ public sealed class ReaderSessionStateTests
         // Utterance / sentence navigation.
         Assert.True(state.PreviousSentence());
         Assert.Equal(0, state.TokenIndex);
+        Assert.Equal(0, state.ActiveParagraphIndex);
+        Assert.Equal(2, state.TotalParagraphs);
+
         Assert.True(state.NextSentence());
         Assert.Equal(2, state.TokenIndex);
+        Assert.Equal(1, state.ActiveParagraphIndex);
         Assert.Equal("Calm reading works.", state.CurrentUtterance?.Text);
+
+        state.JumpToOffset(0, 26);
+        Assert.Equal(4, state.TokenIndex);
+        Assert.Equal("works.", state.CurrentToken?.Text);
     }
 }
 
@@ -218,6 +226,40 @@ public sealed class RpcClientTests
                 new { library = libDir, query = "typography" },
                 ct);
             Assert.NotEmpty(passages.Hits);
+
+            var located = await client.CallAsync<LocateResult>(
+                "content.locate",
+                new { catalog = libDir, asset_id = applied.AssetId, representation = reader.Representation, text = "Quiet typography" },
+                ct);
+            Assert.NotNull(located.Matches);
+            Assert.NotEmpty(located.Matches);
+
+            var enabledBm = await client.CallAsync<BookmarkState>("bookmarks.enable", new { library = libDir }, ct);
+            Assert.True(enabledBm.Enabled);
+
+            await client.CallAsync<BookmarkState>("bookmarks.save", new
+            {
+                library = libDir,
+                asset_id = applied.AssetId,
+                representation = reader.Representation,
+                representation_id = reader.RepresentationId,
+                unit = 0,
+                offset = 0,
+            }, ct);
+            var noted = await client.CallAsync<BookmarkState>("bookmarks.note", new
+            {
+                library = libDir,
+                asset_id = applied.AssetId,
+                text = "Key opening quote",
+            }, ct);
+            Assert.Contains(noted.Bookmarks ?? Array.Empty<BookmarkEntry>(), b => b.Note == "Key opening quote");
+
+            var deleted = await client.CallAsync<BookmarkState>("bookmarks.delete", new
+            {
+                library = libDir,
+                asset_id = applied.AssetId,
+            }, ct);
+            Assert.Empty(deleted.Bookmarks ?? Array.Empty<BookmarkEntry>());
         }
         finally
         {
@@ -310,6 +352,46 @@ public sealed class CoreLocatorTests
 
             Assert.Equal(Path.GetFullPath(explicitPath), CoreLocator.ResolveBinary(explicitEnv: explicitPath, appBaseDirectory: tempDir));
             Assert.Equal(Path.GetFullPath(siblingPath), CoreLocator.ResolveBinary(explicitEnv: string.Empty, appBaseDirectory: tempDir));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+}
+
+public sealed class DesktopPreferencesTests
+{
+    [Fact]
+    public void SavesLoadsAndSanitizesExplicitUiPreferencesWithoutHistory()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "nemalo-prefs-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var path = Path.Combine(tempDir, "desktop-prefs.json");
+            Assert.Equal("system", DesktopPreferences.Load(path).ThemeMode);
+
+            var prefs = new DesktopPreferences(
+                ThemeMode: " DARK ",
+                FontSize: 99,
+                MeasureIndex: 5,
+                RateWpm: 2000,
+                LastLibraryPath: "  C:\\Books  ");
+            prefs.Save(path);
+
+            var loaded = DesktopPreferences.Load(path);
+            Assert.Equal("dark", loaded.ThemeMode);
+            Assert.Equal(34.0, loaded.FontSize);
+            Assert.Equal(2, loaded.MeasureIndex);
+            Assert.Equal(ReaderSessionState.MaxRate, loaded.RateWpm);
+            Assert.Equal("C:\\Books", loaded.LastLibraryPath);
+
+            // Corrupt JSON falls back cleanly to defaults.
+            File.WriteAllText(path, "{invalid-json");
+            var fallback = DesktopPreferences.Load(path);
+            Assert.Equal("system", fallback.ThemeMode);
+            Assert.Equal(ReaderSessionState.DefaultRate, fallback.RateWpm);
         }
         finally
         {
