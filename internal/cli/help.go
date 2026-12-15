@@ -29,7 +29,7 @@ Read      read [LIBRARY] --asset sha256:HASH,
           capabilities
           bookmark enable, disable, list, save, note, delete, export,
           import, resume
-Tools     tui, doctor, mcp serve, jobs, version, update
+Tools     tui, doctor, mcp serve, rpc, jobs, version, update
 
 First book: catalog fetch gutenberg, search, evaluate --files, acquire,
 library init, library import --apply, read. Each step prints the next.

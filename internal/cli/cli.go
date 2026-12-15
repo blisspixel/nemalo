@@ -107,7 +107,7 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 			}
 			return rc.write(nil, errors.New("tui takes no arguments and does not support --json"), 2)
 		}
-		if hasJSONFlag(rest) && command != "mcp" {
+		if hasJSONFlag(rest) && command != "mcp" && command != "rpc" {
 			v.jsonMode = true
 		}
 		return rc.write(nil, parseErr, 2)

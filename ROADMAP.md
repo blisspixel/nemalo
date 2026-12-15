@@ -368,6 +368,14 @@ CI and updated documentation before moving to the next:
     (`a` in Read and the reader, `nemalo read --speak`) labeled explicitly as
     synthesized speech with immediate cancellation and zero recorded history
     ([decision 0123](docs/decisions/0123-offline-read-aloud.md)).
+15. **Wave 15 (done in source: local stdio JSON-RPC core bridge):**
+    Add `internal/rpc` and `nemalo rpc --transport stdio` (`nemalo-rpc/1`,
+    zero TCP ports, zero CGO, clean EOF exit) exposing shared `internal/app`,
+    `internal/theme`, `internal/reader` (`reader.load` with ORP tokens, dwell
+    timings, and utterances), covers, bookmarks, and offline speech over
+    newline-delimited JSON-RPC 2.0, verified on the real native binary across
+    all six CI architectures via `nativecheck --rpc`
+    ([decision 0124](docs/decisions/0124-local-stdio-rpc-bridge.md)).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
