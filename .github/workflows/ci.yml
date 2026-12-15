@@ -53,7 +53,7 @@ jobs:
           ./bin/nemalo version --json
           ./bin/nemalo doctor --json
       - name: Exercise native executable lifecycle
-        run: go run ./cmd/nativecheck --binary "bin/nemalo${{ runner.os == 'Windows' && '.exe' || '' }}" --commit "${{ github.sha }}" --terminal --cross-edition
+        run: go run ./cmd/nativecheck --binary "bin/nemalo${{ runner.os == 'Windows' && '.exe' || '' }}" --commit "${{ github.sha }}" --terminal --cross-edition --rpc
 
   # Installers are exercised against the newest published release. They cannot
   # test an unpublished version, so release step 7 repeats this after publishing.

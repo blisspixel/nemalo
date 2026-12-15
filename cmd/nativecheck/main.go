@@ -18,6 +18,7 @@ func main() {
 	output := flag.String("output", "", "new absolute outside-checkout directory; default: fresh system temporary directory")
 	terminal := flag.Bool("terminal", false, "also exercise native EPUB/PDF reader and TUI terminal interaction")
 	crossEdition := flag.Bool("cross-edition", false, "also exercise cross-edition citation replay over clean CLI and stdio MCP")
+	rpcCheck := flag.Bool("rpc", false, "also exercise local stdio JSON-RPC bridge over the native executable")
 	installed := flag.Bool("installed-tools", false, "also exercise the installed tools named below (decision 0093)")
 	var tools nativecheck.InstalledTools
 	flag.StringVar(&tools.ClamScan, "clamscan", "", "absolute path of the installed clamscan (Linux and macOS)")
@@ -28,7 +29,7 @@ func main() {
 	flag.Parse()
 	named := tools != nativecheck.InstalledTools{}
 	if flag.NArg() != 0 || *binary == "" || *commit == "" || named != *installed {
-		fmt.Fprintln(os.Stderr, "use nativecheck --binary FILE --commit FULL_SHA [--output NEW_DIRECTORY] [--terminal] [--cross-edition] [--installed-tools --sevenzip FILE --ffmpeg FILE --ffprobe FILE (--clamscan FILE | --defender FILE)]")
+		fmt.Fprintln(os.Stderr, "use nativecheck --binary FILE --commit FULL_SHA [--output NEW_DIRECTORY] [--terminal] [--cross-edition] [--rpc] [--installed-tools --sevenzip FILE --ffmpeg FILE --ffprobe FILE (--clamscan FILE | --defender FILE)]")
 		os.Exit(2)
 	}
 	checkout, err := os.Getwd()
@@ -41,7 +42,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	request := nativecheck.Request{Binary: *binary, Commit: *commit, Output: *output, Checkout: checkout, Terminal: *terminal, CrossEdition: *crossEdition}
+	request := nativecheck.Request{Binary: *binary, Commit: *commit, Output: *output, Checkout: checkout, Terminal: *terminal, CrossEdition: *crossEdition, RPC: *rpcCheck}
 	if *installed {
 		request.Installed = &tools
 	}
