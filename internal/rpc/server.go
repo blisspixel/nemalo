@@ -164,13 +164,6 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 		if err != nil && !errors.Is(err, io.EOF) {
 			return err
 		}
-		trimmed := bytes.TrimSpace(line)
-		if len(trimmed) == 0 {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			continue
-		}
 		if tooLarge {
 			if werr := writeResponse(out, response{
 				JSONRPC: "2.0",
@@ -179,6 +172,13 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 			}); werr != nil {
 				return werr
 			}
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			continue
+		}
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) == 0 {
 			if errors.Is(err, io.EOF) {
 				return nil
 			}
