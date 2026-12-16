@@ -50,6 +50,9 @@ public sealed partial class MainWindow : Window
     private readonly Dictionary<int, (Run Run, string Kind)> _tokenRuns = new();
     private readonly List<int> _highlightedTokens = new();
     private bool _pendingScrollToActive;
+    private string? _tocAssetId;
+    private ContentNavigationResult? _tocNavigation;
+    private IReadOnlyList<NavigationChoice> _navChoices = Array.Empty<NavigationChoice>();
 
     public MainWindow()
     {
@@ -91,6 +94,8 @@ public sealed partial class MainWindow : Window
     private async Task InitializeCoreAsync(bool allowNetwork)
     {
         StopPlayback();
+        _tocAssetId = null;
+        _tocNavigation = null;
         if (_rpc is not null)
         {
             await _rpc.DisposeAsync();
@@ -563,24 +568,53 @@ public sealed partial class MainWindow : Window
                 _pendingScrollToActive = false;
             }
 
-            _suppressUnitEvent = true;
-            UnitPicker.ItemsSource = chunk.Units;
-            UnitPicker.DisplayMemberPath = nameof(ContentUnit.DisplayLabel);
-            var activeUnitIdx = 0;
-            for (var i = 0; i < chunk.Units.Count; i++)
+            if (chunk.Representation.StartsWith("epub-", StringComparison.OrdinalIgnoreCase))
             {
-                if (chunk.Units[i].Index == chunk.Unit)
+                if (!string.Equals(_tocAssetId, chunk.AssetId, StringComparison.Ordinal))
                 {
-                    activeUnitIdx = i;
-                    break;
+                    ContentNavigationResult? nav = null;
+                    try
+                    {
+                        nav = await _rpc.CallAsync<ContentNavigationResult>("content.navigation", new
+                        {
+                            catalog = _libraryPath,
+                            asset_id = chunk.AssetId,
+                        }, cancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return false;
+                    }
+                    catch
+                    {
+                        // Gracefully fall back to spine units when navigation is absent or unsupported.
+                    }
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return false;
+                    }
+                    _tocAssetId = chunk.AssetId;
+                    _tocNavigation = nav;
                 }
             }
-            if (chunk.Units.Count > 0)
+            else
+            {
+                _tocAssetId = null;
+                _tocNavigation = null;
+            }
+
+            _navChoices = NavigationChoice.BuildList(chunk.Units, _tocNavigation);
+            var activeOffset = offset > 0 ? offset : chunk.Offset;
+            var activeUnitIdx = NavigationChoice.FindActiveIndex(_navChoices, chunk.Unit, activeOffset);
+            _suppressUnitEvent = true;
+            UnitPicker.ItemsSource = _navChoices;
+            UnitPicker.DisplayMemberPath = nameof(NavigationChoice.DisplayLabel);
+            if (_navChoices.Count > 0)
             {
                 UnitPicker.SelectedIndex = activeUnitIdx;
             }
             PrevChapterButton.IsEnabled = activeUnitIdx > 0;
-            NextChapterButton.IsEnabled = activeUnitIdx + 1 < chunk.Units.Count;
+            NextChapterButton.IsEnabled = activeUnitIdx + 1 < _navChoices.Count;
             _suppressUnitEvent = false;
 
             if (!resumePlaybackAfter)
@@ -617,23 +651,23 @@ public sealed partial class MainWindow : Window
     private async void OnPrevChapterClick(object sender, RoutedEventArgs e)
     {
         var chunk = _readerState.Chunk;
-        if (chunk is null || UnitPicker.SelectedIndex <= 0)
+        if (chunk is null || UnitPicker.SelectedIndex <= 0 || UnitPicker.SelectedIndex >= _navChoices.Count)
         {
             return;
         }
-        var target = chunk.Units[UnitPicker.SelectedIndex - 1];
-        await OpenReaderChunkAsync(chunk.AssetId, target.Index, offset: 0, cursor: null);
+        var target = _navChoices[UnitPicker.SelectedIndex - 1];
+        await OpenReaderChunkAsync(chunk.AssetId, target.Unit, offset: target.Offset, cursor: null);
     }
 
     private async void OnNextChapterClick(object sender, RoutedEventArgs e)
     {
         var chunk = _readerState.Chunk;
-        if (chunk is null || UnitPicker.SelectedIndex < 0 || UnitPicker.SelectedIndex + 1 >= chunk.Units.Count)
+        if (chunk is null || UnitPicker.SelectedIndex < 0 || UnitPicker.SelectedIndex + 1 >= _navChoices.Count)
         {
             return;
         }
-        var target = chunk.Units[UnitPicker.SelectedIndex + 1];
-        await OpenReaderChunkAsync(chunk.AssetId, target.Index, offset: 0, cursor: null);
+        var target = _navChoices[UnitPicker.SelectedIndex + 1];
+        await OpenReaderChunkAsync(chunk.AssetId, target.Unit, offset: target.Offset, cursor: null);
     }
 
     private void OnToggleFindBarClick(object sender, RoutedEventArgs e) => ToggleFindBar();
@@ -880,11 +914,11 @@ public sealed partial class MainWindow : Window
 
     private async void OnUnitSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_suppressUnitEvent || _readerState.Chunk is null || UnitPicker.SelectedItem is not ContentUnit unit)
+        if (_suppressUnitEvent || _readerState.Chunk is null || UnitPicker.SelectedItem is not NavigationChoice choice)
         {
             return;
         }
-        await OpenReaderChunkAsync(_readerState.Chunk.AssetId, unit.Index, offset: 0, cursor: null);
+        await OpenReaderChunkAsync(_readerState.Chunk.AssetId, choice.Unit, offset: choice.Offset, cursor: null);
     }
 
     private async void OnNextChunkClick(object sender, RoutedEventArgs e)

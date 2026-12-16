@@ -169,6 +169,57 @@ final class NemaloCoreTests: XCTestCase {
         XCTAssertEqual(fallback.rateWpm, ReaderSessionState.defaultRate)
     }
 
+    func testNavigationChoicePrefersNavDocAndFallsBackToUnits() {
+        let units = [
+            ContentUnit(index: 0, kind: "xhtml", member: "ch1.xhtml", textBytes: 200, pageLabel: nil),
+            ContentUnit(index: 1, kind: "xhtml", member: "ch2.xhtml", textBytes: 200, pageLabel: nil),
+        ]
+        let nav = ContentNavigationResult(
+            status: "extracted",
+            navigation: [
+                NavDocument(
+                    evidence: "ncx",
+                    path: "OEBPS/toc.ncx",
+                    problem: nil,
+                    entries: [
+                        NavEntry(label: "NCX Chapter", order: 0, level: 1, evidence: "ncx", status: "resolved", unit: 0, offset: 0),
+                    ]
+                ),
+                NavDocument(
+                    evidence: "nav-doc",
+                    path: "OEBPS/nav.xhtml",
+                    problem: nil,
+                    entries: [
+                        NavEntry(label: "Chapter One", order: 0, level: 1, evidence: "nav-doc", status: "resolved", unit: 0, offset: 0),
+                        NavEntry(label: "Section 1.2", order: 1, level: 2, evidence: "nav-doc", status: "resolved", unit: 0, offset: 120),
+                        NavEntry(label: "Broken Link", order: 2, level: 1, evidence: "nav-doc", status: "unresolved", unit: nil, offset: nil),
+                        NavEntry(label: "Chapter Two", order: 3, level: 1, evidence: "nav-doc", status: "resolved", unit: 1, offset: 0),
+                    ]
+                ),
+            ]
+        )
+
+        let choices = NavigationChoice.buildList(units: units, navigation: nav)
+        XCTAssertEqual(choices.count, 3)
+        XCTAssertEqual(choices[0].displayLabel, "Chapter One")
+        XCTAssertEqual(choices[0].unit, 0)
+        XCTAssertEqual(choices[0].offset, 0)
+        XCTAssertEqual(choices[1].displayLabel, "  Section 1.2")
+        XCTAssertEqual(choices[1].unit, 0)
+        XCTAssertEqual(choices[1].offset, 120)
+        XCTAssertEqual(choices[2].displayLabel, "Chapter Two")
+        XCTAssertEqual(choices[2].unit, 1)
+
+        XCTAssertEqual(NavigationChoice.findActiveIndex(in: choices, unit: 0, offset: 40), 0)
+        XCTAssertEqual(NavigationChoice.findActiveIndex(in: choices, unit: 0, offset: 120), 1)
+        XCTAssertEqual(NavigationChoice.findActiveIndex(in: choices, unit: 1, offset: 15), 2)
+
+        let fallback = NavigationChoice.buildList(units: units, navigation: nil)
+        XCTAssertEqual(fallback.count, 2)
+        XCTAssertEqual(fallback[0].displayLabel, "1. ch1.xhtml")
+        XCTAssertEqual(fallback[1].displayLabel, "2. ch2.xhtml")
+    }
+
     func testInMemoryPipeDecodesResponsesAndPropagatesErrors() throws {
         let clientOutPipe = Pipe()
         let serverOutPipe = Pipe()

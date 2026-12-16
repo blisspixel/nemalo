@@ -339,17 +339,17 @@ struct ContentView: View {
                     HStack(spacing: 8) {
                         Button("Prev Ch") { Task { await vm.previousChapter() } }
                             .disabled(!vm.canGoPreviousChapter)
-                        if let chunk = vm.readerState.chunk, !chunk.units.isEmpty {
+                        if vm.readerState.chunk != nil, !vm.navChoices.isEmpty {
                             Picker("Section", selection: Binding(
-                                get: { chunk.unit },
-                                set: { idx in Task { await vm.openInReader(assetID: chunk.assetID, unit: idx, offset: 0) } }
+                                get: { vm.selectedNavIndex },
+                                set: { idx in Task { await vm.selectNavChoice(at: idx) } }
                             )) {
-                                ForEach(chunk.units) { u in
-                                    Text(u.displayLabel).tag(u.index)
+                                ForEach(vm.navChoices) { choice in
+                                    Text(choice.displayLabel).tag(choice.id)
                                 }
                             }
                             .labelsHidden()
-                            .accessibilityLabel("Chapter or unit picker")
+                            .accessibilityLabel("Chapter or table of contents picker")
                         } else {
                             Text("No book open").foregroundColor(Color(nemaloHex: palette.muted))
                             Spacer()
@@ -659,7 +659,7 @@ struct ContentView: View {
 
                         HStack(spacing: 8) {
                             Picker("Source", selection: $vm.discoverSource) {
-                                ForEach(["openlibrary", "archive", "openalex", "gutenberg"], id: \.self) { src in
+                                ForEach(["openlibrary", "archive", "openalex", "librivox", "europepmc", "gutenberg"], id: \.self) { src in
                                     Text(src).tag(src)
                                 }
                             }

@@ -86,6 +86,9 @@ typedef struct {
     GtkButton *prev_chapter_button;
     GtkDropDown *unit_dropdown;
     GtkButton *next_chapter_button;
+    char *toc_asset_id;
+    JsonNode *toc_nav_node;
+    GPtrArray *nav_choices; /* NemaloNavChoice* */
     GtkDropDown *mode_dropdown;
     GtkButton *play_pause_button;
     GtkLabel *rate_label;
@@ -230,6 +233,9 @@ static void app_state_unref(NemaloAppState *st) {
     g_clear_pointer(&st->pending_import_source, g_free);
     g_clear_pointer(&st->evaluated_source_id, g_free);
     g_clear_pointer(&st->speech_engine_bin, g_free);
+    g_clear_pointer(&st->toc_asset_id, g_free);
+    g_clear_pointer(&st->toc_nav_node, json_node_unref);
+    g_clear_pointer(&st->nav_choices, g_ptr_array_unref);
     g_clear_pointer(&st->holdings, g_ptr_array_unref);
     g_clear_pointer(&st->bookmark_targets, g_ptr_array_unref);
     g_clear_pointer(&st->passage_targets, g_ptr_array_unref);
@@ -720,6 +726,8 @@ static void refresh_doctor(NemaloAppState *st) {
 
 static void start_core(NemaloAppState *st, bool allow_network) {
     stop_playback(st);
+    g_clear_pointer(&st->toc_asset_id, g_free);
+    g_clear_pointer(&st->toc_nav_node, json_node_unref);
     g_clear_pointer(&st->rpc, nemalo_rpc_client_free);
     st->network_allowed = allow_network;
     apply_theme(st);
@@ -1242,29 +1250,50 @@ static bool open_reader_chunk(
         st->pending_scroll_to_active = false;
     }
 
+    if (chunk->representation && g_ascii_strncasecmp(chunk->representation, "epub-", 5) == 0) {
+        if (!st->toc_asset_id || strcmp(st->toc_asset_id, chunk->asset_id ? chunk->asset_id : "") != 0) {
+            g_clear_pointer(&st->toc_asset_id, g_free);
+            g_clear_pointer(&st->toc_nav_node, json_node_unref);
+            st->toc_asset_id = g_strdup(chunk->asset_id ? chunk->asset_id : "");
+
+            JsonObject *nav_params = json_object_new();
+            json_object_set_string_member(nav_params, "catalog", st->library_path);
+            json_object_set_string_member(nav_params, "asset_id", st->toc_asset_id);
+            GError *nav_err = NULL;
+            JsonNode *nav_res = nemalo_rpc_client_call(st->rpc, "content.navigation", nav_params, NULL, &nav_err);
+            json_object_unref(nav_params);
+            if (nav_res) {
+                st->toc_nav_node = nav_res;
+            } else {
+                g_clear_error(&nav_err);
+            }
+        }
+    } else {
+        g_clear_pointer(&st->toc_asset_id, g_free);
+        g_clear_pointer(&st->toc_nav_node, json_node_unref);
+    }
+
+    JsonObject *nav_obj = (st->toc_nav_node && JSON_NODE_HOLDS_OBJECT(st->toc_nav_node))
+        ? json_node_get_object(st->toc_nav_node)
+        : NULL;
+    g_clear_pointer(&st->nav_choices, g_ptr_array_unref);
+    st->nav_choices = nemalo_nav_choices_build(chunk, nav_obj);
+    int active_offset = offset > 0 ? offset : chunk->offset;
+    guint active_idx = nemalo_nav_choices_find_active(st->nav_choices, chunk->unit, active_offset);
+
     st->suppress_unit_signal = true;
     GtkStringList *unit_strings = gtk_string_list_new(NULL);
-    guint active_idx = 0;
-    for (size_t i = 0; i < chunk->unit_count; i++) {
-        const NemaloContentUnit *u = &chunk->units[i];
-        char *label = (u->page_label && u->page_label[0] != '\0')
-            ? g_strdup_printf("Page %s", u->page_label)
-            : (u->member && u->member[0] != '\0')
-                ? g_strdup_printf("%d. %s", u->index + 1, u->member)
-                : g_strdup_printf("Section %d", u->index + 1);
-        gtk_string_list_append(unit_strings, label);
-        g_free(label);
-        if (u->index == chunk->unit) {
-            active_idx = (guint)i;
-        }
+    for (guint i = 0; i < st->nav_choices->len; i++) {
+        const NemaloNavChoice *c = (const NemaloNavChoice *)g_ptr_array_index(st->nav_choices, i);
+        gtk_string_list_append(unit_strings, c->label ? c->label : "Section");
     }
     gtk_drop_down_set_model(st->unit_dropdown, G_LIST_MODEL(unit_strings));
     g_object_unref(unit_strings);
-    if (chunk->unit_count > 0) {
+    if (st->nav_choices->len > 0) {
         gtk_drop_down_set_selected(st->unit_dropdown, active_idx);
     }
     gtk_widget_set_sensitive(GTK_WIDGET(st->prev_chapter_button), active_idx > 0);
-    gtk_widget_set_sensitive(GTK_WIDGET(st->next_chapter_button), (size_t)active_idx + 1 < chunk->unit_count);
+    gtk_widget_set_sensitive(GTK_WIDGET(st->next_chapter_button), active_idx + 1 < st->nav_choices->len);
     st->suppress_unit_signal = false;
 
     if (!resume_playback_after) {
@@ -1870,12 +1899,14 @@ static void on_save_bookmark(GtkButton *btn, gpointer user_data) {
 static void on_prev_chapter(GtkButton *btn, gpointer user_data) {
     (void)btn;
     NemaloAppState *st = (NemaloAppState *)user_data;
-    if (!st->reader_state.chunk) return;
+    if (!st->reader_state.chunk || !st->nav_choices) return;
     guint sel = gtk_drop_down_get_selected(st->unit_dropdown);
-    if (sel > 0 && sel < st->reader_state.chunk->unit_count) {
-        int unit_index = st->reader_state.chunk->units[sel - 1].index;
+    if (sel > 0 && sel < st->nav_choices->len) {
+        const NemaloNavChoice *target = (const NemaloNavChoice *)g_ptr_array_index(st->nav_choices, sel - 1);
+        int unit_index = target->unit;
+        int target_offset = target->offset;
         char *aid = g_strdup(st->reader_state.chunk->asset_id);
-        open_reader_chunk(st, aid, unit_index, 0, NULL, false, NULL);
+        open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, NULL);
         g_free(aid);
     }
 }
@@ -1883,12 +1914,14 @@ static void on_prev_chapter(GtkButton *btn, gpointer user_data) {
 static void on_next_chapter(GtkButton *btn, gpointer user_data) {
     (void)btn;
     NemaloAppState *st = (NemaloAppState *)user_data;
-    if (!st->reader_state.chunk) return;
+    if (!st->reader_state.chunk || !st->nav_choices) return;
     guint sel = gtk_drop_down_get_selected(st->unit_dropdown);
-    if ((size_t)sel + 1 < st->reader_state.chunk->unit_count) {
-        int unit_index = st->reader_state.chunk->units[sel + 1].index;
+    if (sel + 1 < st->nav_choices->len) {
+        const NemaloNavChoice *target = (const NemaloNavChoice *)g_ptr_array_index(st->nav_choices, sel + 1);
+        int unit_index = target->unit;
+        int target_offset = target->offset;
         char *aid = g_strdup(st->reader_state.chunk->asset_id);
-        open_reader_chunk(st, aid, unit_index, 0, NULL, false, NULL);
+        open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, NULL);
         g_free(aid);
     }
 }
@@ -1897,12 +1930,14 @@ static void on_unit_changed(GObject *obj, GParamSpec *pspec, gpointer user_data)
     (void)obj;
     (void)pspec;
     NemaloAppState *st = (NemaloAppState *)user_data;
-    if (st->suppress_unit_signal || !st->reader_state.chunk) return;
+    if (st->suppress_unit_signal || !st->reader_state.chunk || !st->nav_choices) return;
     guint sel = gtk_drop_down_get_selected(st->unit_dropdown);
-    if (sel < st->reader_state.chunk->unit_count) {
-        int unit_index = st->reader_state.chunk->units[sel].index;
+    if (sel < st->nav_choices->len) {
+        const NemaloNavChoice *target = (const NemaloNavChoice *)g_ptr_array_index(st->nav_choices, sel);
+        int unit_index = target->unit;
+        int target_offset = target->offset;
         char *aid = g_strdup(st->reader_state.chunk->asset_id);
-        open_reader_chunk(st, aid, unit_index, 0, NULL, false, NULL);
+        open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, NULL);
         g_free(aid);
     }
 }
@@ -2232,7 +2267,7 @@ static void on_discover_search(GtkButton *btn, gpointer user_data) {
     const char *q = gtk_editable_get_text(GTK_EDITABLE(st->discover_query_entry));
     if (!q || q[0] == '\0') return;
 
-    const char *sources[] = {"openlibrary", "archive", "openalex", "gutenberg"};
+    const char *sources[] = {"openlibrary", "archive", "openalex", "librivox", "europepmc", "gutenberg"};
     guint sel = gtk_drop_down_get_selected(st->discover_source_dropdown);
     const char *src = (sel < G_N_ELEMENTS(sources)) ? sources[sel] : "openlibrary";
 
@@ -3219,7 +3254,7 @@ static GtkWidget *build_discover_page(NemaloAppState *st) {
     gtk_box_append(GTK_BOX(net_card), net_hdr);
 
     GtkWidget *s_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    const char *sources[] = {"openlibrary", "archive", "openalex", "gutenberg", NULL};
+    const char *sources[] = {"openlibrary", "archive", "openalex", "librivox", "europepmc", "gutenberg", NULL};
     st->discover_source_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(sources));
     st->discover_query_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->discover_query_entry, "Search title, author, or topic...");

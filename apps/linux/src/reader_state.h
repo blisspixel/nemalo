@@ -103,4 +103,14 @@ bool nemalo_reader_state_prev_sentence(NemaloReaderState *state);
 bool nemalo_reader_state_next_sentence(NemaloReaderState *state);
 void nemalo_reader_state_jump_to_offset(NemaloReaderState *state, int unit, int offset);
 
+typedef struct {
+    int unit;
+    int offset;
+    char *label;
+} NemaloNavChoice;
+
+void nemalo_nav_choice_free(gpointer p);
+GPtrArray *nemalo_nav_choices_build(const NemaloReaderChunk *chunk, JsonObject *nav_result_or_null);
+guint nemalo_nav_choices_find_active(GPtrArray *choices, int unit, int offset);
+
 #endif
