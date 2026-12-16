@@ -130,15 +130,15 @@ func discoverySpecs() []cmdSpec {
 		{
 			command: "search", needsConfig: true, run: cmdSearch,
 			usage:   "nemalo search QUERY [options]",
-			summary: "Search Open Library, Internet Archive, OpenAlex, or a local Gutenberg catalog.",
+			summary: "Search Open Library, Internet Archive, OpenAlex, LibriVox, Europe PMC, or a local Gutenberg catalog.",
 			flags: makeFlagSpecs(
-				"source:openlibrary (default), archive, gutenberg, openalex, or all",
+				"source:openlibrary (default), archive, gutenberg, openalex, librivox, europepmc, or all",
 				"sort",
 				"limit:page size (1-50, default 10)",
 				"offset:result offset (0-10000, default 0)",
 				"catalog", "config", "json",
 			),
-			notes: "OpenAlex searches use its keyless daily budget and require --offset to be a multiple of --limit within 10000 results. --source all searches the book catalogs by relevance without ranking across sources.",
+			notes: "OpenAlex and Europe PMC require --offset to be a multiple of --limit within 10000 results. --source all searches the book catalogs by relevance without ranking across sources.",
 		},
 		{
 			command: "evaluate", needsConfig: true, run: cmdEvaluate,
@@ -345,8 +345,8 @@ func toolSpecs() []cmdSpec {
 			command: "inspect", needsConfig: true, run: cmdInspect,
 			usage:   "nemalo inspect DIRECTORY [options]",
 			summary: "Read-only inventory of an explicitly selected folder.",
-			flags:   makeFlagSpecs("hashes", "par2", "max-entries", "max-depth", "max-file-bytes", "max-total-bytes", "config", "json"),
-			notes:   "Inventory reads no file bodies by default and never extracts archives or scans for malware.",
+			flags:   makeFlagSpecs("hashes", "par2", "verify-par2", "max-entries", "max-depth", "max-file-bytes", "max-total-bytes", "config", "json"),
+			notes:   "Inventory reads no file bodies by default and never extracts archives or scans for malware. --verify-par2 requires --par2 and verifies companion files read-only without repairing.",
 		},
 		{
 			command: "check", needsConfig: true, run: cmdCheck,

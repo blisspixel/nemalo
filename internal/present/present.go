@@ -111,6 +111,10 @@ func sourceName(source string) string {
 		return "Project Gutenberg"
 	case "openalex":
 		return "OpenAlex"
+	case "librivox":
+		return "LibriVox"
+	case "europepmc":
+		return "Europe PMC"
 	}
 	return Line(source)
 }
@@ -149,7 +153,11 @@ func Inventory(r inventory.Report) string {
 		}
 	}
 	if r.PAR2 != nil {
-		fmt.Fprintf(&b, "\nPAR2 packet metadata only | Coverage complete: %t | Files probed: %d | Metadata bytes read: %d\nProtected data: not verified. Recoverability: not assessed.\n", r.PAR2.Complete, r.PAR2.FilesProbed, r.PAR2.BytesRead)
+		header := "PAR2 packet metadata only"
+		if r.PAR2.Scope == "packet_metadata_and_file_verification" {
+			header = "PAR2 packet metadata and read-only file verification"
+		}
+		fmt.Fprintf(&b, "\n%s | Coverage complete: %t | Files probed: %d | Metadata bytes read: %d\nProtected data: %s. Recoverability: %s.\n", header, r.PAR2.Complete, r.PAR2.FilesProbed, r.PAR2.BytesRead, words(r.PAR2.ProtectedData), words(r.PAR2.Recoverability))
 		for _, set := range r.PAR2.Sets {
 			fmt.Fprintf(&b, "\nDeclared set %s | Observed files: %d | Packet headers: %d | Matching/mismatched/unchecked checksums: %d/%d/%d\n", Line(set.ID), len(set.Files), set.Packets, set.Matching, set.Mismatched, set.Unchecked)
 			for _, file := range set.Files {
@@ -163,7 +171,26 @@ func Inventory(r inventory.Report) string {
 				if file.NameHex != "" {
 					name = "opaque bytes: " + Line(file.NameHex)
 				}
-				fmt.Fprintf(&b, "  Declared file %s: %s (%d declared bytes; data not verified)\n", Line(file.FileID), name, file.Bytes)
+				if r.PAR2.Scope == "packet_metadata_and_file_verification" {
+					fmt.Fprintf(&b, "  Declared file %s: %s (%d declared bytes)\n", Line(file.FileID), name, file.Bytes)
+				} else {
+					fmt.Fprintf(&b, "  Declared file %s: %s (%d declared bytes; data not verified)\n", Line(file.FileID), name, file.Bytes)
+				}
+			}
+			for _, v := range set.Verifications {
+				target := Line(v.FileID)
+				if v.Path != "" {
+					target = Exact(v.Path)
+				}
+				line := fmt.Sprintf("  Verified file %s: %s (%d/%d bytes; md5_16k=%t md5=%t", target, words(v.Status), v.ObservedBytes, v.DeclaredBytes, v.MD5First16KMatch, v.MD5Match)
+				if v.SlicesTotal > 0 {
+					line += fmt.Sprintf("; slices %d/%d matched, %d damaged", v.SlicesMatched, v.SlicesTotal, v.SlicesDamaged)
+				}
+				line += ")"
+				if v.Detail != "" {
+					line += " [" + words(v.Detail) + "]"
+				}
+				b.WriteString(line + "\n")
 			}
 			for _, creator := range set.Creators {
 				text := Exact(creator.Text)

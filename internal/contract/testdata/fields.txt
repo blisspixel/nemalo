@@ -1713,6 +1713,18 @@ internal/inventory.PAR2Report sets[].file_declarations[].declared_name_hex strin
 internal/inventory.PAR2Report sets[].file_declarations[].locations []PAR2Location
 internal/inventory.PAR2Report sets[].file_declarations[].locations[].file string
 internal/inventory.PAR2Report sets[].file_declarations[].locations[].offset int64
+internal/inventory.PAR2Report sets[].file_verifications []PAR2FileVerification ,omitempty
+internal/inventory.PAR2Report sets[].file_verifications[].declared_bytes uint64
+internal/inventory.PAR2Report sets[].file_verifications[].declared_file_id string
+internal/inventory.PAR2Report sets[].file_verifications[].detail string ,omitempty
+internal/inventory.PAR2Report sets[].file_verifications[].md5_first_16k_match bool
+internal/inventory.PAR2Report sets[].file_verifications[].md5_match bool
+internal/inventory.PAR2Report sets[].file_verifications[].observed_bytes int64
+internal/inventory.PAR2Report sets[].file_verifications[].path string ,omitempty
+internal/inventory.PAR2Report sets[].file_verifications[].slices_damaged int
+internal/inventory.PAR2Report sets[].file_verifications[].slices_matched int
+internal/inventory.PAR2Report sets[].file_verifications[].slices_total int
+internal/inventory.PAR2Report sets[].file_verifications[].status string
 internal/inventory.PAR2Report sets[].input_checksum_headers int
 internal/inventory.PAR2Report sets[].main_declarations []PAR2Main
 internal/inventory.PAR2Report sets[].main_declarations[].declared_file_ids []string
@@ -1782,6 +1794,18 @@ internal/inventory.Report par2_metadata.sets[].file_declarations[].declared_name
 internal/inventory.Report par2_metadata.sets[].file_declarations[].locations []PAR2Location
 internal/inventory.Report par2_metadata.sets[].file_declarations[].locations[].file string
 internal/inventory.Report par2_metadata.sets[].file_declarations[].locations[].offset int64
+internal/inventory.Report par2_metadata.sets[].file_verifications []PAR2FileVerification ,omitempty
+internal/inventory.Report par2_metadata.sets[].file_verifications[].declared_bytes uint64
+internal/inventory.Report par2_metadata.sets[].file_verifications[].declared_file_id string
+internal/inventory.Report par2_metadata.sets[].file_verifications[].detail string ,omitempty
+internal/inventory.Report par2_metadata.sets[].file_verifications[].md5_first_16k_match bool
+internal/inventory.Report par2_metadata.sets[].file_verifications[].md5_match bool
+internal/inventory.Report par2_metadata.sets[].file_verifications[].observed_bytes int64
+internal/inventory.Report par2_metadata.sets[].file_verifications[].path string ,omitempty
+internal/inventory.Report par2_metadata.sets[].file_verifications[].slices_damaged int
+internal/inventory.Report par2_metadata.sets[].file_verifications[].slices_matched int
+internal/inventory.Report par2_metadata.sets[].file_verifications[].slices_total int
+internal/inventory.Report par2_metadata.sets[].file_verifications[].status string
 internal/inventory.Report par2_metadata.sets[].input_checksum_headers int
 internal/inventory.Report par2_metadata.sets[].main_declarations []PAR2Main
 internal/inventory.Report par2_metadata.sets[].main_declarations[].declared_file_ids []string

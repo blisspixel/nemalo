@@ -183,6 +183,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"expected-sha256":     {name: "expected-sha256", arg: "HASH", usage: "known expected 64-hex SHA-256"},
 	"hashes":              {name: "hashes", usage: "compute SHA-256 hashes of eligible regular files"},
 	"par2":                {name: "par2", usage: "probe regular files and read bounded PAR2 packet metadata"},
+	"verify-par2":         {name: "verify-par2", usage: "read-only verify companion files against PAR2 MD5 and IFSC slice checksums (requires --par2)"},
 	"max-entries":         {name: "max-entries", arg: "N", usage: "inventory entry limit (1-100000, default 10000)"},
 	"max-depth":           {name: "max-depth", arg: "N", usage: "inventory directory depth limit (1-64, default 32)"},
 	"max-file-bytes":      {name: "max-file-bytes", arg: "N", usage: "per-file byte limit (default 268435456)"},
@@ -361,6 +362,8 @@ func bindContentFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 		fs.BoolVar(&v.limits.Hashes, "hashes", false, spec.usage)
 	case "par2":
 		fs.BoolVar(&v.limits.PAR2, "par2", false, spec.usage)
+	case "verify-par2":
+		fs.BoolVar(&v.limits.VerifyPAR2, "verify-par2", false, spec.usage)
 	case "max-entries":
 		fs.IntVar(&v.limits.Entries, "max-entries", v.limits.Entries, spec.usage)
 	case "max-depth":

@@ -19,6 +19,9 @@ func cmdInspect(rc *runCtx) int {
 	if rc.flags.NArg() != 1 {
 		return rc.write(nil, errors.New("inspect requires exactly one directory"), 2)
 	}
+	if rc.v.limits.VerifyPAR2 && !rc.v.limits.PAR2 {
+		return rc.write(nil, errors.New("--verify-par2 requires --par2"), 2)
+	}
 	data, err := rc.service.Inspect(rc.ctx, rc.flags.Arg(0), rc.v.limits)
 	if err != nil {
 		return rc.write(data, err, 1)
