@@ -42,7 +42,7 @@ func (p *EuropePMC) SetHTTPClient(client *http.Client) {
 func (p *EuropePMC) Search(ctx context.Context, query string, limit, offset int) (Page, error) {
 	page := Page{Source: "europepmc", Query: strings.TrimSpace(query), Order: OrderRelevance, Offset: offset, Results: []Result{}}
 	if page.Query == "" || len(page.Query) > 1000 || limit < 1 || limit > 50 || offset < 0 || offset%limit != 0 || offset+limit > europePMCWindow {
-		return page, errors.New("Europe PMC search requires a query of 1-1000 bytes, limit 1-50, and an offset that is a multiple of the limit within the first 10000 results")
+		return page, errors.New("EuropePMC search requires a query of 1-1000 bytes, limit 1-50, and an offset that is a multiple of the limit within the first 10000 results")
 	}
 	u, err := url.Parse(p.endpoint)
 	if err != nil {
@@ -72,16 +72,16 @@ func (p *EuropePMC) Search(ctx context.Context, query string, limit, offset int)
 		} `json:"resultList"`
 	}
 	if err := p.getJSON(ctx, u.String(), &wire); err != nil {
-		return page, fmt.Errorf("decode Europe PMC search: %w", err)
+		return page, fmt.Errorf("decode EuropePMC search: %w", err)
 	}
 	if wire.HitCount == nil || *wire.HitCount < 0 || wire.ResultList == nil || len(wire.ResultList.Result) > limit {
-		return page, errors.New("Europe PMC returned an invalid result set")
+		return page, errors.New("EuropePMC returned an invalid result set")
 	}
 	page.Total = *wire.HitCount
 	for _, item := range wire.ResultList.Result {
 		title := textField(item.Title, 500)
 		if title == "" {
-			return page, errors.New("Europe PMC returned a result without a title")
+			return page, errors.New("EuropePMC returned a result without a title")
 		}
 		pmcid := ""
 		if paper, version, ok := SplitPMCID("pmc:" + strings.TrimSpace(item.PMCID)); ok && version == 0 {
@@ -101,7 +101,7 @@ func (p *EuropePMC) Search(ctx context.Context, query string, limit, offset int)
 		case validRef:
 			resultID = "europepmc:" + src + ":" + rawID
 		default:
-			return page, errors.New("Europe PMC returned a result without a valid identifier")
+			return page, errors.New("EuropePMC returned a result without a valid identifier")
 		}
 
 		landing := ""
