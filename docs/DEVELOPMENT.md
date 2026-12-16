@@ -33,7 +33,8 @@ MCP with an original repeated-headings EPUB and a nearby translated edition
 (exact replay, wrong-edition and wrong-cursor refusals, changed-metadata
 invalidation, and fresh immutable identities), and add `--rpc` to exercise live
 `nemalo-rpc/1` stdio sessions (`system.hello`, `theme.spec`, `doctor.report`,
-offline refusals, `reader.load`, covers, passage search, export, and bookmarks).
+offline refusals, `reader.load`, `content.navigation`, `content.pages`, covers,
+passage search, `library.ingest`/`library.rescan` previews, export, and bookmarks).
 Add `--installed-tools` with explicit executables to exercise installed tools
 after those cases:
 
@@ -63,8 +64,10 @@ three hosted OSes. See
 `content read`, `content locate`, `content search`, `content source`, `content resource`, `content capabilities`,
 `read`, `mcp serve`, `rpc`, `jobs`, and `tui` are implemented.
 Managed `content read` can add `--evidence`, or compare the same explicit
-selection with `--evidence-reference TOKEN`. `library citation LIBRARY --asset ID`
-exports recorded metadata as CSL-JSON plus an uncertainty/provenance sidecar.
+selection with `--evidence-reference TOKEN`. `library citation LIBRARY --asset ID [--format csl|bibtex|ris]`
+exports recorded metadata as CSL-JSON plus an uncertainty/provenance sidecar, or
+renders deterministic BibTeX (`@misc`) or RIS (`TY  - GEN`) presentation exports
+without inventing unknown fields (JSON output always uses `nemalo-citation/1`).
 These are read-only and offline; citation export opens no stored bodies, and
 evidence keeps each representation's existing retrieval and decoder boundaries.
 TUI Read exposes citation metadata with F2 and evidence for its last successful
@@ -107,11 +110,22 @@ or `arxiv:` identifier to evaluate next
 library.oapen.org and lists ORIGINAL bitstreams. `acquire` downloads one
 selected ORIGINAL file by its UUID. `N` is 1 to 10 digits. Other prefixes
 are refused. There is no OAPEN search
-([decision 0109](decisions/0109-oapen-library-handle.md)). `--source all` searches Open
-Library and Archive at once, and Gutenberg's local catalog when one is
-configured, each by relevance in its own section with its own status; one
-source's failure does not hide another's results, results are not ranked
-against each other, and the command fails only when no source completed.
+([decision 0109](decisions/0109-oapen-library-handle.md)).
+`--source librivox` searches the public keyless LibriVox audiobook feed by title
+on `librivox.org` (`limit` 1-50, `offset` 0-10000); projects naming a valid
+Internet Archive item hand off as `archive:ITEM` for existing evaluation and
+recording acquisition, while unarchived projects stay discovery-only
+`librivox:ID` entries. `--source europepmc` searches the public keyless Europe
+PMC REST service on `www.ebi.ac.uk` (`--offset` a multiple of `--limit` within
+the first 10,000 results); hits with a valid PMCID or DOI hand off as `pmc:` or
+`doi:` identifiers for explicit evaluation
+([decision 0126](decisions/0126-librivox-and-europepmc-discovery.md)).
+`--source all` searches Open Library and Archive at once, and Gutenberg's local
+catalog when one is configured, each by relevance in its own section with its
+own status; one source's failure does not hide another's results, results are
+not ranked against each other, and the command fails only when no source
+completed. Explicit-only sources (`openalex`, `librivox`, `europepmc`) run only
+when named by `--source`.
 
 Results keep the provider's relevance ranking, and the result names its order.
 For Archive, `--sort identifier` pages repeatably and `--sort downloads` ranks by
@@ -183,6 +197,20 @@ mismatch is a finding; malformed/truncated/limited traversal is incomplete.
 A hash refusal makes the overall inventory incomplete without changing metadata
 coverage that finished. Header counts cannot establish missing files or recovery
 completeness. See [decision 0059](decisions/0059-par2-metadata-inventory.md).
+
+Adding `--verify-par2` (`nemalo inspect DIRECTORY --par2 --verify-par2 [--json]`,
+refused without `--par2`) enables bounded read-only verification of companion
+files declared by PAR2 sets: it additionally parses bounded IFSC packets (up to
+1 MiB per packet) and verifies companion files' byte size, MD5-16k, full MD5,
+and IFSC slice MD5+CRC32 checksums (zero-padding short final slices per PAR 2.0)
+strictly within the single directory containing the PAR2 set, refusing any
+traversal, separator, or non-regular entry (`unsafe_declared_name`,
+`unsafe_entry_type`). Verification changes `par2_metadata.scope` to
+`packet_metadata_and_file_verification` and populates additive
+`file_verifications` per set while leaving `recoverability` as `not_assessed`,
+parity recovery slices unread, and all files unmodified; it grants no repair,
+import, publication, or cleanup authority
+([decision 0127](decisions/0127-read-only-par2-file-verification.md)).
 
 The TUI exposes search, evaluation, inventory, checks, and library services with session-scoped forms/results, selectable
 search/holdings, adaptive detail panes, and complete report access. Operations are

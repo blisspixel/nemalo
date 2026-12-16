@@ -441,7 +441,7 @@ CI and updated documentation before moving to the next:
     installed-tools, and native desktop verification receipts in
     [VALIDATION.md](docs/VALIDATION.md).
 
-22. **Wave 22 (bug hunt: Go core speech, reader, TUI, RPC, and CLI hardening):**
+22. **Wave 22 (done in source: Go core speech, reader, TUI, RPC, and CLI hardening):**
     Harden `internal/speech` against inline engine directives (`[[` and leading
     `!-!`) and bidi/line-separator characters, use direct UTF-8 stream reads and
     hidden PowerShell windows on Windows, and issue bounded `spd-say -S`
@@ -452,7 +452,7 @@ CI and updated documentation before moving to the next:
     and cleanup on exit; enforce strict JSON-RPC 2.0 frame/param validation,
     EOF-terminated oversized frames, auto-detected `content.locate`, cursor
     resolution in `reader.load`, and `config_fault` reporting in `nemalo rpc`.
-23. **Wave 23 (bug hunt and QoL: Windows, macOS, and Linux native desktop shells):**
+23. **Wave 23 (done in source: Windows, macOS, and Linux native desktop shells):**
     Fix desktop RPC response ID verification, clean process shutdown/disposal,
     thread-safe speech cancellation, stale async generation guards, O(1) active
     word highlighting, Linux ref-counted async dialog/speech lifetime and JSON
@@ -461,24 +461,27 @@ CI and updated documentation before moving to the next:
     verified `bookmarks.resume`, local `gutenberg:` evaluation, Open Library
     edition drill-down, Pages-mode auto-scroll on jumps, Enter-to-submit inputs,
     and reader keyboard shortcuts (`Space`, arrows, `[`/`]`, `Escape`).
-24. **Wave 24 (documentation and roadmap reconciliation):**
+24. **Wave 24 (done in source: documentation and roadmap reconciliation):**
     Reconcile all canonical docs, `README.md`, `ROADMAP.md`, and `AGENTS.md`
-    against current source and `v0.2.0` behavior, removing outdated milestone
-    prose and verifying zero broken links or policy drift.
-25. **Wave 25 (planned next: RPC TOC/ingest, BibTeX/RIS citations, and PMC identifier normalization):**
+    against current source behavior, removing outdated milestone prose and
+    verifying zero broken links or policy drift.
+25. **Wave 25 (done in source: RPC TOC/ingest, BibTeX/RIS citations, and PMC/OAPEN identifier normalization):**
     Expose `content.navigation`, `content.pages`, `library.ingest`, and
-    `library.rescan` over `nemalo-rpc/1` and wire declared EPUB TOC labels into
-    all three native desktop shells; add `--format csl|bibtex|ris` presentation
+    `library.rescan` over `nemalo-rpc/1` and wire declared EPUB table-of-contents
+    navigation (`nav-doc` preference with spine fallback) into `apps/windows`,
+    `apps/macos`, and `apps/linux`; add `--format csl|bibtex|ris` presentation
     export on `nemalo library citation` over recorded declarations with zero
-    invented fields; normalize PMC intake receipt DOI and PMID values into
-    managed holdings so PMC papers participate in `library related` and
-    `library citation`.
-26. **Wave 26 (planned next: LibriVox and Europe PMC discovery plus read-only PAR2 verification):**
-    Add keyless fixed-host `librivox` and `europepmc` discovery adapters (handing
-    off to explicit `archive:` and `pmc:`/`doi:` evaluations) and opt-in
-    read-only PAR2 protected-file verification (`nemalo inspect DIRECTORY --par2 --verify-par2`)
-    without auto-repair or cleanup authority, followed by an attested `v0.3.0`
-    release on green `main`.
+    invented fields; normalize PMC DOI/PMID and OAPEN DOI/ISBN receipt
+    identifiers into managed holdings and group PMC paper versions in
+    `library related`.
+26. **Wave 26 (done in source: LibriVox and Europe PMC discovery plus read-only PAR2 verification):**
+    Add keyless fixed-host `librivox` and `europepmc` discovery adapters
+    ([decision 0126](docs/decisions/0126-librivox-and-europepmc-discovery.md))
+    wired through CLI, RPC, and all three native desktop shells, plus opt-in
+    read-only PAR2 protected-file verification
+    (`nemalo inspect DIRECTORY --par2 --verify-par2`,
+    [decision 0127](docs/decisions/0127-read-only-par2-file-verification.md))
+    without auto-repair or cleanup authority.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

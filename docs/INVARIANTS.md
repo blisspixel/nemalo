@@ -23,13 +23,18 @@ decision records in `docs/decisions/` remain authoritative.
 
 - Inventory reads no file bodies by default. `inspect --par2` (decision 0059)
   opts into bounded metadata reads through the same opened handle and budgets as
-  hashes. Set IDs and filenames remain declarations, packet MD5 is format
-  evidence only, protected files are never opened from declared names, and
-  recovery material stays preserved.
+  hashes. Adding `--verify-par2` (decision 0127, refused without `--par2`) adds
+  bounded IFSC parsing and read-only companion verification strictly within the
+  single directory holding the PAR2 set, rejecting path traversal and
+  non-regular entries. Set IDs and filenames remain untrusted declarations, MD5
+  and CRC32 are format checksums only (never security identities), parity
+  recovery slices stay unread, no auto-repair runs, and recovery material stays
+  preserved.
 - Provider adapters share the metadata HTTP client in `internal/discovery`
-  (decision 0005): fixed hosts, checked direct destinations, bounded JSON, and
-  quota handling. Source evaluation is declaration evidence, never file rights,
-  safety, or write authorization.
+  (decisions 0005, 0126): fixed hosts, checked direct destinations, bounded
+  JSON, and quota handling. Source evaluation and discovery search (`openlibrary`,
+  `archive`, `openalex`, `librivox`, `europepmc`, local `gutenberg`) are
+  declaration evidence, never file rights, safety, or write authorization.
 - Gutenberg search and catalog evaluation read a local `pg_catalog.csv`
   (decision 0028); do not query `www.gutenberg.org` or download ebook bodies
   from it. `catalog fetch gutenberg` downloads that CSV. `evaluate --files` and
