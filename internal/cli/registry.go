@@ -377,7 +377,7 @@ func toolSpecs() []cmdSpec {
 			command: "rpc", needsConfig: true, run: cmdRPC,
 			usage:   "nemalo rpc [--transport stdio] [--allow-network | --no-network] [options]",
 			summary: "Serve local newline-delimited JSON-RPC 2.0 over stdio for native desktop shells.",
-			flags:   makeFlagSpecs("transport:RPC transport (stdio)", "allow-network", "no-network", "library", "review", "catalog", "theme", "config"),
+			flags:   makeFlagSpecs("transport:RPC transport (stdio)", "allow-network:enable RPC network discovery and acquisition", "no-network:disable RPC network discovery and acquisition", "library", "review", "catalog", "theme", "config"),
 			notes:   "Opens no TCP ports and exits cleanly on stdin EOF. Routes every operation through the shared Go application services.",
 		},
 		{

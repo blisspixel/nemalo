@@ -1020,6 +1020,26 @@ func (m *model) cycleTheme() {
 	m.resize()
 }
 
+func (m *model) cleanup() {
+	if m.cancel != nil {
+		m.cancel()
+		m.cancel = nil
+	}
+	if m.pager != nil {
+		m.stopSpeech()
+		if m.pager.cancel != nil {
+			m.pager.cancel()
+			m.pager.cancel = nil
+		}
+		if m.pager.notes != nil && m.pager.notes.cancel != nil {
+			m.pager.notes.cancel()
+			m.pager.notes.cancel = nil
+		}
+		m.closeContents()
+		m.closeFind()
+	}
+}
+
 func Run(ctx context.Context, service app.Service, in io.Reader, out io.Writer, options Options) error {
 	if !interactiveTerminal(in, out) {
 		return errors.New("tui requires an interactive terminal")
@@ -1032,11 +1052,7 @@ func Run(ctx context.Context, service app.Service, in io.Reader, out io.Writer, 
 	m.reduceMotion = m.plain || os.Getenv("NEMALO_REDUCE_MOTION") != ""
 	m.covers.protocol, m.covers.off = coverProtocol(os.Getenv, m.plain, options.CoversOff, runtime.GOOS == "windows")
 	m.initial = m.configure(options)
-	defer func() {
-		if m.cancel != nil {
-			m.cancel()
-		}
-	}()
+	defer m.cleanup()
 	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(in), tea.WithOutput(out)).Run()
 	if release := m.releaseCover(); release != "" {
 		_, _ = io.WriteString(out, release)

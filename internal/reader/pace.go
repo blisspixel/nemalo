@@ -149,6 +149,7 @@ func Focus(text string) (before, focus, after string) {
 // NextWord is the first item at or after i that is shown in speed mode, or
 // len(Items). Breaks are skipped.
 func (d *Doc) NextWord(i int) int {
+	i = max(0, i)
 	for i < len(d.Items) && d.Items[i].Kind == Break {
 		i++
 	}
@@ -158,7 +159,7 @@ func (d *Doc) NextWord(i int) int {
 // SentenceStart is the first item of the sentence holding item i: after a
 // sentence end, a block break, an omission, or a heading.
 func (d *Doc) SentenceStart(i int) int {
-	i = min(i, len(d.Items))
+	i = max(0, min(i, len(d.Items)))
 	for i > 0 && !d.boundaryBefore(i) {
 		i--
 	}
@@ -178,6 +179,7 @@ func (d *Doc) boundaryBefore(i int) bool {
 // PreviousSentence moves back to the start of the sentence holding i, or to
 // the one before when i already starts a sentence.
 func (d *Doc) PreviousSentence(i int) int {
+	i = max(0, min(i, len(d.Items)))
 	start := d.SentenceStart(i)
 	if start < i || i == 0 {
 		return start
@@ -192,6 +194,7 @@ func (d *Doc) PreviousSentence(i int) int {
 // NextSentence moves to the start of the sentence after the one holding i,
 // or len(Items) when it has not been delivered yet.
 func (d *Doc) NextSentence(i int) int {
+	i = max(0, i)
 	for j := i + 1; j < len(d.Items); j++ {
 		if d.boundaryBefore(j) {
 			return d.NextWord(j)

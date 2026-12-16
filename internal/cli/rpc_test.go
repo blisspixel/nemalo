@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,5 +66,31 @@ func TestCLIRPCServeOverStdio(t *testing.T) {
 		}); c != 2 {
 			t.Fatalf("args %v: code=%d err=%q", args, c, errOut.String())
 		}
+	}
+
+	// Broken config.json still starts rpc and exposes config_fault via doctor.report.
+	badCfg := filepath.Join(dir, "broken.json")
+	if err := os.WriteFile(badCfg, []byte("{bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	badPaths := func() (config.Paths, error) {
+		return config.Paths{Config: badCfg, State: filepath.Join(dir, "state"), Cache: filepath.Join(dir, "cache")}, nil
+	}
+	out.Reset()
+	errOut.Reset()
+	rpcInput = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"doctor.report"}` + "\n")
+	if c := Execute(context.Background(), []string{"rpc", "--no-network"}, &out, &errOut, app.New(), func(string) string { return "" }, badPaths, func(context.Context, app.Service, TerminalOptions) error {
+		return nil
+	}); c != 0 || !strings.Contains(out.String(), `"config_fault"`) {
+		t.Fatalf("rpc with broken config: code=%d out=%q err=%q", c, out.String(), errOut.String())
+	}
+
+	// nemalo help rpc describes RPC network flags without referencing MCP --allow-write.
+	out.Reset()
+	errOut.Reset()
+	if c := Execute(context.Background(), []string{"help", "rpc"}, &out, &errOut, app.New(), func(string) string { return "" }, paths, func(context.Context, app.Service, TerminalOptions) error {
+		return nil
+	}); c != 0 || strings.Contains(out.String(), "--allow-write") || !strings.Contains(out.String(), "RPC network") {
+		t.Fatalf("help rpc text mismatch: code=%d out=%q", c, out.String())
 	}
 }

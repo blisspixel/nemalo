@@ -112,7 +112,7 @@ func TestEveryRangeSizeGivesTheSameItems(t *testing.T) {
 	texts = append(texts, "日本語の文章です。とても長いので分割されます、そうでしょう。 next")
 	gaps = append(gaps, nil)
 	whole := deliver(t, "epub-text/2", make([]content.Unit, 3), ranges(texts, gaps, 1<<20))
-	want := `#Document 1 of 3 CHAPTER I // [image: "The old sea-dog"] Squire Trelawney asked me, to write it down. // [omitted table: table relationships not extracted] He was a tall, strong man. // [image without a text alternative] End. [image marked decorative] #Document 2 of 3 Second "unit" here! #Document 3 of 3 日本語の文章+です。とても+長いので分割+されます、そ+うでしょう。 next`
+	want := `#Document 1 of 3 CHAPTER I // [image: "The old sea-dog"] Squire Trelawney asked me, to write it down. // [omitted table: table relationships not extracted] He was a tall, strong man. // [image without a text alternative] End. [image marked decorative] #Document 2 of 3 Second "unit" here! #Document 3 of 3 日本語の文章です。+とても長いの+で分割されま+す、+そうでしょう。 next`
 	if got := kinds(whole); got != want {
 		t.Fatalf("items\n got %s\nwant %s", got, want)
 	}
