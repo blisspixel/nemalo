@@ -542,6 +542,45 @@ all three desktop OSes. Person-run interactive GUI, screen-reader, magnifier,
 audible speech playback, and terminal mouse/WezTerm cover checks remain
 separate observations tracked on open issues 62, 65, 70, and 72.
 
+### Release v0.2.0 attestation and gates on 2026-12-15
+
+Release [`v0.2.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.2.0)
+targets commit `9c28ab0e753d26cde5b1f45030e07253b4da3ca4` (`go1.27.5`,
+`CGO_ENABLED=0`).
+
+- Main gates at `9c28ab0e753d`:
+  [CI 49671333227](https://github.com/blisspixel/nemalo/actions/runs/49671333227)
+  (15/15 passed across Linux, macOS, and Windows on amd64 and arm64, including
+  `nativecheck --terminal --cross-edition --rpc`, installers, and
+  `desktop-windows`, `desktop-macos`, and `desktop-linux`),
+  [CodeQL 49671331408](https://github.com/blisspixel/nemalo/actions/runs/49671331408)
+  (5/5 languages passed: `actions`, `c-cpp`, `csharp`, `go`, `swift`, with zero
+  open alerts),
+  [Installed tools 49671341575](https://github.com/blisspixel/nemalo/actions/runs/49671341575)
+  (3/3 passed with Defender/ClamAV reporting current signatures, 7-Zip, and
+  FFmpeg; logs inspected), and
+  [Fuzz 49671346101](https://github.com/blisspixel/nemalo/actions/runs/49671346101)
+  (30/30 targets passed at 2 minutes each, `failed=0`; logs inspected).
+- Tag-triggered
+  [Release package 49682117943](https://github.com/blisspixel/nemalo/actions/runs/49682117943)
+  built all six cgo-free archives with `go1.27.5` and recorded SLSA build
+  provenance
+  [attestation 81948589](https://github.com/blisspixel/nemalo/attestations/81948589)
+  (7 subjects: six archives and `SHA256SUMS`). Before publication, all six
+  archive SHA-256 digests matched `SHA256SUMS`, `BUILD.txt` matched
+  `9c28ab0e753d26cde5b1f45030e07253b4da3ca4`, all seven subjects passed
+  `gh attestation verify`, and the extracted Windows amd64 executable passed
+  local `version --json` and `doctor --json` smokes. (A separate local
+  `go run ./cmd/package` comparison was not run on this Windows host because its
+  local Go installation is `go1.27.4` while `go.mod` requires `go1.27.5`.)
+- After publication, all seven attested assets downloaded directly from
+  `v0.2.0` passed
+  `gh attestation verify <file> --repo blisspixel/nemalo --signer-workflow blisspixel/nemalo/.github/workflows/release.yml`.
+  Local `scripts/install.ps1` smokes passed against live `v0.2.0` unpinned,
+  pinned `-Version 0.2.0`, and `-Uninstall` on both PowerShell 7 and Windows
+  PowerShell 5.1. The Windows desktop `Nemalo.Core.Tests` suite also passed 7/7
+  locally against the live-installed `v0.2.0` `nemalo.exe` over stdio JSON-RPC.
+
 ### Installed-tool acceptance
 
 The `--installed-tools` mode in
