@@ -112,7 +112,9 @@ selected ORIGINAL file by its UUID. `N` is 1 to 10 digits. Other prefixes
 are refused. There is no OAPEN search
 ([decision 0109](decisions/0109-oapen-library-handle.md)).
 `--source librivox` searches the public keyless LibriVox audiobook feed by title
-on `librivox.org` (`limit` 1-50, `offset` 0-10000); projects naming a valid
+on `librivox.org` (`limit` 1-50, `offset` 0-10000). The feed does not report a
+hit count: a full page reports one extra match so the next offset can be
+requested, and a short page is the end. Projects naming a valid
 Internet Archive item hand off as `archive:ITEM` for existing evaluation and
 recording acquisition, while unarchived projects stay discovery-only
 `librivox:ID` entries. `--source europepmc` searches the public keyless Europe

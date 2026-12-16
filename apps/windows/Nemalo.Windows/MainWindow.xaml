@@ -626,17 +626,17 @@
 
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="180" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <ComboBox x:Name="DiscoverSourcePicker" Grid.Column="0" SelectedIndex="0" AutomationProperties.Name="Discovery source">
-                                        <ComboBoxItem Content="openlibrary" />
-                                        <ComboBoxItem Content="archive" />
-                                        <ComboBoxItem Content="openalex" />
-                                        <ComboBoxItem Content="librivox" />
-                                        <ComboBoxItem Content="europepmc" />
-                                        <ComboBoxItem Content="gutenberg" />
+                                        <ComboBoxItem Content="Open Library" Tag="openlibrary" />
+                                        <ComboBoxItem Content="Internet Archive" Tag="archive" />
+                                        <ComboBoxItem Content="OpenAlex" Tag="openalex" />
+                                        <ComboBoxItem Content="LibriVox" Tag="librivox" />
+                                        <ComboBoxItem Content="Europe PMC" Tag="europepmc" />
+                                        <ComboBoxItem Content="Project Gutenberg" Tag="gutenberg" />
                                     </ComboBox>
                                     <TextBox
                                         x:Name="DiscoverQueryBox"

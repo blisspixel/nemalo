@@ -1627,7 +1627,7 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        var source = (DiscoverSourcePicker.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "openlibrary";
+        var source = (DiscoverSourcePicker.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "openlibrary";
         try
         {
             var page = await _rpc.CallAsync<DiscoveryPage>("discovery.search", new

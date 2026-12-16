@@ -47,6 +47,7 @@ Nemalo is a usable local library for books, ebooks, and audiobooks. This source 
   and RIS presentation exports, plus explicit TUI reports), with source
   identities, range bounds, gaps and unknown fields retained.
 
+Command limits, flags, and provider rules are in the guides below.
 A published release can be a commit behind this tree. A check reports the
 measurements it made. See the [command guide](docs/DEVELOPMENT.md), the
 [roadmap](ROADMAP.md), and

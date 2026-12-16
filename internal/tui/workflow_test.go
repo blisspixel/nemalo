@@ -301,7 +301,8 @@ func (openAlexCatalog) Evaluate(_ context.Context, id string) (discovery.Evaluat
 		}}}, nil
 }
 
-// OpenAlex is the fourth provider; its works show their stated claims. e
+// OpenAlex is the fourth provider, before LibriVox and Europe PMC. Its works
+// show their stated claims. e
 // evaluates the work, which lists its stated locations, and only a location
 // stating a pmc: or arxiv: identifier can be prepared as the next evaluation.
 func TestOpenAlexSearchInTheTUI(t *testing.T) {
@@ -360,6 +361,14 @@ func TestOpenAlexSearchInTheTUI(t *testing.T) {
 		t.Fatalf("e prepared %q in %s", m.input.Value(), m.mode)
 	}
 	m.switchMode("search")
+	m.Update(key(tea.KeyF2))
+	if m.source != "librivox" {
+		t.Fatalf("provider cycle did not continue to LibriVox: %q", m.source)
+	}
+	m.Update(key(tea.KeyF2))
+	if m.source != "europepmc" {
+		t.Fatalf("provider cycle did not continue to Europe PMC: %q", m.source)
+	}
 	m.Update(key(tea.KeyF2))
 	if m.source != "openlibrary" {
 		t.Fatalf("provider cycle did not return to Open Library: %q", m.source)

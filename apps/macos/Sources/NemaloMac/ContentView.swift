@@ -659,12 +659,15 @@ struct ContentView: View {
 
                         HStack(spacing: 8) {
                             Picker("Source", selection: $vm.discoverSource) {
-                                ForEach(["openlibrary", "archive", "openalex", "librivox", "europepmc", "gutenberg"], id: \.self) { src in
-                                    Text(src).tag(src)
-                                }
+                                Text("Open Library").tag("openlibrary")
+                                Text("Internet Archive").tag("archive")
+                                Text("OpenAlex").tag("openalex")
+                                Text("LibriVox").tag("librivox")
+                                Text("Europe PMC").tag("europepmc")
+                                Text("Project Gutenberg").tag("gutenberg")
                             }
                             .labelsHidden()
-                            .frame(width: 140)
+                            .frame(width: 180)
                             TextField("Search title, author, or topic...", text: $vm.discoverQuery)
                                 .textFieldStyle(.roundedBorder)
                                 .onSubmit { Task { await vm.searchDiscovery() } }

@@ -1,6 +1,6 @@
 {
   "name": "nemalo",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Read a local Nemalo book and audiobook library through read-only MCP tools: holdings, audits, file checks, and bounded EPUB text and MP3 ranges with exact continuation.",
   "author": {
     "name": "blisspixel",

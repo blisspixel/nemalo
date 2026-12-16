@@ -161,6 +161,12 @@ func (m *model) contextLine() string {
 		if m.source == "openalex" {
 			return "openalex; F2 changes provider | Explicit network search, keyless daily budget"
 		}
+		if m.source == "librivox" {
+			return "librivox; F2 changes provider | Explicit network search, LibriVox titles"
+		}
+		if m.source == "europepmc" {
+			return "europepmc; F2 changes provider | Explicit network search, Europe PMC literature"
+		}
 		return m.source + "; F2 changes provider | Explicit network search"
 	}
 	if m.mode == "evaluate" {

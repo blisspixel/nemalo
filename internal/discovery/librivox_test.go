@@ -245,6 +245,15 @@ func TestLibriVoxSearchArchiveHandoffAndEmptyResults(t *testing.T) {
 		t.Fatalf("unexpected fallback hit: %+v", page.Results[1])
 	}
 
+	full, err := p.Search(context.Background(), "pride", 2, 0)
+	if err != nil || full.Total != 3 || len(full.Results) != 2 {
+		t.Fatalf("full page should offer another offset: %+v err=%v", full, err)
+	}
+	last, err := p.Search(context.Background(), "pride", 2, 10000)
+	if err != nil || last.Total != 10002 || len(last.Results) != 2 {
+		t.Fatalf("page at the offset cap should not offer another: %+v err=%v", last, err)
+	}
+
 	empty, err := p.Search(context.Background(), "none", 10, 0)
 	if err != nil || len(empty.Results) != 0 || empty.Total != 0 {
 		t.Fatalf("empty 404 search: %+v err=%v", empty, err)

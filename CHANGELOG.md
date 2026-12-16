@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0
+
+- Added keyless LibriVox title search and Europe PMC literature search.
+  Archive-backed LibriVox projects hand off as `archive:` items. Europe PMC
+  hits with a PMCID or DOI hand off as `pmc:` or `doi:` identifiers
+  (decision 0126).
+- Added opt-in read-only PAR2 file verification
+  (`inspect --par2 --verify-par2`) without repair or cleanup authority
+  (decision 0127).
+- Added BibTeX and RIS citation exports, PMC and OAPEN identifier
+  normalization, RPC methods `content.navigation`, `content.pages`,
+  `library.ingest`, and `library.rescan`, and desktop EPUB contents.
+- Hardened speech, the reader, the TUI, RPC, the CLI, and the Windows, macOS,
+  and Linux desktop shells, including the macOS stdio pipe read.
+- LibriVox search reports one further match when a page is full, so the next
+  offset can be requested. A short page is the end of the results.
+- TUI search F2 now cycles LibriVox and Europe PMC. `e` prepares `pmc:` and
+  `doi:` evaluation and says when a discovery-only row cannot be evaluated.
+  Desktop discovery menus show provider names and still send the provider id.
+- Updated `charm.land/bubbletea/v2` to `v2.4.1`, `charm.land/cvt` to `v1.0.1`,
+  and `github.com/charmbracelet/x/ansi` to `v0.12.1`.
+
 ## 0.2.0
 
 - Updated the Go toolchain baseline to Go `1.27.5` and `golang.org/x/net` to
