@@ -20,6 +20,7 @@ type Limits struct {
 	TotalBytes int64
 	Hashes     bool
 	PAR2       bool
+	VerifyPAR2 bool
 }
 
 func Defaults() Limits {
@@ -50,6 +51,9 @@ func Inspect(ctx context.Context, path string, limits Limits) (Report, error) {
 	if limits.Entries < 1 || limits.Entries > 100000 || limits.Depth < 1 || limits.Depth > 256 || limits.FileBytes < 1 || limits.TotalBytes < 1 {
 		return r, errors.New("invalid inventory limits")
 	}
+	if limits.VerifyPAR2 && !limits.PAR2 {
+		return r, errors.New("verify-par2 requires par2 metadata inspection")
+	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return r, err
@@ -70,12 +74,18 @@ func InspectRoot(ctx context.Context, root *os.Root, label string, limits Limits
 	if limits.Entries < 1 || limits.Entries > 100000 || limits.Depth < 1 || limits.Depth > 256 || limits.FileBytes < 1 || limits.TotalBytes < 1 {
 		return r, errors.New("invalid inventory limits")
 	}
+	if limits.VerifyPAR2 && !limits.PAR2 {
+		return r, errors.New("verify-par2 requires par2 metadata inspection")
+	}
 	var recovery *par2Run
 	if limits.PAR2 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		recovery = newPAR2Run()
+		if limits.VerifyPAR2 {
+			recovery.enableVerification()
+		}
 		r.PAR2 = recovery.report
 	}
 	seen, incomplete, traversalIncomplete := 0, false, false
@@ -152,11 +162,16 @@ func InspectRoot(ctx context.Context, root *os.Root, label string, limits Limits
 		}
 		return nil
 	})
-	r.Complete = err == nil && !incomplete
 	if recovery != nil {
 		recovery.report.Complete = recovery.report.Complete && err == nil && !traversalIncomplete
 		recovery.finish()
+		if limits.VerifyPAR2 && err == nil {
+			if recovery.verifyProtectedFiles(ctx, root, r.Entries, limits, &r) {
+				incomplete = true
+			}
+		}
 	}
+	r.Complete = err == nil && !incomplete
 	if err == nil && incomplete {
 		err = errors.New("inventory incomplete; see entry findings")
 	}

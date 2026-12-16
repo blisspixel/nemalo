@@ -252,6 +252,8 @@ func New() Service {
 		"openalex":    discovery.NewOpenAlex(),
 		"archive":     archiveWithLibriVox(),
 		"gutenberg":   discovery.NewGutenberg(),
+		"librivox":    discovery.NewLibriVox(),
+		"europepmc":   discovery.NewEuropePMC(),
 		"arxiv":       arxivSearcher{discovery.NewArxiv()},
 		"pmc":         pmcSearcher{discovery.NewPMC()},
 		"oapen":       oapenSearcher{discovery.NewOAPEN()},
