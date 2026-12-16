@@ -8,6 +8,7 @@ public final class MacSpeechEngine: NSObject, AVSpeechSynthesizerDelegate, @unch
     private let synthesizer = AVSpeechSynthesizer()
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Bool, Never>?
+    private var activeUtterance: AVSpeechUtterance?
 
     public var onWordBoundary: (@Sendable (NSRange) -> Void)?
 
@@ -29,10 +30,10 @@ public final class MacSpeechEngine: NSObject, AVSpeechSynthesizerDelegate, @unch
     public func speakUtterance(_ text: String, rateWpm: Int) async -> Bool {
         stop()
 
-        let trimmed = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4096))
-        guard !trimmed.isEmpty else { return true }
+        let sanitized = Self.sanitize(text)
+        guard !sanitized.isEmpty else { return true }
 
-        let utterance = AVSpeechUtterance(string: trimmed)
+        let utterance = AVSpeechUtterance(string: sanitized)
         let ratio = Float(rateWpm) / 200.0
         let mapped = AVSpeechUtteranceDefaultSpeechRate * ratio
         utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate, max(AVSpeechUtteranceMinimumSpeechRate, mapped))
@@ -40,13 +41,20 @@ public final class MacSpeechEngine: NSObject, AVSpeechSynthesizerDelegate, @unch
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
                 lock.lock()
+                if Task.isCancelled {
+                    lock.unlock()
+                    cont.resume(returning: false)
+                    return
+                }
                 if let prev = continuation {
                     continuation = nil
+                    activeUtterance = nil
                     lock.unlock()
                     prev.resume(returning: false)
                     lock.lock()
                 }
                 continuation = cont
+                activeUtterance = utterance
                 lock.unlock()
                 synthesizer.speak(utterance)
             }
@@ -57,7 +65,7 @@ public final class MacSpeechEngine: NSObject, AVSpeechSynthesizerDelegate, @unch
 
     public func stop() {
         synthesizer.stopSpeaking(at: .immediate)
-        resolveContinuation(false)
+        resolveContinuation(false, for: nil)
     }
 
     public func speechSynthesizer(
@@ -65,22 +73,63 @@ public final class MacSpeechEngine: NSObject, AVSpeechSynthesizerDelegate, @unch
         willSpeakRangeOfSpeechString characterRange: NSRange,
         utterance: AVSpeechUtterance
     ) {
-        onWordBoundary?(characterRange)
+        lock.lock()
+        let matches = (activeUtterance === utterance)
+        lock.unlock()
+        if matches {
+            onWordBoundary?(characterRange)
+        }
     }
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        resolveContinuation(true)
+        resolveContinuation(true, for: utterance)
     }
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        resolveContinuation(false)
+        resolveContinuation(false, for: utterance)
     }
 
-    private func resolveContinuation(_ finishedNormally: Bool) {
+    private func resolveContinuation(_ finishedNormally: Bool, for utterance: AVSpeechUtterance?) {
         lock.lock()
+        if let u = utterance, activeUtterance !== u {
+            lock.unlock()
+            return
+        }
         let cont = continuation
         continuation = nil
+        activeUtterance = nil
         lock.unlock()
         cont?.resume(returning: finishedNormally)
+    }
+
+    private static func sanitize(_ raw: String) -> String {
+        var out = String()
+        out.reserveCapacity(min(raw.count, 4096))
+        var pendingSpace = false
+        for scalar in raw.unicodeScalars {
+            let v = scalar.value
+            if v == 0 || (v < 0x20 && v != 0x09 && v != 0x0A && v != 0x0D) || v == 0x7F ||
+                (v >= 0x80 && v <= 0x9F) ||
+                v == 0x200E || v == 0x200F || v == 0x061C || v == 0xFEFF ||
+                (v >= 0x202A && v <= 0x202E) || (v >= 0x2066 && v <= 0x2069) {
+                continue
+            }
+            if v == 0x20 || v == 0x09 || v == 0x0A || v == 0x0D || v == 0x2028 || v == 0x2029 {
+                if !out.isEmpty {
+                    pendingSpace = true
+                }
+                continue
+            }
+            let addLen = (pendingSpace ? 1 : 0) + scalar.utf8.count
+            if out.utf8.count + addLen > 4096 {
+                break
+            }
+            if pendingSpace {
+                out.append(" ")
+                pendingSpace = false
+            }
+            out.unicodeScalars.append(scalar)
+        }
+        return out
     }
 }

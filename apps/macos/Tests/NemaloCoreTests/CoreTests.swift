@@ -106,6 +106,36 @@ final class NemaloCoreTests: XCTestCase {
         state.jumpToOffset(unit: 0, offset: 26)
         XCTAssertEqual(state.tokenIndex, 4)
         XCTAssertEqual(state.currentToken?.text, "works.")
+
+        // JumpToOffset prefers word tokens over headings at offset 0, and
+        // currentUtterance returns nil past the final utterance.
+        let sharedOffsetChunk = ReaderLoadResult(
+            assetID: "sha256:test",
+            representation: "epub-text/2",
+            representationID: "rep-1",
+            unit: 0,
+            unitLabel: "Section 1",
+            offset: 0,
+            endOffset: 10,
+            continuation: nil,
+            endOfUnit: true,
+            rangeStatus: "complete",
+            rate: 250,
+            units: [ContentUnit(index: 0, kind: "xhtml", member: "ch1.xhtml", textBytes: 10, pageLabel: nil)],
+            text: "Calm",
+            tokens: [
+                ReaderToken(index: 0, kind: "heading", text: "Chapter One", before: nil, focus: nil, after: nil, unit: 0, offset: 0, pause: "paragraph", dwellMs: 1000, join: false, soft: false),
+                ReaderToken(index: 1, kind: "word", text: "Calm", before: "C", focus: "a", after: "lm", unit: 0, offset: 0, pause: nil, dwellMs: 240, join: false, soft: false),
+            ],
+            utterances: [
+                ReaderUtterance(startIndex: 0, endIndex: 1, startUnit: 0, startOffset: 0, endUnit: 0, endOffset: 11, kind: "heading", text: "Chapter One"),
+            ]
+        )
+        state.load(sharedOffsetChunk)
+        state.jumpToOffset(unit: 0, offset: 0)
+        XCTAssertEqual(state.tokenIndex, 1)
+        XCTAssertEqual(state.currentToken?.text, "Calm")
+        XCTAssertNil(state.currentUtterance)
     }
 
     func testDesktopPreferencesRoundTripAndSanitization() throws {
@@ -164,6 +194,24 @@ final class NemaloCoreTests: XCTestCase {
                 return XCTFail("Expected RpcError, got \(err)")
             }
             XCTAssertEqual(rpcErr.code, -32003)
+        }
+    }
+
+    func testInMemoryPipeRejectsMismatchedResponseID() throws {
+        let clientOutPipe = Pipe()
+        let serverOutPipe = Pipe()
+
+        try serverOutPipe.fileHandleForWriting.write(contentsOf: Data("{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{\"available\":true,\"detail\":\"ok\"}}\n".utf8))
+        try serverOutPipe.fileHandleForWriting.close()
+
+        let client = RpcClient(
+            stdinHandle: clientOutPipe.fileHandleForWriting,
+            stdoutHandle: serverOutPipe.fileHandleForReading
+        )
+        defer { client.close() }
+
+        XCTAssertThrowsError(try client.call("speech.status", as: SpeechStatus.self)) { err in
+            XCTAssertTrue(err.localizedDescription.lowercased().contains("id mismatch"), "unexpected error: \(err)")
         }
     }
 

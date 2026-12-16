@@ -96,9 +96,10 @@ JsonNode *nemalo_rpc_client_call(
     }
 
     client->next_id++;
+    gint64 req_id = client->next_id;
     JsonObject *req_obj = json_object_new();
     json_object_set_string_member(req_obj, "jsonrpc", "2.0");
-    json_object_set_int_member(req_obj, "id", client->next_id);
+    json_object_set_int_member(req_obj, "id", req_id);
     json_object_set_string_member(req_obj, "method", method);
     if (params_or_null) {
         json_object_ref(params_or_null);
@@ -164,6 +165,19 @@ JsonNode *nemalo_rpc_client_call(
     }
 
     JsonObject *root_obj = json_node_get_object(root);
+    bool id_ok = false;
+    if (json_object_has_member(root_obj, "id")) {
+        JsonNode *id_node = json_object_get_member(root_obj, "id");
+        if (id_node && JSON_NODE_HOLDS_VALUE(id_node) && json_node_get_value_type(id_node) == G_TYPE_INT64) {
+            id_ok = (json_node_get_int(id_node) == req_id);
+        }
+    }
+    if (!id_ok) {
+        g_object_unref(parser);
+        g_set_error(error, NEMALO_RPC_ERROR, 6, "RPC response id mismatch for '%s'", method);
+        return NULL;
+    }
+
     if (json_object_has_member(root_obj, "error")) {
         JsonNode *err_node = json_object_get_member(root_obj, "error");
         if (err_node && JSON_NODE_HOLDS_OBJECT(err_node)) {
@@ -194,6 +208,31 @@ JsonNode *nemalo_rpc_client_call(
     return res_copy;
 }
 
+typedef struct {
+    GCancellable *cancel;
+    GMutex mutex;
+    GCond cond;
+    bool done;
+    guint timeout_ms;
+} ExitWatchdog;
+
+static gpointer exit_watchdog_thread(gpointer data) {
+    ExitWatchdog *w = (ExitWatchdog *)data;
+    gint64 deadline = g_get_monotonic_time() + (gint64)w->timeout_ms * G_TIME_SPAN_MILLISECOND;
+    g_mutex_lock(&w->mutex);
+    while (!w->done) {
+        if (!g_cond_wait_until(&w->cond, &w->mutex, deadline)) {
+            break;
+        }
+    }
+    bool timed_out = !w->done;
+    g_mutex_unlock(&w->mutex);
+    if (timed_out) {
+        g_cancellable_cancel(w->cancel);
+    }
+    return NULL;
+}
+
 void nemalo_rpc_client_free(NemaloRpcClient *client) {
     if (!client) {
         return;
@@ -211,7 +250,33 @@ void nemalo_rpc_client_free(NemaloRpcClient *client) {
         g_object_unref(client->reader);
     }
     if (client->proc) {
-        g_subprocess_wait_check(client->proc, NULL, NULL);
+        ExitWatchdog wd;
+        wd.cancel = g_cancellable_new();
+        g_mutex_init(&wd.mutex);
+        g_cond_init(&wd.cond);
+        wd.done = false;
+        wd.timeout_ms = 1500;
+        GThread *th = g_thread_new("nemalo-rpc-exit", exit_watchdog_thread, &wd);
+
+        GError *wait_err = NULL;
+        gboolean exited = g_subprocess_wait(client->proc, wd.cancel, &wait_err);
+        g_clear_error(&wait_err);
+
+        g_mutex_lock(&wd.mutex);
+        wd.done = true;
+        g_cond_signal(&wd.cond);
+        g_mutex_unlock(&wd.mutex);
+        if (th) {
+            g_thread_join(th);
+        }
+        g_cond_clear(&wd.cond);
+        g_mutex_clear(&wd.mutex);
+        g_object_unref(wd.cancel);
+
+        if (!exited) {
+            g_subprocess_force_exit(client->proc);
+            g_subprocess_wait(client->proc, NULL, NULL);
+        }
         g_object_unref(client->proc);
     }
     g_mutex_clear(&client->mutex);

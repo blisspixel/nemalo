@@ -265,7 +265,7 @@ const NemaloReaderUtterance *nemalo_reader_state_current_utterance(const NemaloR
             return u;
         }
     }
-    return &state->chunk->utterances[0];
+    return NULL;
 }
 
 guint nemalo_reader_state_current_dwell_ms(const NemaloReaderState *state) {
@@ -312,12 +312,15 @@ bool nemalo_reader_state_prev_sentence(NemaloReaderState *state) {
     int cur = (int)state->token_index;
     for (size_t i = state->chunk->utterance_count; i > 0; i--) {
         const NemaloReaderUtterance *u = &state->chunk->utterances[i - 1];
-        if (u->start_index < cur) {
+        if (u->start_index >= 0 && (size_t)u->start_index < state->chunk->token_count && u->start_index < cur) {
             state->token_index = (size_t)u->start_index;
             return true;
         }
     }
-    state->token_index = (size_t)state->chunk->utterances[0].start_index;
+    if (state->chunk->utterances[0].start_index >= 0 &&
+        (size_t)state->chunk->utterances[0].start_index < state->chunk->token_count) {
+        state->token_index = (size_t)state->chunk->utterances[0].start_index;
+    }
     return false;
 }
 
@@ -328,7 +331,7 @@ bool nemalo_reader_state_next_sentence(NemaloReaderState *state) {
     int cur = (int)state->token_index;
     for (size_t i = 0; i < state->chunk->utterance_count; i++) {
         const NemaloReaderUtterance *u = &state->chunk->utterances[i];
-        if (u->start_index > cur) {
+        if (u->start_index >= 0 && (size_t)u->start_index < state->chunk->token_count && u->start_index > cur) {
             state->token_index = (size_t)u->start_index;
             return true;
         }
@@ -341,11 +344,23 @@ void nemalo_reader_state_jump_to_offset(NemaloReaderState *state, int unit, int 
     if (!state || !state->chunk) {
         return;
     }
+    bool have_fallback = false;
+    size_t fallback = 0;
     for (size_t i = 0; i < state->chunk->token_count; i++) {
         const NemaloReaderToken *t = &state->chunk->tokens[i];
-        if ((!t->kind || strcmp(t->kind, "break") != 0) && t->unit == unit && t->offset >= offset) {
+        if ((t->kind && strcmp(t->kind, "break") == 0) || t->unit != unit || t->offset < offset) {
+            continue;
+        }
+        if (t->kind && strcmp(t->kind, "word") == 0) {
             state->token_index = i;
             return;
         }
+        if (!have_fallback) {
+            fallback = i;
+            have_fallback = true;
+        }
+    }
+    if (have_fallback) {
+        state->token_index = fallback;
     }
 }

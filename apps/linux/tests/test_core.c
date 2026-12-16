@@ -150,6 +150,8 @@ static void test_theme_wcag_and_cycling(void) {
     g_assert_cmpstr(nemalo_theme_normalize_mode(NULL), ==, "system");
     g_assert_cmpstr(nemalo_theme_normalize_mode(" LIGHT "), ==, "light");
     g_assert_cmpstr(nemalo_theme_normalize_mode("dark"), ==, "dark");
+    g_assert_cmpstr(nemalo_theme_normalize_mode("light evil"), ==, "system");
+    g_assert_cmpstr(nemalo_theme_normalize_mode("darkness"), ==, "system");
 
     g_assert_cmpstr(nemalo_theme_next_mode("system"), ==, "light");
     g_assert_cmpstr(nemalo_theme_next_mode("light"), ==, "dark");
@@ -232,6 +234,32 @@ static void test_reader_state_machine(void) {
     g_assert_cmpuint(st.token_index, ==, 4);
     g_assert_cmpstr(nemalo_reader_state_current_token(&st)->text, ==, "works.");
 
+    // JumpToOffset prefers word tokens over headings sharing offset 0, and
+    // current_utterance returns NULL when token_index is past all utterances.
+    const char *shared_json =
+        "{"
+        "\"asset_id\":\"sha256:test\",\"representation\":\"epub-text/2\",\"unit\":0,\"unit_label\":\"Section 1\","
+        "\"offset\":0,\"end_offset\":10,\"end_of_unit\":true,\"rate\":250,\"text\":\"Calm\","
+        "\"units\":[{\"index\":0,\"kind\":\"xhtml\",\"member\":\"ch1.xhtml\",\"text_bytes\":10}],"
+        "\"tokens\":["
+        "  {\"index\":0,\"kind\":\"heading\",\"text\":\"Chapter One\",\"unit\":0,\"offset\":0,\"dwell_ms\":1000},"
+        "  {\"index\":1,\"kind\":\"word\",\"text\":\"Calm\",\"before\":\"C\",\"focus\":\"a\",\"after\":\"lm\",\"unit\":0,\"offset\":0,\"dwell_ms\":240}"
+        "],"
+        "\"utterances\":["
+        "  {\"start_index\":0,\"end_index\":1,\"start_unit\":0,\"start_offset\":0,\"end_unit\":0,\"end_offset\":11,\"kind\":\"heading\",\"text\":\"Chapter One\"}"
+        "]"
+        "}";
+    JsonParser *p2 = json_parser_new();
+    g_assert_true(json_parser_load_from_data(p2, shared_json, -1, &err));
+    g_assert_no_error(err);
+    NemaloReaderChunk *c2 = nemalo_reader_chunk_from_json(json_node_get_object(json_parser_get_root(p2)));
+    g_object_unref(p2);
+    nemalo_reader_state_load(&st, c2);
+    nemalo_reader_state_jump_to_offset(&st, 0, 0);
+    g_assert_cmpuint(st.token_index, ==, 1);
+    g_assert_cmpstr(nemalo_reader_state_current_token(&st)->text, ==, "Calm");
+    g_assert_null(nemalo_reader_state_current_utterance(&st));
+
     nemalo_reader_state_clear(&st);
 }
 
@@ -270,6 +298,22 @@ static void test_desktop_prefs_round_trip(void) {
     g_assert_cmpint(p.rate_wpm, ==, NEMALO_DEFAULT_RATE);
     nemalo_prefs_clear(&p);
 
+    // Non-string/wrong-typed JSON values must never crash or corrupt defaults.
+    g_assert_true(g_file_set_contents(
+        path,
+        "{\"theme_mode\":123,\"font_size\":\"bad\",\"measure_index\":[],\"rate_wpm\":{},\"last_library_path\":true}",
+        -1,
+        &err
+    ));
+    g_assert_no_error(err);
+    nemalo_prefs_load(&p, path);
+    g_assert_cmpstr(p.theme_mode, ==, "system");
+    g_assert_cmpint(p.font_size_pt, ==, 16);
+    g_assert_cmpint(p.measure_index, ==, 1);
+    g_assert_cmpint(p.rate_wpm, ==, NEMALO_DEFAULT_RATE);
+    g_assert_null(p.last_library_path);
+    nemalo_prefs_clear(&p);
+
     g_unlink(path);
     g_rmdir(tmp);
     g_free(path);
@@ -305,6 +349,20 @@ static void test_in_memory_rpc_streams(void) {
     nemalo_rpc_client_free(client);
     g_object_unref(in);
     g_object_unref(out);
+
+    // Mismatched response id must fail closed.
+    const char *bad_id_reply = "{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{\"available\":true,\"detail\":\"ok\"}}\n";
+    GInputStream *in2 = g_memory_input_stream_new_from_data(bad_id_reply, (gssize)strlen(bad_id_reply), NULL);
+    GOutputStream *out2 = g_memory_output_stream_new_resizable();
+    NemaloRpcClient *client2 = nemalo_rpc_client_new_streams(in2, out2);
+    JsonNode *bad_res = nemalo_rpc_client_call(client2, "speech.status", NULL, &rpc_code, &err);
+    g_assert_null(bad_res);
+    g_assert_nonnull(err);
+    g_assert_nonnull(strstr(err->message, "id mismatch"));
+    g_clear_error(&err);
+    nemalo_rpc_client_free(client2);
+    g_object_unref(in2);
+    g_object_unref(out2);
 }
 
 static void test_core_locator(void) {

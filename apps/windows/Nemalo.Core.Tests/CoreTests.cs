@@ -128,6 +128,26 @@ public sealed class ReaderSessionStateTests
         state.JumpToOffset(0, 26);
         Assert.Equal(4, state.TokenIndex);
         Assert.Equal("works.", state.CurrentToken?.Text);
+
+        // JumpToOffset prefers word tokens over headings when they share offset 0.
+        var sharedOffsetChunk = SampleChunk() with
+        {
+            Tokens =
+            [
+                new ReaderToken(0, "heading", "Chapter One", null, null, null, 0, 0, "paragraph", 1000, false, false),
+                new ReaderToken(1, "word", "Calm", "C", "a", "lm", 0, 0, null, 240, false, false),
+            ],
+            Utterances =
+            [
+                new ReaderUtterance(0, 1, 0, 0, 0, 11, "heading", "Chapter One"),
+            ],
+        };
+        state.Load(sharedOffsetChunk);
+        state.JumpToOffset(0, 0);
+        Assert.Equal(1, state.TokenIndex);
+        Assert.Equal("Calm", state.CurrentToken?.Text);
+        // Past the last utterance returns null rather than looping back to Utterances[0].
+        Assert.Null(state.CurrentUtterance);
     }
 }
 
@@ -150,6 +170,18 @@ public sealed class RpcClientTests
         var err = await Assert.ThrowsAsync<RpcException>(() => client.CallRawAsync("discovery.search", new { query = "test" }, ct));
         Assert.Equal(-32003, err.Code);
         Assert.Contains("network disabled", err.Message);
+    }
+
+    [Fact]
+    public async Task InMemoryPipeRejectsMismatchedResponseId()
+    {
+        var serverOutput = new StringReader("{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{\"available\":true,\"detail\":\"ok\"}}\n");
+        var clientRequests = new StringWriter();
+
+        var ct = TestContext.Current.CancellationToken;
+        await using var client = new RpcClient(serverOutput, clientRequests);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => client.CallRawAsync("speech.status", cancellationToken: ct));
+        Assert.Contains("id mismatch", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

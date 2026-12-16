@@ -33,7 +33,7 @@ public sealed class RpcClient : IAsyncDisposable
     private readonly TextWriter _writer;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private int _nextId;
-    private bool _disposed;
+    private int _disposed;
 
     public RpcClient(TextReader reader, TextWriter writer)
     {
@@ -102,10 +102,11 @@ public sealed class RpcClient : IAsyncDisposable
 
     public async Task<JsonElement> CallRawAsync(string method, object? parameters = null, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             var id = Interlocked.Increment(ref _nextId);
             var payload = parameters is null
                 ? JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method }, JsonOptions)
@@ -122,6 +123,13 @@ public sealed class RpcClient : IAsyncDisposable
 
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
+            if (!root.TryGetProperty("id", out var idElem) ||
+                idElem.ValueKind != JsonValueKind.Number ||
+                !idElem.TryGetInt32(out var respId) ||
+                respId != id)
+            {
+                throw new InvalidOperationException($"RPC response id mismatch for '{method}': expected {id}.");
+            }
             if (root.TryGetProperty("error", out var errElem) && errElem.ValueKind == JsonValueKind.Object)
             {
                 var code = errElem.TryGetProperty("code", out var c) ? c.GetInt32() : -32001;
@@ -136,25 +144,55 @@ public sealed class RpcClient : IAsyncDisposable
         }
         finally
         {
-            _gate.Release();
+            try
+            {
+                _gate.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Shutdown raced with an active request.
+            }
+        }
+    }
+
+    /// <summary>
+    /// Synchronously closes stdin and waits briefly for the core process to exit.
+    /// Safe for window shutdown handlers where async continuations may not run.
+    /// </summary>
+    public void Close()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+        CloseWriterBestEffort();
+        if (_process is not null)
+        {
+            try
+            {
+                if (!_process.WaitForExit(1500) && !_process.HasExited)
+                {
+                    _process.Kill(entireProcessTree: true);
+                }
+            }
+            catch
+            {
+                // Best-effort process cleanup.
+            }
+            finally
+            {
+                _process.Dispose();
+            }
         }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
-        _disposed = true;
-        try
-        {
-            _writer.Close();
-        }
-        catch
-        {
-            // Ignore stream close errors during shutdown.
-        }
+        CloseWriterBestEffort();
         if (_process is not null)
         {
             try
@@ -181,6 +219,21 @@ public sealed class RpcClient : IAsyncDisposable
                 _process.Dispose();
             }
         }
-        _gate.Dispose();
+        if (await _gate.WaitAsync(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false))
+        {
+            _gate.Dispose();
+        }
+    }
+
+    private void CloseWriterBestEffort()
+    {
+        try
+        {
+            _writer.Close();
+        }
+        catch
+        {
+            // Ignore stream close errors during shutdown.
+        }
     }
 }

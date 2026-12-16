@@ -609,6 +609,12 @@ public struct BookmarkState: Codable, Equatable, Sendable {
     public let bookmarks: [BookmarkEntry]?
 }
 
+public struct BookmarkResumeResult: Codable, Equatable, Sendable {
+    public let status: String
+    public let detail: String?
+    public let bookmark: BookmarkEntry
+}
+
 public struct SpeechStatus: Codable, Equatable, Sendable {
     public let available: Bool
     public let engine: String?
@@ -722,6 +728,43 @@ public struct OfferedFile: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+public struct DiscoveryEdition: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let title: String?
+    public let languages: [String]?
+    public let publishers: [String]?
+    public let dates: [String]?
+    public let isbns: [String]?
+    public let archiveID: String?
+    public let landingPage: String?
+    public let findings: [String]?
+
+    public var targetID: String {
+        if let aid = archiveID, !aid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return aid
+        }
+        return id
+    }
+
+    public var displaySummary: String {
+        var parts = [(title?.isEmpty == false) ? title! : id]
+        if let d = dates?.first, !d.isEmpty {
+            parts[0] += " (\(d))"
+        }
+        if let pub = publishers?.first, !pub.isEmpty {
+            parts.append(pub)
+        }
+        parts.append(targetID)
+        return parts.joined(separator: "  |  ")
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, languages, publishers, dates, isbns, findings
+        case archiveID = "archive_id"
+        case landingPage = "landing_page"
+    }
+}
+
 public struct DiscoveryEvaluation: Codable, Equatable, Sendable {
     public let complete: Bool
     public let id: String
@@ -732,13 +775,16 @@ public struct DiscoveryEvaluation: Codable, Equatable, Sendable {
     public let landingPage: String?
     public let accessStatus: String?
     public let files: [OfferedFile]?
+    public let editions: [DiscoveryEdition]?
+    public let editionCount: Int?
     public let limitations: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case complete, id, source, titles, creators, files, limitations
+        case complete, id, source, titles, creators, files, editions, limitations
         case rightsStatements = "rights_statements"
         case landingPage = "landing_page"
         case accessStatus = "access_status"
+        case editionCount = "edition_count"
     }
 }
 
