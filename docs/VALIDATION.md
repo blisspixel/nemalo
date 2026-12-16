@@ -581,6 +581,50 @@ targets commit `9c28ab0e753d26cde5b1f45030e07253b4da3ca4` (`go1.27.5`,
   PowerShell 5.1. The Windows desktop `Nemalo.Core.Tests` suite also passed 7/7
   locally against the live-installed `v0.2.0` `nemalo.exe` over stdio JSON-RPC.
 
+### Release v0.3.0 attestation and gates on 2026-12-16
+
+Release [`v0.3.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.3.0)
+targets commit `b8f91e4438b64c9de4455eb2761906b2567cf40d` (`go1.27.5`,
+`CGO_ENABLED=0`).
+
+- Main gates at `b8f91e4438b6`:
+  [CI 49796194663](https://github.com/blisspixel/nemalo/actions/runs/49796194663)
+  (15/15 passed across Linux, macOS, and Windows on amd64 and arm64, including
+  native verification, installers, and `desktop-windows`, `desktop-macos`, and
+  `desktop-linux`),
+  [CodeQL 49796192842](https://github.com/blisspixel/nemalo/actions/runs/49796192842)
+  (5/5 languages passed: `actions`, `c-cpp`, `csharp`, `go`, `swift`),
+  [Installed tools 49811494262](https://github.com/blisspixel/nemalo/actions/runs/49811494262)
+  (3/3 passed; logs inspected; Windows used Defender signatures 1.467.24.0,
+  7-Zip 26.06, and FFmpeg 9.1; macOS used ClamAV 1.5.5/28213, 7-Zip 26.06, and
+  FFmpeg 9.1; Ubuntu used ClamAV 1.5.5/28213, 7-Zip 26.00, and FFmpeg 8.0.1),
+  and
+  [Fuzz 49811488128](https://github.com/blisspixel/nemalo/actions/runs/49811488128)
+  (30/30 targets passed at 2 minutes each, `failed=0`; logs inspected).
+- [Release package 49824697673](https://github.com/blisspixel/nemalo/actions/runs/49824697673),
+  dispatched on `main`, built all six cgo-free archives with `go1.27.5` and
+  recorded SLSA build provenance
+  [attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947)
+  (7 subjects: six archives and `SHA256SUMS`). Before publication, `BUILD.txt`
+  recorded `b8f91e4438b64c9de4455eb2761906b2567cf40d`, every archive digest
+  matched `SHA256SUMS`, all seven subjects passed `gh attestation verify`, and
+  the extracted Windows amd64 executable passed `version --json` and
+  `doctor --json`.
+- A local `go run ./cmd/package` with `GOTOOLCHAIN=go1.27.5` wrote the same
+  `BUILD.txt`. Its archive digests differed. The local git history includes
+  tag `v0.2.0`, so that binary's main module version is
+  `v0.2.1-0.20261216122558-b8f91e4438b6`. The attested checkout is shallow and
+  has no tags, so its main module version is
+  `v0.0.0-20261216122558-b8f91e4438b6`. Both record the same `vcs.revision`,
+  `vcs.time`, and `vcs.modified=false`. The published assets are the attested
+  archives. The tag push starts another `release.yml` run, and that run does
+  not replace the published assets.
+- After publication, the eight release assets downloaded from `v0.3.0` matched
+  the attested bytes. Local `scripts/install.ps1` smokes passed against live
+  `v0.3.0` unpinned, pinned `-Version 0.3.0`, and `-Uninstall` on both
+  PowerShell 7 and Windows PowerShell 5.1. The machine was left with the
+  published Windows amd64 executable installed.
+
 ### Installed-tool acceptance
 
 The `--installed-tools` mode in

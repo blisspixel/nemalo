@@ -234,13 +234,16 @@ configuration/init/retry/cancel/path-containment fixes
 [108](https://github.com/blisspixel/nemalo/issues/108),
 [112](https://github.com/blisspixel/nemalo/issues/112)), and replaces
 deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
-[`v0.2.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.2.0) remains the
-newest published release (`9c28ab0e753d`, `go1.27.5`, `CGO_ENABLED=0`), with
-tag-triggered SLSA build provenance verified on all six published archives and
-`SHA256SUMS` ([attestation 81948589](https://github.com/blisspixel/nemalo/attestations/81948589))
-after completing waves 10 through 21 (succeeding
-[`v0.1.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0), which
-closed [94](https://github.com/blisspixel/nemalo/issues/94)). `main` is the
+[`v0.3.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.3.0) is the
+newest published release (`b8f91e4438b6`, `go1.27.5`, `CGO_ENABLED=0`), with
+SLSA build provenance verified on all six published archives and `SHA256SUMS`
+([attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947)).
+It succeeds
+[`v0.2.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.2.0)
+(`9c28ab0e753d`, [attestation 81948589](https://github.com/blisspixel/nemalo/attestations/81948589)),
+which completed waves 10 through 21 and succeeded
+[`v0.1.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0)
+(closing [94](https://github.com/blisspixel/nemalo/issues/94)). `main` is the
 only branch. The bounded PMC provider wave is delivered in
 [`0.1.0-alpha.19`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.19),
 with its acceptance and publication receipt in
@@ -692,9 +695,9 @@ session with the workspace check in `AGENTS.md`.
 ## Implementation status
 
 Authoritative capability summary reconciled against source `0.3.0` on current
-`main`. The newest published release remains
-[`v0.2.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.2.0)
-(`9c28ab0e753d`):
+`main`. The newest published release is
+[`v0.3.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.3.0)
+(`b8f91e4438b6`, [attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947)):
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
