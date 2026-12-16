@@ -458,3 +458,60 @@ public sealed class DesktopPreferencesTests
         }
     }
 }
+
+public sealed class NavigationChoiceTests
+{
+    [Fact]
+    public void PrefersNavDocIndentsNestedEntriesSkipsUnresolvedAndFallsBackToUnits()
+    {
+        var units = new[]
+        {
+            new ContentUnit(0, "xhtml", "ch1.xhtml", 200, null),
+            new ContentUnit(1, "xhtml", "ch2.xhtml", 200, null),
+        };
+        var nav = new ContentNavigationResult(
+            Status: "extracted",
+            Navigation:
+            [
+                new NavDocument(
+                    Evidence: "ncx",
+                    Path: "OEBPS/toc.ncx",
+                    Problem: null,
+                    Entries:
+                    [
+                        new NavEntry("NCX Chapter", 0, 1, "ncx", "resolved", 0, 0),
+                    ]),
+                new NavDocument(
+                    Evidence: "nav-doc",
+                    Path: "OEBPS/nav.xhtml",
+                    Problem: null,
+                    Entries:
+                    [
+                        new NavEntry("Chapter One", 0, 1, "nav-doc", "resolved", 0, 0),
+                        new NavEntry("Section 1.2", 1, 2, "nav-doc", "resolved", 0, 120),
+                        new NavEntry("Broken Link", 2, 1, "nav-doc", "unresolved", null, null),
+                        new NavEntry("Chapter Two", 3, 1, "nav-doc", "resolved", 1, 0),
+                    ]),
+            ]);
+
+        var choices = NavigationChoice.BuildList(units, nav);
+        Assert.Equal(3, choices.Count);
+        Assert.Equal("Chapter One", choices[0].DisplayLabel);
+        Assert.Equal(0, choices[0].Unit);
+        Assert.Equal(0, choices[0].Offset);
+        Assert.Equal("  Section 1.2", choices[1].DisplayLabel);
+        Assert.Equal(0, choices[1].Unit);
+        Assert.Equal(120, choices[1].Offset);
+        Assert.Equal("Chapter Two", choices[2].DisplayLabel);
+        Assert.Equal(1, choices[2].Unit);
+
+        Assert.Equal(0, NavigationChoice.FindActiveIndex(choices, unit: 0, offset: 40));
+        Assert.Equal(1, NavigationChoice.FindActiveIndex(choices, unit: 0, offset: 120));
+        Assert.Equal(2, NavigationChoice.FindActiveIndex(choices, unit: 1, offset: 15));
+
+        var fallback = NavigationChoice.BuildList(units, navigation: null);
+        Assert.Equal(2, fallback.Count);
+        Assert.Equal("1. ch1.xhtml", fallback[0].DisplayLabel);
+        Assert.Equal("2. ch2.xhtml", fallback[1].DisplayLabel);
+    }
+}

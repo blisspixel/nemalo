@@ -85,6 +85,8 @@ final class AppViewModel: ObservableObject {
     @Published var passageHeader: String = ""
 
     @Published var readerState = ReaderSessionState()
+    @Published var navChoices: [NavigationChoice] = []
+    @Published var selectedNavIndex: Int = 0
     @Published var fontSize: CGFloat = 20
     @Published var columnMeasure: ColumnMeasure = .standard
     @Published var focusMode: Bool = false
@@ -125,6 +127,8 @@ final class AppViewModel: ObservableObject {
     private var speechRunID: Int = 0
     private var loadGeneration: Int = 0
     private var coverGeneration: Int = 0
+    private var tocAssetID: String?
+    private var tocNavigation: ContentNavigationResult?
 
     init() {
         let prefs = DesktopPreferences.load()
@@ -190,6 +194,8 @@ final class AppViewModel: ObservableObject {
 
     func startCore(allowNetwork: Bool) async {
         stopPlayback()
+        tocAssetID = nil
+        tocNavigation = nil
         if let existing = rpc {
             rpc = nil
             await Task.detached { existing.close() }.value
@@ -486,6 +492,30 @@ final class AppViewModel: ObservableObject {
                 readerState.jumpToOffset(unit: unit, offset: offset)
                 scrollTrigger += 1
             }
+
+            if chunk.representation.lowercased().hasPrefix("epub-") {
+                if tocAssetID != chunk.assetID {
+                    let nav: ContentNavigationResult? = try? await callRpc("content.navigation", params: [
+                        "catalog": libraryPath,
+                        "asset_id": chunk.assetID,
+                    ])
+                    if loadGeneration != expectedGen || Task.isCancelled {
+                        return false
+                    }
+                    if resumePlaybackAfter && selectedSection != .reader {
+                        return false
+                    }
+                    tocAssetID = chunk.assetID
+                    tocNavigation = nav
+                }
+            } else {
+                tocAssetID = nil
+                tocNavigation = nil
+            }
+            navChoices = NavigationChoice.buildList(units: chunk.units, navigation: tocNavigation)
+            let activeOffset = offset > 0 ? offset : chunk.offset
+            selectedNavIndex = NavigationChoice.findActiveIndex(in: navChoices, unit: chunk.unit, offset: activeOffset)
+
             if !resumePlaybackAfter {
                 selectedSection = .reader
             }
@@ -502,30 +532,30 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func selectNavChoice(at index: Int) async {
+        guard let chunk = readerState.chunk, index >= 0, index < navChoices.count else { return }
+        let target = navChoices[index]
+        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset)
+    }
+
     func previousChapter() async {
-        guard let chunk = readerState.chunk,
-              let curIdx = chunk.units.firstIndex(where: { $0.index == chunk.unit }),
-              curIdx > 0 else { return }
-        await openInReader(assetID: chunk.assetID, unit: chunk.units[curIdx - 1].index, offset: 0)
+        guard let chunk = readerState.chunk, selectedNavIndex > 0, selectedNavIndex < navChoices.count else { return }
+        let target = navChoices[selectedNavIndex - 1]
+        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset)
     }
 
     func nextChapter() async {
-        guard let chunk = readerState.chunk,
-              let curIdx = chunk.units.firstIndex(where: { $0.index == chunk.unit }),
-              curIdx + 1 < chunk.units.count else { return }
-        await openInReader(assetID: chunk.assetID, unit: chunk.units[curIdx + 1].index, offset: 0)
+        guard let chunk = readerState.chunk, selectedNavIndex >= 0, selectedNavIndex + 1 < navChoices.count else { return }
+        let target = navChoices[selectedNavIndex + 1]
+        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset)
     }
 
     var canGoPreviousChapter: Bool {
-        guard let chunk = readerState.chunk,
-              let curIdx = chunk.units.firstIndex(where: { $0.index == chunk.unit }) else { return false }
-        return curIdx > 0
+        readerState.chunk != nil && selectedNavIndex > 0 && selectedNavIndex < navChoices.count
     }
 
     var canGoNextChapter: Bool {
-        guard let chunk = readerState.chunk,
-              let curIdx = chunk.units.firstIndex(where: { $0.index == chunk.unit }) else { return false }
-        return curIdx + 1 < chunk.units.count
+        readerState.chunk != nil && selectedNavIndex >= 0 && selectedNavIndex + 1 < navChoices.count
     }
 
     func loadNextChunk() async {

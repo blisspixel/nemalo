@@ -634,6 +634,8 @@
                                         <ComboBoxItem Content="openlibrary" />
                                         <ComboBoxItem Content="archive" />
                                         <ComboBoxItem Content="openalex" />
+                                        <ComboBoxItem Content="librivox" />
+                                        <ComboBoxItem Content="europepmc" />
                                         <ComboBoxItem Content="gutenberg" />
                                     </ComboBox>
                                     <TextBox

@@ -800,3 +800,142 @@ public struct AcquisitionResult: Codable, Equatable, Sendable {
         case contentPath = "content_path"
     }
 }
+
+public struct NavEntry: Codable, Equatable, Sendable {
+    public let label: String
+    public let order: Int
+    public let level: Int
+    public let evidence: String
+    public let status: String
+    public let unit: Int?
+    public let offset: Int?
+
+    public init(
+        label: String,
+        order: Int,
+        level: Int,
+        evidence: String,
+        status: String,
+        unit: Int?,
+        offset: Int?
+    ) {
+        self.label = label
+        self.order = order
+        self.level = level
+        self.evidence = evidence
+        self.status = status
+        self.unit = unit
+        self.offset = offset
+    }
+}
+
+public struct NavDocument: Codable, Equatable, Sendable {
+    public let evidence: String
+    public let path: String?
+    public let problem: String?
+    public let entries: [NavEntry]?
+
+    public init(evidence: String, path: String?, problem: String?, entries: [NavEntry]?) {
+        self.evidence = evidence
+        self.path = path
+        self.problem = problem
+        self.entries = entries
+    }
+}
+
+public struct ContentNavigationResult: Codable, Equatable, Sendable {
+    public let status: String
+    public let navigation: [NavDocument]?
+
+    public init(status: String, navigation: [NavDocument]?) {
+        self.status = status
+        self.navigation = navigation
+    }
+}
+
+public struct NavigationChoice: Equatable, Identifiable, Sendable {
+    public let id: Int
+    public let unit: Int
+    public let offset: Int
+    public let displayLabel: String
+
+    public init(id: Int, unit: Int, offset: Int, displayLabel: String) {
+        self.id = id
+        self.unit = unit
+        self.offset = offset
+        self.displayLabel = displayLabel
+    }
+
+    public static func buildList(
+        units: [ContentUnit],
+        navigation: ContentNavigationResult?
+    ) -> [NavigationChoice] {
+        if let docs = navigation?.navigation, !docs.isEmpty {
+            var preferred: NavDocument?
+            for doc in docs {
+                guard let entries = doc.entries, !entries.isEmpty else { continue }
+                if doc.evidence.caseInsensitiveCompare("nav-doc") == .orderedSame {
+                    preferred = doc
+                    break
+                }
+                if preferred == nil {
+                    preferred = doc
+                }
+            }
+            if let entries = preferred?.entries, !entries.isEmpty {
+                var list: [NavigationChoice] = []
+                list.reserveCapacity(entries.count)
+                for entry in entries {
+                    guard entry.status.caseInsensitiveCompare("resolved") == .orderedSame,
+                          let targetUnit = entry.unit else {
+                        continue
+                    }
+                    let trimmed = entry.label.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let label = trimmed.isEmpty ? "Section \(targetUnit + 1)" : trimmed
+                    let depth = min(4, max(0, entry.level - 1))
+                    let prefix = depth > 0 ? String(repeating: " ", count: depth * 2) : ""
+                    list.append(NavigationChoice(
+                        id: list.count,
+                        unit: targetUnit,
+                        offset: max(0, entry.offset ?? 0),
+                        displayLabel: prefix + label
+                    ))
+                }
+                if !list.isEmpty {
+                    return list
+                }
+            }
+        }
+
+        return units.enumerated().map { idx, u in
+            NavigationChoice(id: idx, unit: u.index, offset: 0, displayLabel: u.displayLabel)
+        }
+    }
+
+    public static func findActiveIndex(
+        in choices: [NavigationChoice],
+        unit: Int,
+        offset: Int
+    ) -> Int {
+        guard !choices.isEmpty else { return 0 }
+        var best = -1
+        var bestUnit = Int.min
+        var bestOffset = Int.min
+        for (i, choice) in choices.enumerated() {
+            if choice.unit < unit || (choice.unit == unit && choice.offset <= offset) {
+                if best < 0 || choice.unit > bestUnit || (choice.unit == bestUnit && choice.offset >= bestOffset) {
+                    best = i
+                    bestUnit = choice.unit
+                    bestOffset = choice.offset
+                }
+            }
+        }
+        if best >= 0 {
+            return best
+        }
+        if let idx = choices.firstIndex(where: { $0.unit == unit }) {
+            return idx
+        }
+        return 0
+    }
+}
