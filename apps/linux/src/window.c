@@ -2267,6 +2267,7 @@ static void on_discover_search(GtkButton *btn, gpointer user_data) {
     const char *q = gtk_editable_get_text(GTK_EDITABLE(st->discover_query_entry));
     if (!q || q[0] == '\0') return;
 
+    /* Same order as the discovery menu labels. */
     const char *sources[] = {"openlibrary", "archive", "openalex", "librivox", "europepmc", "gutenberg"};
     guint sel = gtk_drop_down_get_selected(st->discover_source_dropdown);
     const char *src = (sel < G_N_ELEMENTS(sources)) ? sources[sel] : "openlibrary";
@@ -3254,8 +3255,8 @@ static GtkWidget *build_discover_page(NemaloAppState *st) {
     gtk_box_append(GTK_BOX(net_card), net_hdr);
 
     GtkWidget *s_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    const char *sources[] = {"openlibrary", "archive", "openalex", "librivox", "europepmc", "gutenberg", NULL};
-    st->discover_source_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(sources));
+    const char *labels[] = {"Open Library", "Internet Archive", "OpenAlex", "LibriVox", "Europe PMC", "Project Gutenberg", NULL};
+    st->discover_source_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(labels));
     st->discover_query_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->discover_query_entry, "Search title, author, or topic...");
     gtk_widget_set_hexpand(GTK_WIDGET(st->discover_query_entry), TRUE);

@@ -610,6 +610,36 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 				m.status = "Selected work. Enter lists editions. No Archive item is chosen."
 				m.resize()
 				return true, cmd
+			case strings.HasPrefix(id, "pmc:"):
+				if _, _, ok := discovery.SplitPMCID(id); !ok {
+					m.status = "That PMC identifier is not one Nemalo evaluates."
+					m.resize()
+					return true, nil
+				}
+				cmd := m.switchMode("evaluate")
+				m.input.SetValue(id)
+				m.status = "Selected article. Enter evaluates that PMC version; no download."
+				m.resize()
+				return true, cmd
+			case strings.HasPrefix(id, "doi:"):
+				if !discovery.ValidDOI(id) {
+					m.status = "That DOI is not one Nemalo evaluates."
+					m.resize()
+					return true, nil
+				}
+				cmd := m.switchMode("evaluate")
+				m.input.SetValue(id)
+				m.status = "Selected DOI. Enter reads the OpenAlex work for that DOI; no download."
+				m.resize()
+				return true, cmd
+			case strings.HasPrefix(id, "librivox:"):
+				m.status = "This LibriVox project has no Archive item to evaluate."
+				m.resize()
+				return true, nil
+			case strings.HasPrefix(id, "europepmc:"):
+				m.status = "This Europe PMC record has no PMCID or DOI to evaluate."
+				m.resize()
+				return true, nil
 			}
 		}
 		if len(m.entries) > 0 && m.mode == "evaluate" && m.lastEvaluation != nil && m.lastEvaluation.OpenAccess != nil && locationIdentifier(m.entries[m.selected].sourceID) {

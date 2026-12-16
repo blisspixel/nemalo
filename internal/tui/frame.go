@@ -499,6 +499,25 @@ func (m *model) caveat() string {
 	return ""
 }
 
+func searchProviderLabel(source string) string {
+	switch source {
+	case "openlibrary":
+		return "Open Library"
+	case "archive":
+		return "Internet Archive"
+	case "gutenberg":
+		return "Gutenberg catalog"
+	case "openalex":
+		return "OpenAlex works"
+	case "librivox":
+		return "LibriVox"
+	case "europepmc":
+		return "Europe PMC"
+	default:
+		return source
+	}
+}
+
 // stepState is the step's current setting, shown in its panel title.
 func (m *model) stepState() string {
 	budget := "1 GiB"
@@ -507,7 +526,7 @@ func (m *model) stepState() string {
 	}
 	switch m.mode {
 	case "search":
-		name := map[string]string{"openlibrary": "Open Library", "archive": "Internet Archive", "gutenberg": "Gutenberg catalog", "openalex": "OpenAlex works"}[m.source]
+		name := searchProviderLabel(m.source)
 		if m.source == "archive" || m.source == "gutenberg" {
 			name += ", order " + m.searchOrder()
 		}

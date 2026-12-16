@@ -838,24 +838,23 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.turnPage(msg.String() == "ctrl+right")
 		case "f2":
 			if m.mode == "search" && !m.busy {
-				switch m.source {
-				case "openlibrary":
-					m.source = "archive"
-				case "archive":
-					m.source = "gutenberg"
-				case "gutenberg":
-					m.source = "openalex"
-				default:
-					m.source = "openlibrary"
+				sources := []string{"openlibrary", "archive", "gutenberg", "openalex", "librivox", "europepmc"}
+				next := sources[0]
+				for i, source := range sources {
+					if source == m.source {
+						next = sources[(i+1)%len(sources)]
+						break
+					}
 				}
+				m.source = next
 				m.order = discovery.OrderRelevance
 				m.offset, m.total = 0, 0
 				m.setReport("")
 				m.populate(nil)
 				if m.source == "gutenberg" {
-					m.status = "Ready. Search provider: gutenberg. Enter reads the local catalog. The website is not queried."
+					m.status = "Ready. Search provider: Gutenberg catalog. Enter reads the local catalog. The website is not queried."
 				} else {
-					m.status = "Ready. Search provider: " + m.source + ". Enter searches that provider on the network."
+					m.status = "Ready. Search provider: " + searchProviderLabel(m.source) + ". Enter searches that provider on the network."
 					if m.secondaryFocused {
 						m.secondaryFocused = false
 						m.secondary.Blur()

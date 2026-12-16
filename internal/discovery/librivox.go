@@ -115,7 +115,13 @@ func (p *LibriVox) Search(ctx context.Context, query string, limit, offset int) 
 			Issued:      issued,
 		})
 	}
+	// The feed does not report a hit count. A full page still inside the
+	// allowed offset window reports one extra match so the next page can be
+	// requested. A short page is the end.
 	page.Total = offset + len(page.Results)
+	if len(page.Results) == limit && offset+limit <= 10000 {
+		page.Total++
+	}
 	return page, nil
 }
 

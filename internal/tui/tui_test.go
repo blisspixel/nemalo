@@ -333,6 +333,14 @@ func TestTerminalWorkflow(t *testing.T) {
 		t.Fatal("OpenAlex provider unavailable", m.source)
 	}
 	m.Update(key(tea.KeyF2))
+	if m.source != "librivox" || !strings.Contains(m.contextLine(), "LibriVox titles") || !strings.Contains(m.View().Content, "LibriVox") {
+		t.Fatal("LibriVox provider unavailable", m.source, m.contextLine())
+	}
+	m.Update(key(tea.KeyF2))
+	if m.source != "europepmc" || !strings.Contains(m.contextLine(), "Europe PMC literature") || !strings.Contains(m.View().Content, "Europe PMC") {
+		t.Fatal("Europe PMC provider unavailable", m.source, m.contextLine())
+	}
+	m.Update(key(tea.KeyF2))
 	if m.source != "openlibrary" {
 		t.Fatal("provider not restored")
 	}
@@ -345,6 +353,39 @@ func TestTerminalWorkflow(t *testing.T) {
 	_, cmd = m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if cmd == nil {
 		t.Fatal("quit unavailable")
+	}
+}
+
+func TestSearchHandoffPreparesEvaluation(t *testing.T) {
+	m := newModel(context.Background(), app.Service{})
+	m.mode = "search"
+	m.resultsFocused = true
+	m.entries = []entry{{title: "Paper", sourceID: "pmc:PMC10812345"}}
+	m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
+	if m.mode != "evaluate" || m.input.Value() != "pmc:PMC10812345" || !strings.Contains(m.status, "PMC version") {
+		t.Fatal(m.mode, m.input.Value(), m.status)
+	}
+
+	m.mode = "search"
+	m.resultsFocused = true
+	m.entries = []entry{{title: "DOI", sourceID: "doi:10.1038/s41586-023-00001-x"}}
+	m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
+	if m.mode != "evaluate" || m.input.Value() != "doi:10.1038/s41586-023-00001-x" || !strings.Contains(m.status, "OpenAlex") {
+		t.Fatal(m.mode, m.input.Value(), m.status)
+	}
+
+	m.mode = "search"
+	m.resultsFocused = true
+	m.entries = []entry{{title: "Reading", sourceID: "librivox:555"}}
+	m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
+	if m.mode != "search" || !strings.Contains(m.status, "no Archive item") {
+		t.Fatal(m.mode, m.status)
+	}
+
+	m.entries = []entry{{title: "Preprint", sourceID: "europepmc:PPR:PPR99999"}}
+	m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
+	if m.mode != "search" || !strings.Contains(m.status, "no PMCID or DOI") {
+		t.Fatal(m.mode, m.status)
 	}
 }
 
