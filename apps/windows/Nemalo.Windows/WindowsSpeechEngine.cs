@@ -14,9 +14,11 @@ public sealed class WindowsSpeechEngine : IDisposable
     private readonly SpeechSynthesizer _synthesizer = new();
     private readonly MediaPlayer _player = new();
     private readonly object _gate = new();
+    private readonly SemaphoreSlim _speakGate = new(1, 1);
     private TaskCompletionSource<bool>? _activeCompletion;
     private MediaSource? _activeSource;
     private MediaPlaybackItem? _activeItem;
+    private List<TimedMetadataTrack>? _activeTracks;
     private bool _disposed;
 
     public event Action<int, int>? WordBoundaryReached;
@@ -37,52 +39,67 @@ public sealed class WindowsSpeechEngine : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         Stop();
 
-        var sanitized = Sanitize(text);
-        if (string.IsNullOrWhiteSpace(sanitized))
+        await _speakGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return true;
-        }
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            Stop();
 
-        // Map Nemalo WPM (100-1000, baseline 200 WPM for spoken narration) to
-        // WinRT SpeakingRate (0.5x to 3.0x).
-        var speakingRate = Math.Clamp(rateWpm / 200.0, 0.5, 3.0);
-        _synthesizer.Options.SpeakingRate = speakingRate;
-
-        using var stream = await _synthesizer.SynthesizeTextToStreamAsync(sanitized).AsTask(cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var source = MediaSource.CreateFromStream(stream, stream.ContentType);
-        var item = new MediaPlaybackItem(source);
-
-        for (var i = 0; i < item.TimedMetadataTracks.Count; i++)
-        {
-            var track = item.TimedMetadataTracks[i];
-            if (track.TimedMetadataKind == TimedMetadataKind.Speech)
+            var sanitized = Sanitize(text);
+            if (string.IsNullOrWhiteSpace(sanitized))
             {
-                track.CueEntered += OnSpeechCueEntered;
-                item.TimedMetadataTracks.SetPresentationMode((uint)i, TimedMetadataTrackPresentationMode.ApplicationPresented);
+                return true;
             }
-        }
 
-        lock (_gate)
+            // Map Nemalo WPM (100-1000, baseline 200 WPM for spoken narration) to
+            // WinRT SpeakingRate (0.5x to 3.0x).
+            var speakingRate = Math.Clamp(rateWpm / 200.0, 0.5, 3.0);
+            _synthesizer.Options.SpeakingRate = speakingRate;
+
+            using var stream = await _synthesizer.SynthesizeTextToStreamAsync(sanitized).AsTask(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var source = MediaSource.CreateFromStream(stream, stream.ContentType);
+            var item = new MediaPlaybackItem(source);
+            var tracks = new List<TimedMetadataTrack>();
+
+            for (var i = 0; i < item.TimedMetadataTracks.Count; i++)
+            {
+                var track = item.TimedMetadataTracks[i];
+                if (track.TimedMetadataKind == TimedMetadataKind.Speech)
+                {
+                    track.CueEntered += OnSpeechCueEntered;
+                    tracks.Add(track);
+                    item.TimedMetadataTracks.SetPresentationMode((uint)i, TimedMetadataTrackPresentationMode.ApplicationPresented);
+                }
+            }
+
+            lock (_gate)
+            {
+                _activeCompletion = tcs;
+                _activeSource = source;
+                _activeItem = item;
+                _activeTracks = tracks;
+            }
+
+            using var reg = cancellationToken.Register(Stop);
+            _player.Source = item;
+            _player.Play();
+
+            return await tcs.Task.ConfigureAwait(false);
+        }
+        finally
         {
-            _activeCompletion = tcs;
-            _activeSource = source;
-            _activeItem = item;
+            _speakGate.Release();
         }
-
-        using var reg = cancellationToken.Register(Stop);
-        _player.Source = item;
-        _player.Play();
-
-        return await tcs.Task.ConfigureAwait(false);
     }
 
     public void Stop()
     {
         TaskCompletionSource<bool>? tcs;
         MediaSource? source;
+        List<TimedMetadataTrack>? tracks;
         lock (_gate)
         {
             tcs = _activeCompletion;
@@ -90,7 +107,11 @@ public sealed class WindowsSpeechEngine : IDisposable
             source = _activeSource;
             _activeSource = null;
             _activeItem = null;
+            tracks = _activeTracks;
+            _activeTracks = null;
         }
+
+        DetachTracks(tracks);
 
         try
         {
@@ -130,6 +151,7 @@ public sealed class WindowsSpeechEngine : IDisposable
     {
         TaskCompletionSource<bool>? tcs;
         MediaSource? source;
+        List<TimedMetadataTrack>? tracks;
         lock (_gate)
         {
             tcs = _activeCompletion;
@@ -137,19 +159,70 @@ public sealed class WindowsSpeechEngine : IDisposable
             source = _activeSource;
             _activeSource = null;
             _activeItem = null;
+            tracks = _activeTracks;
+            _activeTracks = null;
         }
+        DetachTracks(tracks);
         source?.Dispose();
         tcs?.TrySetResult(finishedNormally);
     }
 
+    private void DetachTracks(List<TimedMetadataTrack>? tracks)
+    {
+        if (tracks is null)
+        {
+            return;
+        }
+        foreach (var track in tracks)
+        {
+            try
+            {
+                track.CueEntered -= OnSpeechCueEntered;
+            }
+            catch
+            {
+                // Ignore track detach races during disposal.
+            }
+        }
+    }
+
     private static string Sanitize(string input)
     {
-        var trimmed = (input ?? string.Empty).Trim();
-        if (trimmed.Length > 4096)
+        if (string.IsNullOrEmpty(input))
         {
-            trimmed = trimmed[..4096];
+            return string.Empty;
         }
-        return trimmed;
+        var sb = new System.Text.StringBuilder(Math.Min(input.Length, 4096));
+        var pendingSpace = false;
+        foreach (var ch in input)
+        {
+            if (ch == '\0' || (ch < 0x20 && ch != '\t' && ch != '\n' && ch != '\r') || ch == 0x7f ||
+                (ch >= 0x80 && ch <= 0x9f) ||
+                ch is '\u200e' or '\u200f' or '\u061c' or '\ufeff' or >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069')
+            {
+                continue;
+            }
+            if (ch is ' ' or '\t' or '\n' or '\r' or '\u2028' or '\u2029')
+            {
+                if (sb.Length > 0)
+                {
+                    pendingSpace = true;
+                }
+                continue;
+            }
+            var add = pendingSpace ? 2 : 1;
+            if (sb.Length + add > 4096)
+            {
+                break;
+            }
+            if (pendingSpace)
+            {
+                sb.Append(' ');
+                pendingSpace = false;
+            }
+            sb.Append(ch);
+        }
+        return sb.ToString();
     }
 
     public void Dispose()
@@ -164,5 +237,6 @@ public sealed class WindowsSpeechEngine : IDisposable
         _player.MediaFailed -= OnMediaFailed;
         _player.Dispose();
         _synthesizer.Dispose();
+        _speakGate.Dispose();
     }
 }

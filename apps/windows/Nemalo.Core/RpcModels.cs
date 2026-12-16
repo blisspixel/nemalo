@@ -295,6 +295,11 @@ public sealed record BookmarkState(
     [property: JsonPropertyName("enabled")] bool Enabled,
     [property: JsonPropertyName("bookmarks")] IReadOnlyList<BookmarkEntry>? Bookmarks);
 
+public sealed record BookmarkResumeResult(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("detail")] string? Detail,
+    [property: JsonPropertyName("bookmark")] BookmarkEntry Bookmark);
+
 public sealed record SpeechStatus(
     [property: JsonPropertyName("available")] bool Available,
     [property: JsonPropertyName("engine")] string? Engine,
@@ -362,6 +367,26 @@ public sealed record OfferedFile(
         + (CanAcquire ? "  |  acquirable" : "  |  metadata only");
 }
 
+public sealed record DiscoveryEdition(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("title")] string? Title,
+    [property: JsonPropertyName("languages")] IReadOnlyList<string>? Languages,
+    [property: JsonPropertyName("publishers")] IReadOnlyList<string>? Publishers,
+    [property: JsonPropertyName("dates")] IReadOnlyList<string>? Dates,
+    [property: JsonPropertyName("isbns")] IReadOnlyList<string>? Isbns,
+    [property: JsonPropertyName("archive_id")] string? ArchiveId,
+    [property: JsonPropertyName("landing_page")] string? LandingPage,
+    [property: JsonPropertyName("findings")] IReadOnlyList<string>? Findings)
+{
+    public string TargetId => !string.IsNullOrWhiteSpace(ArchiveId) ? ArchiveId : Id;
+
+    public string DisplaySummary =>
+        $"{(string.IsNullOrWhiteSpace(Title) ? Id : Title)}" +
+        (Dates is { Count: > 0 } d ? $" ({d[0]})" : string.Empty) +
+        (Publishers is { Count: > 0 } p ? $"  |  {p[0]}" : string.Empty) +
+        (!string.IsNullOrWhiteSpace(ArchiveId) ? $"  |  {ArchiveId}" : $"  |  {Id}");
+}
+
 public sealed record DiscoveryEvaluation(
     [property: JsonPropertyName("complete")] bool Complete,
     [property: JsonPropertyName("id")] string Id,
@@ -372,6 +397,8 @@ public sealed record DiscoveryEvaluation(
     [property: JsonPropertyName("landing_page")] string? LandingPage,
     [property: JsonPropertyName("access_status")] string? AccessStatus,
     [property: JsonPropertyName("files")] IReadOnlyList<OfferedFile>? Files,
+    [property: JsonPropertyName("editions")] IReadOnlyList<DiscoveryEdition>? Editions,
+    [property: JsonPropertyName("edition_count")] int EditionCount,
     [property: JsonPropertyName("limitations")] IReadOnlyList<string>? Limitations);
 
 public sealed record AcquisitionResult(

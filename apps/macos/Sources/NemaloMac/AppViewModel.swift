@@ -90,6 +90,7 @@ final class AppViewModel: ObservableObject {
     @Published var focusMode: Bool = false
     @Published var activeSpokenWord: String = ""
     @Published var bookmarkNoteDraft: String = ""
+    @Published var scrollTrigger: Int = 0
 
     @Published var showFindBar: Bool = false
     @Published var findQuery: String = ""
@@ -108,6 +109,7 @@ final class AppViewModel: ObservableObject {
     @Published var evaluateID: String = ""
     @Published var evaluationSummary: String = ""
     @Published var currentEvaluation: DiscoveryEvaluation?
+    @Published var editions: [DiscoveryEdition] = []
     @Published var offeredFiles: [OfferedFile] = []
     @Published var selectedOfferedFile: OfferedFile?
     @Published var acquireOutputDir: String = ""
@@ -120,6 +122,9 @@ final class AppViewModel: ObservableObject {
     private let speechEngine = MacSpeechEngine()
     private var pacingTask: Task<Void, Never>?
     private var speechTask: Task<Void, Never>?
+    private var speechRunID: Int = 0
+    private var loadGeneration: Int = 0
+    private var coverGeneration: Int = 0
 
     init() {
         let prefs = DesktopPreferences.load()
@@ -186,8 +191,8 @@ final class AppViewModel: ObservableObject {
     func startCore(allowNetwork: Bool) async {
         stopPlayback()
         if let existing = rpc {
-            existing.close()
             rpc = nil
+            await Task.detached { existing.close() }.value
         }
         networkAllowed = allowNetwork
 
@@ -355,6 +360,30 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func resumeBookmark(assetID: String) async {
+        guard !libraryPath.isEmpty else { return }
+        do {
+            let resumed: BookmarkResumeResult = try await callRpc("bookmarks.resume", params: [
+                "library": libraryPath,
+                "asset_id": assetID,
+            ])
+            guard resumed.status.lowercased() == "restored" else {
+                showBanner(resumed.detail ?? "Bookmark could not be restored (\(resumed.status)).", isError: true)
+                return
+            }
+            let bm = resumed.bookmark
+            await openInReader(
+                assetID: bm.assetID,
+                unit: bm.unit,
+                offset: bm.offset,
+                cursor: bm.cursor,
+                representation: bm.representation
+            )
+        } catch {
+            showBanner("Cannot resume bookmark: \(error.localizedDescription)", isError: true)
+        }
+    }
+
     func loadHoldings() async {
         guard !libraryPath.isEmpty else { return }
         passageHits = []
@@ -393,6 +422,8 @@ final class AppViewModel: ObservableObject {
     }
 
     func selectHolding(_ holding: ManagedHolding?) {
+        coverGeneration += 1
+        let expectedGen = coverGeneration
         selectedHolding = holding
         coverImage = nil
         guard let holding, !libraryPath.isEmpty, holding.format.lowercased() == "epub" else { return }
@@ -404,7 +435,7 @@ final class AppViewModel: ObservableObject {
                     "asset_id": holding.id,
                 ])
                 if let b64 = cov.dataBase64, let data = Data(base64Encoded: b64), let img = NSImage(data: data) {
-                    if self.selectedHolding?.id == holding.id {
+                    if self.coverGeneration == expectedGen && self.selectedHolding?.id == holding.id {
                         self.coverImage = img
                     }
                 }
@@ -420,9 +451,12 @@ final class AppViewModel: ObservableObject {
         unit: Int = 0,
         offset: Int = 0,
         cursor: String? = nil,
-        resumePlaybackAfter: Bool = false
+        resumePlaybackAfter: Bool = false,
+        representation: String? = nil
     ) async -> Bool {
         guard !libraryPath.isEmpty else { return false }
+        loadGeneration += 1
+        let expectedGen = loadGeneration
         if !resumePlaybackAfter {
             stopPlayback()
         }
@@ -433,23 +467,37 @@ final class AppViewModel: ObservableObject {
             "offset": offset,
             "rate": readerState.rateWpm,
         ]
+        if let representation, !representation.isEmpty {
+            params["representation"] = representation
+        }
         if let cursor, !cursor.isEmpty {
             params["cursor"] = cursor
         }
         do {
             let chunk: ReaderLoadResult = try await callRpc("reader.load", params: params)
+            if loadGeneration != expectedGen || Task.isCancelled {
+                return false
+            }
+            if resumePlaybackAfter && selectedSection != .reader {
+                return false
+            }
             readerState.load(chunk)
             if offset > 0 {
                 readerState.jumpToOffset(unit: unit, offset: offset)
+                scrollTrigger += 1
             }
-            selectedSection = .reader
+            if !resumePlaybackAfter {
+                selectedSection = .reader
+            }
             if resumePlaybackAfter {
                 readerState.togglePlay()
             }
             return true
         } catch {
-            stopPlayback()
-            showBanner("Cannot open in reader: \(error.localizedDescription)", isError: true)
+            if loadGeneration == expectedGen {
+                stopPlayback()
+                showBanner("Cannot open in reader: \(error.localizedDescription)", isError: true)
+            }
             return false
         }
     }
@@ -704,12 +752,14 @@ final class AppViewModel: ObservableObject {
 
     private func startReadAloudLoop() {
         speechTask?.cancel()
+        speechRunID += 1
+        let runID = speechRunID
         speechTask = Task { [weak self] in
-            while let self, !Task.isCancelled, self.readerState.isPlaying {
+            while let self, !Task.isCancelled, self.speechRunID == runID, self.readerState.isPlaying {
                 guard let utt = self.readerState.currentUtterance else { break }
                 self.activeSpokenWord = ""
                 let finished = await self.speechEngine.speakUtterance(utt.text, rateWpm: self.readerState.rateWpm)
-                guard finished, !Task.isCancelled, self.readerState.isPlaying else { break }
+                guard finished, !Task.isCancelled, self.speechRunID == runID, self.readerState.isPlaying else { break }
                 if !self.readerState.nextSentence() {
                     if let chunk = self.readerState.chunk, let cont = chunk.continuation, !cont.isEmpty {
                         let continued = await self.openInReader(
@@ -719,14 +769,14 @@ final class AppViewModel: ObservableObject {
                             cursor: cont,
                             resumePlaybackAfter: true
                         )
-                        if continued && self.readerState.isPlaying {
+                        if continued && self.speechRunID == runID && self.readerState.isPlaying {
                             continue
                         }
                     }
                     break
                 }
             }
-            if let self {
+            if let self, self.speechRunID == runID {
                 self.activeSpokenWord = ""
                 self.readerState.pause()
             }
@@ -809,20 +859,27 @@ final class AppViewModel: ObservableObject {
         let id = evaluateID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { return }
         do {
-            let isGutenberg = id.lowercased().hasPrefix("gutenberg:")
+            let lower = id.lowercased()
+            let isGutenberg = lower.hasPrefix("gutenberg:")
+            let isOlWork = lower.hasPrefix("openlibrary:ol") && lower.hasSuffix("w")
             let eval: DiscoveryEvaluation = try await callRpc("discovery.evaluate", params: [
                 "id": id,
-                "files": isGutenberg,
+                "files": isGutenberg && networkAllowed,
+                "editions": isOlWork,
             ])
             currentEvaluation = eval
             selectedOfferedFile = nil
+            editions = eval.editions ?? []
             offeredFiles = eval.files ?? []
             let title = eval.titles?.first ?? eval.id
             let rights = (eval.rightsStatements?.isEmpty == false) ? eval.rightsStatements!.joined(separator: "; ") : "none declared"
+            let editionLine = (eval.editionCount ?? 0) > 0
+                ? "\nEditions: \(eval.editionCount!) declared (click an edition below to inspect)"
+                : ""
             evaluationSummary =
                 "\(title) (\(eval.source))  |  Access: \(eval.accessStatus ?? "unknown")\n" +
                 "Rights: \(rights)\n" +
-                "Landing page: \(eval.landingPage ?? "none")"
+                "Landing page: \(eval.landingPage ?? "none")\(editionLine)"
         } catch let err as RpcError where err.code == -32003 {
             showBanner("Network is disabled. Turn on Allow Network above to evaluate remote items.", isError: false)
         } catch {

@@ -55,6 +55,18 @@ void nemalo_theme_default_spec(NemaloThemeSpec *spec) {
     spec->loaded = true;
 }
 
+static bool matches_trimmed_word(const char *s, const char *word) {
+    size_t n = strlen(word);
+    if (g_ascii_strncasecmp(s, word, n) != 0) {
+        return false;
+    }
+    const char *tail = s + n;
+    while (*tail && isspace((unsigned char)*tail)) {
+        tail++;
+    }
+    return *tail == '\0';
+}
+
 const char *nemalo_theme_normalize_mode(const char *mode) {
     if (!mode) {
         return "system";
@@ -62,10 +74,10 @@ const char *nemalo_theme_normalize_mode(const char *mode) {
     while (*mode && isspace((unsigned char)*mode)) {
         mode++;
     }
-    if (g_ascii_strncasecmp(mode, "light", 5) == 0 && (mode[5] == '\0' || isspace((unsigned char)mode[5]))) {
+    if (matches_trimmed_word(mode, "light")) {
         return "light";
     }
-    if (g_ascii_strncasecmp(mode, "dark", 4) == 0 && (mode[4] == '\0' || isspace((unsigned char)mode[4]))) {
+    if (matches_trimmed_word(mode, "dark")) {
         return "dark";
     }
     return "system";

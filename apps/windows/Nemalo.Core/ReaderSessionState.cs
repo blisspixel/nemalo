@@ -99,14 +99,27 @@ public sealed class ReaderSessionState
         {
             return;
         }
+        var fallback = -1;
         for (var i = 0; i < Chunk.Tokens.Count; i++)
         {
             var tok = Chunk.Tokens[i];
-            if (tok.Kind != "break" && tok.Unit == unit && tok.Offset >= offset)
+            if (tok.Kind == "break" || tok.Unit != unit || tok.Offset < offset)
+            {
+                continue;
+            }
+            if (tok.Kind == "word")
             {
                 TokenIndex = i;
                 return;
             }
+            if (fallback < 0)
+            {
+                fallback = i;
+            }
+        }
+        if (fallback >= 0)
+        {
+            TokenIndex = fallback;
         }
     }
 
@@ -130,7 +143,7 @@ public sealed class ReaderSessionState
                     return u;
                 }
             }
-            return Chunk.Utterances[0];
+            return null;
         }
     }
 
