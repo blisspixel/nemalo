@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct RpcError: Error, Equatable, LocalizedError, Sendable {
@@ -56,13 +57,10 @@ public final class RpcClient: @unchecked Sendable {
         self.stdinHandle = stdinHandle
         self.stdoutHandle = stdoutHandle
         self.stderrHandle = stderrHandle
-        // Drain stderr asynchronously so diagnostics never block the child pipe.
-        stderrHandle.readabilityHandler = { handle in
-            if let data = (try? handle.read(upToCount: 4096)) ?? nil, !data.isEmpty {
-                return
-            }
-            handle.readabilityHandler = nil
-        }
+        // Discard stderr on its own thread. A FileHandle readabilityHandler
+        // that calls read(upToCount:) deadlocks the handle thread, and an
+        // undrained stderr pipe fills and stalls the core.
+        drainDiscarding(stderrHandle)
     }
 
     public static func start(
@@ -217,7 +215,6 @@ public final class RpcClient: @unchecked Sendable {
         closed = true
         lock.unlock()
 
-        stderrHandle?.readabilityHandler = nil
         try? stdinHandle.close()
         if let proc = process {
             let deadline = Date().addingTimeInterval(1.5)
@@ -246,7 +243,11 @@ public final class RpcClient: @unchecked Sendable {
                 }
                 return line
             }
-            guard let chunk = try stdoutHandle.read(upToCount: 65536), !chunk.isEmpty else {
+            // POSIX read returns as soon as the pipe has any bytes, up to the
+            // buffer size. FileHandle.read(upToCount:) on a live child can wait
+            // until that many bytes arrive, and the core keeps stdout open
+            // after each short JSON line.
+            guard let chunk = try readPipe(stdoutHandle, max: 4096), !chunk.isEmpty else {
                 if !readBuffer.isEmpty {
                     let rem = readBuffer
                     readBuffer.removeAll()
@@ -255,6 +256,39 @@ public final class RpcClient: @unchecked Sendable {
                 return nil
             }
             readBuffer.append(chunk)
+        }
+    }
+
+    private func readPipe(_ handle: FileHandle, max: Int) throws -> Data? {
+        var buffer = [UInt8](repeating: 0, count: max)
+        while true {
+            let n = Darwin.read(handle.fileDescriptor, &buffer, max)
+            if n > 0 {
+                return Data(buffer.prefix(n))
+            }
+            if n == 0 {
+                return nil
+            }
+            if errno == EINTR {
+                continue
+            }
+            throw RpcClientError.closed
+        }
+    }
+
+    private func drainDiscarding(_ handle: FileHandle) {
+        let fd = handle.fileDescriptor
+        Thread.detachNewThread {
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true {
+                let n = Darwin.read(fd, &buffer, buffer.count)
+                if n < 0 && errno == EINTR {
+                    continue
+                }
+                if n <= 0 {
+                    return
+                }
+            }
         }
     }
 }
