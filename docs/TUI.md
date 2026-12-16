@@ -301,8 +301,8 @@ in a player.
 
 In focused Read results, `n` requests the returned continuation, `r` repeats the
 last request, and `u` lists units again. `c` lists the book's declared contents.
-Enter, `p`, or `s` on a resolved entry reads that entry and stops at its
-declared end. Failed requests retain the previous next
+Enter, `p`, `w`, `s`, or `a` on a resolved entry reads that entry and stops at
+its declared end. Failed requests retain the previous next
 reference; repeat retries the failed request. Changing catalog/root requires a
 fresh units request before continuation. Switching operations preserves the
 session's report and references. Nothing records reading or acknowledgement.
@@ -343,31 +343,34 @@ units-only in the TUI. See [decision 0090](decisions/0090-terminal-cited-evidenc
 
 ## Reader
 
-`p` or `s` in focused Read results, or `nemalo read`, opens a full-screen
-reader on EPUB or PDF text ([decision 0025](decisions/0025-terminal-reading.md)).
-Pages are 66 columns for EPUB and 100 for PDF, narrower on a smaller terminal.
-A wrapped PDF source line continues with a hanging indent. Omitted images and
-tables appear where they were omitted. A resize, or a switch between pages and
-one word at a time, repaints the whole frame. `?` lists the keys. The footer
-keeps `q close` visible at 80 columns.
+`p`, `w`, `s`, or `a` in focused Read results, or `nemalo read`, opens a
+full-screen reader on EPUB or PDF text
+([decisions 0025](decisions/0025-terminal-reading.md),
+[0122](decisions/0122-selective-color-themes-and-guided-reading.md),
+[0123](decisions/0123-offline-read-aloud.md)). Pages are 66 columns for EPUB and
+100 for PDF, narrower on a smaller terminal. A wrapped PDF source line continues
+with a hanging indent. Omitted images and tables appear where they were omitted.
+A resize, or a switch among Pages, Guided Highlight, RSVP, and Read Aloud,
+repaints the whole frame. `?` lists the keys. The footer keeps `q close` visible
+at 80 columns.
 
-Without a listing on screen, `p` and `s` open where the last successful
-excerpt of the same asset, catalog, and root began, at its unit and byte, not
-at its continuation. A failed or cancelled read does not move that place. An
-excerpt of a declared entry reopens that entry there, so pages still stop at
-its declared end, also after it crossed into another spine file. Only the
+Without a listing on screen, `p`, `w`, `s`, and `a` open where the last
+successful excerpt of the same asset, catalog, and root began, at its unit and
+byte, not at its continuation. A failed or cancelled read does not move that
+place. An excerpt of a declared entry reopens that entry there, so pages still
+stop at its declared end, also after it crossed into another spine file. Only the
 unit and byte move between representations, as `epub-structure/1`,
 `epub-text/2`, and `epub-nav/1` share text coordinates; changed bytes are
-reported by the reader's own read. Word mode opens paused.
+reported by the reader's own read. Paced modes (`w`, `s`, and `a`) open paused.
 
-| Key | Pages | Speed reading |
+| Key | Pages | Paced modes (Guided / RSVP / Read Aloud) |
 | --- | --- | --- |
 | Space | Next page | Play or pause |
 | PageDown, Right, l, n | Next page | Right, l: next sentence |
 | b, PageUp, Left, h | Previous page | Left, h: previous sentence |
-| j, Down, Enter / k, Up | One line down / up | Slower / faster by 25 |
-| , / . | | Slower / faster by 10 |
-| - / + | Narrower / wider | Slower / faster by 25 |
+| j, Down, Enter / k, Up | One line down / up | j, Down / k, Up: slower / faster by 25 WPM (Enter does not change speed) |
+| , / . (or < / >) | | Slower / faster by 10 WPM |
+| - / + (or =) | Narrower / wider | Slower / faster by 25 WPM |
 | g / G | Start / end of the loaded text | |
 | [ / ] | Previous / next unit. Inside a declared entry, these stay in that entry | Previous / next unit. Inside a declared entry, these stay in that entry |
 | p / w / s / a | w: paused guided highlight on full pages; s: paused one-word mode; a: paused offline read aloud | p: page context at this word, paused; w / s / a switch between guided highlight, one-word mode, and offline read aloud |
@@ -410,9 +413,17 @@ passage before choosing a match. Missing, changed or stale references fail witho
 falling back to offsets. Queries and reading positions are not saved. Work runs
 only on explicit submission with a 15-second deadline and cancellation/session guards.
 
-Speed reading starts paused at 250 words per minute and holds sentence ends
-twice as long. Above 350 the footer calls it skimming, since comprehension fell
-at those rates in studies. Paused, the surrounding rows show the word marked.
+Paced reading (Guided Page Highlight, ORP RSVP, and offline Read Aloud) starts
+paused at 250 nominal words per minute, ramps up smoothly across the first four
+words after unpausing, holds sentence ends twice as long (suppressing false
+sentence pauses after common honorific abbreviations such as `Dr.` or `Mrs.`),
+and applies character-based dwell for unspaced scripts. Above 350 WPM the footer
+calls visual pacing skimming, since comprehension fell at those rates in
+studies. Guided Highlight keeps the full page context visible while moving a
+selective-color highlight word by word; Read Aloud announces extraction gaps
+explicitly, labels output as offline synthesized speech, and cancels immediately
+on pause, navigation, or exit. Paused in RSVP, the surrounding rows show the
+word marked.
 An unreadable unit stops reading when you reach it, after everything already
 delivered; `]` opens the next unit. A session holds up to 4 MiB of text; at
 that limit `]` continues from the same place in a new session.

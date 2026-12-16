@@ -45,9 +45,10 @@ Initial implementation requirements include:
 - Expose bounded, typed tools for agents without requiring an AI service.
 
 EPUB remains the default ebook format. Non-EPUB ebooks go to review unless the
-user enables a PDF policy. Research papers use a separate PDF policy; audiobooks
-start with MP3 and M4B. Those policies arrive in staged releases, as described in
-the roadmap. Conversion, OCR, playback, and AI narration are separate capabilities.
+user enables a PDF policy. Checked publication policies for EPUB, PDF, MP3, M4B,
+and M4A are implemented as described in [DEVELOPMENT.md](DEVELOPMENT.md) and the
+roadmap. Conversion, OCR, full audiobook playback, and cloud/LLM narration remain
+separate capabilities.
 
 ## Product commitments
 
@@ -127,11 +128,11 @@ nemalo mcp serve --transport stdio
 ```
 
 The planned `doctor` reports archive tools, scanners, signatures, paths, and permissions.
-Today's `doctor` reports configuration paths, tool availability, the directory
-descriptor bridge, the recommended scanner for this operating system with its
-install command when missing, signature age read from definition files or
-registry values, and how to compare a publisher SHA-256. It does not execute
-scanners.
+Today's `doctor` reports configuration paths, tool availability, offline speech
+availability, the directory descriptor bridge, the recommended scanner for this
+operating system with its install command when missing, signature age read from
+definition files or registry values, and how to compare a publisher SHA-256. It
+does not execute scanners or speak aloud.
 `inspect` reports what is present without modifying source or library files; any
 temporary staging it needs is bounded and reported. `organize` stages and imports
 eligible assets under enabled format policies. `cleanup` shows or applies recorded
@@ -177,9 +178,12 @@ directory and a subprocess are not security sandboxes.
 
 ## Platform and dependency direction
 
-The application, tests, and first-party executable tooling will use Go. Start with
+The application, tests, and first-party executable tooling use Go. Start with
 the standard library; justify every module by a concrete need, including its
-transitive dependencies. The official Go MCP SDK is the planned standards adapter.
+transitive dependencies. The official Go MCP SDK is the standards adapter for
+`nemalo mcp serve`, and thin native non-web-wrapper desktop UI shells under
+`apps/` call the local `nemalo rpc --transport stdio` bridge
+([decision 0125](decisions/0125-native-desktop-shells-over-stdio-rpc.md)).
 Agent Plugins packaging uses manifests and skill text, not another runtime.
 
 ClamAV, Defender, 7-Zip, EPUBCheck, and media/PDF validators are separate, declared

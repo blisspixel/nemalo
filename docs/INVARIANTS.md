@@ -6,9 +6,10 @@ decision records in `docs/decisions/` remain authoritative.
 
 ## Application seams
 
-- Shared operations live in `internal/app`; CLI, JSON, TUI, and MCP call those
-  services and share `internal/present`. Never move domain policy into a TUI
-  update handler or duplicate it for MCP.
+- Shared operations live in `internal/app`; CLI, JSON, TUI, MCP, and local
+  stdio RPC (`internal/rpc`) call those services and share `internal/present`.
+  Never move domain policy into a TUI update handler, an MCP handler, or a
+  native desktop UI shell under `apps/` (decisions 0124, 0125).
 - Provider networking is in `internal/discovery`; read-only root-scoped
   inventory is in `internal/inventory`; configuration is in `internal/config`;
   verification logic is tested in `internal/verify`.
@@ -128,9 +129,13 @@ decision records in `docs/decisions/` remain authoritative.
   and continuations valid, and allocate a new extractor ID when rules change.
 - Declared EPUB contents are `epub-nav/1` (decision 0026); do not add a heading
   level to `epub-structure/1` part kinds.
-- Terminal reader is `internal/reader` (layout and pacing only, no I/O or state,
-  decision 0025). Explicit bookmarks are `.nemalo/bookmarks.jsonl` (decision
-  0027), written only by bookmark commands and never exposed via MCP.
+- Terminal reader is `internal/reader` (layout, pacing, and utterance
+  segmentation only, no I/O or state, decisions 0025, 0122, 0123). Selective-color
+  themes live in `internal/theme` (decision 0122); offline speech synthesis
+  drivers live in `internal/speech` (decision 0123) and sanitize untrusted
+  source text before OS speech invocation. Explicit bookmarks are
+  `.nemalo/bookmarks.jsonl` (decision 0027), written only by bookmark commands
+  and never exposed via MCP.
 - PDF parsing is `internal/pdftext` (`pdf-text/1`, decision 0021): stay within
   parser budgets and guards; unmapped codes are gaps, never guesses.
 - MP3 frame indexing is `internal/audio` (`mpeg-audio/1`, decision 0015). M4B

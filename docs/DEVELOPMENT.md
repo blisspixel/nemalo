@@ -31,7 +31,9 @@ graphical terminal, assistive technology or host integration. See
 `--cross-edition` to also exercise the clean executable across CLI and stdio
 MCP with an original repeated-headings EPUB and a nearby translated edition
 (exact replay, wrong-edition and wrong-cursor refusals, changed-metadata
-invalidation, and fresh immutable identities).
+invalidation, and fresh immutable identities), and add `--rpc` to exercise live
+`nemalo-rpc/1` stdio sessions (`system.hello`, `theme.spec`, `doctor.report`,
+offline refusals, `reader.load`, covers, passage search, export, and bookmarks).
 Add `--installed-tools` with explicit executables to exercise installed tools
 after those cases:
 
@@ -59,7 +61,7 @@ three hosted OSes. See
 `library open`, `library export`, `library init`, `library status`, `bookmark`,
 `content units`, `content navigation`, `content pages`,
 `content read`, `content locate`, `content search`, `content source`, `content resource`, `content capabilities`,
-`read`, `mcp serve`, `jobs`, and `tui` are implemented.
+`read`, `mcp serve`, `rpc`, `jobs`, and `tui` are implemented.
 Managed `content read` can add `--evidence`, or compare the same explicit
 selection with `--evidence-reference TOKEN`. `library citation LIBRARY --asset ID`
 exports recorded metadata as CSL-JSON plus an uncertainty/provenance sidecar.
@@ -615,27 +617,37 @@ nemalo rpc --transport stdio --no-network
 `content search` finds whole words across a library
 ([decision 0114](decisions/0114-library-passage-search.md)). It is not
 `content locate`. Locate is exact and case-sensitive in one asset. Search
-uses Unicode simple case fold, requires every word in the same EPUB
-document or PDF page, and returns one hit for that unit. `--cursor`
-continues the search. A hit cursor is separate, and the text report prints
-the `content read` command with the catalog, root, asset, and cursor. Audio
-is reported and not opened. There is no index.
+operates on NFC-normalized extended grapheme clusters using Unicode simple case
+fold (keeping combining marks attached to their base characters, enforcing
+whole-word boundaries on spaced scripts, and matching unspaced scripts at
+grapheme boundaries), requires every query term in the same EPUB document or PDF
+page, and returns one hit for that unit using the shortest covering grapheme
+window while preserving exact original UTF-8 byte offsets and excerpt bytes.
+`--cursor` continues the search. A hit cursor is separate, and the text report
+prints the `content read` command with the catalog, root, asset, and cursor.
+Audio is reported and not opened. There is no index.
 `complete` false is not an unqualified not-found.
 
-`read` opens the terminal reader (decision 0025) on EPUB or PDF text: pages
-sized to the terminal, or one word at a time with `--speed`. `--unit` and
-`--text-offset` choose the start; closing prints the values that return to the
-same place. It requires an interactive terminal and has no `--json`. A missing
-`--root` or `--asset` names that flag. For a managed library, `--root` is the
-same folder as the catalog. `nemalo tui` has the same terminal requirement.
-Without a terminal, both commands say so and exit 2. `read` then names
-`content read` with the same catalog, root, and asset.
+`read` opens the terminal reader (decisions 0025, 0122, 0123) on EPUB or PDF
+text: pages sized to the terminal by default, Guided Page Highlight with
+`--guided`, one-word ORP RSVP with `--speed`, or offline synthesized Read Aloud
+with `--speak` (plus `--rate` for nominal WPM 100-1000 and `--theme` for
+`system`, `light`, or `dark`). `--unit` and `--text-offset` choose the start;
+closing prints the values that return to the same place. It requires an
+interactive terminal and has no `--json`. A missing `--root` or `--asset` names
+that flag. For a managed library, `--root` is the same folder as the catalog.
+`nemalo tui` has the same terminal requirement. Without a terminal, both
+commands say so and exit 2. `read` then names `content read` with the same
+catalog, root, and asset.
 
 `nemalo rpc --transport stdio` serves newline-delimited JSON-RPC 2.0
-(`nemalo-rpc/1`) over private stdin/stdout pipes with zero TCP sockets and
-offline-by-default policy ([decision 0124](decisions/0124-local-stdio-rpc-bridge.md)).
-Thin native desktop UI shells under `apps/` call this bridge without web
-wrappers or Python ([decision 0125](decisions/0125-native-desktop-shells-over-stdio-rpc.md)):
+(`nemalo-rpc/1`) over private stdin/stdout pipes with zero TCP sockets
+([decision 0124](decisions/0124-local-stdio-rpc-bridge.md)). Network access
+follows `config.json` (`network` defaults to `true` unless set to `false`) and
+is explicitly overridden with `--no-network` or `--allow-network`. Thin native
+desktop UI shells under `apps/` start `nemalo rpc --transport stdio --no-network`
+by default and call this bridge without web wrappers or Python
+([decision 0125](decisions/0125-native-desktop-shells-over-stdio-rpc.md)):
 Windows WinUI 3 (`apps/windows`), macOS SwiftUI / AppKit (`apps/macos`), and
 Linux GTK4 / libadwaita (`apps/linux`).
 
@@ -705,8 +717,9 @@ reader, process, diagnostic and output budgets. A split part's packed CRC is not
 the final whole-file CRC, and framing alone does not validate extracted bytes.
 The separately measured set version is omitted from JSON. This adds no public
 option or application cleanup permission by itself. RAR4,
-old-named and nested sets are outside this new coverage contract. Acceptance is
-tracked in issue 57; see [decision 0073](decisions/0073-read-only-rar5-set-coverage.md).
+old-named and nested sets were outside that initial coverage increment; stage 2
+acceptance later passed and closed [issue 57](https://github.com/blisspixel/nemalo/issues/57).
+See [decision 0073](decisions/0073-read-only-rar5-set-coverage.md).
 
 Application cleanup now requests that capability for completely covered modern
 root RAR5 sets under `rar5-set/1`. All volumes move as one recoverable entry only
@@ -718,8 +731,8 @@ recovery binds the original proof, file indices and leaf digest without joining
 missing parts or adopting replacements. Raw restore needs no reader and replaces
 nothing. That proof excludes old-name and nested-set layouts; their separate
 authorities are described below. Unsupported material stays preserved.
-See [decision 0074](decisions/0074-modern-rar5-set-cleanup.md). Source implementation
-is separate from full acceptance, tracked in issue 57, and from a release.
+See [decision 0074](decisions/0074-modern-rar5-set-cleanup.md) (stage 2
+acceptance closed issue 57).
 
 An additional internal read-only `RAR4SetCoverage` requires both `Coverage` and
 `RAR4Coverage` for modern root RAR4 sets. Physical framing binds exact end
@@ -733,8 +746,8 @@ proof IDs keep their meanings. Source-copy and all work limits span every part
 and failed attempt; direct covered calls still do not enable traversal. The
 JSON-omitted root-set version is separate from cleanup permission. That read-only
 increment kept the application flag false and required version 5 for its RAR5 writer.
-See [decision 0075](decisions/0075-read-only-rar4-set-coverage.md), with acceptance
-tracked in issue 57. This does not complete stage 2 or authorize a release.
+See [decision 0075](decisions/0075-read-only-rar4-set-coverage.md) (stage 2
+acceptance closed issue 57).
 
 Application cleanup now also requests RAR4 set coverage for the same bounded
 modern root layouts and selects distinct `rar4-set/1` from measured version 4.
@@ -744,9 +757,8 @@ unchanged original hashes. Persisted set shapes share validation, while fresh
 purge compares the measured format and exact original proof. Immutable partial
 recovery binds original evidence and current remaining bytes/holdings without
 reconstructing a partly purged set. Unsupported metadata, old names and nested
-volume sets stay preserved. See [decision 0076](decisions/0076-modern-rar4-set-cleanup.md).
-Full local/native/hosted acceptance and actual preceding-executable retention and
-raw restore are tracked separately in issue 57; no release is included.
+volume sets stay preserved. See [decision 0076](decisions/0076-modern-rar4-set-cleanup.md) (stage 2
+acceptance closed issue 57).
 
 Read-only root old-name RAR4/RAR5 coverage is implemented behind a separate
 internal `OldRARSetCoverage` capability, requiring `Coverage` and the selected
@@ -781,8 +793,8 @@ absent parts honestly. Separate current-version snapshots resumed whole and
 partial purges. These native pending states were constructed durable snapshots,
 not observed crashes. Unsupported records, ambiguous families, unheld material
 and nested volume sets were outside those root-only proofs. See
-[decision 0079](decisions/0079-old-name-rar-set-cleanup.md); full writer acceptance
-remains tracked in issue 57, and this is not a release.
+[decision 0079](decisions/0079-old-name-rar-set-cleanup.md) (stage 2 acceptance
+closed issue 57).
 
 An internal `NestedVolumeSets` opt-in now permits tree intake and requested
 read-only coverage of the existing modern/old RAR4/RAR5, split 7z, ZIP chunk and
@@ -816,8 +828,7 @@ authority rather than guess from names. The existing durable group binds the
 proof, original indices and canonical leaf digest; partial recovery verifies
 remaining bytes and holdings without reconstructing a missing tree. Earlier IDs
 and receipts keep their meanings, and raw restore needs no reader. Unsupported,
-incomplete and uncertain sources stay preserved. Writer acceptance is recorded
-in issue 57 before closure; no release is included. See
+incomplete and uncertain sources stay preserved. Stage 2 writer acceptance passed and closed issue 57. See
 [decision 0082](decisions/0082-nested-volume-tree-cleanup.md).
 
 Split ZIP byte chunks (`NAME.zip.001`, `.002`, ...; three or four numeric digits)
@@ -984,16 +995,13 @@ aliases, gaps and tails stay preserved. Volume sets, child RARs and a RAR
 root containing nested archives also stay. Fresh purge repeats the full check and
 binds the single-file group and leaf digest in its schema-2 intent; partial recovery
 uses that supported immutable evidence and never adopts replacements. Earlier
-executables retain or refuse the unfamiliar proof. See
-[decision 0066](decisions/0066-standalone-rar5-cleanup.md); this is implemented source
-behavior, with acceptance evidence tracked in
-[issue 57](https://github.com/blisspixel/nemalo/issues/57).
+executables retain or refuse the unfamiliar proof. See [decision 0066](decisions/0066-standalone-rar5-cleanup.md) (stage 2
+acceptance closed [issue 57](https://github.com/blisspixel/nemalo/issues/57)).
 `staging.RAR4Accounted` separately measures a strict standalone subset read-only,
 without payload reads or integrity claims. It shares the 16 MiB lifetime proof
 reader and refuses subblocks, comments, encryption, volumes, ambiguous names and
-unsupported metadata. Its facts alone grant no coverage or cleanup permission;
-acceptance evidence is tracked in issue 57. See
-[decision 0067](decisions/0067-read-only-rar4-framing.md).
+unsupported metadata. Its facts alone grant no coverage or cleanup permission.
+See [decision 0067](decisions/0067-read-only-rar4-framing.md).
 An internal caller can explicitly request standalone RAR4 reader binding with
 both `Coverage` and `RAR4Coverage`. The same private snapshot and complete UTF-8
 table drive checked exact-name extraction through the common RAR matcher. This is
@@ -1016,8 +1024,8 @@ supported immutable evidence and current remaining identities/holdings. Known
 RAR4/RAR5/tree proof mismatches stop before removal, and unknown proofs retain
 bytes. Restore needs no reader and never replaces a target. Unsupported RAR volumes,
 Unicode and unsupported metadata stay preserved.
-See [decision 0070](decisions/0070-standalone-rar4-cleanup.md); acceptance is tracked
-in issue 57 and this does not complete stage 2 or authorize a release.
+See [decision 0070](decisions/0070-standalone-rar4-cleanup.md) (stage 2
+acceptance closed issue 57).
 An explicit internal `NestedRARCoverage` plus `Coverage` now permits the same
 strict standalone framing/table evidence on checked private RAR children. RAR4
 also requires `RAR4Coverage`. No metadata or volume subset is broadened. Every
@@ -1026,8 +1034,7 @@ whole tree's proof/read/member/output/diagnostic/process/deadline bounds. Failed
 work stays charged. Framed notes remain visible unsupported material; failed
 output integrity remains separate from physical coverage. The initial read-only
 increment left this nested flag false in application cleanup. See
-[decision 0071](decisions/0071-opt-in-nested-rar-coverage.md); acceptance remains
-tracked in issue 57.
+[decision 0071](decisions/0071-opt-in-nested-rar-coverage.md).
 Covered nested trees containing standalone RAR4/RAR5 nodes now use new
 `archive-tree/2`, with exact chains, current held bytes and unchanged originals.
 Selection uses measured covered RAR nodes, including an empty child beside a
@@ -1040,8 +1047,8 @@ reconstructs missing parts or adopts replacements. Earlier executables refuse or
 retain unfamiliar authority; raw restore is tested separately. Unsupported RAR
 volume variants, metadata and unheld material remain preserved. Covered nested
 sets use the separate /3 contract above.
-See [decision 0072](decisions/0072-nested-rar-cleanup.md), tracked in issue 57;
-RAR volume cleanup still leaves roadmap stage 2 unfinished.
+See [decision 0072](decisions/0072-nested-rar-cleanup.md); stage 2 acceptance
+closed issue 57.
 `library audit` on the library directory reports missing, changed, and review
 holdings and does not repair them. Snapshot audit still requires `--root`.
 An EPUB package identifier is recorded when it is an explicit ISBN, DOI, or
@@ -1224,9 +1231,12 @@ Configuration is an optional strict JSON object with an optional `schema_version
 `gutenberg_catalog` (the local `pg_catalog.csv`), `on_detection`
 (`quarantine`, the default, or `delete`) for downloads the scanner flags,
 `covers` (`on`, the default, or `off`) for EPUB covers in the TUI
-([decision 0105](decisions/0105-local-epub-covers.md)), and `network`
-(`true`, the default, or `false`) for MCP provider lookup
-([decision 0111](decisions/0111-mcp-catalog-tools-by-default.md)). Both
+([decision 0105](decisions/0105-local-epub-covers.md)), `theme` (`system`, the
+default, `light`, or `dark`) for selective-color terminal and desktop palettes
+([decision 0122](decisions/0122-selective-color-themes-and-guided-reading.md)),
+and `network` (`true`, the default, or `false`) for MCP and RPC provider lookup
+([decision 0111](decisions/0111-mcp-catalog-tools-by-default.md),
+[decision 0124](decisions/0124-local-stdio-rpc-bridge.md)). Both
 library paths must be absolute and must not overlap. Unknown fields, multiple JSON
 values, nonregular files, and files over 64 KiB are rejected. `mcp serve` adds the
 configured library and review folders to its scopes, Gutenberg search and
@@ -1306,8 +1316,13 @@ scans the review holdings in one command.
 
 ```sh
 go run ./cmd/verify
-go test -race ./...
+go test -race -timeout=25m ./...
 ```
+
+Native desktop shell builds and live `nemalo rpc` stdio integration tests under
+`apps/windows`, `apps/macos`, and `apps/linux` are documented in
+[INSTALLING.md](INSTALLING.md#native-desktop-shells-build-from-source) and run
+in CI (`desktop-windows`, `desktop-macos`, and `desktop-linux`).
 
 `verify` runs formatting, build, vet, `go tool staticcheck`, offline tests with all
 first-party packages instrumented, an enforced 80% aggregate statement threshold,
@@ -1436,12 +1451,21 @@ Cited evidence for agent-led reading was delivered with milestone 9
 inside Nemalo and model/harness integrations remain post-1.0. Issues 1 and 2 are
 closed; remaining OCR and column reconstruction are milestone 7 work, while the
 separate stage 3 receipt governs acceptance of explicit decoded audio.
-Selected PMC versions are accepted in alpha.19 under
+Selected PMC versions are accepted under
 [decision 0100](decisions/0100-pmc-selected-article-versions.md). OpenAlex work
 search and DOI resolution are accepted under
 [decision 0106](decisions/0106-openalex-work-search.md) and
-[decision 0107](decisions/0107-openalex-doi-resolution.md). The OAPEN Library explicit handle is implemented
-([decision 0109](decisions/0109-oapen-library-handle.md)): one
+[decision 0107](decisions/0107-openalex-doi-resolution.md). The OAPEN Library
+explicit handle is implemented
+([decision 0109](decisions/0109-oapen-library-handle.md),
+[decision 0113](decisions/0113-mcp-oapen-file.md)): one
 `oapen:20.500.12657/N` item and its ORIGINAL file on `library.oapen.org`.
-OpenStax, LibreTexts, DOAB file access, OCR and column
-reconstruction remain separately scoped milestone 7 work.
+Selective-color Light/Dark/System themes, Guided Page Highlight, offline Read
+Aloud, local stdio JSON-RPC (`nemalo-rpc/1`), and thin native desktop UI shells
+under `apps/windows`, `apps/macos`, and `apps/linux` are implemented
+([decisions 0122](decisions/0122-selective-color-themes-and-guided-reading.md),
+[0123](decisions/0123-offline-read-aloud.md),
+[0124](decisions/0124-local-stdio-rpc-bridge.md),
+[0125](decisions/0125-native-desktop-shells-over-stdio-rpc.md)).
+OpenStax, LibreTexts, DOAB file access, OCR, and column reconstruction remain
+separately scoped milestone 7 work.
