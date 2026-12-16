@@ -189,27 +189,31 @@ func (s *suite) rpcBridge() {
 
 	s.rpcInvoke(r, conn, 3, "rpc-doctor", "doctor.report", 0, nil, nil)
 	s.rpcInvoke(r, conn, 4, "rpc-init", "library.init", 0, nil, map[string]any{"library": lib})
+	s.rpcInvoke(r, conn, 5, "rpc-rescan-preview", "library.rescan", 0, nil, nil)
 
 	var preview library.ImportResult
-	s.rpcInvoke(r, conn, 5, "rpc-import-preview", "library.import", 0, &preview, map[string]any{"source": bookPath})
+	s.rpcInvoke(r, conn, 6, "rpc-import-preview", "library.import", 0, &preview, map[string]any{"source": bookPath})
 	s.require(!preview.Applied && preview.Plan != "", "rpc-import-preview missing plan digest")
 
 	var applied library.ImportResult
-	s.rpcInvoke(r, conn, 6, "rpc-import-apply", "library.import", 0, &applied, map[string]any{"source": bookPath, "apply": true, "plan": preview.Plan})
+	s.rpcInvoke(r, conn, 7, "rpc-import-apply", "library.import", 0, &applied, map[string]any{"source": bookPath, "apply": true, "plan": preview.Plan})
 	s.require(applied.Applied && applied.AssetID != "", "rpc-import-apply did not store asset")
 
 	var holdings library.ManagedPage
-	s.rpcInvoke(r, conn, 7, "rpc-holdings", "library.holdings", 0, &holdings, map[string]any{"limit": 10})
+	s.rpcInvoke(r, conn, 8, "rpc-holdings", "library.holdings", 0, &holdings, map[string]any{"limit": 10})
 	s.require(holdings.Total == 1, "rpc-holdings expected 1 holding")
 
 	var loaded rpc.ReaderLoadResult
-	s.rpcInvoke(r, conn, 8, "rpc-reader-load", "reader.load", 0, &loaded, map[string]any{"asset_id": applied.AssetID, "rate": 250})
+	s.rpcInvoke(r, conn, 9, "rpc-reader-load", "reader.load", 0, &loaded, map[string]any{"asset_id": applied.AssetID, "rate": 250})
 	s.require(loaded.Representation == "epub-text/2" && len(loaded.Tokens) > 0 && len(loaded.Utterances) > 0, "rpc-reader-load missing tokens or utterances")
 
-	s.rpcInvoke(r, conn, 9, "rpc-citation", "library.citation", 0, nil, map[string]any{"asset_id": applied.AssetID})
-	s.rpcInvoke(r, conn, 10, "rpc-speech-status", "speech.status", 0, nil, nil)
-	s.rpcInvoke(r, conn, 11, "rpc-network-refused", "discovery.search", rpc.CodeNetworkDisabled, nil, map[string]any{"source": "openlibrary", "query": "test"})
-	s.rpcInvoke(r, conn, 12, "rpc-unknown-method", "does.not.exist", rpc.CodeMethodNotFound, nil, nil)
+	s.rpcInvoke(r, conn, 10, "rpc-citation", "library.citation", 0, nil, map[string]any{"asset_id": applied.AssetID})
+	s.rpcInvoke(r, conn, 11, "rpc-content-navigation", "content.navigation", 0, nil, map[string]any{"asset_id": applied.AssetID})
+	s.rpcInvoke(r, conn, 12, "rpc-content-pages", "content.pages", 0, nil, map[string]any{"asset_id": applied.AssetID})
+	s.rpcInvoke(r, conn, 13, "rpc-ingest-preview", "library.ingest", 0, nil, map[string]any{"folder": s.path("rpc-source")})
+	s.rpcInvoke(r, conn, 14, "rpc-speech-status", "speech.status", 0, nil, nil)
+	s.rpcInvoke(r, conn, 15, "rpc-network-refused", "discovery.search", rpc.CodeNetworkDisabled, nil, map[string]any{"source": "openlibrary", "query": "test"})
+	s.rpcInvoke(r, conn, 16, "rpc-unknown-method", "does.not.exist", rpc.CodeMethodNotFound, nil, nil)
 
 	if err := conn.Close(); err != nil && !strings.Contains(err.Error(), "already closed") {
 		s.fail(fmt.Errorf("rpc clean EOF close: %w", err))

@@ -270,6 +270,54 @@ func (s *Server) handleLibraryImport(ctx context.Context, raw json.RawMessage) (
 	return res, nil
 }
 
+func (s *Server) handleLibraryIngest(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Library string `json:"library"`
+		Folder  string `json:"folder"`
+		Apply   bool   `json:"apply"`
+		Scan    bool   `json:"scan"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	lib := s.defaultLibrary(p.Library)
+	if lib == "" || p.Folder == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "library and folder are required"}
+	}
+	res, err := s.opts.Service.Ingest(ctx, library.IngestRequest{
+		Library: lib,
+		Folder:  p.Folder,
+		Apply:   p.Apply,
+		Scan:    p.Scan,
+	})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleLibraryRescan(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Library string `json:"library"`
+		Apply   bool   `json:"apply"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	lib := s.defaultLibrary(p.Library)
+	if lib == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "library path is required"}
+	}
+	res, err := s.opts.Service.Rescan(ctx, library.RescanRequest{
+		Library: lib,
+		Apply:   p.Apply,
+	})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
 func (s *Server) handleLibraryOpen(ctx context.Context, raw json.RawMessage) (any, *Error) {
 	var p struct {
 		Library string `json:"library"`
@@ -604,6 +652,70 @@ func (s *Server) handleContentUnits(ctx context.Context, raw json.RawMessage) (a
 		Root:           root,
 		AssetID:        p.AssetID,
 		Representation: p.Representation,
+		UnitsOnly:      true,
+		MaxBytes:       4096,
+	})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleContentNavigation(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Catalog string `json:"catalog"`
+		Root    string `json:"root"`
+		AssetID string `json:"asset_id"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	cat := s.defaultLibrary(p.Catalog)
+	root := p.Root
+	if root == "" {
+		root = cat
+	}
+	if cat == "" || p.AssetID == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "catalog/library and asset_id are required"}
+	}
+	res, err := s.opts.Service.Content(ctx, content.Request{
+		SchemaVersion:  1,
+		Catalog:        cat,
+		Root:           root,
+		AssetID:        p.AssetID,
+		Representation: "epub-nav/1",
+		UnitsOnly:      true,
+		MaxBytes:       4096,
+	})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleContentPages(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Catalog string `json:"catalog"`
+		Root    string `json:"root"`
+		AssetID string `json:"asset_id"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	cat := s.defaultLibrary(p.Catalog)
+	root := p.Root
+	if root == "" {
+		root = cat
+	}
+	if cat == "" || p.AssetID == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "catalog/library and asset_id are required"}
+	}
+	res, err := s.opts.Service.Content(ctx, content.Request{
+		SchemaVersion:  1,
+		Catalog:        cat,
+		Root:           root,
+		AssetID:        p.AssetID,
+		Representation: "epub-page-list/1",
 		UnitsOnly:      true,
 		MaxBytes:       4096,
 	})
