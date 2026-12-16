@@ -6,9 +6,10 @@ decision records in `docs/decisions/` remain authoritative.
 
 ## Application seams
 
-- Shared operations live in `internal/app`; CLI, JSON, TUI, and MCP call those
-  services and share `internal/present`. Never move domain policy into a TUI
-  update handler or duplicate it for MCP.
+- Shared operations live in `internal/app`; CLI, JSON, TUI, MCP, and local
+  stdio RPC (`internal/rpc`) call those services and share `internal/present`.
+  Never move domain policy into a TUI update handler, an MCP handler, or a
+  native desktop UI shell under `apps/` (decisions 0124, 0125).
 - Provider networking is in `internal/discovery`; read-only root-scoped
   inventory is in `internal/inventory`; configuration is in `internal/config`;
   verification logic is tested in `internal/verify`.
@@ -22,13 +23,18 @@ decision records in `docs/decisions/` remain authoritative.
 
 - Inventory reads no file bodies by default. `inspect --par2` (decision 0059)
   opts into bounded metadata reads through the same opened handle and budgets as
-  hashes. Set IDs and filenames remain declarations, packet MD5 is format
-  evidence only, protected files are never opened from declared names, and
-  recovery material stays preserved.
+  hashes. Adding `--verify-par2` (decision 0127, refused without `--par2`) adds
+  bounded IFSC parsing and read-only companion verification strictly within the
+  single directory holding the PAR2 set, rejecting path traversal and
+  non-regular entries. Set IDs and filenames remain untrusted declarations, MD5
+  and CRC32 are format checksums only (never security identities), parity
+  recovery slices stay unread, no auto-repair runs, and recovery material stays
+  preserved.
 - Provider adapters share the metadata HTTP client in `internal/discovery`
-  (decision 0005): fixed hosts, checked direct destinations, bounded JSON, and
-  quota handling. Source evaluation is declaration evidence, never file rights,
-  safety, or write authorization.
+  (decisions 0005, 0126): fixed hosts, checked direct destinations, bounded
+  JSON, and quota handling. Source evaluation and discovery search (`openlibrary`,
+  `archive`, `openalex`, `librivox`, `europepmc`, local `gutenberg`) are
+  declaration evidence, never file rights, safety, or write authorization.
 - Gutenberg search and catalog evaluation read a local `pg_catalog.csv`
   (decision 0028); do not query `www.gutenberg.org` or download ebook bodies
   from it. `catalog fetch gutenberg` downloads that CSV. `evaluate --files` and
@@ -128,9 +134,13 @@ decision records in `docs/decisions/` remain authoritative.
   and continuations valid, and allocate a new extractor ID when rules change.
 - Declared EPUB contents are `epub-nav/1` (decision 0026); do not add a heading
   level to `epub-structure/1` part kinds.
-- Terminal reader is `internal/reader` (layout and pacing only, no I/O or state,
-  decision 0025). Explicit bookmarks are `.nemalo/bookmarks.jsonl` (decision
-  0027), written only by bookmark commands and never exposed via MCP.
+- Terminal reader is `internal/reader` (layout, pacing, and utterance
+  segmentation only, no I/O or state, decisions 0025, 0122, 0123). Selective-color
+  themes live in `internal/theme` (decision 0122); offline speech synthesis
+  drivers live in `internal/speech` (decision 0123) and sanitize untrusted
+  source text before OS speech invocation. Explicit bookmarks are
+  `.nemalo/bookmarks.jsonl` (decision 0027), written only by bookmark commands
+  and never exposed via MCP.
 - PDF parsing is `internal/pdftext` (`pdf-text/1`, decision 0021): stay within
   parser budgets and guards; unmapped codes are gaps, never guesses.
 - MP3 frame indexing is `internal/audio` (`mpeg-audio/1`, decision 0015). M4B

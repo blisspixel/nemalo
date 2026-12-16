@@ -76,7 +76,7 @@ go test -race -timeout=25m ./...
 CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/nemalo
 ./bin/nemalo version --json
 ./bin/nemalo doctor --json
-go run ./cmd/nativecheck --binary bin/nemalo --commit "$(git rev-parse HEAD)" --terminal
+go run ./cmd/nativecheck --binary bin/nemalo --commit "$(git rev-parse HEAD)" --terminal --cross-edition --rpc
 ```
 
 On Windows, use `bin/nemalo.exe` for `--binary` and also run:

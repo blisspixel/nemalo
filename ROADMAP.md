@@ -441,6 +441,48 @@ CI and updated documentation before moving to the next:
     installed-tools, and native desktop verification receipts in
     [VALIDATION.md](docs/VALIDATION.md).
 
+22. **Wave 22 (done in source: Go core speech, reader, TUI, RPC, and CLI hardening):**
+    Harden `internal/speech` against inline engine directives (`[[` and leading
+    `!-!`) and bidi/line-separator characters, use direct UTF-8 stream reads and
+    hidden PowerShell windows on Windows, and issue bounded `spd-say -S`
+    cancellation on Linux; split unspaced CJK clauses, bound `UtteranceAt` under
+    `MaxUtteranceBytes`, clamp negative `reader.Doc` indices, populate heading
+    and gap row spans, and collapse whitespace in image alt text; fix TUI empty
+    link selection, item-index guided highlights, paused waiting advancement,
+    and cleanup on exit; enforce strict JSON-RPC 2.0 frame/param validation,
+    EOF-terminated oversized frames, auto-detected `content.locate`, cursor
+    resolution in `reader.load`, and `config_fault` reporting in `nemalo rpc`.
+23. **Wave 23 (done in source: Windows, macOS, and Linux native desktop shells):**
+    Fix desktop RPC response ID verification, clean process shutdown/disposal,
+    thread-safe speech cancellation, stale async generation guards, O(1) active
+    word highlighting, Linux ref-counted async dialog/speech lifetime and JSON
+    type guards, macOS non-throwing `FileHandle` reads and lowercase
+    `nemalo/desktop-prefs.json` path alignment; add `m4a` picker support,
+    verified `bookmarks.resume`, local `gutenberg:` evaluation, Open Library
+    edition drill-down, Pages-mode auto-scroll on jumps, Enter-to-submit inputs,
+    and reader keyboard shortcuts (`Space`, arrows, `[`/`]`, `Escape`).
+24. **Wave 24 (done in source: documentation and roadmap reconciliation):**
+    Reconcile all canonical docs, `README.md`, `ROADMAP.md`, and `AGENTS.md`
+    against current source behavior, removing outdated milestone prose and
+    verifying zero broken links or policy drift.
+25. **Wave 25 (done in source: RPC TOC/ingest, BibTeX/RIS citations, and PMC/OAPEN identifier normalization):**
+    Expose `content.navigation`, `content.pages`, `library.ingest`, and
+    `library.rescan` over `nemalo-rpc/1` and wire declared EPUB table-of-contents
+    navigation (`nav-doc` preference with spine fallback) into `apps/windows`,
+    `apps/macos`, and `apps/linux`; add `--format csl|bibtex|ris` presentation
+    export on `nemalo library citation` over recorded declarations with zero
+    invented fields; normalize PMC DOI/PMID and OAPEN DOI/ISBN receipt
+    identifiers into managed holdings and group PMC paper versions in
+    `library related`.
+26. **Wave 26 (done in source: LibriVox and Europe PMC discovery plus read-only PAR2 verification):**
+    Add keyless fixed-host `librivox` and `europepmc` discovery adapters
+    ([decision 0126](docs/decisions/0126-librivox-and-europepmc-discovery.md))
+    wired through CLI, RPC, and all three native desktop shells, plus opt-in
+    read-only PAR2 protected-file verification
+    (`nemalo inspect DIRECTORY --par2 --verify-par2`,
+    [decision 0127](docs/decisions/0127-read-only-par2-file-verification.md))
+    without auto-repair or cleanup authority.
+
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
 digests at import, and PAR2/parity repair. Person-gated release observations
@@ -550,33 +592,12 @@ The documentation was reviewed against behavior on 2026-10-25 and corrected.
 Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
-`0.1.0-alpha.29` finds whole words in selected EPUB documents and PDF
-pages with `content search`, MCP `content_search`, and the TUI Passages
-step. There is no index and no reading record. An unfinished search is
-not an unqualified not-found. Unpinned install uses the highest non-draft
-release, and uses a higher tag only when the by-tag endpoint returns that
-published release
-([decision 0114](docs/decisions/0114-library-passage-search.md),
-[decision 0013](docs/decisions/0013-release-installer-scripts.md)).
-`0.1.0-alpha.28` is published. It reports which provider operations an
-MCP server will run.
-`acquisition_start` can download one selected OAPEN ORIGINAL file when
-write, network, and a jobs store are on. Gutenberg, arXiv, and PMC stay
-on the CLI and TUI. `0.1.0-alpha.27` is published. It names the next
-command when setup stops, shares one job admission lock, turns MCP
-catalog tools on unless the network is disabled, and runs Intel CI on
-`macos-26-intel`.
-`0.1.0-alpha.26` keeps durable job recovery diagnostics within the
-configured MCP scope. `0.1.0-alpha.25`
-evaluates and acquires one
-OAPEN Library handle, names the next terminal action from search through
-one-word reading, and lists in-scope durable jobs before the 100-job limit,
-over
-[`0.1.0-alpha.24`](https://github.com/blisspixel/nemalo/releases/tag/v0.1.0-alpha.24);
-its release gates and post-publication installer evidence are recorded on
-[78](https://github.com/blisspixel/nemalo/issues/78).
-The work that remains before the candidate needs a person or a host this
-machine lacks. The observations below apply to this layout.
+Earlier alpha milestones (`0.1.0-alpha.24` through `0.1.0-alpha.32`) and
+`v0.1.0` through `v0.2.0` are summarized in [CHANGELOG.md](CHANGELOG.md) and
+recorded with exact verification receipts in
+[docs/VALIDATION.md](docs/VALIDATION.md). The remaining work before the 1.0
+release candidate needs a person or a host this machine lacks. The observations
+below apply to this layout.
 
 Next, in order, and why:
 
@@ -589,8 +610,10 @@ Next, in order, and why:
    sessions in 62 must observe the final layout.
 2. **Person-run accessibility and host checks (62).** Screen reader and
    magnifier sessions on each OS, a keyboard-only session, the Agent Plugins
-   package in a consuming host, and Claude Code on macOS and Windows. They
-   change no format, but 1.0 cannot claim accessibility without them.
+   package in a consuming host, and Claude Code on macOS (offline Windows
+   receipts for Claude Code, GitHub Copilot CLI, and Codex CLI are already
+   recorded in [VALIDATION.md](docs/VALIDATION.md)). They change no format, but
+   1.0 cannot claim accessibility without them.
 3. **Cut the release candidate (63).** Repeat every release gate at the
    candidate commit, review the documentation against behavior, declare
    FORMATS.md frozen and choose the candidate label through
@@ -668,90 +691,20 @@ session with the workspace check in `AGENTS.md`.
 
 ## Implementation status
 
-Implemented in Go: CLI/TUI entry points over shared services, configuration,
-Open Library/Internet Archive metadata search, Archive item/file evaluation,
-bounded read-only inventory with optional hashing,
-capability reporting, JSON envelopes, and pinned verification/native CI configuration.
-Live source searches and Windows TUI search/inspection/holdings/evaluation/quit
-smokes were exercised. Desktop and terminal compatibility were reviewed on
-Omarchy 4 (Arch Linux x86_64 with Hyprland and foot; Ghostty, Alacritty, and
-Kitty preserve truecolor, and desktop shortcuts avoid Nemalo's keys).
-TUI navigation, session drafts, adaptive no-color/light/dark
-presentation, bounded budget selection, format filters, and result pagination exist.
-Search/holdings include selection, adaptive detail panes, complete report access,
-explicit focus, and staged Archive evaluation without automatic requests.
-File-level `check` is implemented in CLI/TUI: bounded snapshots, signatures,
-EPUB structure/text facts, expected size/hash comparison, and optional antivirus.
-This is assessment evidence, not checked library publication or semantic validation.
+Authoritative capability summary reconciled against `v0.2.0` (`9c28ab0e753d`)
+and current `main`:
 
-Portable byte-identity catalog snapshots, literal holdings search, and explicit-root
-preservation audits are implemented in CLI/TUI. Exact duplicates retain every
-location; optional assessment records historical EPUB metadata and file health.
-These snapshots do not implement checked publication or a mutable library journal.
+| Area | Implemented and CI-verified | Remaining work |
+| --- | --- | --- |
+| Core library, safety, and recovery (M1-M4) | Strict `config.json`, `doctor` (including offline speech and scanner signature freshness), OS locks, content-addressed holdings, EPUB/PDF/MP3/M4B/M4A checked policies, ClamAV/Defender scanning and quarantine, ZIP/RAR4/RAR5/7z and nested volume-set staging/proofs (`archive-tree/1..3`, `rar*-frames/1`, `rar*-set/1`, `zip-stream/1`, `zip-segments/1`), recoverable cleanup/restore/purge, read-only `library check --after`, `inspect --par2` metadata inventory | Opt-in read-only PAR2 file verification (Wave 26); optional PAR2 repair stays deferred |
+| Discovery, evaluation, and acquisition (M5, M7, M8) | Open Library works + edition drill-down, Internet Archive items + whole recordings, local Project Gutenberg CSV + `gutenberg.pglaf.org` EPUBs, OpenAlex work search + DOI lookup, explicit arXiv versions, explicit PMC OA/CC PDF versions, explicit OAPEN Library handles, validator-bound download resume, declarative `collection status/diff/acquire` | LibriVox and Europe PMC discovery adapters (Wave 26); PMC DOI/PMID holding normalization (Wave 25); OpenStax, LibreTexts, DOAB file APIs stay unverified |
+| Content access, reading, and citations (M7-M9) | `epub-text/1..2`, `epub-structure/1`, `epub-source/1`, `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1`, `mp4-audio/1..2`, explicit `mp4-pcm/1 --decode`, `content locate`, multilingual NFC/grapheme `content search`, cited evidence (`nemalo-evidence/1`) with cross-edition replay proof, CSL-JSON `library citation`, explicit bookmarks, selective-color Light/Dark/System themes, Pages / Guided Highlight / ORP RSVP / offline Read Aloud | BibTeX/RIS presentation formats on `library citation` (Wave 25); OCR and column reconstruction remain later Milestone 7 work |
+| Interfaces and native desktop shells (M6, Wave 15-21) | CLI, JSON, Bubble Tea v2 TUI, scoped stdio MCP (`nemalo mcp serve`) with durable jobs and Agent Plugins manifests, local stdio JSON-RPC (`nemalo-rpc/1`), and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) | RPC `content.navigation`, `content.pages`, `library.ingest`, `library.rescan` + desktop EPUB TOC picker (Wave 25) |
+| Packaging, CI, and 1.0 gates | Six-architecture native CI (`linux/macos/windows` x `amd64/arm64`), 30+ fuzz targets (`fuzz.yml`), `installed-tools.yml`, desktop CI (`desktop-windows`/`macos`/`linux`), CodeQL (5 languages), SLSA-attested `release.yml`, checksum-verifying `install.sh`/`install.ps1` and `nemalo update` | Person-gated TUI mouse/WezTerm observations (`65`/`70`/`72`), accessibility + macOS Claude Code checks (`62`), and 1.0 RC format freeze (`63`); topic watches and optional knowledge processing (`37`/`38`) stay post-1.0 |
 
-Explicit initialization/status provide a stable library ID, nonblocking OS
-reader/writer locks, and a synced two-record initialization journal. Valid
-interrupted initialization resumes the same identity; corrupt state is retained.
-See [decision 0006](docs/decisions/0006-library-control-state.md).
-`doctor` reports configuration paths, tool availability, the directory descriptor
-bridge (`/proc/self/fd` on Linux, `/dev/fd` on macOS), and scanner recommendations
-without executing scanners.
-Single-asset import into that library is implemented: one EPUB, PDF, MP3, M4B,
-M4A, or completed intake packet, with a separate operations/holdings journal,
-crash resume, and managed audit. Checked status is limited to an EPUB, a PDF
-whose page tree and active content were fully examined and clean, an MP3 whose
-frames indexed cleanly, or an M4B or M4A whose samples were all located, and
-whose scan reported no detections. See
-[decision 0009](docs/decisions/0009-managed-epub-import.md),
-[decision 0032](docs/decisions/0032-pdf-checked-policy.md),
-[decision 0033](docs/decisions/0033-mp3-checked-policy.md), and
-[decision 0039](docs/decisions/0039-mp4-audio-samples.md).
-Import preview and recovery also bind normalized provenance and the full
-proposed holding, including retained declarations and disposition
-([decision 0054](docs/decisions/0054-provenance-bound-import-plans.md)).
-
-Milestone 1 remains in progress. Managed holdings record EPUB package
-identifier evidence for an explicit ISBN, DOI, or Open Library work or edition
-key, and they do not merge files on that evidence. See
-[decision 0010](docs/decisions/0010-bibliographic-identity.md). Recordings of
-one LibriVox reading are related by narration
-([decision 0044](docs/decisions/0044-narration-identity.md)). Explicit user
-declarations relate other held recordings with their own evidence origin,
-independently of provider metadata
-([decision 0055](docs/decisions/0055-user-narration-declarations.md)). A scan is recommended for a file the user
-did not produce. The default is Microsoft Defender on Windows and installed
-ClamAV on Linux and macOS. `doctor` names that default. A supplied publisher
-SHA-256 confirms the published bytes. Nemalo does not install or update a
-scanner, and a no-detection result or a checksum match is not proof of safety.
-Selected downloads are scanned on acquisition; a detection is quarantined (or
-deleted by configuration), never imported, and other files from the item are
-offered. A clean acquisition scan bound to the same bytes lets a packet import
-as checked, and `library rescan` scans review holdings in ClamAV batches. See
-[decision 0012](docs/decisions/0012-scan-on-acquire-quarantine-and-rescan.md).
-Recoverable source cleanup (decision 0022) and validator-bound download resume
-(decision 0023) are implemented. Native
-archive/checksum packaging and checksum-verifying install scripts are
-implemented; releases still require the actual verification and publication gates.
-Milestone 2
-has inventory, standalone signatures/private snapshots, and folder ingest with
-ZIP extraction into private staging. Milestone 5 has
-two discovery adapters, source-declared Archive file/access/rights evaluation,
-and selected EPUB/PDF/MP3 acquisition into exclusive untrusted intake packets.
-Whole recordings are acquired as ordered track packets, interrupted transfers
-resume against a strong validator, and held recordings have ordered manifests.
-All remaining production
-capabilities stay planned. A configured CI workflow is not itself a hosted pass.
-The initial foundation passed hosted native CI on Linux, macOS, and Windows.
-The [collection harness](docs/VALIDATION.md) separately exercises curated real assets
-in untrusted intake; it does not complete production transfer or publication gates.
-The 2026-10-08 Windows exercise acquired all 100 selected resources (208 content
-assets) and recorded an external Defender scan reporting no threats. Its exact
-checks and remaining validation gaps are recorded separately from production status.
-Repeat validation preserved that selection and added four resources through three
-content sources. The external intake now has 104 resources and 216 content assets;
-all passed the current limited CLI checks, and an installed external diagnostic
-decoded all 123 MP3 tracks. These are particular validation results, not production
-audio support or publication gates. See [validation evidence](docs/VALIDATION.md).
+Historical collection-harness validation runs (104 curated resources, 216 assets)
+and dated release/platform receipts are recorded in
+[docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## Product-wide acceptance
 
@@ -1055,9 +1008,12 @@ Acceptance:
 
 ## Milestone 5: collection discovery and selected downloads
 
-Status: partial. Open Library/Archive search with explicit result order, Archive
+Status: implemented for Open Library, Internet Archive, local Project Gutenberg
+(with `gutenberg.pglaf.org` EPUB acquisition), OpenAlex work search and DOI
+lookup, explicit arXiv and PMC versions, and explicit OAPEN Library handles.
+Open Library/Archive/OpenAlex search with explicit result order, Archive
 source evaluation, and selected-file intake acquisition with a post-download
-scan and quarantine exist in CLI/JSON/TUI. See the
+scan and quarantine exist in CLI/JSON/TUI/RPC. See the
 [acquisition contract](docs/ACQUISITION.md). Whole declared recordings are
 acquired as ordered track packets with track-level resume
 ([decision 0018](docs/decisions/0018-whole-recording-acquisition.md)), and an
@@ -1102,8 +1058,11 @@ Acceptance:
 
 ## Milestone 6: local agent integration
 
-Status: partial. A read-only stdio MCP server exposes library status, holdings,
-audits, file checks, and source-bound retrieval over the shared services.
+Status: implemented across CLI, JSON, TUI, and scoped stdio MCP (remaining host
+validation is macOS Claude Code plus person-run Agent Plugins host checks in
+issue 62). A read-only stdio MCP server exposes library status, holdings,
+audits, file checks, passage search (`content_search`), OAPEN evaluation and
+acquisition, and source-bound retrieval over the shared services.
 Catalog tools are on unless `--no-network` or config `"network": false`;
 `--allow-network` forces them on
 ([decision 0111](docs/decisions/0111-mcp-catalog-tools-by-default.md)).
@@ -1336,14 +1295,15 @@ Acceptance:
 
 ## Milestone 9: cited evidence and agent reading
 
-Status: implemented, with the exact hosted acceptance ledger in
-[issue 39](https://github.com/blisspixel/nemalo/issues/39). Selected journal metadata,
+Status: implemented and accepted in stage 4 (shipped in `v0.1.0` and `v0.2.0`),
+with the exact hosted acceptance ledger in
+[issue 39](https://github.com/blisspixel/nemalo/issues/39) and cross-edition
+citation replay enforced on every native CI target (`nativecheck --cross-edition`). Selected journal metadata,
 CSL-JSON citation export and opt-in managed evidence/replay use shared services,
-CLI JSON and scoped MCP. Synthetic checks cover exact ranges, replay, permission
+CLI JSON, TUI, RPC, and scoped MCP. Synthetic checks cover exact ranges, replay, permission
 separation, conflicts and failure discard; full local/native checks and the
 [five selected semantic cases](docs/CITED-EVIDENCE-REVIEW.md) are recorded
-separately from hosted acceptance. This is source work, not a release.
-The pre-1.0 part of
+separately from hosted acceptance. The pre-1.0 part of
 [issue 37](https://github.com/blisspixel/nemalo/issues/37) and
 [issue 38](https://github.com/blisspixel/nemalo/issues/38)
 ([decision 0048](docs/decisions/0048-cited-evidence-before-1-0.md)). Depends on
