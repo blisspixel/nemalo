@@ -14,7 +14,7 @@ import (
 func TestNotesEmptyLinksSelectionNeverPanics(t *testing.T) {
 	m := newModel(context.Background(), app.New())
 	m.pager = &pager{
-		notes: &noteState{
+		notes: &notesState{
 			listing:  true,
 			selected: 0,
 			links:    nil,
@@ -97,7 +97,7 @@ func TestPausedWaitingAdvancesCleanlyWhenChunkArrives(t *testing.T) {
 	m := newModel(context.Background(), app.New())
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	doc := reader.New("epub-text/2", []content.Unit{{Index: 0}})
-	first := "First sentence."
+	first := "First sentence. "
 	if err := doc.Append(content.Result{
 		Text:         first,
 		Locator:      &content.Locator{Unit: 0, Start: 0, End: len(first), OffsetUnit: "utf8_bytes"},
@@ -118,7 +118,7 @@ func TestPausedWaitingAdvancesCleanlyWhenChunkArrives(t *testing.T) {
 	p.layout.Update(doc, 72)
 	m.pager = p
 
-	second := " Second sentence."
+	second := "Second sentence."
 	m.pagerChunk(pagerChunk{
 		request: 7,
 		data: content.Result{
