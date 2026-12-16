@@ -338,14 +338,70 @@ func TestRPCBridgeEndToEndOfflineAndReaderLoad(t *testing.T) {
 	if rpcErr != nil || !strings.Contains(string(raw), "Fixture Treatise") {
 		t.Fatalf("online discovery.search: %s %v", raw, rpcErr)
 	}
+
+	// content.locate auto-detects representation when omitted.
+	raw, rpcErr = callRPC(t, srv, "content.locate", map[string]any{
+		"asset_id": assetID,
+		"text":     "Calm reading",
+	})
+	if rpcErr != nil || !strings.Contains(string(raw), `"matches"`) {
+		t.Fatalf("content.locate auto-detect: %s %v", raw, rpcErr)
+	}
+
+	// reader.load with explicit cursor resolves representation and units cleanly.
+	var locRes struct {
+		Matches []struct {
+			Cursor string `json:"cursor"`
+		} `json:"matches"`
+	}
+	if err := json.Unmarshal(raw, &locRes); err != nil || len(locRes.Matches) == 0 || locRes.Matches[0].Cursor == "" {
+		t.Fatalf("locate missing cursor: %s %v", raw, err)
+	}
+	raw, rpcErr = callRPC(t, srv, "reader.load", map[string]any{
+		"asset_id": assetID,
+		"cursor":   locRes.Matches[0].Cursor,
+		"rate":     240,
+	})
+	if rpcErr != nil || !strings.Contains(string(raw), "Calm reading") {
+		t.Fatalf("reader.load with cursor: %s %v", raw, rpcErr)
+	}
+
+	// library.export writes a verified copy into an explicit directory.
+	exportDir := filepath.Join(root, "exported")
+	if err := os.MkdirAll(exportDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, rpcErr = callRPC(t, srv, "library.export", map[string]any{
+		"asset_id":  assetID,
+		"directory": exportDir,
+	})
+	if rpcErr != nil || !strings.Contains(string(raw), `"sha256"`) {
+		t.Fatalf("library.export: %s %v", raw, rpcErr)
+	}
+
+	// content.read rejects negative max_bytes with CodeInvalidParams.
+	if _, rpcErr = callRPC(t, srv, "content.read", map[string]any{"asset_id": assetID, "max_bytes": -5}); rpcErr == nil || rpcErr.Code != CodeInvalidParams {
+		t.Fatalf("expected CodeInvalidParams on negative max_bytes, got %v", rpcErr)
+	}
+	// No-param endpoints reject unknown parameter fields strictly.
+	for _, method := range []string{"system.hello", "theme.spec", "doctor.report", "speech.status"} {
+		if _, rpcErr = callRPC(t, srv, method, map[string]any{"unexpected": 1}); rpcErr == nil || rpcErr.Code != CodeInvalidParams {
+			t.Fatalf("%s accepted unknown param: %v", method, rpcErr)
+		}
+	}
 }
 
 func TestRPCFramingErrorsNotificationsAndOversizedFrames(t *testing.T) {
 	srv := New(Options{Service: app.New()})
-	// Malformed JSON, unknown method, unknown param field, and notification (no id -> no response).
+	// Malformed JSON, non-object JSON values, invalid object without id, unknown method, unknown param field, and valid notification.
 	stream := strings.Join([]string{
 		"",
 		"{bad json",
+		"null",
+		"[]",
+		"123",
+		"{}",
+		`{"jsonrpc":"1.0","method":"system.hello"}`,
 		`{"jsonrpc":"1.0","id":1,"method":"system.hello"}`,
 		`{"jsonrpc":"2.0","id":2,"method":"no.such.method"}`,
 		`{"jsonrpc":"2.0","id":3,"method":"library.status","params":{"bogus":1}}`,
@@ -356,10 +412,20 @@ func TestRPCFramingErrorsNotificationsAndOversizedFrames(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 4 {
-		t.Fatalf("expected 4 responses (notification skipped), got %d:\n%s", len(lines), out.String())
+	wantCodes := []int{
+		CodeParseError,
+		CodeInvalidRequest,
+		CodeInvalidRequest,
+		CodeInvalidRequest,
+		CodeInvalidRequest,
+		CodeInvalidRequest,
+		CodeInvalidRequest,
+		CodeMethodNotFound,
+		CodeInvalidParams,
 	}
-	wantCodes := []int{CodeParseError, CodeInvalidRequest, CodeMethodNotFound, CodeInvalidParams}
+	if len(lines) != len(wantCodes) {
+		t.Fatalf("expected %d responses (valid notification skipped), got %d:\n%s", len(wantCodes), len(lines), out.String())
+	}
 	for i, line := range lines {
 		var resp response
 		if err := json.Unmarshal([]byte(line), &resp); err != nil || resp.Error == nil || resp.Error.Code != wantCodes[i] {
@@ -377,5 +443,23 @@ func TestRPCFramingErrorsNotificationsAndOversizedFrames(t *testing.T) {
 	lines = strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(lines) != 2 || !strings.Contains(lines[0], "maximum frame size") || !strings.Contains(lines[1], Protocol) {
 		t.Fatalf("oversized frame recovery failed:\n%s", out.String())
+	}
+
+	// EOF-terminated oversized request (without trailing newline) must still emit an error frame.
+	bigEOF := `{"jsonrpc":"2.0","id":11,"method":"system.hello","params":{"pad":"` + strings.Repeat("b", MaxRequestBytes+10) + `"}}`
+	out.Reset()
+	if err := srv.Serve(context.Background(), strings.NewReader(bigEOF), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "maximum frame size") {
+		t.Fatalf("EOF-terminated oversized frame was silently dropped: %q", out.String())
+	}
+
+	// Canceled context exits Serve immediately.
+	cctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	out.Reset()
+	if err := srv.Serve(cctx, strings.NewReader(`{"jsonrpc":"2.0","id":12,"method":"system.hello"}`+"\n"), &out); err != nil || out.Len() != 0 {
+		t.Fatalf("canceled Serve: err=%v out=%q", err, out.String())
 	}
 }

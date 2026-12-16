@@ -29,7 +29,10 @@ type HelloResult struct {
 	Methods           []string           `json:"methods"`
 }
 
-func (s *Server) handleHello(_ context.Context, _ json.RawMessage) (any, *Error) {
+func (s *Server) handleHello(_ context.Context, raw json.RawMessage) (any, *Error) {
+	if err := decodeParams(raw, &struct{}{}); err != nil {
+		return nil, err
+	}
 	mode, err := theme.Normalize(s.opts.Config.Theme)
 	if err != nil {
 		mode = theme.ModeSystem
@@ -52,7 +55,10 @@ type ThemeResult struct {
 	Spec           theme.Spec `json:"spec"`
 }
 
-func (s *Server) handleThemeSpec(_ context.Context, _ json.RawMessage) (any, *Error) {
+func (s *Server) handleThemeSpec(_ context.Context, raw json.RawMessage) (any, *Error) {
+	if err := decodeParams(raw, &struct{}{}); err != nil {
+		return nil, err
+	}
 	mode, err := theme.Normalize(s.opts.Config.Theme)
 	if err != nil {
 		mode = theme.ModeSystem
@@ -63,7 +69,10 @@ func (s *Server) handleThemeSpec(_ context.Context, _ json.RawMessage) (any, *Er
 	}, nil
 }
 
-func (s *Server) handleDoctor(_ context.Context, _ json.RawMessage) (any, *Error) {
+func (s *Server) handleDoctor(_ context.Context, raw json.RawMessage) (any, *Error) {
+	if err := decodeParams(raw, &struct{}{}); err != nil {
+		return nil, err
+	}
 	d := s.opts.Service.Doctor(s.opts.Paths, s.opts.Config, s.opts.Lookup)
 	id := s.releaseIdentity()
 	d.Release = &id
@@ -442,7 +451,7 @@ func (s *Server) handleDiscoveryEvaluate(ctx context.Context, raw json.RawMessag
 	if strings.TrimSpace(p.ID) == "" {
 		return nil, &Error{Code: CodeInvalidParams, Message: "id is required"}
 	}
-	isLocalGutenberg := strings.HasPrefix(p.ID, "gutenberg:") && !p.Files
+	isLocalGutenberg := strings.HasPrefix(p.ID, "gutenberg:") && !p.Files && !p.Editions
 	if !isLocalGutenberg && !s.opts.NetworkEnabled {
 		return nil, &Error{Code: CodeNetworkDisabled, Message: "network requests are disabled for this RPC session"}
 	}
@@ -631,6 +640,12 @@ func (s *Server) handleContentRead(ctx context.Context, raw json.RawMessage) (an
 	if root == "" {
 		root = cat
 	}
+	if cat == "" || p.AssetID == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "catalog/library and asset_id are required"}
+	}
+	if p.MaxBytes < 0 {
+		return nil, &Error{Code: CodeInvalidParams, Message: "max_bytes must be non-negative"}
+	}
 	maxBytes := p.MaxBytes
 	if maxBytes == 0 {
 		maxBytes = 16384
@@ -683,7 +698,11 @@ func (s *Server) handleContentLocate(ctx context.Context, raw json.RawMessage) (
 	}
 	rep := p.Representation
 	if rep == "" {
-		rep = "epub-text/2"
+		unitsRes, uerr := s.opts.Service.TextUnits(ctx, cat, root, p.AssetID)
+		if uerr != nil {
+			return nil, opErr(uerr)
+		}
+		rep = unitsRes.Representation
 	}
 	res, err := s.opts.Service.Content(ctx, content.Request{
 		SchemaVersion:  1,
@@ -918,7 +937,10 @@ func (s *Server) handleBookmarksResume(ctx context.Context, raw json.RawMessage)
 	return res, nil
 }
 
-func (s *Server) handleSpeechStatus(_ context.Context, _ json.RawMessage) (any, *Error) {
+func (s *Server) handleSpeechStatus(_ context.Context, raw json.RawMessage) (any, *Error) {
+	if err := decodeParams(raw, &struct{}{}); err != nil {
+		return nil, err
+	}
 	return s.opts.Service.SpeechStatus(), nil
 }
 

@@ -257,7 +257,7 @@ func (rc *runCtx) loadConfig() (int, bool) {
 	}
 	c, err := config.Load(cfgFile, explicit, rc.env, config.Config{Library: libOverride, Review: rc.v.review, GutenbergCatalog: rc.v.catalogPath, Theme: rc.v.theme})
 	if err != nil {
-		if rc.command != "doctor" {
+		if rc.command != "doctor" && rc.command != "rpc" {
 			return rc.write(nil, err, 2), true
 		}
 		rc.configFault = err.Error()

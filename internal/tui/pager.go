@@ -210,16 +210,7 @@ func Read(ctx context.Context, service app.Service, in io.Reader, out io.Writer,
 		}
 	}
 	m.pager.only = true
-	defer func() {
-		if m.pager != nil {
-			m.stopSpeech()
-			if m.pager.cancel != nil {
-				m.pager.cancel()
-			}
-			m.closeContents()
-			m.closeFind()
-		}
-	}()
+	defer m.cleanup()
 	if _, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(in), tea.WithOutput(out)).Run(); err != nil {
 		return nil, err
 	}
@@ -337,17 +328,20 @@ func (m *model) pagerChunk(msg pagerChunk) tea.Cmd {
 		p.notice = "End of this declared entry."
 	}
 	m.pagerLayout()
-	// Playback that ran out of text resumes at the first new word, or keeps
-	// waiting when the range only began a word.
-	if p.paced() && p.playing && p.word >= before {
+	// Playback or paused navigation that ran out of text resumes at the first
+	// new word, or keeps waiting when the range only began a word.
+	if p.paced() && (p.playing || p.waiting) && p.word >= before {
 		p.word = p.doc.NextWord(before)
 		if p.word < len(p.doc.Items) {
 			p.waiting = false
 			m.pagerFollowWord()
-			if p.aloud {
-				return tea.Batch(m.pagerSpeak(), m.pagerMore())
+			if p.playing {
+				if p.aloud {
+					return tea.Batch(m.pagerSpeak(), m.pagerMore())
+				}
+				return tea.Batch(m.pagerSchedule(), m.pagerMore())
 			}
-			return tea.Batch(m.pagerSchedule(), m.pagerMore())
+			return m.pagerMore()
 		}
 		return m.pagerAwait()
 	}
@@ -969,22 +963,20 @@ func (m *model) pagerView() string {
 			position = rateStatus + "  " + position
 		}
 	} else if (p.guided || p.aloud) && p.doc != nil {
-		var markStart, markEnd reader.Position
+		startItem, endItem := 0, 0
 		marked := false
-		if len(p.doc.Items) > 0 && p.word < len(p.doc.Items) {
+		if len(p.doc.Items) > 0 && p.word >= 0 && p.word < len(p.doc.Items) {
 			if p.aloud {
 				if u, ok := p.doc.UtteranceAt(p.word); ok {
-					markStart, markEnd, marked = u.Start, u.End, true
+					startItem, endItem, marked = u.StartItem, u.EndItem, true
 				}
 			} else {
-				markStart = p.doc.Items[p.word].Pos
-				markEnd = markStart
-				marked = true
+				startItem, endItem, marked = p.word, p.word+1, true
 			}
 		}
 		end := min(len(p.layout.Lines), p.top+m.pagerBody())
 		for _, line := range p.layout.Lines[min(p.top, end):end] {
-			body = append(body, margin+m.pagerLineSpan(line, markStart, markEnd, marked))
+			body = append(body, margin+m.pagerLineSpan(line, startItem, endItem, marked))
 		}
 		state := "paused"
 		if p.playing {
@@ -1005,7 +997,7 @@ func (m *model) pagerView() string {
 	} else if p.doc != nil {
 		end := min(len(p.layout.Lines), p.top+m.pagerBody())
 		for _, line := range p.layout.Lines[min(p.top, end):end] {
-			body = append(body, margin+m.pagerLine(line, reader.Position{}, false))
+			body = append(body, margin+m.pagerLineSpan(line, 0, 0, false))
 		}
 	}
 	for len(body) < m.pagerBody() {
@@ -1215,19 +1207,30 @@ func padCells(line string, width int) string {
 	return line
 }
 
-// pagerLine renders a row; in speed mode the word at mark is emphasized.
-func (m *model) pagerLine(line reader.Line, mark reader.Position, marked bool) string {
-	return m.pagerLineSpan(line, mark, mark, marked)
-}
-
-// pagerLineSpan renders a row, highlighting any word whose source position
-// falls within [markStart, markEnd].
-func (m *model) pagerLineSpan(line reader.Line, markStart, markEnd reader.Position, marked bool) string {
+// pagerLineSpan renders a row, highlighting any item whose Doc index falls
+// within [startItem, endItem). Matching by item index avoids false highlights
+// when headings, gaps, or split CJK/long-word chunks share a byte position.
+func (m *model) pagerLineSpan(line reader.Line, startItem, endItem int, marked bool) string {
+	activeRow := marked && line.From >= startItem && line.From < endItem
 	switch line.Kind {
 	case reader.Heading:
-		return m.paint(m.pager.layout.Text(line), accent, true)
+		text := m.pager.layout.Text(line)
+		if activeRow {
+			if m.pager != nil && (m.pager.guided || m.pager.aloud) {
+				return m.highlightWord(text)
+			}
+			return m.emphasize(text)
+		}
+		return m.paint(text, accent, true)
 	case reader.Gap:
-		return m.paint(m.pager.layout.Text(line), warning, false)
+		text := m.pager.layout.Text(line)
+		if activeRow {
+			if m.pager != nil && (m.pager.guided || m.pager.aloud) {
+				return m.highlightWord(text)
+			}
+			return m.emphasize(text)
+		}
+		return m.paint(text, warning, false)
 	}
 	indent := ""
 	if line.Hang {
@@ -1242,7 +1245,8 @@ func (m *model) pagerLineSpan(line reader.Line, markStart, markEnd reader.Positi
 		if i > 0 && !it.Join {
 			b.WriteByte(' ')
 		}
-		if !it.Pos.Less(markStart) && !markEnd.Less(it.Pos) {
+		idx := line.From + i
+		if idx >= startItem && idx < endItem {
 			if m.pager != nil && (m.pager.guided || m.pager.aloud) {
 				b.WriteString(m.highlightWord(it.Text))
 			} else {
@@ -1299,11 +1303,11 @@ func (m *model) speedBody(width int, margin string) []string {
 		word = margin + m.paint("Retrieving the next range.", muted, false)
 	}
 	rows = append(rows, guide, word, guide, "")
-	if !p.playing && p.doc != nil && len(p.layout.Lines) > 0 && p.word < len(p.doc.Items) {
+	if !p.playing && p.doc != nil && len(p.layout.Lines) > 0 && p.word >= 0 && p.word < len(p.doc.Items) {
 		at := p.doc.Items[p.word].Pos
 		i := p.layout.RowOf(at)
 		for _, line := range p.layout.Lines[max(0, i-1):min(len(p.layout.Lines), i+3)] {
-			rows = append(rows, margin+m.pagerLine(line, at, true))
+			rows = append(rows, margin+m.pagerLineSpan(line, p.word, p.word+1, true))
 		}
 	}
 	return rows[:min(len(rows), body)]

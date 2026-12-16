@@ -95,47 +95,79 @@ func (s *Server) handleReaderLoad(ctx context.Context, raw json.RawMessage) (any
 	}
 
 	var unitsRes content.Result
+	var chunk content.Result
+	var rep string
 	var err error
-	if p.Representation == "" {
-		unitsRes, err = s.opts.Service.TextUnits(ctx, cat, root, p.AssetID)
+	if p.Cursor != "" {
+		chunk, err = s.opts.Service.Content(ctx, content.Request{
+			SchemaVersion: 1,
+			Catalog:       cat,
+			Root:          root,
+			AssetID:       p.AssetID,
+			Cursor:        p.Cursor,
+			MaxBytes:      maxBytes,
+		})
+		if err != nil {
+			return nil, opErr(err)
+		}
+		rep = chunk.Representation
+		if rep == "" {
+			rep = p.Representation
+		}
+		if rep == "" {
+			unitsRes, err = s.opts.Service.TextUnits(ctx, cat, root, p.AssetID)
+		} else {
+			unitsRes, err = s.opts.Service.Content(ctx, content.Request{
+				SchemaVersion:  1,
+				Catalog:        cat,
+				Root:           root,
+				AssetID:        p.AssetID,
+				Representation: rep,
+				UnitsOnly:      true,
+				MaxBytes:       4096,
+			})
+		}
+		if err != nil {
+			return nil, opErr(err)
+		}
+		if rep == "" {
+			rep = unitsRes.Representation
+		}
 	} else {
-		unitsRes, err = s.opts.Service.Content(ctx, content.Request{
+		if p.Representation == "" {
+			unitsRes, err = s.opts.Service.TextUnits(ctx, cat, root, p.AssetID)
+		} else {
+			unitsRes, err = s.opts.Service.Content(ctx, content.Request{
+				SchemaVersion:  1,
+				Catalog:        cat,
+				Root:           root,
+				AssetID:        p.AssetID,
+				Representation: p.Representation,
+				UnitsOnly:      true,
+				MaxBytes:       4096,
+			})
+		}
+		if err != nil {
+			return nil, opErr(err)
+		}
+		rep = unitsRes.Representation
+
+		chunk, err = s.opts.Service.Content(ctx, content.Request{
 			SchemaVersion:  1,
 			Catalog:        cat,
 			Root:           root,
 			AssetID:        p.AssetID,
-			Representation: p.Representation,
-			UnitsOnly:      true,
-			MaxBytes:       4096,
+			Representation: rep,
+			Unit:           p.Unit,
+			Offset:         p.Offset,
+			MaxBytes:       maxBytes,
 		})
-	}
-	if err != nil {
-		return nil, opErr(err)
-	}
-	rep := unitsRes.Representation
-
-	req := content.Request{
-		SchemaVersion:  1,
-		Catalog:        cat,
-		Root:           root,
-		AssetID:        p.AssetID,
-		Representation: rep,
-		Unit:           p.Unit,
-		Offset:         p.Offset,
-		Cursor:         p.Cursor,
-		MaxBytes:       maxBytes,
-	}
-	if req.Cursor != "" {
-		req.Representation = ""
-		req.Unit = 0
-		req.Offset = 0
-	}
-	chunk, err := s.opts.Service.Content(ctx, req)
-	if err != nil {
-		return nil, opErr(err)
-	}
-	if chunk.Representation != "" {
-		rep = chunk.Representation
+		if err != nil {
+			return nil, opErr(err)
+		}
+		if chunk.Representation != "" {
+			rep = chunk.Representation
+		}
 	}
 
 	doc := reader.New(rep, unitsRes.Units)

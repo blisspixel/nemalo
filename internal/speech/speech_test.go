@@ -48,10 +48,21 @@ func TestDetectAcrossPlatforms(t *testing.T) {
 }
 
 func TestSanitizeTextAndInjectionIsolation(t *testing.T) {
-	raw := "  Hello\x00\x07\u0085\u202e\u2066\n\tworld $(rm -rf /) `whoami` \"quoted\"  "
+	raw := "  Hello\x00\x07\u0085\u202e\u2066\u200e\u200f\u061c\ufeff\u2028\u2029\n\tworld $(rm -rf /) `whoami` \"quoted\"  "
 	got := SanitizeText(raw)
 	if got != `Hello world $(rm -rf /) `+"`whoami`"+` "quoted"` {
 		t.Fatalf("SanitizeText = %q", got)
+	}
+
+	// Engine inline command sequences ("[[" for say/espeak-ng, leading "!-!" for spd-say -e).
+	if s := SanitizeText("[[slnc 60000]] and [[[1]]]"); strings.Contains(s, "[[") {
+		t.Fatalf("SanitizeText retained [[ inline command sequence: %q", s)
+	}
+	if s := SanitizeText("!\x00-\u202e!SET SELF RATE 100"); strings.HasPrefix(s, "!-!") {
+		t.Fatalf("SanitizeText retained !-! SSIP prefix: %q", s)
+	}
+	if s := SanitizeText("!-!QUIT"); strings.HasPrefix(s, "!-!") {
+		t.Fatalf("SanitizeText retained !-! SSIP prefix: %q", s)
 	}
 
 	huge := strings.Repeat("é", MaxUtteranceBytes)
@@ -110,6 +121,28 @@ func TestSpeakEdgeCasesAndCancellation(t *testing.T) {
 	d := &Driver{GOOS: "linux", Lookup: fakeLookup(map[string]string{"spd-say": "/usr/bin/spd-say"})}
 	if err := d.Speak(ctx, Request{Text: "hello"}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled Speak = %v, want context.Canceled", err)
+	}
+
+	// When spd-say is canceled mid-speech, Driver must issue a bounded -S stop.
+	var calls [][]string
+	midCtx, midCancel := context.WithCancel(context.Background())
+	spd := &Driver{
+		GOOS:   "linux",
+		Lookup: fakeLookup(map[string]string{"spd-say": "/usr/bin/spd-say"}),
+		Run: func(_ context.Context, _ string, args []string, _ string) error {
+			calls = append(calls, slices.Clone(args))
+			if len(calls) == 1 {
+				midCancel()
+				return context.Canceled
+			}
+			return nil
+		},
+	}
+	if err := spd.Speak(midCtx, Request{Text: "interrupt me"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("mid-cancel spd-say = %v, want context.Canceled", err)
+	}
+	if len(calls) != 2 || !slices.Equal(calls[1], []string{"-S"}) {
+		t.Fatalf("expected follow-up spd-say -S stop on cancel, got calls=%q", calls)
 	}
 
 	called := false
