@@ -72,6 +72,9 @@ func TestPMCExactVersionRightsAndPacing(t *testing.T) {
 		if f.Access != PMCPDFAccess || f.Bytes == nil || *f.Bytes != 100 || f.MD5 != "0123456789abcdef0123456789abcdef" || !strings.Contains(strings.Join(e.Limitations, " "), "NLM") || !strings.Contains(strings.Join(e.Publishers, " "), "doi:10.123/example") {
 			t.Fatal(e)
 		}
+		if len(e.Identifiers) != 2 || e.Identifiers[0] != (DeclaredIdentifier{Field: "doi", Value: "10.123/example"}) || e.Identifiers[1] != (DeclaredIdentifier{Field: "pmid", Value: "123"}) {
+			t.Fatalf("PMC declared identifiers = %+v", e.Identifiers)
+		}
 		resp, err := p.Download(context.Background(), f)
 		if err != nil {
 			t.Fatal(err)

@@ -147,6 +147,8 @@ func Related(ctx context.Context, request RelatedRequest) (RelatedResult, error)
 			}
 			if paper, version, ok := discovery.SplitArxivID(s.SourceID); ok && version > 0 {
 				add(key{RelationPaperVersions, "arxiv:" + paper}, h, "acquired as "+s.SourceID, version)
+			} else if paper, version, ok := discovery.SplitPMCID(s.SourceID); ok && version > 0 {
+				add(key{RelationPaperVersions, "pmc:" + paper}, h, "acquired as "+s.SourceID, version)
 			} else if s.SourceID != "" && s.SourceFile != "" && s.Recording == nil && (discovery.ValidArchiveID(s.SourceID) || discovery.ValidGutenbergID(s.SourceID)) {
 				add(key{RelationSourceItemFiles, s.SourceID}, h, "acquired as "+s.SourceID+" file "+s.SourceFile, 0)
 			}

@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -204,11 +205,37 @@ func cmdLibraryRelated(rc *runCtx) int {
 func cmdLibraryCitation(rc *runCtx) int {
 	lib, ok := rc.resolveSingleLibrary("library citation")
 	if !ok || rc.v.contentRequest.AssetID == "" {
-		return rc.write(nil, errors.New("use library citation [LIBRARY] --asset sha256:HASH [--json]"), 2)
+		return rc.write(nil, errors.New("use library citation [LIBRARY] --asset sha256:HASH [--format csl|bibtex|ris] [--json]"), 2)
+	}
+	citeFormat := "csl"
+	if rc.visited("format") {
+		citeFormat = rc.v.format
+	}
+	switch citeFormat {
+	case "csl", "bibtex", "ris":
+	default:
+		return rc.write(nil, errors.New("citation --format must be csl, bibtex, or ris"), 2)
+	}
+	if rc.v.jsonMode && citeFormat != "csl" {
+		return rc.write(nil, errors.New("use --format bibtex or --format ris without --json; JSON output always uses nemalo-citation/1"), 2)
 	}
 	data, err := rc.service.Citation(rc.ctx, lib, rc.v.contentRequest.AssetID)
 	if err != nil {
 		return rc.write(data, err, 1)
+	}
+	if !rc.v.jsonMode {
+		switch citeFormat {
+		case "bibtex":
+			if _, err := io.WriteString(rc.out, present.CitationBibTeX(data)); err != nil {
+				return 1
+			}
+			return 0
+		case "ris":
+			if _, err := io.WriteString(rc.out, present.CitationRIS(data)); err != nil {
+				return 1
+			}
+			return 0
+		}
 	}
 	return rc.write(data, nil, 0)
 }
