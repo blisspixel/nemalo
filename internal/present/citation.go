@@ -117,17 +117,19 @@ func CitationRIS(r app.CitationResult) string {
 
 func bibtexKey(assetID string) string {
 	raw := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(assetID)), "sha256:")
-	var b strings.Builder
-	for i := 0; i < len(raw) && b.Len() < 12; i++ {
-		c := raw[i]
-		if (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') {
-			b.WriteByte(c)
-		}
-	}
-	if b.Len() == 0 {
+	if raw == "" || len(raw) > 64 {
 		return "nemalo_unknown"
 	}
-	return "nemalo_" + b.String()
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return "nemalo_unknown"
+		}
+	}
+	if len(raw) > 12 {
+		raw = raw[:12]
+	}
+	return "nemalo_" + raw
 }
 
 func bibtexEscape(s string) string {

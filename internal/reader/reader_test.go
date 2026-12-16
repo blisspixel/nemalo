@@ -37,9 +37,11 @@ func marked(texts []string, gaps [][]content.Gap, kind func(text string, offset 
 			if !r.EndOfSource {
 				r.Continuation = "next"
 			}
-			for _, g := range gaps[u] {
-				if (g.Offset >= start && g.Offset < end) || (g.Offset == end && r.EndOfUnit) {
-					r.Gaps = append(r.Gaps, g)
+			if u < len(gaps) {
+				for _, g := range gaps[u] {
+					if (g.Offset >= start && g.Offset < end) || (g.Offset == end && r.EndOfUnit) {
+						r.Gaps = append(r.Gaps, g)
+					}
 				}
 			}
 			for i := start; i < end; i++ {
