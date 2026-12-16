@@ -432,11 +432,11 @@ func (m *model) emptyHelp() string {
 	case "home":
 		return "Start here.\n\nEnter an existing library folder and press Enter for an offline overview: its status, holdings, scanner, saved bookmarks and recorded jobs. Nothing is written.\nScripts and agents: nemalo COMMAND --json, or nemalo mcp serve. See nemalo help."
 	case "search":
-		return "Find something worth keeping.\n\nEnter a title, author, or topic. F2 selects Open Library, Internet Archive, or a local Project Gutenberg catalog.\nEnter searches that provider. Gutenberg reads the catalog file and does not contact gutenberg.org.\ne on a result prepares Evaluate. It does not download. d there reviews a download into a new folder.\nThe download is not in the library until Manage, F8, imports it."
+		return "Find something worth keeping.\n\nEnter a title, author, or topic. F2 selects Open Library, Internet Archive, OpenAlex, or a local Project Gutenberg catalog.\nEnter searches that provider. Gutenberg reads the catalog file and does not contact gutenberg.org.\ne on a result prepares Evaluate. It does not download. d there reviews a download into a new folder.\nThe download is not in the library until Manage, F8, imports it."
 	case "scan":
 		return "Scan one file with the installed antivirus.\n\nRecommended for a file you did not produce. Windows uses Microsoft Defender; Linux and macOS use ClamAV.\nThe scanner's own cloud and sample-submission settings apply. Nothing is remediated.\nA missing, failed, or incomplete scan is not clean, and no detection is not proof of safety."
 	case "holdings":
-		return "Browse your collection.\n\nEnter lists this library. Enter on a book shows it. r reads it here. o opens a verified copy.\nIn Read, p reads pages and s reads one word at a time, paused at 250 words per minute.\nChoose a saved catalog and optionally filter by title or language.\nEPUB filenames are selected by default; F4 changes the format."
+		return "Browse your collection.\n\nEnter lists this library. Enter on a book shows it. r reads it here. o opens a verified copy.\nIn Read, p reads pages, w highlights each word on the page, s reads one word at a time, and a reads aloud offline, starting paused at 250 words per minute.\nChoose a saved catalog and optionally filter by title or language.\nEPUB filenames are selected by default; F4 changes the format."
 	case "passages":
 		return "Find a word in the library.\n\nEnter a library and a query. Enter searches EPUB text and PDF pages offline.\nOne row is one matching document or page. Enter opens it here. Nothing is recorded.\nF4 changes the format. Continuation moves forward only."
 	case "evaluate":

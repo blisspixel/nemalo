@@ -111,14 +111,14 @@ func (l *Layout) Update(d *Doc, width int) {
 		case Gap:
 			push()
 			for _, row := range wrap(it.Text, width) {
-				l.Lines = append(l.Lines, Line{Kind: Gap, Row: row, Pos: it.Pos})
+				l.Lines = append(l.Lines, Line{Kind: Gap, From: i, To: i + 1, Row: row, Pos: it.Pos})
 			}
 		case Heading:
 			push()
 			l.lined = false
 			blank(it.Pos)
 			for _, row := range wrap(it.Text, width) {
-				l.Lines = append(l.Lines, Line{Kind: Heading, Row: row, Pos: it.Pos})
+				l.Lines = append(l.Lines, Line{Kind: Heading, From: i, To: i + 1, Row: row, Pos: it.Pos})
 			}
 			l.Lines = append(l.Lines, Line{Kind: Break, Pos: it.Pos})
 		}

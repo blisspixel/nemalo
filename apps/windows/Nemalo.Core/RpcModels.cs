@@ -295,6 +295,11 @@ public sealed record BookmarkState(
     [property: JsonPropertyName("enabled")] bool Enabled,
     [property: JsonPropertyName("bookmarks")] IReadOnlyList<BookmarkEntry>? Bookmarks);
 
+public sealed record BookmarkResumeResult(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("detail")] string? Detail,
+    [property: JsonPropertyName("bookmark")] BookmarkEntry Bookmark);
+
 public sealed record SpeechStatus(
     [property: JsonPropertyName("available")] bool Available,
     [property: JsonPropertyName("engine")] string? Engine,
@@ -362,6 +367,26 @@ public sealed record OfferedFile(
         + (CanAcquire ? "  |  acquirable" : "  |  metadata only");
 }
 
+public sealed record DiscoveryEdition(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("title")] string? Title,
+    [property: JsonPropertyName("languages")] IReadOnlyList<string>? Languages,
+    [property: JsonPropertyName("publishers")] IReadOnlyList<string>? Publishers,
+    [property: JsonPropertyName("dates")] IReadOnlyList<string>? Dates,
+    [property: JsonPropertyName("isbns")] IReadOnlyList<string>? Isbns,
+    [property: JsonPropertyName("archive_id")] string? ArchiveId,
+    [property: JsonPropertyName("landing_page")] string? LandingPage,
+    [property: JsonPropertyName("findings")] IReadOnlyList<string>? Findings)
+{
+    public string TargetId => !string.IsNullOrWhiteSpace(ArchiveId) ? ArchiveId : Id;
+
+    public string DisplaySummary =>
+        $"{(string.IsNullOrWhiteSpace(Title) ? Id : Title)}" +
+        (Dates is { Count: > 0 } d ? $" ({d[0]})" : string.Empty) +
+        (Publishers is { Count: > 0 } p ? $"  |  {p[0]}" : string.Empty) +
+        (!string.IsNullOrWhiteSpace(ArchiveId) ? $"  |  {ArchiveId}" : $"  |  {Id}");
+}
+
 public sealed record DiscoveryEvaluation(
     [property: JsonPropertyName("complete")] bool Complete,
     [property: JsonPropertyName("id")] string Id,
@@ -372,6 +397,8 @@ public sealed record DiscoveryEvaluation(
     [property: JsonPropertyName("landing_page")] string? LandingPage,
     [property: JsonPropertyName("access_status")] string? AccessStatus,
     [property: JsonPropertyName("files")] IReadOnlyList<OfferedFile>? Files,
+    [property: JsonPropertyName("editions")] IReadOnlyList<DiscoveryEdition>? Editions,
+    [property: JsonPropertyName("edition_count")] int EditionCount,
     [property: JsonPropertyName("limitations")] IReadOnlyList<string>? Limitations);
 
 public sealed record AcquisitionResult(
@@ -380,3 +407,111 @@ public sealed record AcquisitionResult(
     [property: JsonPropertyName("output")] string? Output,
     [property: JsonPropertyName("content_path")] string? ContentPath,
     [property: JsonPropertyName("antivirus")] string? Antivirus);
+
+public sealed record NavEntry(
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("order")] int Order,
+    [property: JsonPropertyName("level")] int Level,
+    [property: JsonPropertyName("evidence")] string Evidence,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("unit")] int? Unit,
+    [property: JsonPropertyName("offset")] int? Offset);
+
+public sealed record NavDocument(
+    [property: JsonPropertyName("evidence")] string Evidence,
+    [property: JsonPropertyName("path")] string? Path,
+    [property: JsonPropertyName("problem")] string? Problem,
+    [property: JsonPropertyName("entries")] IReadOnlyList<NavEntry>? Entries);
+
+public sealed record ContentNavigationResult(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("navigation")] IReadOnlyList<NavDocument>? Navigation);
+
+public sealed record NavigationChoice(int Unit, int Offset, string DisplayLabel)
+{
+    public static IReadOnlyList<NavigationChoice> BuildList(
+        IReadOnlyList<ContentUnit> units,
+        ContentNavigationResult? navigation)
+    {
+        if (navigation?.Navigation is { Count: > 0 } docs)
+        {
+            NavDocument? preferred = null;
+            foreach (var doc in docs)
+            {
+                if (doc.Entries is not { Count: > 0 })
+                {
+                    continue;
+                }
+                if (string.Equals(doc.Evidence, "nav-doc", StringComparison.OrdinalIgnoreCase))
+                {
+                    preferred = doc;
+                    break;
+                }
+                preferred ??= doc;
+            }
+
+            if (preferred?.Entries is { Count: > 0 } entries)
+            {
+                var list = new List<NavigationChoice>(entries.Count);
+                foreach (var e in entries)
+                {
+                    if (!string.Equals(e.Status, "resolved", StringComparison.OrdinalIgnoreCase) || e.Unit is null)
+                    {
+                        continue;
+                    }
+                    var label = string.IsNullOrWhiteSpace(e.Label) ? $"Section {e.Unit.Value + 1}" : e.Label.Trim();
+                    var depth = Math.Clamp(e.Level - 1, 0, 4);
+                    var prefix = depth > 0 ? new string(' ', depth * 2) : string.Empty;
+                    list.Add(new NavigationChoice(e.Unit.Value, Math.Max(0, e.Offset ?? 0), prefix + label));
+                }
+                if (list.Count > 0)
+                {
+                    return list;
+                }
+            }
+        }
+
+        var fallback = new List<NavigationChoice>(units.Count);
+        foreach (var u in units)
+        {
+            fallback.Add(new NavigationChoice(u.Index, 0, u.DisplayLabel));
+        }
+        return fallback;
+    }
+
+    public static int FindActiveIndex(IReadOnlyList<NavigationChoice> choices, int unit, int offset)
+    {
+        if (choices.Count == 0)
+        {
+            return 0;
+        }
+        var best = -1;
+        var bestUnit = int.MinValue;
+        var bestOffset = int.MinValue;
+        for (var i = 0; i < choices.Count; i++)
+        {
+            var c = choices[i];
+            if (c.Unit < unit || (c.Unit == unit && c.Offset <= offset))
+            {
+                if (best < 0 || c.Unit > bestUnit || (c.Unit == bestUnit && c.Offset >= bestOffset))
+                {
+                    best = i;
+                    bestUnit = c.Unit;
+                    bestOffset = c.Offset;
+                }
+            }
+        }
+        if (best >= 0)
+        {
+            return best;
+        }
+        for (var i = 0; i < choices.Count; i++)
+        {
+            if (choices[i].Unit == unit)
+            {
+                return i;
+            }
+        }
+        return 0;
+    }
+}

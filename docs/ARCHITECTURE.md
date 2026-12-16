@@ -94,9 +94,9 @@ user feedback, not surveillance, session duration, or the number of files acquir
 ## One application core
 
 ```text
-CLI / TUI / JSON / MCP
+CLI / TUI / JSON / MCP / RPC (Native Desktop Shells under apps/)
               |
-      application services
+      application services (internal/app)
               |
  discover -> evaluate -> resolve -> transfer
                                       |
@@ -106,7 +106,8 @@ CLI / TUI / JSON / MCP
                                           |
                          preserve / check / recover / optional cleanup
 
-Shared infrastructure: durable journal, provider/archive/scanner/platform adapters
+Shared infrastructure: durable journal, safeio/textsafe/launch, theme/reader/speech/rpc,
+                       provider/archive/scanner/platform adapters
 ```
 
 Adapters translate external contracts. Services own policy and state transitions;
@@ -383,10 +384,12 @@ The initial implementation is `internal/assessment`, shared by `check FILE` and
 the validation harness. Installed antivirus uses `internal/scanner`, which owns
 tool resolution, single and batched scans, detection recognition, setup hints,
 and signature age; `CheckManyInRoot` binds each batched result to its snapshot.
-CLI/TUI dispatch through `internal/app` and share `internal/present`. See the
-[file-health decision](decisions/0003-file-health-and-scanners.md) for implemented
-limits and parser/scanner decisions. The production publication policy below is
-still planned; file checks do not publish or delete anything.
+CLI/TUI/MCP/RPC dispatch through `internal/app` and share `internal/present`.
+See the [file-health decision](decisions/0003-file-health-and-scanners.md) for
+implemented limits and parser/scanner decisions. Standalone `check FILE` is
+read-only and does not publish or delete anything; managed publication policies
+for EPUB, PDF, MP3, M4B, and M4A run in `library import`, `library ingest`, and
+`library rescan` under the same assessment evidence below.
 
 Store independent results for structure, suspicious content, antivirus, metadata,
 completeness, and duplicates. Each check records status, tool/version, policy/version,
@@ -825,9 +828,13 @@ External executables and signature databases count in the dependency inventory.
 `doctor` reports tool availability, the directory descriptor bridge, the
 recommended scanner for this operating system, and signature age read from the
 ClamAV database header or Defender registry values. It does not execute scanners.
-The release install scripts are the one non-Go first-party tooling exception
-([decision 0013](decisions/0013-release-installer-scripts.md)): they only download,
-verify, and place a published executable.
+The only non-Go first-party exceptions are the release install scripts
+(`scripts/install.sh` and `scripts/install.ps1`,
+[decision 0013](decisions/0013-release-installer-scripts.md)), which only
+download, verify, and place a published executable, and the thin native
+non-web-wrapper desktop UI shells under `apps/` calling the local
+`nemalo rpc --transport stdio` bridge
+([decision 0125](decisions/0125-native-desktop-shells-over-stdio-rpc.md)).
 Do not auto-install software or download executable plugins as part of book intake.
 Go release builds should avoid cgo; race instrumentation may need a C toolchain in CI.
 

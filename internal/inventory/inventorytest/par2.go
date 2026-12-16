@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/md5"
 	"encoding/binary"
+	"hash/crc32"
 )
 
 // Packet serializes the public PAR 2.0 header and a four-byte-aligned body.
@@ -51,4 +52,43 @@ func Creator(set byte, text string) []byte {
 
 func File(packets ...[]byte) []byte {
 	return bytes.Join(packets, nil)
+}
+
+// DescriptionFor builds a FileDesc packet with real MD5, first-16-KiB MD5,
+// and byte length for synthetic data.
+func DescriptionFor(set, file byte, name, data []byte) []byte {
+	body := make([]byte, 56)
+	copy(body, bytes.Repeat([]byte{file}, 16))
+	full := md5.Sum(data)
+	copy(body[16:], full[:])
+	firstLen := len(data)
+	if firstLen > 16<<10 {
+		firstLen = 16 << 10
+	}
+	first := md5.Sum(data[:firstLen])
+	copy(body[32:], first[:])
+	binary.LittleEndian.PutUint64(body[48:], uint64(len(data)))
+	body = append(body, name...)
+	return Packet(set, "PAR 2.0\x00FileDesc", body)
+}
+
+// IFSCFor builds a PAR 2.0 Input File Slice Checksum packet with real slice
+// MD5 and IEEE CRC32 pairs (zero-padding a short final slice per PAR 2.0).
+func IFSCFor(set, file byte, sliceBytes uint64, data []byte) []byte {
+	body := append([]byte{}, bytes.Repeat([]byte{file}, 16)...)
+	if sliceBytes == 0 {
+		return Packet(set, "PAR 2.0\x00IFSC\x00\x00\x00\x00", body)
+	}
+	step := int(sliceBytes)
+	for off := 0; off < len(data); off += step {
+		chunk := make([]byte, step)
+		copy(chunk, data[off:min(len(data), off+step)])
+		sum := md5.Sum(chunk)
+		crc := crc32.ChecksumIEEE(chunk)
+		body = append(body, sum[:]...)
+		var crcBuf [4]byte
+		binary.LittleEndian.PutUint32(crcBuf[:], crc)
+		body = append(body, crcBuf[:]...)
+	}
+	return Packet(set, "PAR 2.0\x00IFSC\x00\x00\x00\x00", body)
 }

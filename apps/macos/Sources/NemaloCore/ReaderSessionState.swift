@@ -94,9 +94,18 @@ public struct ReaderSessionState: Sendable {
 
     public mutating func jumpToOffset(unit: Int, offset: Int) {
         guard let chunk = chunk else { return }
+        var fallback: Int?
         for (i, tok) in chunk.tokens.enumerated() where tok.kind != "break" && tok.unit == unit && tok.offset >= offset {
-            tokenIndex = i
-            return
+            if tok.kind == "word" {
+                tokenIndex = i
+                return
+            }
+            if fallback == nil {
+                fallback = i
+            }
+        }
+        if let idx = fallback {
+            tokenIndex = idx
         }
     }
 
@@ -114,7 +123,7 @@ public struct ReaderSessionState: Sendable {
         for u in chunk.utterances where tokenIndex >= u.startIndex && tokenIndex < u.endIndex {
             return u
         }
-        return chunk.utterances.first
+        return nil
     }
 
     public mutating func load(_ newChunk: ReaderLoadResult) {

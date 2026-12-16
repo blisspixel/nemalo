@@ -27,8 +27,8 @@ func cmdSearch(rc *runCtx) int {
 		}
 		return rc.write(data, nil, 0)
 	}
-	if src != "openlibrary" && src != "archive" && src != "gutenberg" && src != "openalex" {
-		return rc.write(nil, errors.New("search source must be openlibrary, archive, gutenberg, openalex, or all"), 2)
+	if src != "openlibrary" && src != "archive" && src != "gutenberg" && src != "openalex" && src != "librivox" && src != "europepmc" {
+		return rc.write(nil, errors.New("search source must be openlibrary, archive, gutenberg, openalex, librivox, europepmc, or all"), 2)
 	}
 	if src == "gutenberg" {
 		if order != discovery.OrderRelevance && order != discovery.OrderIdentifier {
@@ -40,8 +40,8 @@ func cmdSearch(rc *runCtx) int {
 	if strings.TrimSpace(query) == "" || len(query) > 1000 || limit < 1 || limit > 50 || offset < 0 || offset > 10000 {
 		return rc.write(nil, errors.New("search requires QUERY, limit 1-50, and offset 0-10000"), 2)
 	}
-	if src == "openalex" && (offset%limit != 0 || offset+limit > 10000) {
-		return rc.write(nil, errors.New("OpenAlex pages by page number: --offset must be a multiple of --limit within the first 10000 results"), 2)
+	if (src == "openalex" || src == "europepmc") && (offset%limit != 0 || offset+limit > 10000) {
+		return rc.write(nil, errors.New("OpenAlex and Europe PMC page by page number: --offset must be a multiple of --limit within the first 10000 results"), 2)
 	}
 	data, err := rc.service.SearchSourceOrdered(rc.ctx, src, query, order, limit, offset)
 	if err != nil {

@@ -1,5 +1,6 @@
 #include "reader_state.h"
 
+#include <limits.h>
 #include <math.h>
 #include <string.h>
 
@@ -265,7 +266,7 @@ const NemaloReaderUtterance *nemalo_reader_state_current_utterance(const NemaloR
             return u;
         }
     }
-    return &state->chunk->utterances[0];
+    return NULL;
 }
 
 guint nemalo_reader_state_current_dwell_ms(const NemaloReaderState *state) {
@@ -312,12 +313,15 @@ bool nemalo_reader_state_prev_sentence(NemaloReaderState *state) {
     int cur = (int)state->token_index;
     for (size_t i = state->chunk->utterance_count; i > 0; i--) {
         const NemaloReaderUtterance *u = &state->chunk->utterances[i - 1];
-        if (u->start_index < cur) {
+        if (u->start_index >= 0 && (size_t)u->start_index < state->chunk->token_count && u->start_index < cur) {
             state->token_index = (size_t)u->start_index;
             return true;
         }
     }
-    state->token_index = (size_t)state->chunk->utterances[0].start_index;
+    if (state->chunk->utterances[0].start_index >= 0 &&
+        (size_t)state->chunk->utterances[0].start_index < state->chunk->token_count) {
+        state->token_index = (size_t)state->chunk->utterances[0].start_index;
+    }
     return false;
 }
 
@@ -328,7 +332,7 @@ bool nemalo_reader_state_next_sentence(NemaloReaderState *state) {
     int cur = (int)state->token_index;
     for (size_t i = 0; i < state->chunk->utterance_count; i++) {
         const NemaloReaderUtterance *u = &state->chunk->utterances[i];
-        if (u->start_index > cur) {
+        if (u->start_index >= 0 && (size_t)u->start_index < state->chunk->token_count && u->start_index > cur) {
             state->token_index = (size_t)u->start_index;
             return true;
         }
@@ -341,11 +345,176 @@ void nemalo_reader_state_jump_to_offset(NemaloReaderState *state, int unit, int 
     if (!state || !state->chunk) {
         return;
     }
+    bool have_fallback = false;
+    size_t fallback = 0;
     for (size_t i = 0; i < state->chunk->token_count; i++) {
         const NemaloReaderToken *t = &state->chunk->tokens[i];
-        if ((!t->kind || strcmp(t->kind, "break") != 0) && t->unit == unit && t->offset >= offset) {
+        if ((t->kind && strcmp(t->kind, "break") == 0) || t->unit != unit || t->offset < offset) {
+            continue;
+        }
+        if (t->kind && strcmp(t->kind, "word") == 0) {
             state->token_index = i;
             return;
         }
+        if (!have_fallback) {
+            fallback = i;
+            have_fallback = true;
+        }
     }
+    if (have_fallback) {
+        state->token_index = fallback;
+    }
+}
+
+void nemalo_nav_choice_free(gpointer p) {
+    NemaloNavChoice *c = (NemaloNavChoice *)p;
+    if (!c) return;
+    g_free(c->label);
+    g_free(c);
+}
+
+static const char *str_member_safe(JsonObject *obj, const char *name) {
+    if (!obj || !json_object_has_member(obj, name)) {
+        return NULL;
+    }
+    JsonNode *node = json_object_get_member(obj, name);
+    if (!node || !JSON_NODE_HOLDS_VALUE(node) || json_node_get_value_type(node) != G_TYPE_STRING) {
+        return NULL;
+    }
+    return json_node_get_string(node);
+}
+
+static bool int_member_present(JsonObject *obj, const char *name, int *out_val) {
+    if (!obj || !json_object_has_member(obj, name)) {
+        return false;
+    }
+    JsonNode *node = json_object_get_member(obj, name);
+    if (!node || !JSON_NODE_HOLDS_VALUE(node) || json_node_get_value_type(node) != G_TYPE_INT64) {
+        return false;
+    }
+    if (out_val) {
+        *out_val = (int)json_node_get_int(node);
+    }
+    return true;
+}
+
+GPtrArray *nemalo_nav_choices_build(const NemaloReaderChunk *chunk, JsonObject *nav_result_or_null) {
+    GPtrArray *out = g_ptr_array_new_with_free_func(nemalo_nav_choice_free);
+    if (nav_result_or_null && json_object_has_member(nav_result_or_null, "navigation")) {
+        JsonNode *docs_node = json_object_get_member(nav_result_or_null, "navigation");
+        if (docs_node && JSON_NODE_HOLDS_ARRAY(docs_node)) {
+            JsonArray *docs = json_node_get_array(docs_node);
+            JsonArray *preferred_entries = NULL;
+            guint dlen = json_array_get_length(docs);
+            for (guint i = 0; i < dlen; i++) {
+                JsonNode *dn = json_array_get_element(docs, i);
+                if (!dn || !JSON_NODE_HOLDS_OBJECT(dn)) continue;
+                JsonObject *doc = json_node_get_object(dn);
+                if (!json_object_has_member(doc, "entries")) continue;
+                JsonNode *en = json_object_get_member(doc, "entries");
+                if (!en || !JSON_NODE_HOLDS_ARRAY(en)) continue;
+                JsonArray *entries = json_node_get_array(en);
+                if (json_array_get_length(entries) == 0) continue;
+                const char *ev = str_member_safe(doc, "evidence");
+                if (ev && g_ascii_strcasecmp(ev, "nav-doc") == 0) {
+                    preferred_entries = entries;
+                    break;
+                }
+                if (!preferred_entries) {
+                    preferred_entries = entries;
+                }
+            }
+            if (preferred_entries) {
+                guint elen = json_array_get_length(preferred_entries);
+                for (guint i = 0; i < elen; i++) {
+                    JsonNode *en = json_array_get_element(preferred_entries, i);
+                    if (!en || !JSON_NODE_HOLDS_OBJECT(en)) continue;
+                    JsonObject *e = json_node_get_object(en);
+                    const char *status = str_member_safe(e, "status");
+                    int target_unit = 0;
+                    if (!status || g_ascii_strcasecmp(status, "resolved") != 0 || !int_member_present(e, "unit", &target_unit)) {
+                        continue;
+                    }
+                    int target_offset = 0;
+                    if (!int_member_present(e, "offset", &target_offset) || target_offset < 0) {
+                        target_offset = 0;
+                    }
+                    int level = 1;
+                    int_member_present(e, "level", &level);
+                    int depth = CLAMP(level - 1, 0, 4);
+
+                    const char *raw_label = str_member_safe(e, "label");
+                    char *trimmed = raw_label ? g_strstrip(g_strdup(raw_label)) : NULL;
+                    char *base_label = NULL;
+                    if (trimmed && trimmed[0] != '\0') {
+                        base_label = trimmed;
+                    } else {
+                        g_free(trimmed);
+                        base_label = g_strdup_printf("Section %d", target_unit + 1);
+                    }
+
+                    GString *display = g_string_new("");
+                    for (int s = 0; s < depth * 2; s++) {
+                        g_string_append_c(display, ' ');
+                    }
+                    g_string_append(display, base_label);
+                    g_free(base_label);
+
+                    NemaloNavChoice *choice = g_new0(NemaloNavChoice, 1);
+                    choice->unit = target_unit;
+                    choice->offset = target_offset;
+                    choice->label = g_string_free(display, FALSE);
+                    g_ptr_array_add(out, choice);
+                }
+                if (out->len > 0) {
+                    return out;
+                }
+            }
+        }
+    }
+
+    if (chunk) {
+        for (size_t i = 0; i < chunk->unit_count; i++) {
+            const NemaloContentUnit *u = &chunk->units[i];
+            NemaloNavChoice *choice = g_new0(NemaloNavChoice, 1);
+            choice->unit = u->index;
+            choice->offset = 0;
+            choice->label = (u->page_label && u->page_label[0] != '\0')
+                ? g_strdup_printf("Page %s", u->page_label)
+                : (u->member && u->member[0] != '\0')
+                    ? g_strdup_printf("%d. %s", u->index + 1, u->member)
+                    : g_strdup_printf("Section %d", u->index + 1);
+            g_ptr_array_add(out, choice);
+        }
+    }
+    return out;
+}
+
+guint nemalo_nav_choices_find_active(GPtrArray *choices, int unit, int offset) {
+    if (!choices || choices->len == 0) {
+        return 0;
+    }
+    int best = -1;
+    int best_unit = INT_MIN;
+    int best_offset = INT_MIN;
+    for (guint i = 0; i < choices->len; i++) {
+        const NemaloNavChoice *c = (const NemaloNavChoice *)g_ptr_array_index(choices, i);
+        if (c->unit < unit || (c->unit == unit && c->offset <= offset)) {
+            if (best < 0 || c->unit > best_unit || (c->unit == best_unit && c->offset >= best_offset)) {
+                best = (int)i;
+                best_unit = c->unit;
+                best_offset = c->offset;
+            }
+        }
+    }
+    if (best >= 0) {
+        return (guint)best;
+    }
+    for (guint i = 0; i < choices->len; i++) {
+        const NemaloNavChoice *c = (const NemaloNavChoice *)g_ptr_array_index(choices, i);
+        if (c->unit == unit) {
+            return i;
+        }
+    }
+    return 0;
 }

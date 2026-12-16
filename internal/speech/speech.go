@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -124,24 +125,45 @@ func (d *Driver) Speak(ctx context.Context, req Request) error {
 	if d != nil && d.Run != nil {
 		runner = d.Run
 	}
-	return runner(ctx, st.Path, args, text)
+	if err := runner(ctx, st.Path, args, text); err != nil {
+		// spd-say -w delegates playback to the speech-dispatcher daemon; killing
+		// the client alone leaves the daemon speaking, so issue a bounded stop.
+		if st.Engine == "spd-say" && ctx.Err() != nil {
+			stopCtx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			defer cancel()
+			_ = runner(stopCtx, st.Path, []string{"-S"}, "")
+		}
+		return err
+	}
+	return nil
 }
 
-// SanitizeText strips control characters, collapses whitespace, and bounds
-// plain text to MaxUtteranceBytes on a valid UTF-8 rune boundary.
+// SanitizeText strips control and directional formatting characters, collapses
+// whitespace, neutralizes inline speech-engine command sequences ("[[" for
+// say/espeak-ng and leading "!-!" for spd-say -e), and bounds plain text to
+// MaxUtteranceBytes on a valid UTF-8 rune boundary.
 func SanitizeText(raw string) string {
 	var b strings.Builder
 	space := false
+	lastByte := byte(0)
 	for _, r := range raw {
 		if r == 0 || (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0x7f ||
-			(r >= 0x80 && r <= 0x9f) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
+			(r >= 0x80 && r <= 0x9f) ||
+			r == '\u200e' || r == '\u200f' || r == '\u061c' || r == '\ufeff' ||
+			(r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
 			continue
 		}
-		if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
+		if r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\u2028' || r == '\u2029' {
 			if b.Len() > 0 {
 				space = true
 			}
 			continue
+		}
+		if !space && r == '[' && lastByte == '[' {
+			space = true
+		}
+		if !space && r == '!' && b.Len() == 2 && b.String() == "!-" {
+			space = true
 		}
 		add := utf8.RuneLen(r)
 		if space {
@@ -155,6 +177,11 @@ func SanitizeText(raw string) string {
 			space = false
 		}
 		b.WriteRune(r)
+		if r < utf8.RuneSelf {
+			lastByte = byte(r)
+		} else {
+			lastByte = 0
+		}
 	}
 	return b.String()
 }
@@ -177,11 +204,12 @@ func commandArgs(engine string, rate int) ([]string, error) {
 		return []string{"-s", strconv.Itoa(clamp(rate, 80, 450)), "--stdin"}, nil
 	case "windows-sapi":
 		// System.Speech.Synthesis.SpeechSynthesizer.Speak treats its string
-		// strictly as literal text (never SSML). Text is read exclusively from
-		// UTF-8 stdin, never interpolated into the PowerShell script.
+		// strictly as literal text (never SSML). Text is read directly from the
+		// raw UTF-8 standard input stream so headless/no-console hosts do not
+		// fail on SetConsoleCP ([Console]::InputEncoding).
 		sapiRate := clamp((rate-180)/25, -10, 10)
 		script := fmt.Sprintf(
-			"[Console]::InputEncoding=[System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; try { $s.Rate=%d; $t=[Console]::In.ReadToEnd(); if ($t.Length -gt 0) { $s.Speak($t) } } finally { $s.Dispose() }",
+			"$sr=New-Object System.IO.StreamReader([Console]::OpenStandardInput(),[System.Text.Encoding]::UTF8); Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; try { $s.Rate=%d; $t=$sr.ReadToEnd(); if ($t.Length -gt 0) { $s.Speak($t) } } finally { $s.Dispose(); $sr.Dispose() }",
 			sapiRate,
 		)
 		return []string{"-NoProfile", "-NonInteractive", "-Command", script}, nil
@@ -192,6 +220,8 @@ func commandArgs(engine string, rate int) ([]string, error) {
 
 func runCommand(ctx context.Context, exe string, args []string, stdin string) error {
 	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.WaitDelay = 2 * time.Second
+	hideWindow(cmd)
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Stdout = io.Discard
 	var stderr strings.Builder

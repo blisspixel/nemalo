@@ -58,6 +58,7 @@ other entry in `.nemalo` is refused. Temporary names beginning `.nemalo-` or
 | Narration declaration input | `schema` `narration-declaration/1` | 1 | strict |
 | Job journals `<state>/jobs/<id>.jsonl` with `.lock`, `.cancel` | Durable MCP jobs | 1 | strict for writer and passive snapshot; a torn final line is tolerated ([0045](decisions/0045-durable-mcp-jobs.md), [0098](decisions/0098-settle-remaining-format-items.md)) |
 | Job library context | `nemalo-job-library/1` | 1 | jobs without it are omitted from snapshots ([0088](decisions/0088-non-mutating-library-job-snapshot.md)) |
+| Desktop UI preferences `<config>/desktop-prefs.json` | Explicit native desktop UI settings only (`schema_version`, `theme`, `font_size`, `measure`, `wpm`, `last_library`); stores zero reading history, positions, or bookmarks | 1 | written only on user UI changes in `apps/windows`, `apps/macos`, and `apps/linux`; malformed or invalid values fall back to safe defaults ([0125](decisions/0125-native-desktop-shells-over-stdio-rpc.md)) |
 
 Intake reads take only the fields they need, so the version, not unknown-field
 refusal, gates compatibility there.
@@ -93,6 +94,12 @@ refusal, gates compatibility there.
   executable version, which plugin manifests repeat, and `providers`
   (`schema_version` 1) names which provider operations this server will run
   ([0113](decisions/0113-mcp-oapen-file.md)).
+- Local desktop stdio JSON-RPC 2.0 (`nemalo-rpc/1`, `nemalo rpc --transport stdio`,
+  [0124](decisions/0124-local-stdio-rpc-bridge.md)): newline-delimited JSON-RPC
+  2.0 frames over private stdin/stdout pipes (2 MiB maximum request line, zero
+  TCP sockets). Standard error codes `-32700` (parse error), `-32600` (invalid
+  request), `-32601` (method not found), and `-32602` (invalid params), plus
+  Nemalo codes `-32001` (operation failed) and `-32003` (network disabled).
 - Result payloads inside `data` carry their own `schema_version` 1. Within a
   version their fields are only added; the field contract test in
   `internal/contract` fails on any removed, renamed or retyped field
@@ -103,14 +110,14 @@ refusal, gates compatibility there.
 | Kind | Identifiers |
 | --- | --- |
 | Representations and extractors | `epub-text/1` (`nemalo.epub.text/1`), `epub-text/2` default (`nemalo.epub.text/2`), `epub-structure/1` and `epub-source/1` (`nemalo.epub.structure/1`), `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1` (`nemalo.mpeg.frames/1`), `mp4-audio/1` (`nemalo.mp4.samples/2`), `mp4-audio/2` (`nemalo.mp4.packets/1`), `mp4-pcm/1` (`nemalo.ffmpeg.pcm/1`). See [content access](CONTENT-ACCESS.md). |
-| Continuations | Content cursor (base64url JSON, version 1; no `representation` means `epub-text/1`; optional `max_bytes`, `cross_units`, `end_at`), `mp4pcm1:` decoded-audio cursor, `nemaloevidence1:` evidence reference |
+| Continuations | Content cursor (base64url JSON, version 1; no `representation` means `epub-text/1`; optional `max_bytes`, `cross_units`, `end_at`), passage search cursor (base64url JSON, version 1, `content search`, [0114](decisions/0114-library-passage-search.md)), `mp4pcm1:` decoded-audio cursor, `nemaloevidence1:` evidence reference |
 | Result schemas | `nemalo-evidence/1`, `nemalo-citation/1`, `holding-metadata/1`, `recording-manifest/1`, `recording-bytes/1`, `nemalo-job-snapshot/1`, `user_declaration/1` |
 | Plan digests | `nemalo-import-plan/2`, `nemalo-purge-plan/1` and `/2`, `nemalo-archive-leaves/1`, `narration-plan/1`, `collection-acquire/1`; the cleanup plan digest has no tag and its construction is frozen, because manifests record it |
 | Cleanup proofs | `archive-tree/1`, `/2`, `/3`, `rar5-frames/1`, `rar4-frames/1`, `rar5-set/1`, `rar4-set/1`, `rar5-old-set/1`, `rar4-old-set/1`, `zip-stream/1`, `zip-segments/1`. Unknown proofs retain bytes. See [architecture](ARCHITECTURE.md). |
-| Acceptance reports | `nemalo-native-check/1`, `nemalo-terminal-check/1`, `nemalo-installed-tools-check/1` (tooling only) |
+| Acceptance reports | `nemalo-native-check/1`, `nemalo-terminal-check/1`, `nemalo-cross-edition-check/1`, `nemalo-rpc-check/1`, `nemalo-installed-tools-check/1` (tooling only) |
 | State IDs | `library:`, `operation:`, `cleanup:`, `bookmark:`, `job:` followed by 32 hex digits |
-| Selected PMC sources | `pmc:PMCnumber.N` binds the explicitly selected distributed version; the file is `PMCnumber.N.pdf`. Existing receipt and holding source fields carry these values. Version objects can change, so the source ID is not byte identity. No new record schema or collection selection is introduced ([0100](decisions/0100-pmc-selected-article-versions.md)). |
-| Selected OAPEN sources | `oapen:20.500.12657/N` binds one Library handle. The selected ORIGINAL file keeps its declared name. Existing receipt and holding source fields carry these values. No new record schema is introduced ([0109](decisions/0109-oapen-library-handle.md)). |
+| Selected PMC sources | `pmc:PMCnumber.N` binds the explicitly selected distributed version; the file is `PMCnumber.N.pdf`. Existing receipt and holding source fields carry these values, and declared DOI/PMID values normalize into managed holding `Source.Identities` so PMC papers participate in `library citation` and `library related` (including multi-version `pmc:PMCnumber` grouping). Version objects can change, so the source ID is not byte identity. No new record schema or collection selection is introduced ([0100](decisions/0100-pmc-selected-article-versions.md)). |
+| Selected OAPEN sources | `oapen:20.500.12657/N` binds one Library handle. The selected ORIGINAL file keeps its declared name. Existing receipt and holding source fields carry these values, and declared `oapen.identifier.doi`/`isbn` and `dc.identifier.doi`/`isbn` values normalize into managed holding `Source.Identities` for `library citation` and `library related`. No new record schema is introduced ([0109](decisions/0109-oapen-library-handle.md)). |
 
 ## Freeze status
 

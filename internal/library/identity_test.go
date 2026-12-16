@@ -61,3 +61,45 @@ func TestClassifyPackageIdentifierEvidence(t *testing.T) {
 		t.Fatal("recording role accepted")
 	}
 }
+
+func TestClassifyPMCOAPENSourceIdentifiers(t *testing.T) {
+	cases := []struct {
+		field, raw string
+		role, id   string
+	}{
+		{"doi", "10.123/example", "publication_version", "doi:10.123/example"},
+		{"doi", "https://doi.org/10.1000/182", "publication_version", "doi:10.1000/182"},
+		{"oapen.identifier.doi", "doi:10.1000/oapen", "publication_version", "doi:10.1000/oapen"},
+		{"dc.identifier.doi", "10.1000/dc", "publication_version", "doi:10.1000/dc"},
+		{"pmid", "123456", "publication_version", "pmid:123456"},
+		{"pmid", "PMID:98765", "publication_version", "pmid:98765"},
+		{"oapen.identifier.isbn", "978-0-306-40615-7", "edition", "isbn:9780306406157"},
+		{"dc.identifier.isbn", "0-306-40615-2", "edition", "isbn:0306406152"},
+	}
+	for _, tc := range cases {
+		got, ok := classifySourceIdentifier(tc.field, tc.raw)
+		if !ok || got.Role != tc.role || got.ID != tc.id || !validSourceIdentities([]Identity{got}) {
+			t.Fatalf("classifySourceIdentifier(%q, %q) = %+v, %t; want %s / %s", tc.field, tc.raw, got, ok, tc.role, tc.id)
+		}
+	}
+	for _, bad := range [][2]string{
+		{"pmid", "0"},
+		{"pmid", "0123"},
+		{"pmid", "123abc"},
+		{"pmid", "1234567890123"},
+		{"doi", "not-a-doi"},
+		{"oapen.identifier.isbn", "9780306406158"},
+	} {
+		if got, ok := classifySourceIdentifier(bad[0], bad[1]); ok {
+			t.Fatalf("invalid source identifier accepted: %v -> %+v", bad, got)
+		}
+	}
+	list := sourceIdentities([]declaredIdentifier{
+		{Field: "doi", Value: "10.123/example"},
+		{Field: "pmid", Value: "123456"},
+		{Field: "doi", Value: "https://doi.org/10.123/example"}, // duplicate canonical DOI
+	})
+	if len(list) != 2 || list[0].ID != "doi:10.123/example" || list[1].ID != "pmid:123456" || !validSourceIdentities(list) {
+		t.Fatalf("sourceIdentities = %+v", list)
+	}
+}

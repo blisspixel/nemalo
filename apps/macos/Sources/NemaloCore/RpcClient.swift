@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct RpcError: Error, Equatable, LocalizedError, Sendable {
@@ -56,10 +57,10 @@ public final class RpcClient: @unchecked Sendable {
         self.stdinHandle = stdinHandle
         self.stdoutHandle = stdoutHandle
         self.stderrHandle = stderrHandle
-        // Drain stderr asynchronously so diagnostics never block the child pipe.
-        stderrHandle.readabilityHandler = { handle in
-            _ = handle.availableData
-        }
+        // Discard stderr on its own thread. A FileHandle readabilityHandler
+        // that calls read(upToCount:) deadlocks the handle thread, and an
+        // undrained stderr pipe fills and stalls the core.
+        drainDiscarding(stderrHandle)
     }
 
     public static func start(
@@ -101,15 +102,51 @@ public final class RpcClient: @unchecked Sendable {
         )
     }
 
+    private struct RpcErrorPayload: Decodable {
+        let code: Int?
+        let message: String?
+    }
+
+    private struct RpcEnvelope<T: Decodable>: Decodable {
+        let id: Int?
+        let result: T?
+        let error: RpcErrorPayload?
+    }
+
     public func call<T: Decodable>(_ method: String, params: [String: Any]? = nil, as type: T.Type = T.self) throws -> T {
         let paramsData: Data? = try params.map { try JSONSerialization.data(withJSONObject: $0, options: []) }
         return try call(method, paramsJSON: paramsData, as: type)
     }
 
     public func call<T: Decodable>(_ method: String, paramsJSON: Data?, as type: T.Type = T.self) throws -> T {
-        let resultData = try callRaw(method, paramsJSON: paramsJSON)
-        return try JSONDecoder().decode(T.self, from: resultData)
+        let (expectedID, responseLine) = try sendAndReadLine(method, paramsJSON: paramsJSON)
+        let env: RpcEnvelope<T>
+        do {
+            env = try JSONDecoder().decode(RpcEnvelope<T>.self, from: responseLine)
+        } catch {
+            // If error payload is present, surface RpcError rather than a decode mismatch.
+            if let errEnv = try? JSONDecoder().decode(RpcEnvelope<EmptyResult>.self, from: responseLine),
+               let errObj = errEnv.error {
+                if errEnv.id != expectedID {
+                    throw RpcClientError.malformedResponse("response id mismatch for '\(method)': expected \(expectedID)")
+                }
+                throw RpcError(code: errObj.code ?? -32001, message: errObj.message ?? "RPC error")
+            }
+            throw error
+        }
+        guard env.id == expectedID else {
+            throw RpcClientError.malformedResponse("response id mismatch for '\(method)': expected \(expectedID)")
+        }
+        if let errObj = env.error {
+            throw RpcError(code: errObj.code ?? -32001, message: errObj.message ?? "RPC error")
+        }
+        guard let result = env.result else {
+            throw RpcClientError.malformedResponse("missing result and error fields")
+        }
+        return result
     }
+
+    private struct EmptyResult: Decodable {}
 
     public func callRaw(_ method: String, params: [String: Any]? = nil) throws -> Data {
         let paramsData: Data? = try params.map { try JSONSerialization.data(withJSONObject: $0, options: []) }
@@ -117,33 +154,14 @@ public final class RpcClient: @unchecked Sendable {
     }
 
     public func callRaw(_ method: String, paramsJSON: Data?) throws -> Data {
-        lock.lock()
-        defer { lock.unlock() }
-
-        if closed {
-            throw RpcClientError.closed
-        }
-
-        nextID += 1
-        var req: [String: Any] = [
-            "jsonrpc": "2.0",
-            "id": nextID,
-            "method": method,
-        ]
-        if let paramsJSON = paramsJSON {
-            req["params"] = try JSONSerialization.jsonObject(with: paramsJSON, options: [])
-        }
-
-        var lineData = try JSONSerialization.data(withJSONObject: req, options: [])
-        lineData.append(0x0A)
-        try stdinHandle.write(contentsOf: lineData)
-
-        guard let responseLine = try readLineLocked() else {
-            throw RpcClientError.closed
-        }
+        let (expectedID, responseLine) = try sendAndReadLine(method, paramsJSON: paramsJSON)
 
         guard let obj = try JSONSerialization.jsonObject(with: responseLine, options: []) as? [String: Any] else {
             throw RpcClientError.malformedResponse("response was not a JSON object")
+        }
+
+        guard let respID = obj["id"] as? Int, respID == expectedID else {
+            throw RpcClientError.malformedResponse("response id mismatch for '\(method)': expected \(expectedID)")
         }
 
         if let errObj = obj["error"] as? [String: Any] {
@@ -159,6 +177,35 @@ public final class RpcClient: @unchecked Sendable {
         return try JSONSerialization.data(withJSONObject: resultVal, options: [])
     }
 
+    private func sendAndReadLine(_ method: String, paramsJSON: Data?) throws -> (Int, Data) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if closed {
+            throw RpcClientError.closed
+        }
+
+        nextID += 1
+        let reqID = nextID
+        var req: [String: Any] = [
+            "jsonrpc": "2.0",
+            "id": reqID,
+            "method": method,
+        ]
+        if let paramsJSON = paramsJSON {
+            req["params"] = try JSONSerialization.jsonObject(with: paramsJSON, options: [])
+        }
+
+        var lineData = try JSONSerialization.data(withJSONObject: req, options: [])
+        lineData.append(0x0A)
+        try stdinHandle.write(contentsOf: lineData)
+
+        guard let responseLine = try readLineLocked() else {
+            throw RpcClientError.closed
+        }
+        return (reqID, responseLine)
+    }
+
     public func close() {
         lock.lock()
         if closed {
@@ -168,10 +215,9 @@ public final class RpcClient: @unchecked Sendable {
         closed = true
         lock.unlock()
 
-        stderrHandle?.readabilityHandler = nil
         try? stdinHandle.close()
         if let proc = process {
-            let deadline = Date().addingTimeInterval(3.0)
+            let deadline = Date().addingTimeInterval(1.5)
             while proc.isRunning && Date() < deadline {
                 Thread.sleep(forTimeInterval: 0.02)
             }
@@ -197,8 +243,11 @@ public final class RpcClient: @unchecked Sendable {
                 }
                 return line
             }
-            let chunk = stdoutHandle.availableData
-            if chunk.isEmpty {
+            // POSIX read returns as soon as the pipe has any bytes, up to the
+            // buffer size. FileHandle.read(upToCount:) on a live child can wait
+            // until that many bytes arrive, and the core keeps stdout open
+            // after each short JSON line.
+            guard let chunk = try readPipe(stdoutHandle, max: 4096), !chunk.isEmpty else {
                 if !readBuffer.isEmpty {
                     let rem = readBuffer
                     readBuffer.removeAll()
@@ -207,6 +256,39 @@ public final class RpcClient: @unchecked Sendable {
                 return nil
             }
             readBuffer.append(chunk)
+        }
+    }
+
+    private func readPipe(_ handle: FileHandle, max: Int) throws -> Data? {
+        var buffer = [UInt8](repeating: 0, count: max)
+        while true {
+            let n = Darwin.read(handle.fileDescriptor, &buffer, max)
+            if n > 0 {
+                return Data(buffer.prefix(n))
+            }
+            if n == 0 {
+                return nil
+            }
+            if errno == EINTR {
+                continue
+            }
+            throw RpcClientError.closed
+        }
+    }
+
+    private func drainDiscarding(_ handle: FileHandle) {
+        let fd = handle.fileDescriptor
+        Thread.detachNewThread {
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true {
+                let n = Darwin.read(fd, &buffer, buffer.count)
+                if n < 0 && errno == EINTR {
+                    continue
+                }
+                if n <= 0 {
+                    return
+                }
+            }
         }
     }
 }

@@ -29,7 +29,10 @@ type HelloResult struct {
 	Methods           []string           `json:"methods"`
 }
 
-func (s *Server) handleHello(_ context.Context, _ json.RawMessage) (any, *Error) {
+func (s *Server) handleHello(_ context.Context, raw json.RawMessage) (any, *Error) {
+	if err := decodeParams(raw, &struct{}{}); err != nil {
+		return nil, err
+	}
 	mode, err := theme.Normalize(s.opts.Config.Theme)
 	if err != nil {
 		mode = theme.ModeSystem
@@ -52,7 +55,10 @@ type ThemeResult struct {
 	Spec           theme.Spec `json:"spec"`
 }
 
-func (s *Server) handleThemeSpec(_ context.Context, _ json.RawMessage) (any, *Error) {
+func (s *Server) handleThemeSpec(_ context.Context, raw json.RawMessage) (any, *Error) {
+	if err := decodeParams(raw, &struct{}{}); err != nil {
+		return nil, err
+	}
 	mode, err := theme.Normalize(s.opts.Config.Theme)
 	if err != nil {
 		mode = theme.ModeSystem
@@ -63,7 +69,10 @@ func (s *Server) handleThemeSpec(_ context.Context, _ json.RawMessage) (any, *Er
 	}, nil
 }
 
-func (s *Server) handleDoctor(_ context.Context, _ json.RawMessage) (any, *Error) {
+func (s *Server) handleDoctor(_ context.Context, raw json.RawMessage) (any, *Error) {
+	if err := decodeParams(raw, &struct{}{}); err != nil {
+		return nil, err
+	}
 	d := s.opts.Service.Doctor(s.opts.Paths, s.opts.Config, s.opts.Lookup)
 	id := s.releaseIdentity()
 	d.Release = &id
@@ -261,6 +270,54 @@ func (s *Server) handleLibraryImport(ctx context.Context, raw json.RawMessage) (
 	return res, nil
 }
 
+func (s *Server) handleLibraryIngest(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Library string `json:"library"`
+		Folder  string `json:"folder"`
+		Apply   bool   `json:"apply"`
+		Scan    bool   `json:"scan"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	lib := s.defaultLibrary(p.Library)
+	if lib == "" || p.Folder == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "library and folder are required"}
+	}
+	res, err := s.opts.Service.Ingest(ctx, library.IngestRequest{
+		Library: lib,
+		Folder:  p.Folder,
+		Apply:   p.Apply,
+		Scan:    p.Scan,
+	})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleLibraryRescan(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Library string `json:"library"`
+		Apply   bool   `json:"apply"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	lib := s.defaultLibrary(p.Library)
+	if lib == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "library path is required"}
+	}
+	res, err := s.opts.Service.Rescan(ctx, library.RescanRequest{
+		Library: lib,
+		Apply:   p.Apply,
+	})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
 func (s *Server) handleLibraryOpen(ctx context.Context, raw json.RawMessage) (any, *Error) {
 	var p struct {
 		Library string `json:"library"`
@@ -442,7 +499,7 @@ func (s *Server) handleDiscoveryEvaluate(ctx context.Context, raw json.RawMessag
 	if strings.TrimSpace(p.ID) == "" {
 		return nil, &Error{Code: CodeInvalidParams, Message: "id is required"}
 	}
-	isLocalGutenberg := strings.HasPrefix(p.ID, "gutenberg:") && !p.Files
+	isLocalGutenberg := strings.HasPrefix(p.ID, "gutenberg:") && !p.Files && !p.Editions
 	if !isLocalGutenberg && !s.opts.NetworkEnabled {
 		return nil, &Error{Code: CodeNetworkDisabled, Message: "network requests are disabled for this RPC session"}
 	}
@@ -604,6 +661,70 @@ func (s *Server) handleContentUnits(ctx context.Context, raw json.RawMessage) (a
 	return res, nil
 }
 
+func (s *Server) handleContentNavigation(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Catalog string `json:"catalog"`
+		Root    string `json:"root"`
+		AssetID string `json:"asset_id"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	cat := s.defaultLibrary(p.Catalog)
+	root := p.Root
+	if root == "" {
+		root = cat
+	}
+	if cat == "" || p.AssetID == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "catalog/library and asset_id are required"}
+	}
+	res, err := s.opts.Service.Content(ctx, content.Request{
+		SchemaVersion:  1,
+		Catalog:        cat,
+		Root:           root,
+		AssetID:        p.AssetID,
+		Representation: "epub-nav/1",
+		UnitsOnly:      true,
+		MaxBytes:       4096,
+	})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleContentPages(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Catalog string `json:"catalog"`
+		Root    string `json:"root"`
+		AssetID string `json:"asset_id"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	cat := s.defaultLibrary(p.Catalog)
+	root := p.Root
+	if root == "" {
+		root = cat
+	}
+	if cat == "" || p.AssetID == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "catalog/library and asset_id are required"}
+	}
+	res, err := s.opts.Service.Content(ctx, content.Request{
+		SchemaVersion:  1,
+		Catalog:        cat,
+		Root:           root,
+		AssetID:        p.AssetID,
+		Representation: "epub-page-list/1",
+		UnitsOnly:      true,
+		MaxBytes:       4096,
+	})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
 func (s *Server) handleContentRead(ctx context.Context, raw json.RawMessage) (any, *Error) {
 	var p struct {
 		Catalog           string `json:"catalog"`
@@ -630,6 +751,12 @@ func (s *Server) handleContentRead(ctx context.Context, raw json.RawMessage) (an
 	root := p.Root
 	if root == "" {
 		root = cat
+	}
+	if cat == "" || p.AssetID == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "catalog/library and asset_id are required"}
+	}
+	if p.MaxBytes < 0 {
+		return nil, &Error{Code: CodeInvalidParams, Message: "max_bytes must be non-negative"}
 	}
 	maxBytes := p.MaxBytes
 	if maxBytes == 0 {
@@ -683,7 +810,11 @@ func (s *Server) handleContentLocate(ctx context.Context, raw json.RawMessage) (
 	}
 	rep := p.Representation
 	if rep == "" {
-		rep = "epub-text/2"
+		unitsRes, uerr := s.opts.Service.TextUnits(ctx, cat, root, p.AssetID)
+		if uerr != nil {
+			return nil, opErr(uerr)
+		}
+		rep = unitsRes.Representation
 	}
 	res, err := s.opts.Service.Content(ctx, content.Request{
 		SchemaVersion:  1,
@@ -918,7 +1049,10 @@ func (s *Server) handleBookmarksResume(ctx context.Context, raw json.RawMessage)
 	return res, nil
 }
 
-func (s *Server) handleSpeechStatus(_ context.Context, _ json.RawMessage) (any, *Error) {
+func (s *Server) handleSpeechStatus(_ context.Context, raw json.RawMessage) (any, *Error) {
+	if err := decodeParams(raw, &struct{}{}); err != nil {
+		return nil, err
+	}
 	return s.opts.Service.SpeechStatus(), nil
 }
 

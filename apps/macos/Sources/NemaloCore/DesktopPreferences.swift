@@ -46,17 +46,26 @@ public struct DesktopPreferences: Codable, Equatable, Sendable {
     public static func defaultURL() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("nemalo", isDirectory: true)
+            .appendingPathComponent("desktop-prefs.json")
+    }
+
+    private static func legacyURL() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
         return base.appendingPathComponent("Nemalo", isDirectory: true)
             .appendingPathComponent("desktop-prefs.json")
     }
 
     public static func load(from url: URL? = nil) -> DesktopPreferences {
-        let target = url ?? defaultURL()
-        guard let data = try? Data(contentsOf: target),
-              let decoded = try? JSONDecoder().decode(DesktopPreferences.self, from: data) else {
-            return DesktopPreferences()
+        let candidates: [URL] = url.map { [$0] } ?? [defaultURL(), legacyURL()]
+        for target in candidates {
+            if let data = try? Data(contentsOf: target),
+               let decoded = try? JSONDecoder().decode(DesktopPreferences.self, from: data) {
+                return decoded.sanitized()
+            }
         }
-        return decoded.sanitized()
+        return DesktopPreferences()
     }
 
     public func save(to url: URL? = nil) {

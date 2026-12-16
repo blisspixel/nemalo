@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
@@ -22,6 +23,100 @@ type LibriVox struct {
 
 func NewLibriVox() *LibriVox {
 	return &LibriVox{metadataClient: newMetadataClient("librivox.org"), endpoint: "https://librivox.org/api/feed/audiobooks"}
+}
+
+// SetHTTPClient installs a metadata client. Tests use it so a call does not dial.
+func (p *LibriVox) SetHTTPClient(client *http.Client) {
+	if client != nil {
+		p.client = client
+	}
+}
+
+// Search queries the public keyless LibriVox audiobook feed by title
+// (decision 0126). Projects naming a valid Archive item hand off as
+// archive:ITEM for existing evaluation and recording acquisition; others stay
+// discovery-only librivox:ID entries.
+func (p *LibriVox) Search(ctx context.Context, query string, limit, offset int) (Page, error) {
+	page := Page{Source: "librivox", Query: strings.TrimSpace(query), Order: OrderRelevance, Offset: offset, Results: []Result{}}
+	if page.Query == "" || len(page.Query) > 1000 || limit < 1 || limit > 50 || offset < 0 || offset > 10000 {
+		return page, errors.New("LibriVox search requires a query of 1-1000 bytes, limit 1-50, and offset 0-10000")
+	}
+	q := url.Values{
+		"format":   {"json"},
+		"extended": {"1"},
+		"title":    {page.Query},
+		"limit":    {strconv.Itoa(limit)},
+		"offset":   {strconv.Itoa(offset)},
+	}
+	var wire struct {
+		Books []struct {
+			ID            json.RawMessage `json:"id"`
+			Title         json.RawMessage `json:"title"`
+			Language      json.RawMessage `json:"language"`
+			CopyrightYear json.RawMessage `json:"copyright_year"`
+			Page          json.RawMessage `json:"url_librivox"`
+			Archive       json.RawMessage `json:"url_iarchive"`
+			Authors       []struct {
+				First json.RawMessage `json:"first_name"`
+				Last  json.RawMessage `json:"last_name"`
+			} `json:"authors"`
+		} `json:"books"`
+	}
+	if err := p.getJSON(ctx, p.endpoint+"?"+q.Encode(), &wire); err != nil {
+		var se statusCodeError
+		if errors.As(err, &se) && se.code == http.StatusNotFound {
+			return page, nil
+		}
+		return page, errors.New("decode LibriVox search: " + err.Error())
+	}
+	if len(wire.Books) > limit {
+		return page, errors.New("LibriVox returned more books than requested")
+	}
+	for _, b := range wire.Books {
+		id := stringField(b.ID)
+		title := textField(stringField(b.Title), 500)
+		if !ValidLibriVoxID(id) || title == "" {
+			return page, errors.New("LibriVox returned an invalid project identifier or title")
+		}
+		resultID := "librivox:" + id
+		if item := archiveDetailsItem(stringField(b.Archive)); item != "" {
+			resultID = "archive:" + item
+		}
+		authors := []string{}
+		for _, a := range b.Authors {
+			if len(authors) >= 50 {
+				break
+			}
+			full := textField(strings.TrimSpace(stringField(a.First)+" "+stringField(a.Last)), 200)
+			if full != "" {
+				authors = append(authors, full)
+			}
+		}
+		languages := []string{}
+		if lang := textField(stringField(b.Language), 100); lang != "" {
+			languages = append(languages, lang)
+		}
+		landing := ""
+		if u := stringField(b.Page); librivoxPage(u) {
+			landing = u
+		}
+		issued := textField(stringField(b.CopyrightYear), 32)
+		if issued == "0" {
+			issued = ""
+		}
+		page.Results = append(page.Results, Result{
+			ID:          resultID,
+			Title:       title,
+			Authors:     authors,
+			Languages:   languages,
+			LandingPage: landing,
+			Access:      "discovery_only",
+			MediaType:   "Audio",
+			Issued:      issued,
+		})
+	}
+	page.Total = offset + len(page.Results)
+	return page, nil
 }
 
 // LibriVoxLink is the LibriVox evidence for an Archive item. Status is

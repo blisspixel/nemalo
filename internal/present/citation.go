@@ -44,3 +44,123 @@ func Citation(r app.CitationResult) string {
 	}
 	return b.String()
 }
+
+// CitationBibTeX formats only unambiguous recorded declarations from r.CSLJSON
+// as a generic @misc BibTeX entry without inventing author, year, publisher,
+// or bibliographic type. Untrusted strings are single-lined and TeX-escaped.
+func CitationBibTeX(r app.CitationResult) string {
+	if len(r.CSLJSON) == 0 {
+		return Citation(r)
+	}
+	item := r.CSLJSON[0]
+	var b strings.Builder
+	b.WriteString("% Recorded Nemalo declarations only; unknown fields omitted.\n")
+	fmt.Fprintf(&b, "@misc{%s,\n", bibtexKey(item.ID))
+	if item.Title != "" {
+		fmt.Fprintf(&b, "  title = {%s},\n", bibtexEscape(item.Title))
+	}
+	if item.Language != "" {
+		fmt.Fprintf(&b, "  language = {%s},\n", bibtexEscape(item.Language))
+	}
+	if item.ISBN != "" {
+		fmt.Fprintf(&b, "  isbn = {%s},\n", bibtexEscape(item.ISBN))
+	}
+	if item.DOI != "" {
+		fmt.Fprintf(&b, "  doi = {%s},\n", bibtexEscape(item.DOI))
+	}
+	note := "Nemalo asset " + item.ID
+	if r.MetadataSHA256 != "" {
+		note += "; metadata sha256 " + r.MetadataSHA256
+	}
+	if len(r.UnknownFields) > 0 {
+		note += "; unknown fields: " + strings.Join(r.UnknownFields, ", ")
+	}
+	fmt.Fprintf(&b, "  note = {%s}\n", bibtexEscape(note))
+	b.WriteString("}\n")
+	return b.String()
+}
+
+// CitationRIS formats only unambiguous recorded declarations from r.CSLJSON as
+// a generic RIS record (TY - GEN) without inventing unknown fields. All values
+// are collapsed to single escaped lines so source text cannot inject RIS tags.
+func CitationRIS(r app.CitationResult) string {
+	if len(r.CSLJSON) == 0 {
+		return Citation(r)
+	}
+	item := r.CSLJSON[0]
+	var b strings.Builder
+	b.WriteString("TY  - GEN\n")
+	fmt.Fprintf(&b, "ID  - %s\n", Line(item.ID))
+	if item.Title != "" {
+		fmt.Fprintf(&b, "TI  - %s\n", Line(item.Title))
+	}
+	if item.Language != "" {
+		fmt.Fprintf(&b, "LA  - %s\n", Line(item.Language))
+	}
+	if item.ISBN != "" {
+		fmt.Fprintf(&b, "SN  - %s\n", Line(item.ISBN))
+	}
+	if item.DOI != "" {
+		fmt.Fprintf(&b, "DO  - %s\n", Line(item.DOI))
+	}
+	note := "Recorded Nemalo declarations only"
+	if r.MetadataSHA256 != "" {
+		note += "; metadata sha256 " + r.MetadataSHA256
+	}
+	if len(r.UnknownFields) > 0 {
+		note += "; unknown fields: " + strings.Join(r.UnknownFields, ", ")
+	}
+	fmt.Fprintf(&b, "N1  - %s\n", Line(note))
+	b.WriteString("ER  - \n")
+	return b.String()
+}
+
+func bibtexKey(assetID string) string {
+	raw := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(assetID)), "sha256:")
+	if raw == "" || len(raw) > 64 {
+		return "nemalo_unknown"
+	}
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return "nemalo_unknown"
+		}
+	}
+	if len(raw) > 12 {
+		raw = raw[:12]
+	}
+	return "nemalo_" + raw
+}
+
+func bibtexEscape(s string) string {
+	clean := Line(s)
+	var b strings.Builder
+	b.Grow(len(clean))
+	for _, r := range clean {
+		switch r {
+		case '\\':
+			b.WriteString(`\textbackslash{}`)
+		case '{':
+			b.WriteString(`\{`)
+		case '}':
+			b.WriteString(`\}`)
+		case '%':
+			b.WriteString(`\%`)
+		case '#':
+			b.WriteString(`\#`)
+		case '&':
+			b.WriteString(`\&`)
+		case '_':
+			b.WriteString(`\_`)
+		case '$':
+			b.WriteString(`\$`)
+		case '~':
+			b.WriteString(`\textasciitilde{}`)
+		case '^':
+			b.WriteString(`\textasciicircum{}`)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}

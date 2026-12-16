@@ -58,10 +58,12 @@ func TestNativecheckRPCBridgeSuite(t *testing.T) {
 	}
 	defer root.Close()
 
+	scans := 0
 	s := newSuite(context.Background(), root, dir, nil)
 	s.openRPC = func(_ context.Context, in invocation) (rpcConn, error) {
 		lib := filepath.Join(dir, "rpc-library")
 		svc := app.New()
+		svc.Scanner = missingScanner{&scans}
 		svc.Speaker = silentSpeaker{}
 		return &inProcessRPCConn{
 			srv: rpc.New(rpc.Options{
@@ -77,7 +79,7 @@ func TestNativecheckRPCBridgeSuite(t *testing.T) {
 	if s.err != nil {
 		t.Fatalf("rpcBridge failed: %v", s.err)
 	}
-	if s.result.RPC == nil || s.result.RPC.Status != "passed" || len(s.result.RPC.Calls) != 12 {
-		t.Fatalf("unexpected RPC report: %+v", s.result.RPC)
+	if s.result.RPC == nil || s.result.RPC.Status != "passed" || len(s.result.RPC.Calls) != 16 || scans != 0 {
+		t.Fatalf("unexpected RPC report (scans=%d): %+v", scans, s.result.RPC)
 	}
 }

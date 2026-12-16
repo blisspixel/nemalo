@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Nemalo">
 
-    <Grid x:Name="RootGrid">
+    <Grid x:Name="RootGrid" KeyDown="OnRootKeyDown">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="OnThemeShortcut" />
             <KeyboardAccelerator Key="B" Modifiers="Control" Invoked="OnBookmarkShortcut" />
@@ -103,6 +103,7 @@
                                     <TextBox
                                         x:Name="LibraryPathBox"
                                         Grid.Column="0"
+                                        KeyDown="OnLibraryPathKeyDown"
                                         PlaceholderText="Choose or enter a local library folder..."
                                         AutomationProperties.Name="Library directory path" />
                                     <Button
@@ -210,6 +211,7 @@
                             <TextBox
                                 x:Name="LibraryQueryBox"
                                 Grid.Column="0"
+                                KeyDown="OnLibraryQueryKeyDown"
                                 PlaceholderText="Filter holdings by title or search exact passages offline..."
                                 AutomationProperties.Name="Library filter and passage search" />
                             <ComboBox
@@ -220,9 +222,9 @@
                                 <ComboBoxItem Content="all" />
                                 <ComboBoxItem Content="epub" />
                                 <ComboBoxItem Content="pdf" />
-                                <ComboBoxItem Content="cbz" />
                                 <ComboBoxItem Content="mp3" />
                                 <ComboBoxItem Content="m4b" />
+                                <ComboBoxItem Content="m4a" />
                             </ComboBox>
                             <Button
                                 Grid.Column="2"
@@ -441,6 +443,7 @@
                             <TextBox
                                 x:Name="FindInBookBox"
                                 Grid.Column="0"
+                                KeyDown="OnFindInBookKeyDown"
                                 PlaceholderText="Find exact case-sensitive text in this book..."
                                 AutomationProperties.Name="Exact text to locate in open book" />
                             <Button Grid.Column="1" Content="Locate" Click="OnRunFindInBookClick" />
@@ -586,7 +589,7 @@
                                     <TextBox
                                         x:Name="ImportSourceBox"
                                         Grid.Column="0"
-                                        PlaceholderText="Select a local EPUB, PDF, CBZ, MP3, M4B file or intake packet directory..."
+                                        PlaceholderText="Select a local EPUB, PDF, MP3, M4B, M4A file or intake packet directory..."
                                         AutomationProperties.Name="Local file path to import" />
                                     <Button Grid.Column="1" Content="Pick File..." Click="OnPickImportFileClick" />
                                     <Button Grid.Column="2" Content="Preview Plan" Click="OnPreviewImportClick" />
@@ -631,11 +634,14 @@
                                         <ComboBoxItem Content="openlibrary" />
                                         <ComboBoxItem Content="archive" />
                                         <ComboBoxItem Content="openalex" />
+                                        <ComboBoxItem Content="librivox" />
+                                        <ComboBoxItem Content="europepmc" />
                                         <ComboBoxItem Content="gutenberg" />
                                     </ComboBox>
                                     <TextBox
                                         x:Name="DiscoverQueryBox"
                                         Grid.Column="1"
+                                        KeyDown="OnDiscoverQueryKeyDown"
                                         PlaceholderText="Search title, author, or topic..."
                                         AutomationProperties.Name="Discovery query" />
                                     <Button Grid.Column="2" Content="Search" Click="OnDiscoverSearchClick" />
@@ -667,11 +673,28 @@
                                     <TextBox
                                         x:Name="EvaluateIdBox"
                                         Grid.Column="0"
-                                        PlaceholderText="Source ID to evaluate (e.g. archive:..., gutenberg:1342, arxiv:..., oapen:...)"
+                                        KeyDown="OnEvaluateIdKeyDown"
+                                        PlaceholderText="Source ID to evaluate (e.g. archive:..., openlibrary:OL...W, gutenberg:1342, arxiv:..., oapen:...)"
                                         AutomationProperties.Name="Source identifier to evaluate" />
                                     <Button Grid.Column="1" Content="Evaluate Source" Click="OnEvaluateSourceClick" />
                                 </Grid>
                                 <TextBlock x:Name="EvaluationSummaryText" FontSize="13" TextWrapping="Wrap" />
+
+                                <ListView
+                                    x:Name="EditionsList"
+                                    MaxHeight="180"
+                                    IsItemClickEnabled="True"
+                                    ItemClick="OnEditionClicked"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.Name="Open Library editions">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Padding="4,6">
+                                                <TextBlock Text="{Binding DisplaySummary}" FontSize="13" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
 
                                 <ListView
                                     x:Name="OfferedFilesList"

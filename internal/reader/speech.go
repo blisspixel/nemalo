@@ -2,6 +2,11 @@ package reader
 
 import "strings"
 
+// MaxUtteranceBytes caps word accumulation inside one Utterance below the
+// speech driver's 4096-byte bound so long unpunctuated blocks split cleanly
+// across consecutive utterances instead of truncating and skipping text.
+const MaxUtteranceBytes = 3800
+
 // Utterance is one contiguous spoken unit bound to exact source coordinates.
 // Word utterances align to sentence/block boundaries; headings and extraction
 // gaps are emitted as distinct utterances so omitted material is announced
@@ -64,34 +69,55 @@ func (d *Doc) UtteranceAt(i int) (Utterance, bool) {
 		}, true
 	}
 
-	next := d.NextSentence(start)
-	var b strings.Builder
-	endPos := first.Pos
-	lastItem := start
-	for j := start; j < next && j < len(d.Items); j++ {
-		it := d.Items[j]
-		if it.Kind != Word {
-			continue
+	next := min(d.NextSentence(start), len(d.Items))
+	sliceStart := start
+	for sliceStart < next {
+		var b strings.Builder
+		startPos := d.Items[sliceStart].Pos
+		endPos := startPos
+		lastItem := sliceStart
+		brokeEarly := false
+		for j := sliceStart; j < next; j++ {
+			it := d.Items[j]
+			if it.Kind != Word {
+				continue
+			}
+			sep := 0
+			if b.Len() > 0 && !it.Join {
+				sep = 1
+			}
+			if b.Len() > 0 && b.Len()+sep+len(it.Text) > MaxUtteranceBytes {
+				brokeEarly = true
+				break
+			}
+			if sep > 0 {
+				b.WriteByte(' ')
+			}
+			b.WriteString(it.Text)
+			endPos = it.Pos
+			lastItem = j
 		}
-		if b.Len() > 0 && !it.Join {
-			b.WriteByte(' ')
+		sliceEnd := next
+		if brokeEarly {
+			sliceEnd = lastItem + 1
 		}
-		b.WriteString(it.Text)
-		endPos = it.Pos
-		lastItem = j
+		if cur < sliceEnd || !brokeEarly {
+			text := strings.TrimSpace(b.String())
+			if text == "" {
+				return Utterance{}, false
+			}
+			return Utterance{
+				StartItem: sliceStart,
+				EndItem:   max(sliceEnd, lastItem+1),
+				Start:     startPos,
+				End:       endPos,
+				Kind:      Word,
+				Text:      text,
+			}, true
+		}
+		sliceStart = d.NextWord(sliceEnd)
 	}
-	text := strings.TrimSpace(b.String())
-	if text == "" {
-		return Utterance{}, false
-	}
-	return Utterance{
-		StartItem: start,
-		EndItem:   max(next, lastItem+1),
-		Start:     first.Pos,
-		End:       endPos,
-		Kind:      Word,
-		Text:      text,
-	}, true
+	return Utterance{}, false
 }
 
 // Utterances returns up to limit consecutive spoken utterances starting from

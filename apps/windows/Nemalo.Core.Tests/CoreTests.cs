@@ -128,6 +128,26 @@ public sealed class ReaderSessionStateTests
         state.JumpToOffset(0, 26);
         Assert.Equal(4, state.TokenIndex);
         Assert.Equal("works.", state.CurrentToken?.Text);
+
+        // JumpToOffset prefers word tokens over headings when they share offset 0.
+        var sharedOffsetChunk = SampleChunk() with
+        {
+            Tokens =
+            [
+                new ReaderToken(0, "heading", "Chapter One", null, null, null, 0, 0, "paragraph", 1000, false, false),
+                new ReaderToken(1, "word", "Calm", "C", "a", "lm", 0, 0, null, 240, false, false),
+            ],
+            Utterances =
+            [
+                new ReaderUtterance(0, 1, 0, 0, 0, 11, "heading", "Chapter One"),
+            ],
+        };
+        state.Load(sharedOffsetChunk);
+        state.JumpToOffset(0, 0);
+        Assert.Equal(1, state.TokenIndex);
+        Assert.Equal("Calm", state.CurrentToken?.Text);
+        // Past the last utterance returns null rather than looping back to Utterances[0].
+        Assert.Null(state.CurrentUtterance);
     }
 }
 
@@ -150,6 +170,18 @@ public sealed class RpcClientTests
         var err = await Assert.ThrowsAsync<RpcException>(() => client.CallRawAsync("discovery.search", new { query = "test" }, ct));
         Assert.Equal(-32003, err.Code);
         Assert.Contains("network disabled", err.Message);
+    }
+
+    [Fact]
+    public async Task InMemoryPipeRejectsMismatchedResponseId()
+    {
+        var serverOutput = new StringReader("{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{\"available\":true,\"detail\":\"ok\"}}\n");
+        var clientRequests = new StringWriter();
+
+        var ct = TestContext.Current.CancellationToken;
+        await using var client = new RpcClient(serverOutput, clientRequests);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => client.CallRawAsync("speech.status", cancellationToken: ct));
+        Assert.Contains("id mismatch", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -424,5 +456,62 @@ public sealed class DesktopPreferencesTests
         {
             Directory.Delete(tempDir, recursive: true);
         }
+    }
+}
+
+public sealed class NavigationChoiceTests
+{
+    [Fact]
+    public void PrefersNavDocIndentsNestedEntriesSkipsUnresolvedAndFallsBackToUnits()
+    {
+        var units = new[]
+        {
+            new ContentUnit(0, "xhtml", "ch1.xhtml", 200, null),
+            new ContentUnit(1, "xhtml", "ch2.xhtml", 200, null),
+        };
+        var nav = new ContentNavigationResult(
+            Status: "extracted",
+            Navigation:
+            [
+                new NavDocument(
+                    Evidence: "ncx",
+                    Path: "OEBPS/toc.ncx",
+                    Problem: null,
+                    Entries:
+                    [
+                        new NavEntry("NCX Chapter", 0, 1, "ncx", "resolved", 0, 0),
+                    ]),
+                new NavDocument(
+                    Evidence: "nav-doc",
+                    Path: "OEBPS/nav.xhtml",
+                    Problem: null,
+                    Entries:
+                    [
+                        new NavEntry("Chapter One", 0, 1, "nav-doc", "resolved", 0, 0),
+                        new NavEntry("Section 1.2", 1, 2, "nav-doc", "resolved", 0, 120),
+                        new NavEntry("Broken Link", 2, 1, "nav-doc", "unresolved", null, null),
+                        new NavEntry("Chapter Two", 3, 1, "nav-doc", "resolved", 1, 0),
+                    ]),
+            ]);
+
+        var choices = NavigationChoice.BuildList(units, nav);
+        Assert.Equal(3, choices.Count);
+        Assert.Equal("Chapter One", choices[0].DisplayLabel);
+        Assert.Equal(0, choices[0].Unit);
+        Assert.Equal(0, choices[0].Offset);
+        Assert.Equal("  Section 1.2", choices[1].DisplayLabel);
+        Assert.Equal(0, choices[1].Unit);
+        Assert.Equal(120, choices[1].Offset);
+        Assert.Equal("Chapter Two", choices[2].DisplayLabel);
+        Assert.Equal(1, choices[2].Unit);
+
+        Assert.Equal(0, NavigationChoice.FindActiveIndex(choices, unit: 0, offset: 40));
+        Assert.Equal(1, NavigationChoice.FindActiveIndex(choices, unit: 0, offset: 120));
+        Assert.Equal(2, NavigationChoice.FindActiveIndex(choices, unit: 1, offset: 15));
+
+        var fallback = NavigationChoice.BuildList(units, navigation: null);
+        Assert.Equal(2, fallback.Count);
+        Assert.Equal("1. ch1.xhtml", fallback[0].DisplayLabel);
+        Assert.Equal("2. ch2.xhtml", fallback[1].DisplayLabel);
     }
 }

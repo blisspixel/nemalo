@@ -150,6 +150,8 @@ static void test_theme_wcag_and_cycling(void) {
     g_assert_cmpstr(nemalo_theme_normalize_mode(NULL), ==, "system");
     g_assert_cmpstr(nemalo_theme_normalize_mode(" LIGHT "), ==, "light");
     g_assert_cmpstr(nemalo_theme_normalize_mode("dark"), ==, "dark");
+    g_assert_cmpstr(nemalo_theme_normalize_mode("light evil"), ==, "system");
+    g_assert_cmpstr(nemalo_theme_normalize_mode("darkness"), ==, "system");
 
     g_assert_cmpstr(nemalo_theme_next_mode("system"), ==, "light");
     g_assert_cmpstr(nemalo_theme_next_mode("light"), ==, "dark");
@@ -232,6 +234,32 @@ static void test_reader_state_machine(void) {
     g_assert_cmpuint(st.token_index, ==, 4);
     g_assert_cmpstr(nemalo_reader_state_current_token(&st)->text, ==, "works.");
 
+    // JumpToOffset prefers word tokens over headings sharing offset 0, and
+    // current_utterance returns NULL when token_index is past all utterances.
+    const char *shared_json =
+        "{"
+        "\"asset_id\":\"sha256:test\",\"representation\":\"epub-text/2\",\"unit\":0,\"unit_label\":\"Section 1\","
+        "\"offset\":0,\"end_offset\":10,\"end_of_unit\":true,\"rate\":250,\"text\":\"Calm\","
+        "\"units\":[{\"index\":0,\"kind\":\"xhtml\",\"member\":\"ch1.xhtml\",\"text_bytes\":10}],"
+        "\"tokens\":["
+        "  {\"index\":0,\"kind\":\"heading\",\"text\":\"Chapter One\",\"unit\":0,\"offset\":0,\"dwell_ms\":1000},"
+        "  {\"index\":1,\"kind\":\"word\",\"text\":\"Calm\",\"before\":\"C\",\"focus\":\"a\",\"after\":\"lm\",\"unit\":0,\"offset\":0,\"dwell_ms\":240}"
+        "],"
+        "\"utterances\":["
+        "  {\"start_index\":0,\"end_index\":1,\"start_unit\":0,\"start_offset\":0,\"end_unit\":0,\"end_offset\":11,\"kind\":\"heading\",\"text\":\"Chapter One\"}"
+        "]"
+        "}";
+    JsonParser *p2 = json_parser_new();
+    g_assert_true(json_parser_load_from_data(p2, shared_json, -1, &err));
+    g_assert_no_error(err);
+    NemaloReaderChunk *c2 = nemalo_reader_chunk_from_json(json_node_get_object(json_parser_get_root(p2)));
+    g_object_unref(p2);
+    nemalo_reader_state_load(&st, c2);
+    nemalo_reader_state_jump_to_offset(&st, 0, 0);
+    g_assert_cmpuint(st.token_index, ==, 1);
+    g_assert_cmpstr(nemalo_reader_state_current_token(&st)->text, ==, "Calm");
+    g_assert_null(nemalo_reader_state_current_utterance(&st));
+
     nemalo_reader_state_clear(&st);
 }
 
@@ -270,6 +298,22 @@ static void test_desktop_prefs_round_trip(void) {
     g_assert_cmpint(p.rate_wpm, ==, NEMALO_DEFAULT_RATE);
     nemalo_prefs_clear(&p);
 
+    // Non-string/wrong-typed JSON values must never crash or corrupt defaults.
+    g_assert_true(g_file_set_contents(
+        path,
+        "{\"theme_mode\":123,\"font_size\":\"bad\",\"measure_index\":[],\"rate_wpm\":{},\"last_library_path\":true}",
+        -1,
+        &err
+    ));
+    g_assert_no_error(err);
+    nemalo_prefs_load(&p, path);
+    g_assert_cmpstr(p.theme_mode, ==, "system");
+    g_assert_cmpint(p.font_size_pt, ==, 16);
+    g_assert_cmpint(p.measure_index, ==, 1);
+    g_assert_cmpint(p.rate_wpm, ==, NEMALO_DEFAULT_RATE);
+    g_assert_null(p.last_library_path);
+    nemalo_prefs_clear(&p);
+
     g_unlink(path);
     g_rmdir(tmp);
     g_free(path);
@@ -305,6 +349,20 @@ static void test_in_memory_rpc_streams(void) {
     nemalo_rpc_client_free(client);
     g_object_unref(in);
     g_object_unref(out);
+
+    // Mismatched response id must fail closed.
+    const char *bad_id_reply = "{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{\"available\":true,\"detail\":\"ok\"}}\n";
+    GInputStream *in2 = g_memory_input_stream_new_from_data(bad_id_reply, (gssize)strlen(bad_id_reply), NULL);
+    GOutputStream *out2 = g_memory_output_stream_new_resizable();
+    NemaloRpcClient *client2 = nemalo_rpc_client_new_streams(in2, out2);
+    JsonNode *bad_res = nemalo_rpc_client_call(client2, "speech.status", NULL, &rpc_code, &err);
+    g_assert_null(bad_res);
+    g_assert_nonnull(err);
+    g_assert_nonnull(strstr(err->message, "id mismatch"));
+    g_clear_error(&err);
+    nemalo_rpc_client_free(client2);
+    g_object_unref(in2);
+    g_object_unref(out2);
 }
 
 static void test_core_locator(void) {
@@ -536,10 +594,75 @@ static void test_live_go_core_round_trip(void) {
     g_free(tmp);
 }
 
+static void test_nav_choices_build_and_active_index(void) {
+    const char *chunk_json =
+        "{"
+        "\"asset_id\":\"sha256:test\",\"representation\":\"epub-text/2\",\"unit\":0,\"unit_label\":\"Section 1\","
+        "\"offset\":0,\"end_offset\":200,\"end_of_unit\":true,\"rate\":250,\"text\":\"Body\","
+        "\"units\":["
+        "  {\"index\":0,\"kind\":\"xhtml\",\"member\":\"ch1.xhtml\",\"text_bytes\":200},"
+        "  {\"index\":1,\"kind\":\"xhtml\",\"member\":\"ch2.xhtml\",\"text_bytes\":200}"
+        "],"
+        "\"tokens\":[],\"utterances\":[]"
+        "}";
+    const char *nav_json =
+        "{"
+        "\"status\":\"extracted\","
+        "\"navigation\":["
+        "  {\"evidence\":\"ncx\",\"entries\":[{\"label\":\"NCX Ch\",\"order\":0,\"level\":1,\"evidence\":\"ncx\",\"status\":\"resolved\",\"unit\":0,\"offset\":0}]},"
+        "  {\"evidence\":\"nav-doc\",\"entries\":["
+        "    {\"label\":\"Chapter One\",\"order\":0,\"level\":1,\"evidence\":\"nav-doc\",\"status\":\"resolved\",\"unit\":0,\"offset\":0},"
+        "    {\"label\":\"Section 1.2\",\"order\":1,\"level\":2,\"evidence\":\"nav-doc\",\"status\":\"resolved\",\"unit\":0,\"offset\":120},"
+        "    {\"label\":\"Broken Link\",\"order\":2,\"level\":1,\"evidence\":\"nav-doc\",\"status\":\"unresolved\"},"
+        "    {\"label\":\"Chapter Two\",\"order\":3,\"level\":1,\"evidence\":\"nav-doc\",\"status\":\"resolved\",\"unit\":1,\"offset\":0}"
+        "  ]}"
+        "]"
+        "}";
+
+    JsonParser *cp = json_parser_new();
+    GError *err = NULL;
+    g_assert_true(json_parser_load_from_data(cp, chunk_json, -1, &err));
+    g_assert_no_error(err);
+    NemaloReaderChunk *chunk = nemalo_reader_chunk_from_json(json_node_get_object(json_parser_get_root(cp)));
+    g_object_unref(cp);
+
+    JsonParser *np = json_parser_new();
+    g_assert_true(json_parser_load_from_data(np, nav_json, -1, &err));
+    g_assert_no_error(err);
+    GPtrArray *choices = nemalo_nav_choices_build(chunk, json_node_get_object(json_parser_get_root(np)));
+    g_object_unref(np);
+
+    g_assert_cmpuint(choices->len, ==, 3);
+    const NemaloNavChoice *c0 = (const NemaloNavChoice *)g_ptr_array_index(choices, 0);
+    const NemaloNavChoice *c1 = (const NemaloNavChoice *)g_ptr_array_index(choices, 1);
+    const NemaloNavChoice *c2 = (const NemaloNavChoice *)g_ptr_array_index(choices, 2);
+    g_assert_cmpstr(c0->label, ==, "Chapter One");
+    g_assert_cmpint(c0->unit, ==, 0);
+    g_assert_cmpint(c0->offset, ==, 0);
+    g_assert_cmpstr(c1->label, ==, "  Section 1.2");
+    g_assert_cmpint(c1->unit, ==, 0);
+    g_assert_cmpint(c1->offset, ==, 120);
+    g_assert_cmpstr(c2->label, ==, "Chapter Two");
+    g_assert_cmpint(c2->unit, ==, 1);
+
+    g_assert_cmpuint(nemalo_nav_choices_find_active(choices, 0, 40), ==, 0);
+    g_assert_cmpuint(nemalo_nav_choices_find_active(choices, 0, 120), ==, 1);
+    g_assert_cmpuint(nemalo_nav_choices_find_active(choices, 1, 15), ==, 2);
+    g_ptr_array_unref(choices);
+
+    GPtrArray *fallback = nemalo_nav_choices_build(chunk, NULL);
+    g_assert_cmpuint(fallback->len, ==, 2);
+    g_assert_cmpstr(((const NemaloNavChoice *)g_ptr_array_index(fallback, 0))->label, ==, "1. ch1.xhtml");
+    g_assert_cmpstr(((const NemaloNavChoice *)g_ptr_array_index(fallback, 1))->label, ==, "2. ch2.xhtml");
+    g_ptr_array_unref(fallback);
+    nemalo_reader_chunk_free(chunk);
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/nemalo/theme/wcag_and_cycling", test_theme_wcag_and_cycling);
     g_test_add_func("/nemalo/reader/state_machine", test_reader_state_machine);
+    g_test_add_func("/nemalo/reader/nav_choices", test_nav_choices_build_and_active_index);
     g_test_add_func("/nemalo/prefs/round_trip", test_desktop_prefs_round_trip);
     g_test_add_func("/nemalo/rpc/in_memory_streams", test_in_memory_rpc_streams);
     g_test_add_func("/nemalo/core/locator", test_core_locator);

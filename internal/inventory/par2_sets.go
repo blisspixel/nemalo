@@ -96,6 +96,16 @@ func (r *par2Run) add(file string, metadata *PAR2File, observations []par2Observ
 				creator := creatorDeclaration(o.body)
 				creator.Locations = []PAR2Location{location}
 				set.Creators = append(set.Creators, creator)
+			case par2InputType:
+				if !r.verify {
+					continue
+				}
+				fileID, slicesList, err := parseIFSC(o.body)
+				if err != nil {
+					par2Problem(metadata, o.offset, err)
+					continue
+				}
+				r.recordIFSC(set, fileID, slicesList)
 			}
 		}
 	}

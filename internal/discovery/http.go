@@ -214,6 +214,13 @@ func (p *metadataClient) deferRetry(raw string, now time.Time) {
 // phrase. The bytes themselves are never copied into the error.
 const statusBodyLimit = 4096
 
+type statusCodeError struct {
+	code int
+	msg  string
+}
+
+func (e statusCodeError) Error() string { return e.msg }
+
 // providerStatus names the host Nemalo requested, the HTTP status, and, only
 // when the bounded body supports it, maintenance or an address refusal.
 // Retry-After is reported and is not waited for here.
@@ -249,7 +256,7 @@ func providerStatus(host string, status int, retryAfter string, body io.Reader) 
 	} else if !strings.HasSuffix(msg, ".") {
 		msg += "."
 	}
-	return errors.New(msg)
+	return statusCodeError{code: status, msg: msg}
 }
 
 func readBounded(r io.Reader, n int64) string {

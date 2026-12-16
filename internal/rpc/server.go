@@ -109,6 +109,8 @@ func New(opts Options) *Server {
 		"library.citation":   s.handleLibraryCitation,
 		"library.check":      s.handleLibraryCheck,
 		"library.import":     s.handleLibraryImport,
+		"library.ingest":     s.handleLibraryIngest,
+		"library.rescan":     s.handleLibraryRescan,
 		"library.open":       s.handleLibraryOpen,
 		"library.export":     s.handleLibraryExport,
 		"library.cleanup":    s.handleLibraryCleanup,
@@ -121,6 +123,8 @@ func New(opts Options) *Server {
 		"collections.status": s.handleCollectionsStatus,
 		"collections.diff":   s.handleCollectionsDiff,
 		"content.units":      s.handleContentUnits,
+		"content.navigation": s.handleContentNavigation,
+		"content.pages":      s.handleContentPages,
 		"content.read":       s.handleContentRead,
 		"content.locate":     s.handleContentLocate,
 		"content.search":     s.handleContentSearch,
@@ -158,7 +162,7 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 			return nil
 		}
 		line, tooLarge, err := readLineLimited(reader, MaxRequestBytes)
-		if errors.Is(err, io.EOF) && len(line) == 0 {
+		if errors.Is(err, io.EOF) && len(line) == 0 && !tooLarge {
 			return nil
 		}
 		if err != nil && !errors.Is(err, io.EOF) {
@@ -197,12 +201,26 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 }
 
 func (s *Server) dispatch(ctx context.Context, raw []byte) (response, bool) {
+	if !json.Valid(raw) {
+		return response{
+			JSONRPC: "2.0",
+			ID:      json.RawMessage("null"),
+			Error:   &Error{Code: CodeParseError, Message: "invalid JSON request"},
+		}, false
+	}
+	if len(raw) == 0 || raw[0] != '{' {
+		return response{
+			JSONRPC: "2.0",
+			ID:      json.RawMessage("null"),
+			Error:   &Error{Code: CodeInvalidRequest, Message: "request must be a JSON object"},
+		}, false
+	}
 	var req request
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return response{
 			JSONRPC: "2.0",
 			ID:      json.RawMessage("null"),
-			Error:   &Error{Code: CodeParseError, Message: "invalid JSON request"},
+			Error:   &Error{Code: CodeInvalidRequest, Message: "invalid JSON-RPC request object"},
 		}, false
 	}
 	notify := len(bytes.TrimSpace(req.ID)) == 0
@@ -215,7 +233,7 @@ func (s *Server) dispatch(ctx context.Context, raw []byte) (response, bool) {
 			JSONRPC: "2.0",
 			ID:      id,
 			Error:   &Error{Code: CodeInvalidRequest, Message: "request must specify jsonrpc 2.0 and a method"},
-		}, notify
+		}, false
 	}
 	fn, ok := s.handlers[req.Method]
 	if !ok {

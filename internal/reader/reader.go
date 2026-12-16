@@ -155,7 +155,7 @@ func (d *Doc) Label(unit int) string {
 	}
 	if d.pdf {
 		label := "Page " + strconv.Itoa(unit+1) + total
-		if unit < len(d.units) && d.units[unit].PageLabel != "" && d.units[unit].PageLabel != strconv.Itoa(unit+1) {
+		if unit >= 0 && unit < len(d.units) && d.units[unit].PageLabel != "" && d.units[unit].PageLabel != strconv.Itoa(unit+1) {
 			label += " (printed " + oneLine(d.units[unit].PageLabel) + ")"
 		}
 		return label
@@ -281,18 +281,65 @@ func (d *Doc) word(unit int, raw string, offset int) {
 	d.unitHas = true
 	pause := classify(raw)
 	display := textsafe.Visible(raw)
-	if uniseg.StringWidth(display) <= maxWord {
+	segments := splitCJKClauses(display)
+	if len(segments) == 1 && uniseg.StringWidth(display) <= maxWord {
 		d.add(Item{Kind: Word, Text: display, Pos: Position{unit, offset}, Pause: pause})
 		return
 	}
-	chunks := split(display, chunkWidth)
-	for i, c := range chunks {
-		it := Item{Kind: Word, Text: c, Pos: Position{unit, offset}, Join: i > 0}
-		if i == len(chunks)-1 {
-			it.Pause = pause
+	emitted := 0
+	for si, seg := range segments {
+		segPause := classify(seg)
+		if si == len(segments)-1 {
+			segPause = pause
 		}
-		d.add(it)
+		var chunks []string
+		if uniseg.StringWidth(seg) <= maxWord {
+			chunks = []string{seg}
+		} else {
+			chunks = split(seg, chunkWidth)
+		}
+		for ci, c := range chunks {
+			it := Item{Kind: Word, Text: c, Pos: Position{unit, offset}, Join: emitted > 0}
+			if ci == len(chunks)-1 {
+				it.Pause = segPause
+			}
+			d.add(it)
+			emitted++
+		}
 	}
+}
+
+// splitCJKClauses breaks an unspaced token at internal CJK sentence and clause
+// punctuation (keeping trailing closing quotes/brackets attached) so CJK
+// paragraphs retain sentence pauses, navigation, and bounded utterances.
+func splitCJKClauses(s string) []string {
+	var out []string
+	start := 0
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		if !strings.ContainsRune("。！？，、；：", r) {
+			continue
+		}
+		for i < len(s) {
+			nextR, nextSize := utf8.DecodeRuneInString(s[i:])
+			if !strings.ContainsRune("\"')]}’”»」』）】》］", nextR) {
+				break
+			}
+			i += nextSize
+		}
+		if i < len(s) {
+			out = append(out, s[start:i])
+			start = i
+		}
+	}
+	if start == 0 {
+		return []string{s}
+	}
+	if start < len(s) {
+		out = append(out, s[start:])
+	}
+	return out
 }
 
 // flushGaps places every pending gap located before offset.
@@ -314,14 +361,16 @@ func describe(g content.Gap) string {
 	switch {
 	case g.Image != nil && g.Image.Alt == nil:
 		s = "[image without a text alternative]"
-	case g.Image != nil && *g.Image.Alt == "":
-		s = "[image marked decorative]"
 	case g.Image != nil:
-		alt := *g.Image.Alt
-		if utf8.RuneCountInString(alt) > maxGapText {
-			alt = string([]rune(alt)[:maxGapText]) + "..."
+		alt := strings.Join(strings.Fields(*g.Image.Alt), " ")
+		if alt == "" {
+			s = "[image marked decorative]"
+		} else {
+			if utf8.RuneCountInString(alt) > maxGapText {
+				alt = string([]rune(alt)[:maxGapText]) + "..."
+			}
+			s = "[image: \"" + alt + "\"]"
 		}
-		s = "[image: \"" + strings.Join(strings.Fields(alt), " ") + "\"]"
 	default:
 		reason := g.Reason
 		if strings.Trim(reason, "abcdefghijklmnopqrstuvwxyz_") == "" {
@@ -360,7 +409,7 @@ var commonAbbreviations = map[string]struct{}{
 // not trigger a sentence pause unless closed by trailing quotes or brackets.
 func classify(raw string) Pause {
 	s := strings.TrimRightFunc(raw, func(r rune) bool {
-		return strings.ContainsRune("\"')]}’”»」』）", r)
+		return strings.ContainsRune("\"')]}’”»」』）】》］", r)
 	})
 	if s == raw {
 		trimmed := strings.TrimLeftFunc(s, func(r rune) bool {

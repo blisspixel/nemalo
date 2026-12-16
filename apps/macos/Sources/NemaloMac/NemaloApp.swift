@@ -26,7 +26,7 @@ struct NemaloApp: App {
                 .onAppear {
                     let model = vm
                     appDelegate.onTerminate = { [weak model] in
-                        Task { @MainActor in
+                        MainActor.assumeIsolated {
                             model?.shutdown()
                         }
                     }
@@ -36,6 +36,10 @@ struct NemaloApp: App {
             CommandMenu("Reader") {
                 Button("Play / Pause") { vm.togglePlayPause() }
                     .keyboardShortcut("p", modifiers: [.command])
+                Button("Previous Sentence") { vm.previousSentence() }
+                    .keyboardShortcut(.leftArrow, modifiers: [.command])
+                Button("Next Sentence") { vm.nextSentence() }
+                    .keyboardShortcut(.rightArrow, modifiers: [.command])
                 Button("Find Exact Text in Book") { vm.toggleFindBar() }
                     .keyboardShortcut("f", modifiers: [.command])
                 Button("Previous Chapter") { Task { await vm.previousChapter() } }

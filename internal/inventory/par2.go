@@ -15,6 +15,7 @@ import (
 const (
 	par2FileBytes    = 1 << 20
 	par2TotalBytes   = 16 << 20
+	par2IFSCMaxBytes = 1 << 20
 	par2FilePackets  = 256
 	par2Packets      = 4096
 	par2Sets         = 128
@@ -94,20 +95,35 @@ type PAR2Creator struct {
 	Locations []PAR2Location `json:"locations"`
 }
 
+type PAR2FileVerification struct {
+	FileID           string `json:"declared_file_id"`
+	Path             string `json:"path,omitempty"`
+	Status           string `json:"status"`
+	ObservedBytes    int64  `json:"observed_bytes"`
+	DeclaredBytes    uint64 `json:"declared_bytes"`
+	MD5First16KMatch bool   `json:"md5_first_16k_match"`
+	MD5Match         bool   `json:"md5_match"`
+	SlicesTotal      int    `json:"slices_total"`
+	SlicesMatched    int    `json:"slices_matched"`
+	SlicesDamaged    int    `json:"slices_damaged"`
+	Detail           string `json:"detail,omitempty"`
+}
+
 type PAR2Set struct {
-	ID             string            `json:"declared_set_id"`
-	Files          []string          `json:"observed_files"`
-	Packets        int               `json:"packet_headers"`
-	ParityHeaders  int               `json:"recovery_slice_headers"`
-	InputHeaders   int               `json:"input_checksum_headers"`
-	UnknownHeaders int               `json:"unknown_packet_headers"`
-	Matching       int               `json:"matching_packet_checksums"`
-	Mismatched     int               `json:"mismatched_packet_checksums"`
-	Unchecked      int               `json:"unchecked_packet_checksums"`
-	Mains          []PAR2Main        `json:"main_declarations"`
-	Descriptions   []PAR2Description `json:"file_declarations"`
-	Creators       []PAR2Creator     `json:"creator_declarations"`
-	Conflicts      []string          `json:"conflicts"`
+	ID             string                 `json:"declared_set_id"`
+	Files          []string               `json:"observed_files"`
+	Packets        int                    `json:"packet_headers"`
+	ParityHeaders  int                    `json:"recovery_slice_headers"`
+	InputHeaders   int                    `json:"input_checksum_headers"`
+	UnknownHeaders int                    `json:"unknown_packet_headers"`
+	Matching       int                    `json:"matching_packet_checksums"`
+	Mismatched     int                    `json:"mismatched_packet_checksums"`
+	Unchecked      int                    `json:"unchecked_packet_checksums"`
+	Mains          []PAR2Main             `json:"main_declarations"`
+	Descriptions   []PAR2Description      `json:"file_declarations"`
+	Creators       []PAR2Creator          `json:"creator_declarations"`
+	Conflicts      []string               `json:"conflicts"`
+	Verifications  []PAR2FileVerification `json:"file_verifications,omitempty"`
 }
 
 type par2Observation struct {
@@ -120,6 +136,8 @@ type par2Run struct {
 	report  *PAR2Report
 	ids     map[string]bool
 	groups  map[string]*par2Group
+	ifsc    map[string]map[string][]par2SliceChecksum
+	verify  bool
 	stopped bool
 }
 
@@ -235,6 +253,10 @@ func inspectPAR2(ctx context.Context, r *fileReader, size int64, candidate bool)
 			maxBody = 56 + par2NameBytes + 3
 		case par2CreatorType:
 			maxBody = par2NameBytes
+		case par2InputType:
+			if r.par2.verify {
+				maxBody = par2IFSCMaxBytes
+			}
 		}
 		if maxBody > 0 && bodyBytes > maxBody {
 			m.MetadataComplete = false

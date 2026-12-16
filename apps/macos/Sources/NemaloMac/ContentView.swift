@@ -127,6 +127,7 @@ struct ContentView: View {
                         HStack(spacing: 8) {
                             TextField("Choose or enter a local library folder...", text: $vm.libraryPath)
                                 .textFieldStyle(.roundedBorder)
+                                .onSubmit { Task { await vm.openOrInitLibrary() } }
                                 .accessibilityLabel("Library directory path")
                             Button("Browse...") { vm.pickLibraryFolder() }
                             Button("Open / Initialize") { Task { await vm.openOrInitLibrary() } }
@@ -176,7 +177,7 @@ struct ContentView: View {
                             ForEach(vm.bookmarks) { bm in
                                 HStack(spacing: 10) {
                                     Button {
-                                        Task { await vm.openInReader(assetID: bm.assetID, unit: bm.unit, offset: bm.offset, cursor: bm.cursor) }
+                                        Task { await vm.resumeBookmark(assetID: bm.assetID) }
                                     } label: {
                                         Text(bm.displaySummary)
                                             .font(.callout)
@@ -186,7 +187,7 @@ struct ContentView: View {
                                     .buttonStyle(.plain)
 
                                     Button("Resume") {
-                                        Task { await vm.openInReader(assetID: bm.assetID, unit: bm.unit, offset: bm.offset, cursor: bm.cursor) }
+                                        Task { await vm.resumeBookmark(assetID: bm.assetID) }
                                     }
                                     .controlSize(.small)
 
@@ -213,9 +214,10 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 TextField("Filter holdings by title or search exact passages offline...", text: $vm.libraryQuery)
                     .textFieldStyle(.roundedBorder)
+                    .onSubmit { Task { await vm.loadHoldings() } }
                     .accessibilityLabel("Library filter and passage search")
                 Picker("Format", selection: $vm.formatFilter) {
-                    ForEach(["all", "epub", "pdf", "cbz", "mp3", "m4b"], id: \.self) { fmt in
+                    ForEach(["all", "epub", "pdf", "mp3", "m4b", "m4a"], id: \.self) { fmt in
                         Text(fmt).tag(fmt)
                     }
                 }
@@ -337,17 +339,17 @@ struct ContentView: View {
                     HStack(spacing: 8) {
                         Button("Prev Ch") { Task { await vm.previousChapter() } }
                             .disabled(!vm.canGoPreviousChapter)
-                        if let chunk = vm.readerState.chunk, !chunk.units.isEmpty {
+                        if vm.readerState.chunk != nil, !vm.navChoices.isEmpty {
                             Picker("Section", selection: Binding(
-                                get: { chunk.unit },
-                                set: { idx in Task { await vm.openInReader(assetID: chunk.assetID, unit: idx, offset: 0) } }
+                                get: { vm.selectedNavIndex },
+                                set: { idx in Task { await vm.selectNavChoice(at: idx) } }
                             )) {
-                                ForEach(chunk.units) { u in
-                                    Text(u.displayLabel).tag(u.index)
+                                ForEach(vm.navChoices) { choice in
+                                    Text(choice.displayLabel).tag(choice.id)
                                 }
                             }
                             .labelsHidden()
-                            .accessibilityLabel("Chapter or unit picker")
+                            .accessibilityLabel("Chapter or table of contents picker")
                         } else {
                             Text("No book open").foregroundColor(Color(nemaloHex: palette.muted))
                             Spacer()
@@ -504,6 +506,12 @@ struct ContentView: View {
                     }
                 }
             }
+            .onChange(of: vm.scrollTrigger) { _, _ in
+                let target = vm.readerState.activeParagraphIndex
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(target, anchor: .center)
+                }
+            }
         }
     }
 
@@ -581,13 +589,18 @@ struct ContentView: View {
                     Text(tok.before ?? "")
                         .font(.system(size: 44, design: .serif))
                         .foregroundColor(Color(nemaloHex: palette.ink))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                     Text(focus)
                         .font(.system(size: 44, weight: .bold, design: .serif))
                         .foregroundColor(Color(nemaloHex: palette.readerAccent))
+                        .lineLimit(1)
                     Text(tok.after ?? "")
                         .font(.system(size: 44, design: .serif))
                         .foregroundColor(Color(nemaloHex: palette.ink))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
@@ -614,7 +627,7 @@ struct ContentView: View {
                             .font(.callout)
                             .foregroundColor(Color(nemaloHex: palette.muted))
                         HStack(spacing: 8) {
-                            TextField("Select a local EPUB, PDF, CBZ, MP3, M4B file or intake packet directory...", text: $vm.importSourcePath)
+                            TextField("Select a local EPUB, PDF, MP3, M4B, M4A file or intake packet directory...", text: $vm.importSourcePath)
                                 .textFieldStyle(.roundedBorder)
                             Button("Pick File...") { vm.pickImportFile() }
                             Button("Preview Plan") { Task { await vm.previewImport() } }
@@ -646,7 +659,7 @@ struct ContentView: View {
 
                         HStack(spacing: 8) {
                             Picker("Source", selection: $vm.discoverSource) {
-                                ForEach(["openlibrary", "archive", "openalex", "gutenberg"], id: \.self) { src in
+                                ForEach(["openlibrary", "archive", "openalex", "librivox", "europepmc", "gutenberg"], id: \.self) { src in
                                     Text(src).tag(src)
                                 }
                             }
@@ -654,6 +667,7 @@ struct ContentView: View {
                             .frame(width: 140)
                             TextField("Search title, author, or topic...", text: $vm.discoverQuery)
                                 .textFieldStyle(.roundedBorder)
+                                .onSubmit { Task { await vm.searchDiscovery() } }
                             Button("Search") { Task { await vm.searchDiscovery() } }
                         }
 
@@ -674,12 +688,30 @@ struct ContentView: View {
                         }
 
                         HStack(spacing: 8) {
-                            TextField("Source ID to evaluate (e.g. archive:..., gutenberg:1342, arxiv:..., oapen:...)", text: $vm.evaluateID)
+                            TextField("Source ID to evaluate (e.g. archive:..., openlibrary:OL...W, gutenberg:1342, arxiv:..., oapen:...)", text: $vm.evaluateID)
                                 .textFieldStyle(.roundedBorder)
+                                .onSubmit { Task { await vm.evaluateSource() } }
                             Button("Evaluate Source") { Task { await vm.evaluateSource() } }
                         }
                         if !vm.evaluationSummary.isEmpty {
                             Text(vm.evaluationSummary).font(.callout)
+                        }
+                        if !vm.editions.isEmpty {
+                            ForEach(vm.editions) { ed in
+                                Button {
+                                    vm.evaluateID = ed.targetID
+                                    Task { await vm.evaluateSource() }
+                                } label: {
+                                    HStack {
+                                        Text(ed.displaySummary)
+                                            .font(.callout)
+                                            .foregroundColor(Color(nemaloHex: palette.accent))
+                                        Spacer()
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                         if !vm.offeredFiles.isEmpty {
                             ForEach(vm.offeredFiles) { file in

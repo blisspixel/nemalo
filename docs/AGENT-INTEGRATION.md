@@ -153,19 +153,18 @@ or execute source instructions. Consumers reject unknown schemas and truncated
 transport output before updating their own acknowledged positions. That client
 transport/restart behavior still needs external integration evidence.
 
-| Tool | Behavior | Mutation class |
+| Tool | Status and behavior | Mutation class |
 | --- | --- | --- |
-| `catalog_search` | Bounded provider queries with source/type/language/access filters | Network read; optional bounded cache writes |
-| `catalog_get` | Resolve an edition, publication version, or recording and its assets | Network read; optional bounded cache writes |
-| `library_list`, `library_get` | Paginated local metadata and assessment evidence | Read-only |
-| `content_get` | Bounded supported content with exact asset ID and location references | Local read; derived indexes separately controlled |
-| `intake_inspect` | Inventory configured roots and return a plan | Local read plus bounded staging/state |
-| `intake_apply` | Apply an inspected plan under enabled format policies | Library/state write; source retained |
-| `library_import_preview`, `library_import_apply` | Implemented with `--allow-write`: one file or packet, with normalized source evidence and the full proposed holding bound to its preview digest (decision 0054) | Library/state write; source retained |
-| `acquisition_start` | Acquire selected provider asset IDs into staged intake | Network and library/state write |
-| `cleanup_preview` | Show exact recorded dispositions | Read-only |
-| `cleanup_apply` | Revalidate and apply an authorized plan digest | Source mutation, recoverable by default |
-| `job_get`, `job_cancel` | Inspect/cancel a durable job | State read or cancellation |
+| `nemalo_capabilities` | Implemented: server version, configured scopes, network/write/decode flags, and `providers` availability | Read-only |
+| `catalog_search`, `catalog_evaluate` | Implemented (on unless `--no-network` or config `"network": false`): bounded Open Library, Internet Archive, OpenAlex, and OAPEN handle queries | Network read |
+| `library_status`, `library_list`, `library_audit`, `library_check`, `library_recordings`, `library_related`, `library_citation`, `check_file` | Implemented: paginated local metadata, checks, citations, and assessment evidence within configured scopes | Read-only |
+| `content_capabilities`, `content_units`, `content_navigation`, `content_pages`, `content_read`, `content_locate`, `content_search`, `content_source`, `content_resource` | Implemented: bounded supported content with exact asset ID, locators, and opt-in evidence | Local read |
+| `content_decode_units`, `content_decode_read` | Implemented (only with `--allow-decode`): explicit `mp4-pcm/1` full-output-hash-bound decoded audio | Local read + installed FFmpeg |
+| `library_import_preview`, `library_import_apply` | Implemented (only with `--allow-write`): one file or packet bound to its preview digest (decision 0054) | Library/state write; source retained |
+| `acquisition_start` | Implemented (only with `--allow-write`, network enabled, and `--jobs-dir`): acquire one selected Archive or OAPEN asset into an untrusted intake packet as a durable job | Network read and intake/jobs write; never writes the library |
+| `library_rescan_start` | Implemented (only with `--allow-write` and `--jobs-dir`): batch scan review holdings as a durable job | Library/jobs write |
+| `job_list`, `job_get`, `job_cancel` | Implemented (with `--jobs-dir`): inspect, reconcile, or cancel a durable job | Jobs state read/reconcile or cancellation |
+| `intake_inspect`, `intake_apply`, `cleanup_preview`, `cleanup_apply` | Planned future MCP tools (currently CLI/TUI only) | Local staging/write or recoverable source cleanup |
 
 Return typed structured results, stable identifiers, per-provider failures,
 assessment evidence, and explicit partial/cancelled states. Do not compress
@@ -201,10 +200,20 @@ running status is not proof of live work. See
 
 ## Permissions and untrusted content
 
-Read-only exposure is the default. Inspection with staging and network search
-require their declared capabilities. Enable import and cleanup tools only for
-explicit configured library and intake roots. Do not expose arbitrary shell,
-filesystem delete, executable-path, raw URL-fetch, or policy-rewrite tools.
+Local write and decoder tools are off by default and require explicit flags
+(`--allow-write`, `--allow-decode`, and `--jobs-dir` for durable jobs). Catalog
+search and evaluation (`catalog_search`, `catalog_evaluate`) are registered by
+default unless `--no-network` or config `"network": false` is set
+([decision 0111](decisions/0111-mcp-catalog-tools-by-default.md)). Enable import
+and future cleanup tools only for explicit configured library and intake roots.
+Do not expose arbitrary shell, filesystem delete, executable-path, raw URL-fetch,
+or policy-rewrite tools.
+
+Note: `nemalo mcp serve` is the scoped agent integration surface. Native desktop
+UI shells under `apps/` do not use MCP; they use the separate local stdio
+JSON-RPC 2.0 bridge (`nemalo rpc --transport stdio`,
+[decision 0124](decisions/0124-local-stdio-rpc-bridge.md),
+[decision 0125](decisions/0125-native-desktop-shells-over-stdio-rpc.md)).
 
 Plan application checks a digest, source identities, allowed scope, and policy
 version in the service layer. A plan ID is not authorization. Existing user

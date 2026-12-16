@@ -85,9 +85,21 @@ func TestCitationCLIUsesSharedServiceAndPreservesState(t *testing.T) {
 	if code, text := run("library", "citation", root, "--asset", imported.AssetID); code != 0 || !strings.Contains(text, "CSL-JSON item array") || !strings.Contains(text, "not revalidated") {
 		t.Fatal(code, text)
 	}
+	if code, text := run("library", "citation", root, "--asset", imported.AssetID, "--format", "csl"); code != 0 || !strings.Contains(text, "CSL-JSON item array") {
+		t.Fatal(code, text)
+	}
+	if code, text := run("library", "citation", root, "--asset", imported.AssetID, "--format", "bibtex"); code != 0 || !strings.Contains(text, "@misc{nemalo_") || !strings.Contains(text, "title = {Test}") || !strings.Contains(text, "language = {ja}") {
+		t.Fatal(code, text)
+	}
+	if code, text := run("library", "citation", root, "--asset", imported.AssetID, "--format", "ris"); code != 0 || !strings.HasPrefix(text, "TY  - GEN\n") || !strings.Contains(text, "ER  - \n") {
+		t.Fatal(code, text)
+	}
 	for _, args := range [][]string{
 		{"library", "citation", root}, {"library", "citation", root, "extra", "--asset", imported.AssetID},
 		{"library", "citation", root, "--asset", imported.AssetID, "--decode"}, {"library", "citation", root, "--asset", imported.AssetID, "--apply"},
+		{"library", "citation", root, "--asset", imported.AssetID, "--format", "yaml"},
+		{"library", "citation", root, "--asset", imported.AssetID, "--format", "bibtex", "--json"},
+		{"library", "citation", root, "--asset", imported.AssetID, "--format", "ris", "--json"},
 	} {
 		if code, text := run(args...); code != 2 {
 			t.Fatal("invalid citation request accepted", args, code, text)

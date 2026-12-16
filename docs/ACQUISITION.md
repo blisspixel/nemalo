@@ -1,10 +1,12 @@
 # Selected source acquisition
 
-Implemented in CLI, JSON, TUI and the MCP `acquisition_start` job (with
-`--allow-write --allow-network`) through `internal/app` and
-`internal/acquisition`. It acquires one selected file, or every track of one
-declared recording, into untrusted intake, and resumes an interrupted transfer
-against the same bytes. It is not checked library publication or a queue.
+Implemented in CLI, JSON, TUI, local desktop RPC (`nemalo rpc`, `apps/`), and
+the MCP `acquisition_start` job (with `--allow-write` and `--jobs-dir`, when
+network is not disabled via `--no-network` or config `"network": false`) through
+`internal/app` and `internal/acquisition`. It acquires one selected file, or
+every track of one declared recording, into untrusted intake, and resumes an
+interrupted transfer against the same bytes. It is not checked library
+publication or a queue.
 Scanning, quarantine, and alternatives follow
 [decision 0012](decisions/0012-scan-on-acquire-quarantine-and-rescan.md).
 
@@ -166,10 +168,12 @@ checks of the audio. See
   ([decision 0040](decisions/0040-large-mp4-audio-and-scan-limits.md)).
   One extra byte detects an over-budget response. No bulk fetch; automatic
   continuation and retry are bounded as described below.
-- A deadline of five minutes plus a second per 512 KiB of the byte budget, a
-  30-second response-header timeout, a 60-second stall timeout that ends a
-  silent body as a dropped connection, and shared
-  provider pacing/`Retry-After`. Separate processes do not coordinate quotas.
+- A deadline of five minutes plus one second per 512 KiB of the declared file
+  size (or remaining bytes on resume) when known and within the format cap, or
+  of the byte budget before size is known, plus a 30-second response-header
+  timeout, a 60-second stall timeout that ends a silent body as a dropped
+  connection, and shared provider pacing/`Retry-After`. Separate processes do
+  not coordinate quotas.
 - HTTPS only, normal TLS validation, public-address DNS checks and pinned-IP direct
   dialing. Initial requests and up to four redirects have approved delivery hosts:
   `archive.org`, `www.archive.org`, and numbered `ia`/`dn` data nodes in the
@@ -221,20 +225,33 @@ separate validation interface, not a second production acquisition policy.
 
 ## TUI workflow
 
-Select an Archive or Gutenberg search result and press `e`, then Enter to
-evaluate. A Gutenberg catalog row lists no files. With an intake folder, `d`
-on that row requests one bibliographic record and then lists EPUB offers.
-That record fetch is only for a Gutenberg catalog row. In Evaluate,
-Ctrl+N edits the new Intake directory. F6 focuses the source-file list; `d` reviews
-the exact file, output, transfer ceiling, scan, and limitations. Enter confirms the
-frozen request; Escape returns without downloading. Successful intake stages the
-content path in Check and Scan without starting either operation, and the status
-line states the scan result. After a detection the list shows the item's other
-files, so F6 and `d` review another one; editing the Item evaluates another
-source. Failed intake retains its report and output; cancellation does not
-remove partial files. When the selected file belongs to an acquirable recording,
-`a` reviews acquiring every track of that recording into the Intake directory;
-resume a partial recording with the CLI `--resume`.
+Select an Open Library, Archive, Gutenberg, or OpenAlex search result (or type
+an explicit `arxiv:`, `pmc:`, or `oapen:` ID directly in Evaluate) and press `e`,
+then Enter to evaluate. An Open Library work lists editions; choosing an edition
+follows its `ocaid` into Archive evaluation. A Gutenberg catalog row lists no
+files. With an intake folder, `d` on that row requests one bibliographic record
+and then lists EPUB offers. That record fetch is only for a Gutenberg catalog
+row. In Evaluate, Ctrl+N edits the new Intake directory. F6 focuses the
+source-file list; `d` reviews the exact file, output, transfer ceiling, scan,
+and limitations. Enter confirms the frozen request; Escape returns without
+downloading. Successful intake stages the content path in Check and Scan
+without starting either operation, and the status line states the scan result.
+After a detection the list shows the item's other files, so F6 and `d` review
+another one; editing the Item evaluates another source. Failed intake retains
+its report and output; cancellation does not remove partial files. When the
+selected file belongs to an acquirable recording, `a` reviews acquiring every
+track of that recording into the Intake directory; resume a partial recording
+with the CLI `--resume`.
+
+## arXiv versions
+
+`evaluate arxiv:ID[vN]` resolves one version through `export.arxiv.org` and
+`oaipmh.arxiv.org` at one request every three seconds; acquisition requires an
+explicit version `arxiv:IDvN --file IDvN.pdf` from `export.arxiv.org/pdf`. The
+latest-record license is applied only to the latest version, never back-dated to
+older versions. An interrupted packet stays retained for review and cannot
+resume. arXiv search is not implemented and arXiv stays CLI/TUI/RPC-only (no MCP
+tool). See [decision 0047](decisions/0047-arxiv-selected-versions.md).
 
 ## PMC versions
 

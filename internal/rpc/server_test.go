@@ -16,10 +16,18 @@ import (
 
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/config"
+	"github.com/blisspixel/nemalo/internal/content"
 	"github.com/blisspixel/nemalo/internal/discovery"
 	"github.com/blisspixel/nemalo/internal/library"
+	"github.com/blisspixel/nemalo/internal/scanner"
 	"github.com/blisspixel/nemalo/internal/speech"
 )
+
+type fakeRPCScanner struct{}
+
+func (fakeRPCScanner) Scan(context.Context, string) scanner.Result {
+	return scanner.Result{Status: "no_detections_reported", Tool: "synthetic"}
+}
 
 type fakeSpeaker struct {
 	st     speech.Status
@@ -338,14 +346,70 @@ func TestRPCBridgeEndToEndOfflineAndReaderLoad(t *testing.T) {
 	if rpcErr != nil || !strings.Contains(string(raw), "Fixture Treatise") {
 		t.Fatalf("online discovery.search: %s %v", raw, rpcErr)
 	}
+
+	// content.locate auto-detects representation when omitted.
+	raw, rpcErr = callRPC(t, srv, "content.locate", map[string]any{
+		"asset_id": assetID,
+		"text":     "Calm reading",
+	})
+	if rpcErr != nil || !strings.Contains(string(raw), `"matches"`) {
+		t.Fatalf("content.locate auto-detect: %s %v", raw, rpcErr)
+	}
+
+	// reader.load with explicit cursor resolves representation and units cleanly.
+	var locRes struct {
+		Matches []struct {
+			Cursor string `json:"cursor"`
+		} `json:"matches"`
+	}
+	if err := json.Unmarshal(raw, &locRes); err != nil || len(locRes.Matches) == 0 || locRes.Matches[0].Cursor == "" {
+		t.Fatalf("locate missing cursor: %s %v", raw, err)
+	}
+	raw, rpcErr = callRPC(t, srv, "reader.load", map[string]any{
+		"asset_id": assetID,
+		"cursor":   locRes.Matches[0].Cursor,
+		"rate":     240,
+	})
+	if rpcErr != nil || !strings.Contains(string(raw), "Calm reading") {
+		t.Fatalf("reader.load with cursor: %s %v", raw, rpcErr)
+	}
+
+	// library.export writes a verified copy into an explicit directory.
+	exportDir := filepath.Join(root, "exported")
+	if err := os.MkdirAll(exportDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, rpcErr = callRPC(t, srv, "library.export", map[string]any{
+		"asset_id":  assetID,
+		"directory": exportDir,
+	})
+	if rpcErr != nil || !strings.Contains(string(raw), `"sha256"`) {
+		t.Fatalf("library.export: %s %v", raw, rpcErr)
+	}
+
+	// content.read rejects negative max_bytes with CodeInvalidParams.
+	if _, rpcErr = callRPC(t, srv, "content.read", map[string]any{"asset_id": assetID, "max_bytes": -5}); rpcErr == nil || rpcErr.Code != CodeInvalidParams {
+		t.Fatalf("expected CodeInvalidParams on negative max_bytes, got %v", rpcErr)
+	}
+	// No-param endpoints reject unknown parameter fields strictly.
+	for _, method := range []string{"system.hello", "theme.spec", "doctor.report", "speech.status"} {
+		if _, rpcErr = callRPC(t, srv, method, map[string]any{"unexpected": 1}); rpcErr == nil || rpcErr.Code != CodeInvalidParams {
+			t.Fatalf("%s accepted unknown param: %v", method, rpcErr)
+		}
+	}
 }
 
 func TestRPCFramingErrorsNotificationsAndOversizedFrames(t *testing.T) {
 	srv := New(Options{Service: app.New()})
-	// Malformed JSON, unknown method, unknown param field, and notification (no id -> no response).
+	// Malformed JSON, non-object JSON values, invalid object without id, unknown method, unknown param field, and valid notification.
 	stream := strings.Join([]string{
 		"",
 		"{bad json",
+		"null",
+		"[]",
+		"123",
+		"{}",
+		`{"jsonrpc":"1.0","method":"system.hello"}`,
 		`{"jsonrpc":"1.0","id":1,"method":"system.hello"}`,
 		`{"jsonrpc":"2.0","id":2,"method":"no.such.method"}`,
 		`{"jsonrpc":"2.0","id":3,"method":"library.status","params":{"bogus":1}}`,
@@ -356,10 +420,20 @@ func TestRPCFramingErrorsNotificationsAndOversizedFrames(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 4 {
-		t.Fatalf("expected 4 responses (notification skipped), got %d:\n%s", len(lines), out.String())
+	wantCodes := []int{
+		CodeParseError,
+		CodeInvalidRequest,
+		CodeInvalidRequest,
+		CodeInvalidRequest,
+		CodeInvalidRequest,
+		CodeInvalidRequest,
+		CodeInvalidRequest,
+		CodeMethodNotFound,
+		CodeInvalidParams,
 	}
-	wantCodes := []int{CodeParseError, CodeInvalidRequest, CodeMethodNotFound, CodeInvalidParams}
+	if len(lines) != len(wantCodes) {
+		t.Fatalf("expected %d responses (valid notification skipped), got %d:\n%s", len(wantCodes), len(lines), out.String())
+	}
 	for i, line := range lines {
 		var resp response
 		if err := json.Unmarshal([]byte(line), &resp); err != nil || resp.Error == nil || resp.Error.Code != wantCodes[i] {
@@ -377,5 +451,133 @@ func TestRPCFramingErrorsNotificationsAndOversizedFrames(t *testing.T) {
 	lines = strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(lines) != 2 || !strings.Contains(lines[0], "maximum frame size") || !strings.Contains(lines[1], Protocol) {
 		t.Fatalf("oversized frame recovery failed:\n%s", out.String())
+	}
+
+	// EOF-terminated oversized request (without trailing newline) must still emit an error frame.
+	bigEOF := `{"jsonrpc":"2.0","id":11,"method":"system.hello","params":{"pad":"` + strings.Repeat("b", MaxRequestBytes+10) + `"}}`
+	out.Reset()
+	if err := srv.Serve(context.Background(), strings.NewReader(bigEOF), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "maximum frame size") {
+		t.Fatalf("EOF-terminated oversized frame was silently dropped: %q", out.String())
+	}
+
+	// Canceled context exits Serve immediately.
+	cctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	out.Reset()
+	if err := srv.Serve(cctx, strings.NewReader(`{"jsonrpc":"2.0","id":12,"method":"system.hello"}`+"\n"), &out); err != nil || out.Len() != 0 {
+		t.Fatalf("canceled Serve: err=%v out=%q", err, out.String())
+	}
+}
+
+func rpcNavFixtureEPUB(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	f, err := z.CreateHeader(&zip.FileHeader{Name: "mimetype", Method: zip.Store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write([]byte("application/epub+zip")); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range []struct {
+		name string
+		body []byte
+	}{
+		{"META-INF/container.xml", []byte(`<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`)},
+		{"book.opf", []byte(`<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="pub">urn:uuid:00000000-0000-4000-8000-000000000001</dc:identifier><dc:title>Nav Test Book</dc:title><dc:language>en</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>`)},
+		{"nav.xhtml", []byte(`<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="c1.xhtml#s1">Prologue</a></li><li><a href="c2.xhtml#s2">Chapter Two</a></li></ol></nav><nav epub:type="page-list"><ol><li><a href="c1.xhtml#s1">i</a></li><li><a href="c2.xhtml#s2">1</a></li></ol></nav></body></html>`)},
+		{"c1.xhtml", []byte(`<html xmlns="http://www.w3.org/1999/xhtml"><body><h1 id="s1">Prologue</h1><p>Opening words.</p></body></html>`)},
+		{"c2.xhtml", []byte(`<html xmlns="http://www.w3.org/1999/xhtml"><body><h1 id="s2">Chapter Two</h1><p>Second section.</p></body></html>`)},
+	} {
+		w, err := z.Create(entry.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(entry.body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestRPCNavigationPagesIngestAndRescan(t *testing.T) {
+	root := t.TempDir()
+	libDir := filepath.Join(root, "lib")
+	srcDir := filepath.Join(root, "inbox")
+	if err := os.MkdirAll(libDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(srcDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "navbook.epub"), rpcNavFixtureEPUB(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := app.New()
+	svc.Scanner = fakeRPCScanner{}
+	srv := New(Options{
+		Service:        svc,
+		Paths:          config.Paths{Config: filepath.Join(root, "config.json"), State: filepath.Join(root, "state"), Cache: filepath.Join(root, "cache")},
+		Config:         config.Config{Library: libDir},
+		NetworkEnabled: false,
+	})
+	if _, rpcErr := callRPC(t, srv, "library.init", map[string]any{"library": libDir}); rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+
+	// Preview ingest, then apply ingest without scan so holding starts in review.
+	raw, rpcErr := callRPC(t, srv, "library.ingest", map[string]any{"folder": srcDir})
+	if rpcErr != nil || !strings.Contains(string(raw), `"applied":false`) {
+		t.Fatalf("preview ingest: %s %v", raw, rpcErr)
+	}
+	raw, rpcErr = callRPC(t, srv, "library.ingest", map[string]any{"folder": srcDir, "apply": true})
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	var ingested library.IngestResult
+	if err := json.Unmarshal(raw, &ingested); err != nil || !ingested.Applied || len(ingested.Items) == 0 || ingested.Items[0].Import == nil {
+		t.Fatalf("apply ingest: %s %v", raw, err)
+	}
+	assetID := ingested.Items[0].Import.AssetID
+
+	// Declared EPUB TOC via content.navigation and page-list via content.pages.
+	raw, rpcErr = callRPC(t, srv, "content.navigation", map[string]any{"asset_id": assetID})
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	var navRes content.Result
+	if err := json.Unmarshal(raw, &navRes); err != nil || len(navRes.Navigation) == 0 || len(navRes.Navigation[0].Entries) != 2 || navRes.Navigation[0].Entries[0].Label != "Prologue" || navRes.Navigation[0].Entries[1].Label != "Chapter Two" {
+		t.Fatalf("content.navigation: %s %v", raw, err)
+	}
+
+	raw, rpcErr = callRPC(t, srv, "content.pages", map[string]any{"asset_id": assetID})
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	var pageRes content.Result
+	if err := json.Unmarshal(raw, &pageRes); err != nil || len(pageRes.PageLists) == 0 || len(pageRes.PageLists[0].Entries) != 2 {
+		t.Fatalf("content.pages: %s %v", raw, err)
+	}
+
+	// Rescan preview then apply promotes the unscanned holding via fakeRPCScanner.
+	raw, rpcErr = callRPC(t, srv, "library.rescan", map[string]any{})
+	if rpcErr != nil || !strings.Contains(string(raw), `"applied":false`) {
+		t.Fatalf("preview rescan: %s %v", raw, rpcErr)
+	}
+	raw, rpcErr = callRPC(t, srv, "library.rescan", map[string]any{"apply": true})
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	var rescanned library.RescanResult
+	if err := json.Unmarshal(raw, &rescanned); err != nil || !rescanned.Applied || rescanned.Promoted != 1 {
+		t.Fatalf("apply rescan: %s %v", raw, err)
 	}
 }

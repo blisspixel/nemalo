@@ -59,31 +59,43 @@ void nemalo_prefs_load(NemaloDesktopPrefs *prefs, const char *path_or_null) {
             JsonObject *obj = json_node_get_object(root);
             if (json_object_has_member(obj, "theme_mode")) {
                 JsonNode *n = json_object_get_member(obj, "theme_mode");
-                if (n && !JSON_NODE_HOLDS_NULL(n)) {
-                    g_strlcpy(prefs->theme_mode, json_node_get_string(n), sizeof(prefs->theme_mode));
+                if (n && JSON_NODE_HOLDS_VALUE(n) && json_node_get_value_type(n) == G_TYPE_STRING) {
+                    const char *s = json_node_get_string(n);
+                    if (s) {
+                        g_strlcpy(prefs->theme_mode, s, sizeof(prefs->theme_mode));
+                    }
                 }
             }
             if (json_object_has_member(obj, "font_size")) {
                 JsonNode *n = json_object_get_member(obj, "font_size");
-                if (n && !JSON_NODE_HOLDS_NULL(n)) {
-                    prefs->font_size_pt = (int)json_node_get_int(n);
+                if (n && JSON_NODE_HOLDS_VALUE(n)) {
+                    GType vt = json_node_get_value_type(n);
+                    if (vt == G_TYPE_INT64 || vt == G_TYPE_DOUBLE) {
+                        prefs->font_size_pt = (int)json_node_get_int(n);
+                    }
                 }
             }
             if (json_object_has_member(obj, "measure_index")) {
                 JsonNode *n = json_object_get_member(obj, "measure_index");
-                if (n && !JSON_NODE_HOLDS_NULL(n)) {
-                    prefs->measure_index = (int)json_node_get_int(n);
+                if (n && JSON_NODE_HOLDS_VALUE(n)) {
+                    GType vt = json_node_get_value_type(n);
+                    if (vt == G_TYPE_INT64 || vt == G_TYPE_DOUBLE) {
+                        prefs->measure_index = (int)json_node_get_int(n);
+                    }
                 }
             }
             if (json_object_has_member(obj, "rate_wpm")) {
                 JsonNode *n = json_object_get_member(obj, "rate_wpm");
-                if (n && !JSON_NODE_HOLDS_NULL(n)) {
-                    prefs->rate_wpm = (int)json_node_get_int(n);
+                if (n && JSON_NODE_HOLDS_VALUE(n)) {
+                    GType vt = json_node_get_value_type(n);
+                    if (vt == G_TYPE_INT64 || vt == G_TYPE_DOUBLE) {
+                        prefs->rate_wpm = (int)json_node_get_int(n);
+                    }
                 }
             }
             if (json_object_has_member(obj, "last_library_path")) {
                 JsonNode *n = json_object_get_member(obj, "last_library_path");
-                if (n && !JSON_NODE_HOLDS_NULL(n)) {
+                if (n && JSON_NODE_HOLDS_VALUE(n) && json_node_get_value_type(n) == G_TYPE_STRING) {
                     const char *s = json_node_get_string(n);
                     if (s && s[0] != '\0') {
                         prefs->last_library_path = g_strdup(s);

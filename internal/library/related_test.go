@@ -205,3 +205,49 @@ func TestRelatedPreservesDifferentEditionsOfOneDeclaredWork(t *testing.T) {
 		}
 	}
 }
+
+func TestRelatedPMCVersionAndOAPENIdentifiers(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	folder := t.TempDir()
+	v1 := pdftest.Pages("Biomedical Study", "PMC version one text.")
+	v2 := pdftest.Pages("Biomedical Study", "PMC version two text.")
+	oapenBook := pdftest.Pages("Open Access Monograph", "OAPEN edition text.")
+	writeTree(t, folder, map[string][]byte{
+		"pmc1/content.pdf":  v1,
+		"pmc1/receipt.json": identifiedReceipt(t, v1, "pmc:PMC13901.1", "PMC13901.1.pdf", [][2]string{{"doi", "10.123/example"}, {"pmid", "123456"}}),
+		"pmc2/content.pdf":  v2,
+		"pmc2/receipt.json": identifiedReceipt(t, v2, "pmc:PMC13901.2", "PMC13901.2.pdf", [][2]string{{"doi", "10.123/example"}, {"pmid", "123456"}}),
+		"oapen/content.pdf": oapenBook,
+		"oapen/receipt.json": identifiedReceipt(t, oapenBook, "oapen:20.500.12657/25287", "book.pdf", [][2]string{
+			{"oapen.identifier.doi", "10.123/example"},
+			{"oapen.identifier.isbn", "978-0-306-40615-7"},
+		}),
+	})
+	if r, err := Ingest(ctx, IngestRequest{Library: root, Folder: folder, Apply: true}); err != nil || !r.Complete {
+		t.Fatal(r, err)
+	}
+	related, err := Related(ctx, RelatedRequest{Directory: root, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKey := map[string]RelatedGroup{}
+	for _, g := range related.Groups {
+		byKey[g.Key] = g
+	}
+	pmcGroup, ok := byKey["pmc:PMC13901"]
+	if !ok || pmcGroup.Relation != RelationPaperVersions || len(pmcGroup.Members) != 2 || pmcGroup.Members[0].Version != 1 || pmcGroup.Members[1].Version != 2 {
+		t.Fatalf("unexpected PMC versions group: %+v", pmcGroup)
+	}
+	doiGroup, ok := byKey["doi:10.123/example"]
+	if !ok || doiGroup.Relation != RelationSameVersion || len(doiGroup.Members) != 3 {
+		t.Fatalf("unexpected shared DOI group: %+v", doiGroup)
+	}
+	pmidGroup, ok := byKey["pmid:123456"]
+	if !ok || pmidGroup.Relation != RelationSameVersion || len(pmidGroup.Members) != 2 {
+		t.Fatalf("unexpected shared PMID group: %+v", pmidGroup)
+	}
+}

@@ -113,7 +113,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"review":              {name: "review", arg: "DIRECTORY", usage: "review directory (overrides NEMALO_REVIEW and config.json)"},
 	"catalog":             {name: "catalog", arg: "FILE", usage: "absolute pg_catalog.csv path (or NEMALO_GUTENBERG_CATALOG)"},
 	"plain":               {name: "plain", usage: "linear terminal layout without panels"},
-	"theme":               {name: "theme", arg: "MODE", usage: "appearance theme: system (default), light, or dark"},
+	"theme":               {name: "theme", arg: "MODE", usage: "appearance theme: system (default), light, or dark (or NEMALO_THEME)"},
 	"check":               {name: "check", usage: "report whether a newer release is published"},
 	"rollback":            {name: "rollback", usage: "restore the retained previous executable"},
 	"version":             {name: "version", arg: "TAG", usage: "published release tag to install"},
@@ -155,7 +155,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"speed":               {name: "speed", usage: "read one word at a time, starting paused"},
 	"guided":              {name: "guided", usage: "read full pages with a paced word highlight, starting paused"},
 	"speak":               {name: "speak", usage: "read full pages aloud with offline synthesized speech, starting paused"},
-	"rate":                {name: "rate", arg: "WPM", usage: "speed reading rate in words per minute (100-1000, default 250)"},
+	"rate":                {name: "rate", arg: "WPM", usage: "paced reading rate in words per minute (100-1000, default 250)"},
 	"asset":               {name: "asset", arg: "sha256:HASH", usage: "exact catalog or library asset ID"},
 	"unit":                {name: "unit", arg: "N", usage: "zero-based unit, page, or entry index (0-9999, default 0)"},
 	"text-offset":         {name: "text-offset", arg: "N", usage: "zero-based UTF-8 byte offset (0-8388608, default 0)"},
@@ -183,6 +183,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"expected-sha256":     {name: "expected-sha256", arg: "HASH", usage: "known expected 64-hex SHA-256"},
 	"hashes":              {name: "hashes", usage: "compute SHA-256 hashes of eligible regular files"},
 	"par2":                {name: "par2", usage: "probe regular files and read bounded PAR2 packet metadata"},
+	"verify-par2":         {name: "verify-par2", usage: "read-only verify companion files against PAR2 MD5 and IFSC slice checksums (requires --par2)"},
 	"max-entries":         {name: "max-entries", arg: "N", usage: "inventory entry limit (1-100000, default 10000)"},
 	"max-depth":           {name: "max-depth", arg: "N", usage: "inventory directory depth limit (1-64, default 32)"},
 	"max-file-bytes":      {name: "max-file-bytes", arg: "N", usage: "per-file byte limit (default 268435456)"},
@@ -361,6 +362,8 @@ func bindContentFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 		fs.BoolVar(&v.limits.Hashes, "hashes", false, spec.usage)
 	case "par2":
 		fs.BoolVar(&v.limits.PAR2, "par2", false, spec.usage)
+	case "verify-par2":
+		fs.BoolVar(&v.limits.VerifyPAR2, "verify-par2", false, spec.usage)
 	case "max-entries":
 		fs.IntVar(&v.limits.Entries, "max-entries", v.limits.Entries, spec.usage)
 	case "max-depth":

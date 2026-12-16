@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -179,5 +180,76 @@ func TestLibriVoxSummaryDropsSectionsOnly(t *testing.T) {
 	s := l.Summary()
 	if s.Status != "linked" || s.Project.ArchiveItem != "demo" || len(s.Project.Sections) != 0 || len(l.Project.Sections) != 1 {
 		t.Fatal(s, l)
+	}
+}
+
+type librivoxSearchTransport func(*http.Request) (*http.Response, error)
+
+func (f librivoxSearchTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestLibriVoxSearchArchiveHandoffAndEmptyResults(t *testing.T) {
+	p := NewLibriVox()
+	p.SetHTTPClient(&http.Client{Transport: librivoxSearchTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "librivox.org" {
+			t.Fatalf("unexpected host: %s", r.URL.Host)
+		}
+		if r.URL.Query().Get("title") == "none" {
+			return &http.Response{
+				StatusCode: http.StatusNotFound,
+				Header:     http.Header{"Content-Type": {"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"error":"Audiobooks could not be found"}`)),
+				Request:    r,
+			}, nil
+		}
+		body := `{
+			"books": [
+				{
+					"id": "102",
+					"title": "Pride and Prejudice",
+					"language": "English",
+					"copyright_year": "1813",
+					"url_librivox": "https://librivox.org/pride-and-prejudice/",
+					"url_iarchive": "https://archive.org/details/pride_prejudice_librivox",
+					"authors": [{"first_name": "Jane", "last_name": "Austen"}]
+				},
+				{
+					"id": "555",
+					"title": "Unarchived Reading",
+					"language": "French",
+					"copyright_year": "0",
+					"url_librivox": "https://librivox.org/unarchived/",
+					"url_iarchive": "https://evil.example/details/nope",
+					"authors": [{"first_name": "Jules", "last_name": "Verne"}]
+				}
+			]
+		}`
+		return &http.Response{
+			StatusCode: 200,
+			Header:     http.Header{"Content-Type": {"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Request:    r,
+		}, nil
+	})})
+
+	page, err := p.Search(context.Background(), "pride", 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Source != "librivox" || page.Total != 2 || len(page.Results) != 2 {
+		t.Fatalf("unexpected page: %+v", page)
+	}
+	if page.Results[0].ID != "archive:pride_prejudice_librivox" || page.Results[0].MediaType != "Audio" || page.Results[0].Issued != "1813" || len(page.Results[0].Authors) != 1 || page.Results[0].Authors[0] != "Jane Austen" {
+		t.Fatalf("unexpected archive-linked hit: %+v", page.Results[0])
+	}
+	if page.Results[1].ID != "librivox:555" || page.Results[1].Issued != "" || page.Results[1].Languages[0] != "French" {
+		t.Fatalf("unexpected fallback hit: %+v", page.Results[1])
+	}
+
+	empty, err := p.Search(context.Background(), "none", 10, 0)
+	if err != nil || len(empty.Results) != 0 || empty.Total != 0 {
+		t.Fatalf("empty 404 search: %+v err=%v", empty, err)
+	}
+	if _, err := p.Search(context.Background(), "", 10, 0); err == nil {
+		t.Fatal("empty query accepted")
 	}
 }

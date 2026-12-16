@@ -203,7 +203,7 @@ func linksIn(r content.Result) []noteLink {
 			continue
 		}
 		label := ""
-		if part.End <= r.Locator.End {
+		if part.End >= part.Start && part.End <= r.Locator.End && part.End-r.Locator.Start <= len(r.Text) {
 			label = r.Text[part.Start-r.Locator.Start : part.End-r.Locator.Start]
 		}
 		label = present.Line(label)
@@ -329,7 +329,7 @@ func (m *model) noteLayout() {
 // the book.
 func (m *model) followLink() tea.Cmd {
 	n := m.pager.notes
-	if n.selected >= len(n.links) {
+	if n.selected < 0 || n.selected >= len(n.links) {
 		return nil
 	}
 	link := n.links[n.selected]
@@ -403,7 +403,7 @@ func (m *model) noteKey(key string) tea.Cmd {
 	if n.listing {
 		switch key {
 		case "down", "j":
-			n.selected = min(len(n.links)-1, n.selected+1)
+			n.selected = min(max(0, len(n.links)-1), n.selected+1)
 		case "up", "k":
 			n.selected = max(0, n.selected-1)
 		case "enter":
