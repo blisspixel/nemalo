@@ -249,10 +249,14 @@ func (p *PMC) Evaluate(ctx context.Context, id string) (Evaluation, error) {
 	e.Dates = []string{fmt.Sprintf("version %d; versions present: %v", version, versions)}
 	e.Publishers = cleanList([]string{m.Citation}, 500)
 	if m.DOI != "" {
-		e.Publishers = append(e.Publishers, "doi:"+textField(m.DOI, 200))
+		doiVal := textField(m.DOI, 200)
+		e.Publishers = append(e.Publishers, "doi:"+doiVal)
+		e.Identifiers = append(e.Identifiers, DeclaredIdentifier{Field: "doi", Value: doiVal})
 	}
 	if m.PMID != nil && *m.PMID > 0 {
-		e.Publishers = append(e.Publishers, fmt.Sprintf("pmid:%d", *m.PMID))
+		pmidVal := fmt.Sprintf("%d", *m.PMID)
+		e.Publishers = append(e.Publishers, "pmid:"+pmidVal)
+		e.Identifiers = append(e.Identifiers, DeclaredIdentifier{Field: "pmid", Value: pmidVal})
 	}
 	e.LandingPage = "https://pmc.ncbi.nlm.nih.gov/articles/" + stem + "/"
 	e.Rights = []string{"PMC license_code for this version: " + textField(m.License, 100), "Source: NIH NLM NCBI PubMed Central (PMC) Article Datasets. NLM does not endorse Nemalo. This observation may not reflect current NLM data; redistribution remains subject to the article terms."}

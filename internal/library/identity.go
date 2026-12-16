@@ -252,9 +252,10 @@ func validDOIBody(body string) bool {
 }
 
 // classifySourceIdentifier reads one value of a source metadata field that
-// names an edition or a work: Archive's isbn, openlibrary_edition, and
-// openlibrary_work, and a urn:isbn external-identifier. Any other field or an
-// invalid value is not recorded. The identity is the source's declaration.
+// names an edition, publication version, or work: Archive's isbn,
+// openlibrary_edition, openlibrary_work, and urn:isbn external-identifier;
+// PMC's doi and pmid; and OAPEN's oapen.identifier.* / dc.identifier.* DOI
+// and ISBN fields. Any other field or invalid value is not recorded.
 func classifySourceIdentifier(field, raw string) (Identity, bool) {
 	value := strings.TrimSpace(raw)
 	if value != raw || value == "" || len(value) > 300 || strings.ContainsAny(value, "\x00\r\n") {
@@ -263,9 +264,16 @@ func classifySourceIdentifier(field, raw string) (Identity, bool) {
 	out := Identity{Raw: raw, Scheme: field, Origin: originSourceMetadata, Confidence: confidenceDeclared}
 	var ok bool
 	switch field {
-	case "isbn":
+	case "isbn", "oapen.identifier.isbn", "dc.identifier.isbn":
 		out.Role = "edition"
 		out.ID, ok = canonicalISBN(value)
+	case "doi", "oapen.identifier.doi", "dc.identifier.doi":
+		if body, good := canonicalDOI(value); good {
+			out.Role, out.ID, ok = "publication_version", "doi:"+body, true
+		}
+	case "pmid":
+		out.Role = "publication_version"
+		out.ID, ok = canonicalPMID(value)
 	case "external-identifier":
 		if strings.HasPrefix(strings.ToLower(value), "urn:isbn:") {
 			out.Role = "edition"
@@ -284,10 +292,27 @@ func classifySourceIdentifier(field, raw string) (Identity, bool) {
 	return out, ok
 }
 
+func canonicalPMID(raw string) (string, bool) {
+	v := strings.TrimSpace(raw)
+	if strings.HasPrefix(strings.ToLower(v), "pmid:") {
+		v = strings.TrimSpace(v[len("pmid:"):])
+	}
+	if len(v) == 0 || len(v) > 12 || v[0] == '0' {
+		return "", false
+	}
+	for i := 0; i < len(v); i++ {
+		if v[i] < '0' || v[i] > '9' {
+			return "", false
+		}
+	}
+	return "pmid:" + v, true
+}
+
 // sourceIdentities classifies a source's declared identifiers, keeping the
 // first statement of each identity. When more than 16 are valid, Open
-// Library work keys are kept first, then Open Library editions, then ISBNs,
-// so many ISBNs cannot crowd out the work. The kept list is in identity order.
+// Library work keys are kept first, then Open Library editions, then DOIs
+// and PMIDs, then ISBNs, so many ISBNs cannot crowd out the work or paper
+// version. The kept list is in identity order.
 func sourceIdentities(declared []declaredIdentifier) []Identity {
 	var all []Identity
 	seen := map[string]bool{}
@@ -300,7 +325,7 @@ func sourceIdentities(declared []declaredIdentifier) []Identity {
 		all = append(all, id)
 	}
 	var list []Identity
-	for _, prefix := range []string{"openlibrary_work:", "openlibrary_edition:", "isbn:"} {
+	for _, prefix := range []string{"openlibrary_work:", "openlibrary_edition:", "doi:", "pmid:", "isbn:"} {
 		for _, id := range all {
 			if strings.HasPrefix(id.ID, prefix) && len(list) < maxSourceIdentities {
 				list = append(list, id)
