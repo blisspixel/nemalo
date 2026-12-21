@@ -1130,9 +1130,10 @@ nemalo mcp serve --scope /path/to/library
 
 `mcp serve` runs read-only MCP tools on stdio for an agent host: library status,
 holdings, audit, file checks without antivirus, and EPUB, PDF, MP3 and MP4 content,
-collection, citation and evidence reads, each
+collection, citation, reading-list status (`reading_list_status`), imported
+reading-notes inspection (`notes_list`), and evidence reads, each
 over the same services and JSON data as the CLI. Catalog search (Open Library,
-Archive and OpenAlex) and Archive, OpenAlex, or OAPEN evaluation are on unless
+Archive, OpenAlex, LibriVox, and Europe PMC) and Archive, OpenAlex, or OAPEN evaluation are on unless
 `--no-network` is set or config.json says `"network": false`. `--allow-network`
 forces them on and cannot be combined with `--no-network`
 ([decision 0111](decisions/0111-mcp-catalog-tools-by-default.md)).

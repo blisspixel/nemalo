@@ -167,6 +167,18 @@ func TestNotesImportCorroborationUnmatchedAmbiguousUndoAndACSMRefusal(t *testing
 		t.Fatal("expected refusal writing notes inside .nemalo")
 	}
 
+	// Refuses ANSI escape and Unicode bidi overrides in quotes without leaking quote text.
+	ctrlExport := filepath.Join(t.TempDir(), "ctrl.json")
+	if err := os.WriteFile(ctrlExport, []byte("{\"title\":{\"text\":\"Clean\"},\"highlights\":[{\"quote\":\"PRIVATE_BIDI\u202eQUOTE\"}]}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportNotes(ctx, NotesImportRequest{Input: ctrlExport, Output: notesStore, Library: lib}); err == nil || strings.Contains(err.Error(), "PRIVATE_BIDI") {
+		t.Fatalf("expected refusal without quote leak for bidi control, got %v", err)
+	}
+	if _, err := parseNotesExportBytes([]byte(`{"title":"T","title":"T2","highlights":[{"quote":"Q"}]}`)); err == nil {
+		t.Fatal("expected duplicate-key refusal in direct parseNotesExportBytes")
+	}
+
 	// Library holdings/bookmarks changed only from explicit dup imports, never from notes/acsm.
 	_ = holdingsBefore
 	if !bytes.Equal(bookmarksBefore, mustRead(t, filepath.Join(lib, ".nemalo", bookmarkName))) {

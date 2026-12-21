@@ -39,6 +39,8 @@ var mcpProviderOps = []providerOp{
 	{provider: "openlibrary", operation: "search", network: true, mcp: true},
 	{provider: "archive", operation: "search", network: true, mcp: true},
 	{provider: "openalex", operation: "search", network: true, mcp: true},
+	{provider: "librivox", operation: "search", network: true, mcp: true},
+	{provider: "europepmc", operation: "search", network: true, mcp: true},
 	{provider: "archive", operation: "evaluate", network: true, mcp: true},
 	{provider: "openalex", operation: "evaluate", network: true, mcp: true},
 	{provider: "doi", operation: "evaluate", network: true, mcp: true},

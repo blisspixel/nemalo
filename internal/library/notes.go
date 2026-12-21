@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
+	"unicode"
 
 	"github.com/blisspixel/nemalo/internal/safeio"
 )
@@ -153,19 +153,19 @@ func (e NoteEntry) validate() error {
 	default:
 		return errors.New("notes entry kind must be highlight, note, or bookmark")
 	}
-	if len(e.Quote) > maxNoteQuoteBytes || !utf8.ValidString(e.Quote) || strings.ContainsRune(e.Quote, '\x00') {
+	if !validMultiLineText(e.Quote, maxNoteQuoteBytes) {
 		return errors.New("notes entry quote exceeds limit or contains invalid text")
 	}
-	if len(e.Note) > maxNoteBodyBytes || !utf8.ValidString(e.Note) || strings.ContainsRune(e.Note, '\x00') {
+	if !validMultiLineText(e.Note, maxNoteBodyBytes) {
 		return errors.New("notes entry note exceeds limit or contains invalid text")
 	}
-	if e.Chapter != "" && !validNote(e.Chapter, 500) {
+	if e.Chapter != "" && !validSingleLineText(e.Chapter, 500) {
 		return errors.New("notes entry chapter exceeds limit or contains invalid control bytes")
 	}
-	if e.Timestamp != "" && !validNote(e.Timestamp, 64) {
+	if e.Timestamp != "" && !validSingleLineText(e.Timestamp, 64) {
 		return errors.New("notes entry timestamp exceeds limit or contains invalid control bytes")
 	}
-	if e.Location != "" && !validNote(e.Location, 256) {
+	if e.Location != "" && !validSingleLineText(e.Location, 256) {
 		return errors.New("notes entry location exceeds limit or contains invalid control bytes")
 	}
 	if e.Quote == "" && e.Note == "" && e.Kind != "bookmark" {
@@ -184,20 +184,20 @@ func (b NoteBatch) validate() error {
 	if !validHash(b.SourceSHA256) {
 		return errors.New("notes batch requires a valid source_sha256")
 	}
-	if !validNote(b.WorkTitle, 500) {
+	if !validSingleLineText(b.WorkTitle, 500) {
 		return errors.New("notes batch requires a single-line work_title")
 	}
 	if len(b.WorkAuthors) > 20 {
 		return errors.New("notes batch supports at most 20 authors")
 	}
 	for _, a := range b.WorkAuthors {
-		if !validNote(a, 200) {
-			return errors.New("notes batch author exceeds limit")
+		if !validSingleLineText(a, 200) {
+			return errors.New("notes batch author exceeds limit or contains control characters")
 		}
 	}
 	for _, id := range b.DeclaredIdentifiers {
-		if !validNote(id, 260) {
-			return errors.New("notes batch identifier exceeds limit")
+		if !validSingleLineText(id, 260) {
+			return errors.New("notes batch identifier exceeds limit or contains control characters")
 		}
 	}
 	switch b.LinkConfidence {
@@ -251,6 +251,9 @@ func (s NotesStore) validate() error {
 }
 
 func parseNotesExportBytes(data []byte) (NoteBatch, error) {
+	if err := uniqueKeys(data); err != nil {
+		return NoteBatch{}, errors.New("notes export contains duplicate JSON keys or invalid nesting")
+	}
 	sum := sha256.Sum256(data)
 	sourceSHA := hex.EncodeToString(sum[:])
 
@@ -407,7 +410,7 @@ func parseLibbyReadingJourney(data []byte, sourceSHA string) (NoteBatch, error) 
 		if len(cleanAuthors) >= 20 {
 			break
 		}
-		if !validNote(a, 200) {
+		if !validSingleLineText(a, 200) {
 			return NoteBatch{}, errors.New("notes export author exceeds limit")
 		}
 		cleanAuthors = append(cleanAuthors, a)
@@ -478,11 +481,16 @@ func parseLibbyReadingJourney(data []byte, sourceSHA string) (NoteBatch, error) 
 }
 
 func singleLineClean(s string) string {
-	s = strings.TrimSpace(s)
-	s = strings.ReplaceAll(s, "\r\n", " ")
-	s = strings.ReplaceAll(s, "\n", " ")
-	s = strings.ReplaceAll(s, "\r", " ")
-	return strings.TrimSpace(s)
+	cleaned := strings.Map(func(r rune) rune {
+		if r == '\r' || r == '\n' || r == '\t' {
+			return ' '
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(cleaned)
 }
 
 func parseRawScalar(raw json.RawMessage) (string, error) {

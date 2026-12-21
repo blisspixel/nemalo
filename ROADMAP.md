@@ -529,6 +529,17 @@ CI and updated documentation before moving to the next:
     `docs/INVARIANTS.md`, `docs/ARCHITECTURE.md`, `ROADMAP.md`, and
     `CHANGELOG.md`, and verify zero broken local markdown links or forbidden
     punctuation.
+32. **Wave 32 (done in source: adversarial URL/ACSM/symlink hardening, cross-surface MCP/RPC parity, and research record):**
+    Harden `launch.ValidateHTTPSURL` against non-canonical IPv4 literals, RFC
+    6890 non-global ranges, zone IDs, invalid ports, and single-label or
+    internal hosts (`FuzzValidateHTTPSURL`); harden reading-list and notes
+    confinement across symlinked library roots and reject Unicode `Cf` bidi and
+    C0/C1 control runes; upgrade ACSM detection to bounded namespace-aware XML
+    (`encoding/xml`, UTF-8/UTF-16 BOM handling, avoiding UTF-16 LE MPEG sync
+    collisions, `FuzzDetectACSM`); expose `reading_list_status`, `notes_list`,
+    and `librivox`/`europepmc` in `catalog_search` over MCP and `reading_list.*`/
+    `notes.*` over `nemalo-rpc/1`; and record the analysis in
+    [docs/RESEARCH.md](docs/RESEARCH.md).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -748,7 +759,7 @@ Authoritative capability summary reconciled against source `0.4.0` on current
 | Core library, safety, and recovery (M1-M4) | Strict `config.json`, `doctor` (including offline speech and scanner signature freshness), OS locks, content-addressed holdings, EPUB/PDF/MP3/M4B/M4A checked policies plus bounded `protected_loan_stub_acsm` loan-stub refusal, explicit `write_outcome` preview vs already-held import reporting, ClamAV/Defender scanning and quarantine, ZIP/RAR4/RAR5/7z and nested volume-set staging/proofs (`archive-tree/1..3`, `rar*-frames/1`, `rar*-set/1`, `zip-stream/1`, `zip-segments/1`), recoverable cleanup/restore/purge, read-only `library check --after`, `inspect --par2` metadata inventory, opt-in read-only `--verify-par2` file verification | Optional PAR2 repair stays deferred |
 | Discovery, evaluation, and acquisition (M5, M7, M8) | Open Library works + edition drill-down, Internet Archive items + whole recordings, local Project Gutenberg CSV + `gutenberg.pglaf.org` EPUBs, OpenAlex work search + DOI lookup, keyless LibriVox title search, keyless Europe PMC literature search, explicit arXiv versions, explicit PMC OA/CC PDF versions, PMC DOI/PMID and OAPEN DOI/ISBN holding normalization, explicit OAPEN Library handles, validator-bound download resume, declarative `collection status/diff/acquire` | OpenStax, LibreTexts, and DOAB file APIs stay unverified |
 | Content access, reading, and citations (M7-M9) | `epub-text/1..2`, `epub-structure/1`, `epub-source/1`, `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1`, `mp4-audio/1..2`, explicit `mp4-pcm/1 --decode`, `content locate`, multilingual NFC/grapheme `content search`, cited evidence (`nemalo-evidence/1`) with cross-edition replay proof, CSL-JSON, BibTeX, and RIS `library citation` exports, explicit bookmarks, local reading list and provider HTTPS handoffs (`nemalo reading-list`), exported reading notes import with ISBN/DOI linking (`nemalo notes`), selective-color Light/Dark/System themes, Pages / Guided Highlight / ORP RSVP / offline Read Aloud | OCR and column reconstruction remain later Milestone 7 work |
-| Interfaces and native desktop shells (M6, Wave 15-26) | CLI, JSON, Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC), scoped stdio MCP (`nemalo mcp serve`) with durable jobs and Agent Plugins manifests, local stdio JSON-RPC (`nemalo-rpc/1`, including `content.navigation`, `content.pages`, `library.ingest`, and `library.rescan`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) | No further interface work in this row |
+| Interfaces and native desktop shells (M6, Wave 15-26, Wave 32) | CLI, JSON, Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC), scoped stdio MCP (`nemalo mcp serve`, including `reading_list_status`, `notes_list`, `librivox`/`europepmc` in `catalog_search`, durable jobs, and Agent Plugins manifests), local stdio JSON-RPC (`nemalo-rpc/1`, including `content.navigation`, `content.pages`, `library.ingest`, `library.rescan`, `reading_list.*`, and `notes.*`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) | No further interface work in this row |
 | Packaging, CI, and 1.0 gates | Six-architecture native CI (`linux/macos/windows` x `amd64/arm64`), 30+ fuzz targets (`fuzz.yml`), `installed-tools.yml`, desktop CI (`desktop-windows`/`macos`/`linux`), CodeQL (5 languages), SLSA-attested `release.yml`, checksum-verifying `install.sh`/`install.ps1` and `nemalo update` | Person-gated TUI mouse/WezTerm observations (`65`/`70`/`72`), accessibility + macOS Claude Code checks (`62`), and 1.0 RC format freeze (`63`); topic watches and optional knowledge processing (`37`/`38`) stay post-1.0 |
 
 Historical collection-harness validation runs (104 curated resources, 216 assets)

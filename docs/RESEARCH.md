@@ -555,6 +555,51 @@ thumbnail code established the following engineering decisions:
   - **Reed-Solomon parity files:** deferred; PAR2 verification and optional
     repair remain the planned standards-based path on the roadmap.
 
+## URL handoff, ACSM XML parsing, and PAR2 verification boundaries (2026-12-21)
+
+Security and correctness review before the `0.4.0` release identified five
+concrete edge boundaries resolved in Wave 32:
+
+- **Non-canonical URL host and RFC 6890 IP filtering (`internal/launch`):**
+  `netip.ParseAddr` alone rejects canonical loopback, private, link-local,
+  multicast, and unspecified addresses, while host validation must also block
+  WHATWG non-canonical IPv4 literals (`2130706433`, `0x7f000001`, `0177.0.0.1`,
+  `127.1`), non-global RFC 6890 ranges (`0.0.0.0/8`, `100.64.0.0/10` CGNAT,
+  `192.0.0.0/24`, `192.0.2.0/24`, `198.18.0.0/15`, `198.51.100.0/24`,
+  `203.0.113.0/24`, `240.0.0.0/4`, `100::/64`, `2001:db8::/32`, `64:ff9b::/96`,
+  `64:ff9b:1::/48`), IPv6 zone IDs (`%`), zero/out-of-range ports, opaque URIs,
+  single-label hosts, and internal-only suffixes (`.localhost`, `.local`,
+  `.localdomain`, `.internal`, `.home.arpa`). Verified by unit cases and
+  `FuzzValidateHTTPSURL`.
+- **Symlinked-library containment and Unicode Bidi hygiene (`internal/library`):**
+  User-owned `reading-list.json` and `reading-notes` paths must be checked
+  against both lexical and canonical symlink-resolved `.nemalo/`, `assets/`,
+  and `cleanup/` roots so symlinked library roots cannot bypass outside-library
+  confinement. Single-line metadata fields reject C0/C1/DEL control runes and
+  Unicode `Cf` bidi format overrides; multi-line note/quote fields preserve
+  line breaks/tabs while blocking ANSI escapes and `Cf` runes without leaking
+  private text into errors; `parseNotesExportBytes` enforces unique JSON keys
+  and nesting depth `<= 16` directly as well as via file I/O.
+- **Namespace-aware XML ACSM detection and UTF-16 BOM collision (`internal/assessment`):**
+  Substring checks for `<fulfillmentToken` and `http://ns.adobe.com/adept` can
+  misclassify decoys inside XML comments or element text, while raw MPEG
+  frame-sync detection (`0xFF` + `0xE0` mask) collides with a UTF-16 LE BOM
+  (`\xFF\xFE`) on UTF-16 Adobe `.acsm` files lacking `ID3`. Bounded
+  `encoding/xml.NewDecoder` (`<= 16 KiB`, `Strict = true`, empty `Entity`,
+  UTF-8/UTF-16 LE/BE BOM decoding, `<= 32` header tokens) verifies the root
+  element local name `fulfillmentToken` and exact namespace
+  `http://ns.adobe.com/adept` (`FuzzDetectACSM`).
+- **PAR2 slice-verification soundness (`internal/inventory`):** Skipping IFSC
+  slice hashes or observing conflicting IFSC packets cannot claim `verified`
+  and instead marks `not_verified` with `incomplete = true`; `safePAR2DeclaredFilename`
+  rejects C1 controls, Unicode `Cf`, trailing dots/spaces, and Windows reserved
+  device names (`FuzzSafePAR2DeclaredFilenameAndIFSC`).
+- **Cross-surface parity (`internal/mcpserver`, `internal/rpc`):** Exposed
+  read-only scoped `reading_list_status` and `notes_list`, enabled `librivox`
+  and `europepmc` in `catalog_search`, and exposed `reading_list.*` and
+  `notes.*` over stdio `nemalo-rpc/1` without browser auto-launch or unpinned
+  writes.
+
 ## Evidence still required
 
 No competitor runtime comparison, complete source audit, Go benchmark, or plugin-host
