@@ -61,6 +61,14 @@ type flagValues struct {
 	recordingFormat  string
 	findText         string
 	planDigest       string
+	entryID          string
+	entryTitle       string
+	entryProvider    string
+	entryURL         string
+	catalogURL       string
+	entryProvenance  string
+	entryNote        string
+	batchID          string
 	narrationFile    string
 	retractNarration string
 	cleanupID        string
@@ -184,6 +192,14 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"hashes":              {name: "hashes", usage: "compute SHA-256 hashes of eligible regular files"},
 	"par2":                {name: "par2", usage: "probe regular files and read bounded PAR2 packet metadata"},
 	"verify-par2":         {name: "verify-par2", usage: "read-only verify companion files against PAR2 MD5 and IFSC slice checksums (requires --par2)"},
+	"id":                  {name: "id", arg: "ID", usage: "reading list entry identifier"},
+	"batch":               {name: "batch", arg: "ID", usage: "notes batch identifier (notes:HEX)"},
+	"title":               {name: "title", arg: "TITLE", usage: "reading list title (one line, 1-500 bytes)"},
+	"provider":            {name: "provider", arg: "NAME", usage: "external provider: libby, palace, or library_catalog"},
+	"url":                 {name: "url", arg: "URL", usage: "explicit https:// title or catalog handoff URL"},
+	"catalog-url":         {name: "catalog-url", arg: "URL", usage: "optional https:// library catalog URL for provider handoffs"},
+	"provenance":          {name: "provenance", arg: "TEXT", usage: "optional origin or library note (max 500 bytes)"},
+	"note":                {name: "note", arg: "TEXT", usage: "optional reader note (max 2000 bytes)"},
 	"max-entries":         {name: "max-entries", arg: "N", usage: "inventory entry limit (1-100000, default 10000)"},
 	"max-depth":           {name: "max-depth", arg: "N", usage: "inventory directory depth limit (1-64, default 32)"},
 	"max-file-bytes":      {name: "max-file-bytes", arg: "N", usage: "per-file byte limit (default 268435456)"},
@@ -364,6 +380,22 @@ func bindContentFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 		fs.BoolVar(&v.limits.PAR2, "par2", false, spec.usage)
 	case "verify-par2":
 		fs.BoolVar(&v.limits.VerifyPAR2, "verify-par2", false, spec.usage)
+	case "id":
+		fs.StringVar(&v.entryID, "id", "", spec.usage)
+	case "batch":
+		fs.StringVar(&v.batchID, "batch", "", spec.usage)
+	case "title":
+		fs.StringVar(&v.entryTitle, "title", "", spec.usage)
+	case "provider":
+		fs.StringVar(&v.entryProvider, "provider", "", spec.usage)
+	case "url":
+		fs.StringVar(&v.entryURL, "url", "", spec.usage)
+	case "catalog-url":
+		fs.StringVar(&v.catalogURL, "catalog-url", "", spec.usage)
+	case "provenance":
+		fs.StringVar(&v.entryProvenance, "provenance", "", spec.usage)
+	case "note":
+		fs.StringVar(&v.entryNote, "note", "", spec.usage)
 	case "max-entries":
 		fs.IntVar(&v.limits.Entries, "max-entries", v.limits.Entries, spec.usage)
 	case "max-depth":

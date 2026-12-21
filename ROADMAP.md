@@ -237,7 +237,8 @@ deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
 [`v0.3.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.3.0) is the
 newest published release (`b8f91e4438b6`, `go1.27.5`, `CGO_ENABLED=0`), with
 SLSA build provenance verified on all six published archives and `SHA256SUMS`
-([attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947)).
+([attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947));
+waves 27 through 31 are implemented in source and `v0.4.0` is prepared below.
 It succeeds
 [`v0.2.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.2.0)
 (`9c28ab0e753d`, [attestation 81948589](https://github.com/blisspixel/nemalo/attestations/81948589)),
@@ -485,6 +486,49 @@ CI and updated documentation before moving to the next:
     (`nemalo inspect DIRECTORY --par2 --verify-par2`,
     [decision 0127](docs/decisions/0127-read-only-par2-file-verification.md))
     without auto-repair or cleanup authority.
+27. **Wave 27 (done in source: import write-outcome reporting and content `--asset` diagnostics):**
+    Resolve [issue 142](https://github.com/blisspixel/nemalo/issues/142) by
+    adding `ImportResult.write_outcome` (`preview`, `not_completed`,
+    `no_op_already_held`, `written`) so previews and exclusive already-held
+    no-op imports never report that library files or journals were synced, while
+    preserving `durability` capability compatibility; resolve
+    [issue 143](https://github.com/blisspixel/nemalo/issues/143) by splitting
+    `content.Request.Validate` and adding `content.ValidateAssetID` so
+    malformed, bare 64-hex, or uppercase `--asset` values report actionable
+    diagnostics instead of missing-catalog errors.
+28. **Wave 28 (done in source: first bounded slice for external reading lists):**
+    Implement `nemalo reading-list` (`add`, `status`, `open`, `remove`) and
+    `launch.URL`/`WithURL` under
+    [decision 0128](docs/decisions/0128-local-reading-list-and-provider-handoffs.md)
+    for [issue 144](https://github.com/blisspixel/nemalo/issues/144): user-owned
+    JSON files outside `.nemalo/`, strict offline HTTPS validation for Libby,
+    Palace, and library catalogs, explicit local-holding versus
+    `open_in_provider` (`availability_unknown`) separation without title-string
+    matching, preview-first `open`, and zero MCP exposure.
+29. **Wave 29 (done in source: first bounded slice for ACSM stub refusal and reading notes):**
+    Implement Adobe ACSM fulfillment stub detection (`protected_loan_stub_acsm`)
+    and import refusal alongside `nemalo notes` (`import`, `list`, `remove`)
+    under [decision 0129](docs/decisions/0129-open-loan-assessment-and-exported-reading-notes.md)
+    for [issue 145](https://github.com/blisspixel/nemalo/issues/145): user-owned
+    notes outside `.nemalo/`, Libby Reading Journey and portable batch parsing
+    without leaking private note text into diagnostics, corroborated ISBN/DOI
+    holding linking only, preview plans, and atomic batch undo.
+30. **Wave 30 (done in source: PAR2 verification, discovery, and filename security hardening):**
+    Fix PAR2 verification to report `not_verified` and `incomplete` when IFSC
+    slice checks are skipped or IFSC packets conflict; guard against tiny-slice
+    CPU amplification; harden `safePAR2DeclaredFilename` against C1 controls,
+    Unicode bidi format controls, trailing dots/spaces, and Windows reserved
+    device names; harden `discovery.textField`, `librivoxPage`, and
+    `normalizeEuropePMCDOI` (`dx.doi.org` and single-dot tokens); add fuzz
+    targets (`FuzzParseReadingList`, `FuzzParseReadingNotes`,
+    `FuzzSafePAR2DeclaredFilenameAndIFSC`); and verify RPC default version
+    parity.
+31. **Wave 31 (done in source: QoL polish, README overhaul, and documentation reconciliation):**
+    Overhaul `README.md` with clear scannable workflow summaries and links to
+    canonical guides, update `docs/DEVELOPMENT.md`, `docs/FORMATS.md`,
+    `docs/INVARIANTS.md`, `docs/ARCHITECTURE.md`, `ROADMAP.md`, and
+    `CHANGELOG.md`, and verify zero broken local markdown links or forbidden
+    punctuation.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -694,16 +738,16 @@ session with the workspace check in `AGENTS.md`.
 
 ## Implementation status
 
-Authoritative capability summary reconciled against source `0.3.0` on current
+Authoritative capability summary reconciled against source `0.4.0` on current
 `main`. The newest published release is
 [`v0.3.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.3.0)
 (`b8f91e4438b6`, [attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947)):
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
-| Core library, safety, and recovery (M1-M4) | Strict `config.json`, `doctor` (including offline speech and scanner signature freshness), OS locks, content-addressed holdings, EPUB/PDF/MP3/M4B/M4A checked policies, ClamAV/Defender scanning and quarantine, ZIP/RAR4/RAR5/7z and nested volume-set staging/proofs (`archive-tree/1..3`, `rar*-frames/1`, `rar*-set/1`, `zip-stream/1`, `zip-segments/1`), recoverable cleanup/restore/purge, read-only `library check --after`, `inspect --par2` metadata inventory, opt-in read-only `--verify-par2` file verification | Optional PAR2 repair stays deferred |
+| Core library, safety, and recovery (M1-M4) | Strict `config.json`, `doctor` (including offline speech and scanner signature freshness), OS locks, content-addressed holdings, EPUB/PDF/MP3/M4B/M4A checked policies plus bounded `protected_loan_stub_acsm` loan-stub refusal, explicit `write_outcome` preview vs already-held import reporting, ClamAV/Defender scanning and quarantine, ZIP/RAR4/RAR5/7z and nested volume-set staging/proofs (`archive-tree/1..3`, `rar*-frames/1`, `rar*-set/1`, `zip-stream/1`, `zip-segments/1`), recoverable cleanup/restore/purge, read-only `library check --after`, `inspect --par2` metadata inventory, opt-in read-only `--verify-par2` file verification | Optional PAR2 repair stays deferred |
 | Discovery, evaluation, and acquisition (M5, M7, M8) | Open Library works + edition drill-down, Internet Archive items + whole recordings, local Project Gutenberg CSV + `gutenberg.pglaf.org` EPUBs, OpenAlex work search + DOI lookup, keyless LibriVox title search, keyless Europe PMC literature search, explicit arXiv versions, explicit PMC OA/CC PDF versions, PMC DOI/PMID and OAPEN DOI/ISBN holding normalization, explicit OAPEN Library handles, validator-bound download resume, declarative `collection status/diff/acquire` | OpenStax, LibreTexts, and DOAB file APIs stay unverified |
-| Content access, reading, and citations (M7-M9) | `epub-text/1..2`, `epub-structure/1`, `epub-source/1`, `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1`, `mp4-audio/1..2`, explicit `mp4-pcm/1 --decode`, `content locate`, multilingual NFC/grapheme `content search`, cited evidence (`nemalo-evidence/1`) with cross-edition replay proof, CSL-JSON, BibTeX, and RIS `library citation` exports, explicit bookmarks, selective-color Light/Dark/System themes, Pages / Guided Highlight / ORP RSVP / offline Read Aloud | OCR and column reconstruction remain later Milestone 7 work |
+| Content access, reading, and citations (M7-M9) | `epub-text/1..2`, `epub-structure/1`, `epub-source/1`, `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1`, `mp4-audio/1..2`, explicit `mp4-pcm/1 --decode`, `content locate`, multilingual NFC/grapheme `content search`, cited evidence (`nemalo-evidence/1`) with cross-edition replay proof, CSL-JSON, BibTeX, and RIS `library citation` exports, explicit bookmarks, local reading list and provider HTTPS handoffs (`nemalo reading-list`), exported reading notes import with ISBN/DOI linking (`nemalo notes`), selective-color Light/Dark/System themes, Pages / Guided Highlight / ORP RSVP / offline Read Aloud | OCR and column reconstruction remain later Milestone 7 work |
 | Interfaces and native desktop shells (M6, Wave 15-26) | CLI, JSON, Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC), scoped stdio MCP (`nemalo mcp serve`) with durable jobs and Agent Plugins manifests, local stdio JSON-RPC (`nemalo-rpc/1`, including `content.navigation`, `content.pages`, `library.ingest`, and `library.rescan`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) | No further interface work in this row |
 | Packaging, CI, and 1.0 gates | Six-architecture native CI (`linux/macos/windows` x `amd64/arm64`), 30+ fuzz targets (`fuzz.yml`), `installed-tools.yml`, desktop CI (`desktop-windows`/`macos`/`linux`), CodeQL (5 languages), SLSA-attested `release.yml`, checksum-verifying `install.sh`/`install.ps1` and `nemalo update` | Person-gated TUI mouse/WezTerm observations (`65`/`70`/`72`), accessibility + macOS Claude Code checks (`62`), and 1.0 RC format freeze (`63`); topic watches and optional knowledge processing (`37`/`38`) stay post-1.0 |
 

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Recording is one declared set of MP3 tracks in an Archive item, such as a
@@ -187,7 +188,9 @@ func stringField(raw json.RawMessage) string {
 
 // textField keeps a declared string printable, single-line, and bounded.
 func textField(s string, limit int) string {
-	s = strings.Join(strings.FieldsFunc(strings.ToValidUTF8(s, ""), func(r rune) bool { return r < 0x20 || r == 0x7f }), " ")
+	s = strings.Join(strings.FieldsFunc(strings.ToValidUTF8(s, ""), func(r rune) bool {
+		return r < 0x20 || r == 0x7f || unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+	}), " ")
 	if len(s) > limit {
 		s = strings.ToValidUTF8(s[:limit], "")
 	}

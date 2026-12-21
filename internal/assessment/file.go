@@ -238,6 +238,15 @@ func prepare(ctx context.Context, root *os.Root, name string, options Options) (
 		return p, err
 	}
 	format := detect(header)
+	if format == "unknown" {
+		probe := make([]byte, min(n, int64(16<<10)))
+		if _, err := p.f.ReadAt(probe, 0); err != nil && !errors.Is(err, io.EOF) {
+			return p, err
+		}
+		if detectACSM(probe) {
+			format = "acsm"
+		}
+	}
 	p.report.DetectedFormat = format
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".")
 	switch format {
@@ -532,10 +541,19 @@ func CheckManyInRootBatches(ctx context.Context, root *os.Root, names []string, 
 func safeExtension(name string) string {
 	ext := strings.ToLower(filepath.Ext(name))
 	switch ext {
-	case ".epub", ".pdf", ".mp3", ".m4b", ".m4a":
+	case ".epub", ".pdf", ".mp3", ".m4b", ".m4a", ".acsm":
 		return ext
 	}
 	return ".bin"
+}
+
+func detectACSM(head []byte) bool {
+	trimmed := bytes.TrimPrefix(head, []byte{0xEF, 0xBB, 0xBF})
+	trimmed = bytes.TrimSpace(trimmed)
+	if !bytes.HasPrefix(trimmed, []byte("<")) {
+		return false
+	}
+	return bytes.Contains(trimmed, []byte("<fulfillmentToken")) && bytes.Contains(trimmed, []byte("http://ns.adobe.com/adept"))
 }
 
 func detect(header []byte) string {

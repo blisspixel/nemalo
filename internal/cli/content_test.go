@@ -194,3 +194,47 @@ func TestReadCLIOpensTheReaderAndPrintsWhereItClosed(t *testing.T) {
 		t.Fatal("invalid usage reached the terminal", got)
 	}
 }
+
+func TestContentAssetIDValidationOnManagedLibrary(t *testing.T) {
+	lib := t.TempDir()
+	if code, out, _ := execute(t, []string{"library", "init", lib}, nil); code != 0 {
+		t.Fatal(out)
+	}
+	epub := writeCLIEPUB(t, t.TempDir())
+	code, out, _ := execute(t, []string{"library", "import", lib, epub, "--apply", "--json"}, nil)
+	if code != 0 {
+		t.Fatal(code, out)
+	}
+	var imp struct {
+		Data library.ImportResult `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &imp); err != nil {
+		t.Fatal(err)
+	}
+	bare := strings.TrimPrefix(imp.Data.AssetID, "sha256:")
+
+	// Bare 64-hex hash on a managed library suggests sha256: prefix and exits 2.
+	code, _, stderr := execute(t, []string{"content", "read", lib, "--asset", bare}, nil)
+	if code != 2 || !strings.Contains(stderr, "did you mean sha256:"+bare+"?") || strings.Contains(stderr, "requires a catalog") {
+		t.Fatal(code, stderr)
+	}
+
+	// Malformed hex on a managed library names --asset, not catalog/root.
+	code, out, _ = execute(t, []string{"content", "read", lib, "--asset", "sha256:XYZ", "--json"}, nil)
+	if code != 2 || !strings.Contains(out, `"error_code":"invalid_usage"`) || !strings.Contains(out, `got \"sha256:XYZ\"`) || strings.Contains(out, "requires a catalog") {
+		t.Fatal(code, out)
+	}
+
+	// Valid but unheld sha256 ID still produces exit 1 not_found.
+	missing := "sha256:" + strings.Repeat("0", 64)
+	code, out, _ = execute(t, []string{"content", "read", lib, "--asset", missing, "--json"}, nil)
+	if code != 1 || !strings.Contains(out, `"error_code":"not_found"`) || !strings.Contains(out, "asset not present in managed holdings") {
+		t.Fatal(code, out)
+	}
+
+	// read command also surfaces specific ValidateAssetID errors.
+	code, _, stderr = execute(t, []string{"read", lib, "--asset", "sha256:XYZ"}, nil)
+	if code != 2 || !strings.Contains(stderr, `got "sha256:XYZ"`) {
+		t.Fatal(code, stderr)
+	}
+}

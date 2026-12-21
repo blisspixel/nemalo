@@ -132,7 +132,7 @@ func (p *EuropePMC) Search(ctx context.Context, query string, limit, offset int)
 func normalizeEuropePMCDOI(raw string) string {
 	v := strings.TrimSpace(raw)
 	lower := strings.ToLower(v)
-	for _, prefix := range []string{"https://doi.org/", "http://doi.org/", "doi:"} {
+	for _, prefix := range []string{"https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/", "doi:"} {
 		if strings.HasPrefix(lower, prefix) {
 			v = strings.TrimSpace(v[len(prefix):])
 			break
@@ -145,7 +145,7 @@ func normalizeEuropePMCDOI(raw string) string {
 }
 
 func validEuropePMCToken(s string, maxLen int) bool {
-	if len(s) == 0 || len(s) > maxLen || strings.Contains(s, "..") {
+	if len(s) == 0 || len(s) > maxLen || s == "." || strings.Contains(s, "..") {
 		return false
 	}
 	for i := 0; i < len(s); i++ {

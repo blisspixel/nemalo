@@ -3,55 +3,44 @@
 **Knowledge is power.**
 
 Nemalo is an open-source, local-first library and discovery system for books,
-ebooks and audiobooks. Find resources, evaluate sources, acquire selected files,
-and care for a portable library under your control. Selected paper versions use
-the same collection. Textbook providers remain later work.
+ebooks, and audiobooks. Search public catalogs, evaluate editions and rights,
+acquire selected files into verifiable intake packets, and manage a portable
+content-addressed library under your own control. Selected open-access papers
+use the same core library.
 
-Built in Go, with CLI, TUI, JSON, scoped MCP, and local stdio JSON-RPC
+Built in Go with CLI, TUI, JSON, scoped MCP, and local stdio JSON-RPC
 interfaces, plus thin native desktop UI shells for Windows (WinUI 3), macOS
-(SwiftUI / AppKit), and Linux (GTK4 / libadwaita) with zero web wrappers.
-No telemetry or required AI service.
+(SwiftUI / AppKit), and Linux (GTK4 / libadwaita) without web wrappers or
+telemetry.
 
 ![Nemalo browsing library holdings](docs/images/tui-holdings.png)
 
-## What it does
+## Capabilities
 
-Nemalo is a usable local library for books, ebooks, and audiobooks. This source can:
-
-- Discover and evaluate books, audiobooks, and papers through Open Library,
-  Internet Archive, OpenAlex, LibriVox, Europe PMC, and a local Project
-  Gutenberg catalog; acquire selected ebooks, explicit arXiv and PMC paper
-  versions, OAPEN Library original files, and audiobook recordings into
-  verifiable intake packets.
-- Inspect downloads, PAR2 recovery sets (metadata plus opt-in read-only
-  `--verify-par2` companion verification without auto-repair), and supported
-  archives (ZIP, RAR4/RAR5, 7z), import into a content-addressed library, audit
-  and verify stored bytes (including read-only `library check --after`
-  continuation past 64 GiB), and recover interrupted operations. Sources stay
-  intact on import; cleanup is staged and reversible.
-- Browse holdings and collections, observe scoped recorded jobs, open verified
-  copies in external readers, and read EPUBs and PDFs in the terminal or native
-  desktop shells (`apps/windows`, `apps/macos`, `apps/linux`) with chapter
-  headers, contents, exact-text finding, selective-color Light / Dark / System
-  themes, Guided Page Highlight, ORP RSVP pacing, offline synthesized Read
-  Aloud, and explicit bookmarks. Search selected holdings offline for whole
-  words across spaced and unspaced scripts (including NFC/combining-mark
-  normalization and minimal covering excerpts), with no index and no reading
+- **Discovery and selected acquisition:** Search Open Library, Internet
+  Archive, OpenAlex, LibriVox, Europe PMC, and a local Project Gutenberg
+  catalog. Evaluate files, rights declarations, and editions before acquiring
+  selected ebooks, explicit arXiv and PubMed Central paper versions, OAPEN
+  Library original files, or ordered audiobook recordings.
+- **Assessment and portable library management:** Inspect untrusted download
+  folders, PAR2 sets (metadata plus opt-in read-only `--verify-par2`
+  verification without auto-repair), and ZIP, RAR4/RAR5, and 7z archives.
+  Refuse protected `.acsm` loan stubs cleanly. Import into a content-addressed
+  library with durable journals, read-only `library check --after` audits past
+  64 GiB, crash recovery, and recoverable source cleanup.
+- **Reading, bookmarks, lists, and offline search:** Open verified copies in
+  external readers or read EPUBs and PDFs directly in the terminal (`nemalo read`
+  / `nemalo tui`) and native desktop shells (`apps/`) with declared contents,
+  exact find, selective-color Light / Dark / System themes, Guided Page
+  Highlight, ORP RSVP pacing, offline synthesized Read Aloud, explicit local
+  bookmarks, external Libby/Palace reading-list handoffs (`nemalo reading-list`),
+  and opt-in exported reading notes (`nemalo notes`). Search held prose offline
+  by whole words across spaced and unspaced scripts with zero index or reading
   record.
-- Retrieve bounded, source-bound text, MP3 ranges and original MP4 packets through
-  shared CLI, JSON and MCP services, with coverage gaps reported. MCP catalog
-  search and evaluation are on unless `--no-network` or config `"network": false`.
-  Explicitly selected installed FFmpeg access returns decoded MP4 ranges as
-  small WAV files.
-- Return exact cited evidence and recorded citation metadata (CSL-JSON, BibTeX,
-  and RIS presentation exports, plus explicit TUI reports), with source
-  identities, range bounds, gaps and unknown fields retained.
-
-Command limits, flags, and provider rules are in the guides below.
-A published release can be a commit behind this tree. A check reports the
-measurements it made. See the [command guide](docs/DEVELOPMENT.md), the
-[roadmap](ROADMAP.md), and
-[published releases](https://github.com/blisspixel/nemalo/releases).
+- **Source-bound evidence and citations:** Retrieve bounded text, MP3 ranges,
+  original MP4 packets, and opt-in FFmpeg PCM slices over CLI, JSON, and scoped
+  MCP, retaining source identities, byte offsets, gaps, and unknown fields with
+  CSL-JSON, BibTeX, and RIS citation exports.
 
 ## Install
 
@@ -67,15 +56,15 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/blisspixel/nemalo/main/scripts/install.ps1 | iex
 ```
 
-The installers verify the release archive against its published checksums.
-For version pinning, uninstalling and source builds, see
-[installation](docs/INSTALLING.md).
+Both installers verify the downloaded archive against the published release
+`SHA256SUMS`. See [docs/INSTALLING.md](docs/INSTALLING.md) for version pinning,
+uninstalling, `nemalo update`, Go source builds, native desktop shell builds,
+and Claude Code plugin setup.
 
 ## Quick start
 
-Acquire one public-domain book and read it. This worked example uses *Pride and
-Prejudice*; use any title instead. Each command prints the next step: `search`
-shows the book's ID and `evaluate` its file names.
+Acquire one public-domain ebook and read it offline (using *Pride and
+Prejudice* as an example; substitute any title):
 
 ```sh
 nemalo catalog fetch gutenberg --output ~/pg_catalog.csv
@@ -87,43 +76,64 @@ nemalo library import ~/books ~/intake/pride --apply
 nemalo read ~/books --root ~/books --asset sha256:HASH
 ```
 
-In PowerShell, use a folder such as `$env:USERPROFILE\books` in place of
-`~/books`. Set `NEMALO_LIBRARY` or `library` in `config.json` to omit repeating
-the library path on later commands. `import` prints the read command with the
-book's real hash. A missing library, an uninitialized folder, and a download
-folder that is not an intake packet name the command that continues. `read`
-needs a terminal; without one it names `content read`. `content search` finds
-whole words in that library. Run `nemalo doctor` for scanner setup, `nemalo
-version` for this release and its release page, `nemalo update --check` to ask
-whether a newer published release exists, `nemalo tui` for the terminal
-interface, and `nemalo help COMMAND` for options and limits. Local intake stays
-offline; explicit provider requests use the network.
+`import` prints the exact `read` command with the real asset hash (or `content
+read` when run without a terminal). Set `NEMALO_LIBRARY` or `"library"` in
+`config.json` to omit repeating the library path. On Windows PowerShell, use a
+folder such as `$env:USERPROFILE\books` in place of `~/books`.
+
+Useful next commands: `nemalo tui` (terminal interface), `nemalo doctor`
+(scanner and tool setup), `nemalo content search --query "words"` (offline
+whole-word search), `nemalo version`, `nemalo update --check`, and `nemalo help
+COMMAND`.
 
 ![Nemalo reading a bounded source passage](docs/images/tui-reading.png)
 
-These application-view captures show the Go TUI. The
-[terminal guide](docs/TUI.md#application-view-captures) records their dates,
-inputs and capture method, with a discovery view and keyboard controls.
+## Interfaces
+
+| Surface | Entry point | Details |
+| --- | --- | --- |
+| CLI and JSON | `nemalo <command> [--json]` | Scriptable core commands, previews before writes, stable JSON `error_code`s ([command guide](docs/DEVELOPMENT.md)) |
+| Terminal UI | `nemalo tui [--plain]` | Task sections, local `/` filters, EPUB covers, reading modes ([terminal guide](docs/TUI.md)) |
+| Scoped MCP | `nemalo mcp serve --transport stdio` | Read-only default, explicit directory scopes, optional `--allow-write` jobs ([agent integration](docs/AGENT-INTEGRATION.md)) |
+| Local JSON-RPC and native apps | `nemalo rpc --transport stdio` | Zero-port stdio pipe feeding `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) |
+
+## Security and privacy
+
+- **Offline-first intake:** Local library, content, bookmark, reading-list, and
+  notes operations never touch the network; discovery and acquisition run only on
+  explicit request against fixed HTTPS endpoints.
+- **Sources preserved by default:** Imports copy and verify bytes without
+  deleting originals; cleanup stages copies into a recoverable holding area
+  requiring verified previews and plans before permanent purge.
+- **Untrusted input isolation:** Archives, metadata, provider JSON, URLs, and
+  extracted text are treated as untrusted, bounded by strict size/time limits,
+  confined with capability-bound `safeio` roots, and never executed.
+- **Zero telemetry:** No analytics, crash uploads, reading-progress tracking,
+  or required cloud AI services. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+  and [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
 | Guide | Contents |
 | --- | --- |
-| [Installation](docs/INSTALLING.md) | Native packages, version pinning, uninstalling and source builds |
-| [Operation and development](docs/DEVELOPMENT.md) | Implemented commands, configuration, capability boundaries and verification |
-| [Terminal guide](docs/TUI.md) | Browsing, reading, shortcuts and application-view captures |
-| [Content access](docs/CONTENT-ACCESS.md) | Source-bound text, audio, locators, continuations and gaps |
-| [Formats](docs/FORMATS.md) | On-disk files, versions, identifiers and compatibility |
-| [Acquisition](docs/ACQUISITION.md) | Selected downloads, intake receipts and recovery |
-| [Agent integration](docs/AGENT-INTEGRATION.md) | MCP permissions and plugin installation |
-| [Sources](docs/SOURCES.md) | Providers, rights and integration constraints |
-| [Product](docs/PRODUCT.md) and [roadmap](ROADMAP.md) | Product contract, remaining work and release gates |
-| [Architecture](docs/ARCHITECTURE.md) | Shared services, data protection and decisions |
-| [Validation](docs/VALIDATION.md) and [research](docs/RESEARCH.md) | Measured evidence, limitations and primary references |
-| [Releases](docs/RELEASING.md) | Packaging, checksums and native validation requirements |
+| [Installation](docs/INSTALLING.md) | Native packages, pinning, uninstalling, `nemalo update`, Go and desktop source builds |
+| [Operation and development](docs/DEVELOPMENT.md) | Implemented commands, configuration, capability boundaries, and verification |
+| [Terminal guide](docs/TUI.md) | Browsing, reading, shortcuts, and application-view captures |
+| [Content access](docs/CONTENT-ACCESS.md) | Source-bound text, audio, locators, continuations, evidence, and gaps |
+| [Structured EPUB](docs/STRUCTURED-EPUB.md) | EPUB structural parts, notes, raw XML source access, and local resources |
+| [Formats](docs/FORMATS.md) | On-disk journals, schemas, envelopes, error codes, and compatibility rules |
+| [Acquisition](docs/ACQUISITION.md) | Selected downloads, intake receipts, resume validators, and recovery |
+| [Agent integration](docs/AGENT-INTEGRATION.md) | Scoped MCP tools, permissions, and plugin installation |
+| [Sources](docs/SOURCES.md) | Supported providers, rights separation, and integration constraints |
+| [Product](docs/PRODUCT.md) and [roadmap](ROADMAP.md) | Product contract, engineering waves, remaining gates, and [changelog](CHANGELOG.md) |
+| [Architecture](docs/ARCHITECTURE.md) and [invariants](docs/INVARIANTS.md) | Shared application seams, data protection, and subsystem rules |
+| [Validation](docs/VALIDATION.md) and [research](docs/RESEARCH.md) | Measured checks, native receipts, limitations, and primary references |
+| [Releases](docs/RELEASING.md) | Packaging, SLSA attestations, checksums, and native validation gates |
 
-Contributing: read [AGENTS.md](AGENTS.md), then run `go run ./cmd/verify` and
-`go test -race ./...` (race checks require a native C compiler).
-Security reports: see the [reporting policy](SECURITY.md).
+## Contributing and license
+
+Read [AGENTS.md](AGENTS.md) before editing, then run `go run ./cmd/verify` and
+`go test -race ./...` (race checks require a native C compiler). Report security
+issues following [SECURITY.md](SECURITY.md).
 
 Licensed under [Apache 2.0](LICENSE). Downloaded content retains its own rights.

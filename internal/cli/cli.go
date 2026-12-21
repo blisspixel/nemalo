@@ -27,7 +27,7 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
-const Version = "0.3.0"
+const Version = "0.4.0"
 
 type Envelope struct {
 	SchemaVersion int    `json:"schema_version"`
@@ -494,6 +494,8 @@ func started(data any) bool {
 		return v.LibraryID != ""
 	case library.ExportResult:
 		return v.Path != ""
+	case app.ReadingListOpenResult:
+		return v.Applied || (v.Export != nil && v.Export.Path != "")
 	}
 	return true
 }
@@ -623,6 +625,18 @@ func formatTextData(data any, catalog, root string) (string, bool) {
 		return present.Bookmark(value), true
 	case app.BookmarkResume:
 		return present.BookmarkResume(value.Status, value.Detail, value.Bookmark, value.Content), true
+	case library.ReadingListChangeResult:
+		return present.ReadingListChange(value), true
+	case library.ReadingListStatusResult:
+		return present.ReadingListStatus(value), true
+	case app.ReadingListOpenResult:
+		return present.ReadingListOpen(value), true
+	case library.NotesImportResult:
+		return present.NotesImport(value), true
+	case library.NotesListResult:
+		return present.NotesList(value), true
+	case library.NotesRemoveResult:
+		return present.NotesRemove(value), true
 	case inventory.Report:
 		return present.Inventory(value), true
 	}

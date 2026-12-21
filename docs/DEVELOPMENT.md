@@ -60,6 +60,7 @@ three hosted OSes. See
 `library rescan`, `library recordings`, `library related`, `library narration`, `library citation`,
 `collection status`, `collection diff`, `collection acquire`,
 `library open`, `library export`, `library init`, `library status`, `bookmark`,
+`reading-list`, `notes`,
 `content units`, `content navigation`, `content pages`,
 `content read`, `content locate`, `content search`, `content source`, `content resource`, `content capabilities`,
 `read`, `mcp serve`, `rpc`, `jobs`, and `tui` are implemented.
@@ -206,8 +207,12 @@ files declared by PAR2 sets: it additionally parses bounded IFSC packets (up to
 1 MiB per packet) and verifies companion files' byte size, MD5-16k, full MD5,
 and IFSC slice MD5+CRC32 checksums (zero-padding short final slices per PAR 2.0)
 strictly within the single directory containing the PAR2 set, refusing any
-traversal, separator, or non-regular entry (`unsafe_declared_name`,
-`unsafe_entry_type`). Verification changes `par2_metadata.scope` to
+traversal, separator, C0/C1 or Unicode bidi format control, trailing dot/space,
+Windows reserved device name, or non-regular entry (`unsafe_declared_name`,
+`unsafe_entry_type`). Sets with conflicting IFSC packets, missing or incompatible
+Main slice sizes, or slice counts above verification limits report
+`not_verified` and mark `protected_data` as `incomplete` rather than verified.
+Verification changes `par2_metadata.scope` to
 `packet_metadata_and_file_verification` and populates additive
 `file_verifications` per set while leaving `recoverability` as `not_assessed`,
 parity recovery slices unread, and all files unmodified; it grants no repair,
@@ -268,6 +273,27 @@ end ([decision 0026](decisions/0026-epub-navigation-and-chapter-selection.md)).
 export, import, and resume are explicit. A library with that file cannot be
 opened by an earlier prerelease
 ([decision 0027](decisions/0027-explicit-local-bookmarks.md)).
+
+`reading-list add|status|open|remove` manages explicit user-owned reading lists
+(`nemalo-reading-list/1`) stored outside `.nemalo/`, library `assets/`, and
+`cleanup/` ([decision 0128](decisions/0128-local-reading-list-and-provider-handoffs.md)).
+Entries distinguish explicit local holdings (`read_offline` when present by
+exact `sha256:` asset ID) from external Libby, Palace, and public library
+catalog handoffs (`open_in_provider`, always `availability_unknown`), never
+matching external titles by title string, making zero implicit network calls or
+credential reads, and launching validated `https://` links only on explicit
+`--apply`.
+
+`notes import|list|remove` imports exported Libby Reading Journey JSON or
+portable `nemalo-reading-notes/1` batches into user-owned files outside
+`.nemalo/` ([decision 0129](decisions/0129-open-loan-assessment-and-exported-reading-notes.md)).
+Imports preview by default with a `nemalo-notes-import-plan/1` digest, link to
+a holding only when declared edition identifiers (`isbn:`/`doi:`) uniquely
+corroborate it (leaving similar-title/wrong-edition notes `unmatched`), keep
+private note text out of error messages, and support explicit batch undo via
+`notes remove --batch ID`. Adobe ACSM protected-loan fulfillment stubs are
+detected as `acsm` (`protected_loan_stub_acsm` under `check`) and refused before
+import writes anything.
 
 JSON mode uses schema version 1 and exit codes 0
 (success), 1 (failed/incomplete operation), and 2 (usage/configuration error).
@@ -689,9 +715,17 @@ records its page count and labels and keeps an unreadable page tree in review
 Import requires an initialized library. The source is an EPUB, PDF, MP3, M4B,
 or M4A file outside that library, or a completed intake directory with exactly
 one `content.epub`, `content.pdf`, `content.mp3`, `content.m4b`, or
-`content.m4a` and a matching `receipt.json`. A folder with no `receipt.json`
+`content.m4a` and a matching `receipt.json`. Adobe `.acsm` protected-loan stubs
+are refused cleanly without changing holdings, journals, or bookmarks. A folder with no `receipt.json`
 is not a packet and nothing is imported. Without `--apply`, nothing is
-written. `--apply` copies the assessed bytes and leaves the source in place.
+written: `write_outcome` reports `preview` and human text prints `Durability on apply:`
+separately from `Preview only. No library files were written.`. `--apply` copies
+the assessed bytes and leaves the source in place (`write_outcome` is `written`,
+or `no_op_already_held` when an exclusive holding already matches without any
+object or journal write, printing `Write outcome: already held; no library files or journal records were written`).
+Malformed `--asset` values on `content` and `read` report the exact asset ID
+error (and suggest the `sha256:` prefix for bare or uppercase 64-hex hashes)
+rather than naming catalog or `--root` inputs.
 `--scan` can invoke installed antivirus. `checked` requires limited checks
 that passed with no finding and a scan that reported no detections; a PDF,
 MP3, M4B, or M4A also needs its format's examination (decisions 0032, 0033,

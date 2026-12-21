@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.0
+
+- Distinguished import write outcomes from filesystem durability capability via
+  additive `ImportResult.write_outcome` (`preview`, `not_completed`,
+  `no_op_already_held`, `written`), updating preview and exclusive
+  already-held no-op human output so they never claim library files or journals
+  were synced when no write occurred (issue 142).
+- Split `content` request validation and added `content.ValidateAssetID` so
+  missing, bare 64-hex, uppercase, or malformed `--asset` identifiers report
+  specific asset diagnostics and `did you mean sha256:...` hints instead of
+  blaming catalog or `--root` inputs (issue 143).
+- Added the first offline local reading-list slice (`nemalo reading-list add`,
+  `status`, `open`, `remove`) stored outside `.nemalo/` with strict HTTPS host
+  validation for Libby, Palace, and library catalogs, explicit
+  `open_in_provider` (`availability_unknown`) versus `read_offline` state
+  without title-matching or credentials, and preview-first launch via
+  `internal/launch` (issue 144, decision 0128).
+- Added Adobe ACSM protected-loan fulfillment stub recognition (`acsm`,
+  `protected_loan_stub_acsm`) with clean import refusal, and added opt-in
+  exported reading-notes support (`nemalo notes import`, `list`, `remove`)
+  outside `.nemalo/` with Libby Reading Journey parsing, corroborated
+  ISBN/DOI-only holding links, preview plans, batch undo, and privacy-safe error
+  messages (issue 145, decision 0129).
+- Hardened PAR2 verification (`inspect --par2 --verify-par2`) so skipped slice
+  checks, excessive slice counts, or conflicting IFSC packets report
+  `not_verified` and `incomplete`, and rejected C1 controls, Unicode bidi
+  overrides, trailing dots/spaces, and Windows reserved device names in declared
+  filenames; hardened `discovery.textField`, `librivoxPage`, and Europe PMC DOI
+  normalization; added fuzz targets `FuzzParseReadingList`,
+  `FuzzParseReadingNotes`, and `FuzzSafePAR2DeclaredFilenameAndIFSC`; and added
+  RPC default version parity verification.
+- Overhauled `README.md` for concise navigation and reconciled canonical
+  documentation under `docs/` and `ROADMAP.md`.
+
 ## 0.3.0
 
 - Added keyless LibriVox title search and Europe PMC literature search.

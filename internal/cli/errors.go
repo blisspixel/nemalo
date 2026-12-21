@@ -55,7 +55,7 @@ func classifyError(err error, data any, exitCode int) string {
 	if errors.Is(err, library.ErrStateReview) {
 		return "needs_review"
 	}
-	if errors.Is(err, os.ErrPermission) {
+	if errors.Is(err, os.ErrPermission) || strings.Contains(msg, "must stay outside .nemalo") || strings.Contains(msg, "outside the library control") {
 		return "permission_denied"
 	}
 	if strings.Contains(msg, "invalid continuation") || strings.Contains(msg, "stale") || strings.Contains(msg, "belongs to another asset") {
@@ -74,7 +74,7 @@ func classifyError(err error, data any, exitCode int) string {
 	if errors.As(err, &netErr) || strings.Contains(msg, "http ") || strings.Contains(msg, "rate limit") || strings.Contains(msg, "unreachable") {
 		return "network_error"
 	}
-	if strings.Contains(msg, "unsupported") {
+	if strings.Contains(msg, "unsupported") || strings.Contains(msg, "acsm") || strings.Contains(msg, "protected loan") {
 		return "unsupported"
 	}
 	if strings.Contains(msg, "changed") || strings.Contains(msg, "plan") {

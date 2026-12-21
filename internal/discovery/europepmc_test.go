@@ -104,6 +104,7 @@ func TestEuropePMCRejectsMalformedResponses(t *testing.T) {
 		`{"hitCount":1}`,
 		`{"hitCount":1,"resultList":{"result":[{"id":"1","source":"MED","title":""}]}}`,
 		`{"hitCount":1,"resultList":{"result":[{"id":"../bad","source":"MED","title":"Traversal"}]}}`,
+		`{"hitCount":1,"resultList":{"result":[{"id":".","source":"MED","title":"Dot"}]}}`,
 		`{"hitCount":2,"resultList":{"result":[{"id":"1","source":"MED","title":"A"},{"id":"2","source":"MED","title":"B"}]}}`,
 	}
 	for _, body := range cases {
@@ -119,5 +120,11 @@ func TestEuropePMCRejectsMalformedResponses(t *testing.T) {
 		if _, err := p.Search(context.Background(), "query", 1, 0); err == nil {
 			t.Fatalf("accepted malformed payload: %s", body)
 		}
+	}
+	if got := normalizeEuropePMCDOI("https://dx.doi.org/10.1000/legacy"); got != "10.1000/legacy" {
+		t.Fatalf("dx.doi.org normalization failed: %q", got)
+	}
+	if got := textField("Title\u202eHidden\u0085End", 100); strings.ContainsAny(got, "\u202e\u0085") || got != "Title Hidden End" {
+		t.Fatalf("textField failed to strip bidi/C1 controls: %q", got)
 	}
 }

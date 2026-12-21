@@ -109,6 +109,7 @@ type ImportResult struct {
 	Findings           []string   `json:"findings"`
 	Limitations        []string   `json:"limitations"`
 	Durability         string     `json:"durability"`
+	WriteOutcome       string     `json:"write_outcome,omitempty"`
 	// Plan is this import's plan digest; pass it back to apply exactly this.
 	// ScanRequested is whether this import asked for a scan, which the plan
 	// includes, so an apply must repeat the choice.
@@ -177,6 +178,15 @@ type storedObject struct {
 	exclusive bool
 }
 
+// Import write outcome constants distinguish work this invocation actually
+// performed from the filesystem's durability capability.
+const (
+	ImportWritePreview         = "preview"
+	ImportWriteNotCompleted    = "not_completed"
+	ImportWriteNoOpAlreadyHeld = "no_op_already_held"
+	ImportWriteWritten         = "written"
+)
+
 // Import preserves the source. Checked status requires passed format checks
 // and a completed no-detection scan. The initialization journal is not extended.
 func Import(ctx context.Context, request ImportRequest) (ImportResult, error) {
@@ -184,7 +194,11 @@ func Import(ctx context.Context, request ImportRequest) (ImportResult, error) {
 }
 
 func importLibrary(ctx context.Context, request ImportRequest, stage importStage) (result ImportResult, err error) {
-	result = ImportResult{SchemaVersion: 1, ApplyRequested: request.Apply, Library: request.Library, Source: request.Source, Titles: []string{}, Languages: []string{}, Findings: []string{}, Limitations: importLimitations(), Durability: importDurability()}
+	outcome := ImportWritePreview
+	if request.Apply {
+		outcome = ImportWriteNotCompleted
+	}
+	result = ImportResult{SchemaVersion: 1, ApplyRequested: request.Apply, Library: request.Library, Source: request.Source, Titles: []string{}, Languages: []string{}, Findings: []string{}, Limitations: importLimitations(), Durability: importDurability(), WriteOutcome: outcome}
 	if request.Library == "" || request.Source == "" {
 		return result, errors.New("library import requires an initialized library directory and a source file or intake packet")
 	}
@@ -285,6 +299,9 @@ func assessPlan(ctx context.Context, result ImportResult, source selected, reque
 	report, err := assessment.Check(ctx, source.file, assessment.Options{Scan: request.Scan}, request.Scanner)
 	report = normalizeFormat(report, source.file)
 	fillReport(&result, report)
+	if result.Format == "acsm" {
+		return result, errProtectedACSMStub
+	}
 	if result.SHA256 == "" {
 		if err == nil {
 			err = errors.New("assessment incomplete; source unchanged and nothing imported")
@@ -308,7 +325,7 @@ func assessPlan(ctx context.Context, result ImportResult, source selected, reque
 }
 
 func finish(ctx context.Context, control *control, store *os.Root, libraryID string, events []operation, lines []Holding, source selected, request ImportRequest, stage importStage, resume bool) (ImportResult, error) {
-	result := ImportResult{SchemaVersion: 1, ApplyRequested: request.Apply, Library: request.Library, Source: request.Source, SourceKind: source.kind, LibraryID: libraryID, Titles: []string{}, Languages: []string{}, Findings: []string{}, Limitations: importLimitations(), Durability: importDurability(), Resumed: resume}
+	result := ImportResult{SchemaVersion: 1, ApplyRequested: request.Apply, Library: request.Library, Source: request.Source, SourceKind: source.kind, LibraryID: libraryID, Titles: []string{}, Languages: []string{}, Findings: []string{}, Limitations: importLimitations(), Durability: importDurability(), WriteOutcome: ImportWriteNotCompleted, Resumed: resume}
 	libraryRoot, err := filepath.Abs(request.Library)
 	if err != nil {
 		return result, err
@@ -334,6 +351,9 @@ func finish(ctx context.Context, control *control, store *os.Root, libraryID str
 	report, err := assessment.Check(ctx, source.file, assessment.Options{Scan: request.Scan && !resume}, request.Scanner)
 	report = normalizeFormat(report, source.file)
 	fillReport(&result, report)
+	if result.Format == "acsm" {
+		return result, errProtectedACSMStub
+	}
 	if result.SHA256 == "" {
 		if err == nil {
 			err = errors.New("assessment incomplete; source unchanged and nothing imported")
@@ -367,14 +387,14 @@ func finish(ctx context.Context, control *control, store *os.Root, libraryID str
 	}
 	recorded := !resume && !writeHolding
 	if obj.present && obj.exclusive && recorded {
-		result.AlreadyHeld, result.Applied = true, true
+		result.AlreadyHeld, result.Applied, result.WriteOutcome = true, true, ImportWriteNoOpAlreadyHeld
 		return result, nil
 	}
 	if obj.present && !obj.exclusive && recorded {
 		if err = materialize(ctx, store, source.file, holding.Path, holding.Bytes, holding.SHA256, stage); err != nil {
 			return result, err
 		}
-		result.AlreadyHeld, result.Applied = true, true
+		result.AlreadyHeld, result.Applied, result.WriteOutcome = true, true, ImportWriteWritten
 		return result, nil
 	}
 	if !obj.present {
@@ -415,7 +435,7 @@ func finish(ctx context.Context, control *control, store *os.Root, libraryID str
 	if err = appendCanonical(ctx, control, operationsName, maxOperations, done); err != nil {
 		return result, err
 	}
-	result.Applied = true
+	result.Applied, result.WriteOutcome = true, ImportWriteWritten
 	return result, nil
 }
 
@@ -478,6 +498,8 @@ func readInit(control *control) ([]journalEvent, error) {
 	return readJournal(f)
 }
 
+var errProtectedACSMStub = errors.New("source is an Adobe ACSM protected loan fulfillment stub, not an open book file; protected loans stay in their authorized provider reader; library holdings, notes, and bookmarks were not changed")
+
 func selectSource(libraryRoot, source string) (selected, error) {
 	info, err := safeio.Lstat(source)
 	if err != nil {
@@ -490,6 +512,9 @@ func selectSource(libraryRoot, source string) (selected, error) {
 		return selected{}, errors.New("import source cannot be a link; import a regular EPUB, PDF, MP3, M4B, or M4A file, or a completed intake packet")
 	}
 	if info.Mode().IsRegular() {
+		if strings.EqualFold(filepath.Ext(source), ".acsm") {
+			return selected{}, errProtectedACSMStub
+		}
 		if importFormat(source) == "" || info.Size() < 1 {
 			return selected{}, errors.New("import a regular EPUB, PDF, MP3, M4B, or M4A file, or a completed intake packet")
 		}

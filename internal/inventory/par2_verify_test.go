@@ -3,6 +3,7 @@ package inventory
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,4 +104,134 @@ func TestPAR2VerifyProtectedFilesCleanDamagedMissingAndUnsafe(t *testing.T) {
 	if strings.Contains(r4.PAR2.Sets[0].Verifications[0].Path, "secret") {
 		t.Fatalf("traversal leaked target path: %+v", r4.PAR2.Sets[0].Verifications[0])
 	}
+}
+
+func TestPAR2VerifyRejectsSkippedSlicesConflictingIFSCAndUnsafeDeviceNames(t *testing.T) {
+	l := par2Limits()
+	l.VerifyPAR2 = true
+	data := bytes.Repeat([]byte("SliceGuard"), 128) // 1280 bytes
+
+	// 1. Slice size exceeding par2MaxVerifySliceLen must report not_verified + incomplete, never verified.
+	t.Run("oversized slice limit", func(t *testing.T) {
+		dir := t.TempDir()
+		par2 := inventorytest.File(
+			inventorytest.Main(3, par2MaxVerifySliceLen+4, 1, 30),
+			inventorytest.DescriptionFor(3, 30, []byte("book.epub"), data),
+			inventorytest.IFSCFor(3, 30, par2MaxVerifySliceLen+4, data),
+		)
+		writePAR2Files(t, dir, map[string][]byte{"bigslice.par2": par2, "book.epub": data})
+		r, err := Inspect(context.Background(), dir, l)
+		if err == nil || r.Complete || r.PAR2 == nil || r.PAR2.ProtectedData != "incomplete" {
+			t.Fatalf("oversized slice must not verify: %+v err=%v", r.PAR2, err)
+		}
+		v := r.PAR2.Sets[0].Verifications[0]
+		if v.Status != "not_verified" || v.Detail != "slice_size_exceeds_verification_limit" {
+			t.Fatalf("unexpected verification result: %+v", v)
+		}
+	})
+
+	// 2. Missing Main packet with IFSC must report not_verified + incomplete.
+	t.Run("missing main packet", func(t *testing.T) {
+		dir := t.TempDir()
+		par2 := inventorytest.File(
+			inventorytest.DescriptionFor(4, 31, []byte("book.epub"), data),
+			inventorytest.IFSCFor(4, 31, 2048, data),
+		)
+		writePAR2Files(t, dir, map[string][]byte{"nomain.par2": par2, "book.epub": data})
+		r, err := Inspect(context.Background(), dir, l)
+		if err == nil || r.Complete || r.PAR2 == nil || r.PAR2.ProtectedData != "incomplete" {
+			t.Fatalf("missing main must not verify: %+v err=%v", r.PAR2, err)
+		}
+		v := r.PAR2.Sets[0].Verifications[0]
+		if v.Status != "not_verified" || v.Detail != "conflicting_or_missing_set_metadata" {
+			t.Fatalf("unexpected verification result: %+v", v)
+		}
+	})
+
+	// 3. Tiny slice size causing excessive slice count must report not_verified + incomplete cleanly.
+	t.Run("tiny slice count limit", func(t *testing.T) {
+		dir := t.TempDir()
+		big := bytes.Repeat([]byte("TinySliceTest!00"), 14000) // 224,000 bytes -> 56,000 slices at sliceBytes=4 (>52,428)
+		par2 := inventorytest.File(
+			inventorytest.Main(5, 4, 1, 32),
+			inventorytest.DescriptionFor(5, 32, []byte("book.epub"), big),
+			inventorytest.IFSCFor(5, 32, 2048, big),
+		)
+		writePAR2Files(t, dir, map[string][]byte{"tinyslice.par2": par2, "book.epub": big})
+		r, err := Inspect(context.Background(), dir, l)
+		if err == nil || r.Complete || r.PAR2 == nil || r.PAR2.ProtectedData != "incomplete" {
+			t.Fatalf("excessive slice count must not verify: %+v err=%v", r.PAR2, err)
+		}
+		v := r.PAR2.Sets[0].Verifications[0]
+		if v.Status != "not_verified" || v.Detail != "slice_count_exceeds_verification_limit" {
+			t.Fatalf("unexpected verification result: %+v", v)
+		}
+	})
+
+	// 4. Conflicting IFSC packets must report not_verified + incomplete, never verified.
+	t.Run("conflicting ifsc", func(t *testing.T) {
+		dir := t.TempDir()
+		other := append([]byte{}, data...)
+		other[0] ^= 0xff
+		par2 := inventorytest.File(
+			inventorytest.Main(6, 2048, 1, 33),
+			inventorytest.DescriptionFor(6, 33, []byte("book.epub"), data),
+			inventorytest.IFSCFor(6, 33, 2048, data),
+			inventorytest.IFSCFor(6, 33, 2048, other),
+		)
+		writePAR2Files(t, dir, map[string][]byte{"conflict.par2": par2, "book.epub": data})
+		r, err := Inspect(context.Background(), dir, l)
+		if err == nil || r.Complete || r.PAR2 == nil || r.PAR2.ProtectedData != "incomplete" {
+			t.Fatalf("conflicting IFSC must not verify: %+v err=%v", r.PAR2, err)
+		}
+		v := r.PAR2.Sets[0].Verifications[0]
+		if v.Status != "not_verified" || v.Detail != "conflicting_ifsc_packets" {
+			t.Fatalf("unexpected verification result: %+v", v)
+		}
+	})
+
+	// 5. Hardened filename checks reject C1 controls, bidi overrides, trailing dot/space, and Windows device names.
+	for _, bad := range []string{
+		"book\u202eepub",
+		"book\u0085.epub",
+		"book.epub ",
+		"book.epub.",
+		"CON",
+		"nul.epub",
+		"COM1.txt",
+		"lpt9",
+		"CONIN$",
+	} {
+		if safePAR2DeclaredFilename(bad) {
+			t.Fatalf("unsafe filename accepted: %q", bad)
+		}
+	}
+	for _, ok := range []string{"book.epub", "01 - Chapter One.mp3", "readme"} {
+		if !safePAR2DeclaredFilename(ok) {
+			t.Fatalf("valid filename rejected: %q", ok)
+		}
+	}
+}
+
+func FuzzSafePAR2DeclaredFilenameAndIFSC(f *testing.F) {
+	f.Add("book.epub", make([]byte, 36))
+	f.Add("CON.txt", []byte("short"))
+	f.Add("a\u202eb", make([]byte, 56))
+	f.Fuzz(func(t *testing.T, name string, body []byte) {
+		if len(body) > 65536 {
+			t.Skip()
+		}
+		if safePAR2DeclaredFilename(name) {
+			if strings.ContainsAny(name, "/\\:\x00") || name == "." || name == ".." || isWindowsReservedDeviceName(name) {
+				t.Fatalf("unsafe filename slipped through: %q", name)
+			}
+		}
+		id, list, err := parseIFSC(body)
+		if err == nil {
+			if len(id) != 32 || len(list)*20+16 != len(body) {
+				t.Fatalf("inconsistent IFSC parse: id=%q count=%d len=%d", id, len(list), len(body))
+			}
+		}
+		var _ = binary.LittleEndian
+	})
 }

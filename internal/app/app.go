@@ -127,6 +127,9 @@ type Service struct {
 	// Launch opens a file with app, or the default application when app is
 	// empty. Nil uses the platform launcher; tests substitute it.
 	Launch func(ctx context.Context, app, file string) error
+	// OpenURL opens a validated HTTPS provider URL with app, or the default
+	// handler when app is empty. Nil uses launch.URL/WithURL; tests substitute it.
+	OpenURL func(ctx context.Context, app, rawURL string) error
 	// Speaker is the optional offline synthesized speech driver for explicit
 	// Read Aloud sessions. Nil uses speech.New(); tests inject a double.
 	Speaker speech.Speaker

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/jobs"
 	"github.com/blisspixel/nemalo/internal/mcpserver"
+	"github.com/blisspixel/nemalo/internal/rpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -172,5 +174,23 @@ func TestPluginSkillUsesPortableFrontmatter(t *testing.T) {
 		if !tools[tool[1]] {
 			t.Fatal("skill names an unknown tool", tool[1])
 		}
+	}
+}
+
+func TestRPCDefaultVersionMatchesExecutable(t *testing.T) {
+	srv := rpc.New(rpc.Options{Service: app.Service{}})
+	var out bytes.Buffer
+	in := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"system.hello"}` + "\n")
+	if err := srv.Serve(context.Background(), in, &out); err != nil {
+		t.Fatal(err)
+	}
+	var resp struct {
+		Result rpc.HelloResult `json:"result"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatal(out.String(), err)
+	}
+	if resp.Result.Release.Version != Version {
+		t.Fatalf("rpc default version %q != cli.Version %q", resp.Result.Release.Version, Version)
 	}
 }

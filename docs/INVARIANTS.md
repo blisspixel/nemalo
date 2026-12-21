@@ -25,8 +25,10 @@ decision records in `docs/decisions/` remain authoritative.
   opts into bounded metadata reads through the same opened handle and budgets as
   hashes. Adding `--verify-par2` (decision 0127, refused without `--par2`) adds
   bounded IFSC parsing and read-only companion verification strictly within the
-  single directory holding the PAR2 set, rejecting path traversal and
-  non-regular entries. Set IDs and filenames remain untrusted declarations, MD5
+  single directory holding the PAR2 set, rejecting path traversal, C0/C1 and
+  Unicode bidi controls, trailing dots/spaces, Windows reserved device names,
+  and non-regular entries. Conflicting IFSC packets or slice verification limits
+  yield `not_verified` and incomplete status rather than verified. Set IDs and filenames remain untrusted declarations, MD5
   and CRC32 are format checksums only (never security identities), parity
   recovery slices stay unread, no auto-repair runs, and recovery material stays
   preserved.
@@ -77,6 +79,14 @@ decision records in `docs/decisions/` remain authoritative.
   exact held recording selections and `recording-bytes/1` identities with one
   synced declaration or withdrawal fact. Keep user assertions, provider evidence
   (LibriVox-only), and byte equality distinct; writes require a preview plan.
+- User reading lists (`nemalo-reading-list/1`, decision 0128) and imported
+  reading notes (`nemalo-reading-notes/1`, decision 0129) live in explicit
+  user-chosen files strictly outside `.nemalo/`, `assets/`, and `cleanup/`,
+  enforcing `safeio` symlink/reparse containment and excluded from MCP. External
+  handoffs never match local holdings by title or perform implicit network or
+  credential operations; reading notes link only by uniquely corroborated
+  edition identifiers (`isbn:`/`doi:`). Adobe ACSM fulfillment stubs (`acsm`)
+  remain non-importable protected loan stubs (`protected_loan_stub_acsm`).
 - `library check` (decision 0024) is read-only and never repairs.
 - Readers and players receive verified copies (`library open`/`export`), never
   stored files, launched only via `internal/launch` argument arrays
