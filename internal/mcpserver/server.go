@@ -325,15 +325,47 @@ func New(service app.Service, opts Options) (*mcp.Server, error) {
 			}
 			return service.SearchPassages(ctx, req)
 		})
+	add(&r, "reading_list_status", "Read a user-owned reading-list JSON file outside .nemalo offline, distinguishing open_in_provider handoffs (availability_unknown) from verified sha256 local holdings without guessing from titles. Writes nothing and opens no URL.", false,
+		func(ctx context.Context, in readingListInput) (library.ReadingListStatusResult, error) {
+			listPath, err := scopes.path(in.Path)
+			if err != nil {
+				return library.ReadingListStatusResult{}, err
+			}
+			var lib string
+			if in.Library != "" {
+				lib, err = scopes.path(in.Library)
+				if err != nil {
+					return library.ReadingListStatusResult{}, err
+				}
+			}
+			return service.ReadingListStatus(ctx, listPath, lib)
+		})
+	add(&r, "notes_list", "Read imported reading-notes batches from a user-owned notes JSON file outside .nemalo offline, showing corroborated ISBN/DOI link confidence and holding presence without modifying notes or holdings.", false,
+		func(ctx context.Context, in notesListInput) (library.NotesListResult, error) {
+			notesPath, err := scopes.path(in.Path)
+			if err != nil {
+				return library.NotesListResult{}, err
+			}
+			var lib string
+			if in.Library != "" {
+				lib, err = scopes.path(in.Library)
+				if err != nil {
+					return library.NotesListResult{}, err
+				}
+			}
+			return service.ListNotes(ctx, notesPath, lib)
+		})
 	if opts.Write && opts.Jobs != nil {
 		addJobs(&r, service, opts, scopes)
 	}
 	if opts.Network {
-		add(&r, "catalog_search", "Search Open Library, Internet Archive or OpenAlex works. Sends the query to that provider; an OpenAlex search counts against its keyless daily budget. Results are discovery metadata, not download permission.", true,
+		add(&r, "catalog_search", "Search Open Library, Internet Archive, OpenAlex works, LibriVox audiobooks, or Europe PMC biomedical articles. Sends the query to that provider; an OpenAlex search counts against its keyless daily budget. Results are discovery metadata, not download permission.", true,
 			func(ctx context.Context, in searchInput) (discovery.Page, error) {
 				source := defaultString(in.Source, "openlibrary")
-				if source != "openlibrary" && source != "archive" && source != "openalex" {
-					return discovery.Page{}, errors.New("source must be openlibrary, archive or openalex")
+				switch source {
+				case "openlibrary", "archive", "openalex", "librivox", "europepmc":
+				default:
+					return discovery.Page{}, errors.New("source must be openlibrary, archive, openalex, librivox, or europepmc")
 				}
 				return service.SearchSourceOrdered(ctx, source, in.Query, defaultString(in.Order, discovery.OrderRelevance), defaultInt(in.Limit, 10), in.Offset)
 			})
@@ -605,10 +637,20 @@ type contentInput struct {
 
 type searchInput struct {
 	Query  string `json:"query" jsonschema:"search text, 1-1000 bytes; sent to the selected provider"`
-	Source string `json:"source,omitempty" jsonschema:"openlibrary (default), archive or openalex"`
+	Source string `json:"source,omitempty" jsonschema:"openlibrary (default), archive, openalex, librivox, or europepmc"`
 	Order  string `json:"order,omitempty" jsonschema:"relevance (default); identifier or downloads for archive"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"page size 1-50, default 10"`
 	Offset int    `json:"offset,omitempty" jsonschema:"result offset 0-10000"`
+}
+
+type readingListInput struct {
+	Path    string `json:"path" jsonschema:"absolute path of a reading-list JSON file outside .nemalo inside a configured scope"`
+	Library string `json:"library,omitempty" jsonschema:"optional initialized library directory inside a configured scope"`
+}
+
+type notesListInput struct {
+	Path    string `json:"path" jsonschema:"absolute path of a reading-notes JSON file outside .nemalo inside a configured scope"`
+	Library string `json:"library,omitempty" jsonschema:"optional initialized library directory inside a configured scope"`
 }
 
 // evaluationShape fills the lists and map a refused or failed evaluation

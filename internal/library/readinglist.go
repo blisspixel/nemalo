@@ -170,22 +170,22 @@ func (e ReadingListEntry) Validate() error {
 	if !validReadingListID(e.ID) {
 		return errors.New("reading list entry id must be 1 to 64 ASCII identifier characters")
 	}
-	if !validNote(e.Title, 500) {
-		return errors.New("reading list title must be one line of 1 to 500 valid UTF-8 bytes")
+	if !validSingleLineText(e.Title, 500) {
+		return errors.New("reading list title must be one line of 1 to 500 valid UTF-8 bytes without control characters")
 	}
 	if len(e.Authors) > 20 {
 		return errors.New("reading list entry supports at most 20 authors")
 	}
 	for _, a := range e.Authors {
-		if !validNote(a, 200) {
-			return errors.New("reading list author must be one line of 1 to 200 valid UTF-8 bytes")
+		if !validSingleLineText(a, 200) {
+			return errors.New("reading list author must be one line of 1 to 200 valid UTF-8 bytes without control characters")
 		}
 	}
-	if e.Provenance != "" && !validNote(e.Provenance, 500) {
-		return errors.New("reading list provenance must be one line of at most 500 valid UTF-8 bytes")
+	if e.Provenance != "" && !validSingleLineText(e.Provenance, 500) {
+		return errors.New("reading list provenance must be one line of at most 500 valid UTF-8 bytes without control characters")
 	}
-	if !validBookmarkNote(e.Note) {
-		return errors.New("reading list note must be valid UTF-8 of at most 2000 bytes without NUL")
+	if !validMultiLineText(e.Note, maxBookmarkNote) {
+		return errors.New("reading list note must be valid UTF-8 of at most 2000 bytes without control characters")
 	}
 	if _, err := time.Parse(time.RFC3339, e.AddedAt); err != nil {
 		return errors.New("reading list added_at must be an RFC3339 timestamp")
@@ -224,8 +224,8 @@ func (l ReadingList) Validate() error {
 		}
 		return errors.New("reading list requires schema nemalo-reading-list/1 and schema_version 1")
 	}
-	if l.Name != "" && !validNote(l.Name, 200) {
-		return errors.New("reading list name must be one line of at most 200 bytes")
+	if l.Name != "" && !validSingleLineText(l.Name, 200) {
+		return errors.New("reading list name must be one line of at most 200 bytes without control characters")
 	}
 	if len(l.Entries) > maxReadingListEntries {
 		return fmt.Errorf("reading list supports at most %d entries", maxReadingListEntries)

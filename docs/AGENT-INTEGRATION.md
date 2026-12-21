@@ -40,7 +40,7 @@ nemalo mcp serve --scope /path/to/library --allow-network
 ```
 
 Implemented tools are all read-only: `nemalo_capabilities`, `library_status`,
-`library_list`, `library_recordings`, `library_related`, `library_citation`, `collection_diff`, `collection_status`, `library_audit`, `library_check`, `file_check` (no antivirus), and
+`library_list`, `library_recordings`, `library_related`, `library_citation`, `collection_diff`, `collection_status`, `reading_list_status`, `notes_list`, `library_audit`, `library_check`, `file_check` (no antivirus), and
 `content_capabilities`, `content_units`, `content_navigation`, `content_pages`, `content_read`, `content_locate`, `content_search`, `content_source`,
 `content_resource`.
 `content_search` finds whole words in EPUB and PDF text of one library. It is
@@ -95,8 +95,10 @@ source/library mutation or network is introduced. See the
 `catalog_search` and `catalog_evaluate` are registered unless the server is
 started with `--no-network` or config.json says `"network": false`.
 `--allow-network` forces them on. Read `nemalo_capabilities` field `network`
-before calling them. They search Open Library, Internet Archive and OpenAlex
-works ([decision 0106](decisions/0106-openalex-work-search.md)); an OpenAlex
+before calling them. They search Open Library, Internet Archive, OpenAlex works,
+LibriVox audiobooks, and Europe PMC biomedical literature
+([decision 0106](decisions/0106-openalex-work-search.md),
+[decision 0126](decisions/0126-librivox-and-europepmc-discovery.md)); an OpenAlex
 search is keyless and counts against its daily budget. `catalog_evaluate`
 reads an Archive item, one OpenAlex work by `openalex:WORK` or `doi:DOI`
 with its stated open access locations, free of that budget
@@ -156,8 +158,8 @@ transport/restart behavior still needs external integration evidence.
 | Tool | Status and behavior | Mutation class |
 | --- | --- | --- |
 | `nemalo_capabilities` | Implemented: server version, configured scopes, network/write/decode flags, and `providers` availability | Read-only |
-| `catalog_search`, `catalog_evaluate` | Implemented (on unless `--no-network` or config `"network": false`): bounded Open Library, Internet Archive, OpenAlex, and OAPEN handle queries | Network read |
-| `library_status`, `library_list`, `library_audit`, `library_check`, `library_recordings`, `library_related`, `library_citation`, `check_file` | Implemented: paginated local metadata, checks, citations, and assessment evidence within configured scopes | Read-only |
+| `catalog_search`, `catalog_evaluate` | Implemented (on unless `--no-network` or config `"network": false`): bounded Open Library, Internet Archive, OpenAlex, LibriVox, Europe PMC searches and Archive/OpenAlex/OAPEN handle evaluations | Network read |
+| `library_status`, `library_list`, `library_audit`, `library_check`, `library_recordings`, `library_related`, `library_citation`, `collection_diff`, `collection_status`, `reading_list_status`, `notes_list`, `file_check` | Implemented: paginated local metadata, checks, citations, collection comparisons, reading-list/notes status outside `.nemalo/`, and assessment evidence within configured scopes | Read-only |
 | `content_capabilities`, `content_units`, `content_navigation`, `content_pages`, `content_read`, `content_locate`, `content_search`, `content_source`, `content_resource` | Implemented: bounded supported content with exact asset ID, locators, and opt-in evidence | Local read |
 | `content_decode_units`, `content_decode_read` | Implemented (only with `--allow-decode`): explicit `mp4-pcm/1` full-output-hash-bound decoded audio | Local read + installed FFmpeg |
 | `library_import_preview`, `library_import_apply` | Implemented (only with `--allow-write`): one file or packet bound to its preview digest (decision 0054) | Library/state write; source retained |

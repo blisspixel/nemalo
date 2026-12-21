@@ -31,8 +31,18 @@
   normalization; added fuzz targets `FuzzParseReadingList`,
   `FuzzParseReadingNotes`, and `FuzzSafePAR2DeclaredFilenameAndIFSC`; and added
   RPC default version parity verification.
+- Hardened `launch.ValidateHTTPSURL` (`FuzzValidateHTTPSURL`) against
+  non-canonical IPv4 literals, RFC 6890 non-global IP prefixes, zone IDs, and
+  internal host suffixes; enforced canonical symlinked-library containment and
+  Unicode `Cf`/control rejection across reading lists and reading notes;
+  upgraded Adobe ACSM detection to bounded namespace-aware XML with UTF-16 BOM
+  support (`FuzzDetectACSM`); and added read-only MCP `reading_list_status`,
+  `notes_list`, `librivox`/`europepmc` in `catalog_search`, and `nemalo-rpc/1`
+  `reading_list.*`/`notes.*` handlers.
 - Overhauled `README.md` for concise navigation and reconciled canonical
-  documentation under `docs/` and `ROADMAP.md`.
+  documentation under `docs/` (`AGENT-INTEGRATION.md`, `RESEARCH.md`,
+  `DEVELOPMENT.md`, `ARCHITECTURE.md`, `INVARIANTS.md`, `FORMATS.md`) and
+  `ROADMAP.md`.
 
 ## 0.3.0
 

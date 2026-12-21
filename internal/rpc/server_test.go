@@ -581,3 +581,79 @@ func TestRPCNavigationPagesIngestAndRescan(t *testing.T) {
 		t.Fatalf("apply rescan: %s %v", raw, err)
 	}
 }
+
+func TestRPCReadingListAndNotesRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	libDir := filepath.Join(root, "lib")
+	if err := os.MkdirAll(libDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	listFile := filepath.Join(root, "reading-list.json")
+	notesFile := filepath.Join(root, "notes.json")
+	exportFile := filepath.Join(root, "libby-journey.json")
+
+	if err := os.WriteFile(exportFile, []byte(`{"readingJourney":{"title":{"text":"Exported Loan","isbn":"9780306406157"},"highlights":[{"quote":"Memorable line."}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := app.New()
+	svc.Scanner = fakeRPCScanner{}
+	srv := New(Options{
+		Service:        svc,
+		Paths:          config.Paths{Config: filepath.Join(root, "config.json"), State: filepath.Join(root, "state"), Cache: filepath.Join(root, "cache")},
+		Config:         config.Config{Library: libDir},
+		NetworkEnabled: false,
+	})
+	if _, rpcErr := callRPC(t, srv, "library.init", map[string]any{"library": libDir}); rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+
+	// Reading list add -> status -> remove.
+	raw, rpcErr := callRPC(t, srv, "reading_list.add", map[string]any{
+		"path":     listFile,
+		"library":  libDir,
+		"id":       "rpc-libby-1",
+		"title":    "External Book",
+		"provider": "libby",
+		"url":      "https://share.libbyapp.com/title/987",
+	})
+	if rpcErr != nil || !strings.Contains(string(raw), `"action":"added"`) {
+		t.Fatalf("reading_list.add: %s %v", raw, rpcErr)
+	}
+	raw, rpcErr = callRPC(t, srv, "reading_list.status", map[string]any{"path": listFile, "library": libDir})
+	if rpcErr != nil || !strings.Contains(string(raw), `"action_state":"open_in_provider"`) {
+		t.Fatalf("reading_list.status: %s %v", raw, rpcErr)
+	}
+	raw, rpcErr = callRPC(t, srv, "reading_list.remove", map[string]any{"path": listFile, "library": libDir, "id": "rpc-libby-1"})
+	if rpcErr != nil || !strings.Contains(string(raw), `"total":0`) {
+		t.Fatalf("reading_list.remove: %s %v", raw, rpcErr)
+	}
+
+	// Notes import preview -> apply -> list -> remove.
+	raw, rpcErr = callRPC(t, srv, "notes.import", map[string]any{"input": exportFile, "output": notesFile, "library": libDir})
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	var preview library.NotesImportResult
+	if err := json.Unmarshal(raw, &preview); err != nil || preview.Applied || preview.Plan == "" {
+		t.Fatalf("notes.import preview: %s %v", raw, err)
+	}
+	raw, rpcErr = callRPC(t, srv, "notes.import", map[string]any{
+		"input": exportFile, "output": notesFile, "library": libDir, "apply": true, "plan": preview.Plan,
+	})
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	var applied library.NotesImportResult
+	if err := json.Unmarshal(raw, &applied); err != nil || !applied.Applied || applied.TotalBatches != 1 {
+		t.Fatalf("notes.import apply: %s %v", raw, err)
+	}
+	raw, rpcErr = callRPC(t, srv, "notes.list", map[string]any{"path": notesFile, "library": libDir})
+	if rpcErr != nil || !strings.Contains(string(raw), applied.Batch.BatchID) {
+		t.Fatalf("notes.list: %s %v", raw, rpcErr)
+	}
+	raw, rpcErr = callRPC(t, srv, "notes.remove", map[string]any{"path": notesFile, "library": libDir, "batch_id": applied.Batch.BatchID})
+	if rpcErr != nil || !strings.Contains(string(raw), `"total_batches":0`) {
+		t.Fatalf("notes.remove: %s %v", raw, rpcErr)
+	}
+}

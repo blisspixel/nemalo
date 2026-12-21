@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/blisspixel/nemalo/internal/conformance"
 	"github.com/blisspixel/nemalo/internal/decode"
@@ -238,7 +241,7 @@ func prepare(ctx context.Context, root *os.Root, name string, options Options) (
 		return p, err
 	}
 	format := detect(header)
-	if format == "unknown" {
+	if format == "unknown" || (format == "mp3" && !bytes.HasPrefix(header, []byte("ID3"))) {
 		probe := make([]byte, min(n, int64(16<<10)))
 		if _, err := p.f.ReadAt(probe, 0); err != nil && !errors.Is(err, io.EOF) {
 			return p, err
@@ -548,12 +551,71 @@ func safeExtension(name string) string {
 }
 
 func detectACSM(head []byte) bool {
-	trimmed := bytes.TrimPrefix(head, []byte{0xEF, 0xBB, 0xBF})
-	trimmed = bytes.TrimSpace(trimmed)
-	if !bytes.HasPrefix(trimmed, []byte("<")) {
+	decoded, utf16Decoded := decodeACSMHead(head)
+	if len(bytes.TrimSpace(decoded)) == 0 {
 		return false
 	}
-	return bytes.Contains(trimmed, []byte("<fulfillmentToken")) && bytes.Contains(trimmed, []byte("http://ns.adobe.com/adept"))
+	dec := xml.NewDecoder(bytes.NewReader(decoded))
+	dec.Strict = true
+	dec.Entity = map[string]string{}
+	if utf16Decoded {
+		dec.CharsetReader = func(charset string, input io.Reader) (io.Reader, error) {
+			c := strings.ToLower(strings.TrimSpace(charset))
+			if c == "utf-16" || c == "utf-16le" || c == "utf-16be" || c == "utf-8" {
+				return input, nil
+			}
+			return nil, fmt.Errorf("unsupported charset %q", charset)
+		}
+	}
+	for tokens := 0; tokens < 32; tokens++ {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		switch t := tok.(type) {
+		case xml.ProcInst, xml.Comment, xml.Directive:
+			continue
+		case xml.CharData:
+			if len(bytes.TrimSpace(t)) != 0 {
+				return false
+			}
+		case xml.StartElement:
+			return t.Name.Local == "fulfillmentToken" && t.Name.Space == "http://ns.adobe.com/adept"
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+func decodeACSMHead(head []byte) ([]byte, bool) {
+	if bytes.HasPrefix(head, []byte{0xEF, 0xBB, 0xBF}) {
+		return head[3:], false
+	}
+	if len(head) >= 2 && ((head[0] == 0xFF && head[1] == 0xFE) || (head[0] == 0xFE && head[1] == 0xFF)) {
+		bigEndian := head[0] == 0xFE
+		raw := head[2:]
+		n := len(raw) - (len(raw) % 2)
+		words := make([]uint16, 0, n/2)
+		for i := 0; i < n; i += 2 {
+			var u uint16
+			if bigEndian {
+				u = uint16(raw[i])<<8 | uint16(raw[i+1])
+			} else {
+				u = uint16(raw[i]) | uint16(raw[i+1])<<8
+			}
+			words = append(words, u)
+		}
+		runes := utf16.Decode(words)
+		var out bytes.Buffer
+		var enc [utf8.UTFMax]byte
+		for _, r := range runes {
+			k := utf8.EncodeRune(enc[:], r)
+			out.Write(enc[:k])
+		}
+		return out.Bytes(), true
+	}
+	return head, false
 }
 
 func detect(header []byte) string {

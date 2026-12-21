@@ -152,9 +152,13 @@ func toolNames(t *testing.T, s *mcp.ClientSession) []string {
 
 func TestToolsAreReadOnlyAndNetworkIsExplicit(t *testing.T) {
 	calls := 0
-	service := app.Service{Providers: map[string]app.Searcher{"openlibrary": catalog{&calls}}, Scanner: noScanner{t}}
+	service := app.Service{Providers: map[string]app.Searcher{
+		"openlibrary": catalog{&calls},
+		"librivox":    catalog{&calls},
+		"europepmc":   catalog{&calls},
+	}, Scanner: noScanner{t}}
 	offline := toolNames(t, connect(t, service, Options{Scopes: []string{t.TempDir()}, Version: "test"}))
-	want := []string{"collection_diff", "collection_status", "content_capabilities", "content_locate", "content_navigation", "content_pages", "content_read", "content_resource", "content_search", "content_source", "content_units", "file_check", "library_audit", "library_check", "library_citation", "library_list", "library_recordings", "library_related", "library_status", "nemalo_capabilities"}
+	want := []string{"collection_diff", "collection_status", "content_capabilities", "content_locate", "content_navigation", "content_pages", "content_read", "content_resource", "content_search", "content_source", "content_units", "file_check", "library_audit", "library_check", "library_citation", "library_list", "library_recordings", "library_related", "library_status", "nemalo_capabilities", "notes_list", "reading_list_status"}
 	if !slices.Equal(offline, want) || calls != 0 {
 		t.Fatal("offline tools", offline, calls)
 	}
@@ -162,9 +166,18 @@ func TestToolsAreReadOnlyAndNetworkIsExplicit(t *testing.T) {
 	if names := toolNames(t, online); !slices.Contains(names, "catalog_search") || !slices.Contains(names, "catalog_evaluate") {
 		t.Fatal("network tools missing with --allow-network", names)
 	}
-	res, env := call(t, online, "catalog_search", map[string]any{"query": "Verne"})
-	if res.IsError || calls != 1 || env["tool"] != "catalog_search" {
-		t.Fatal(res, env)
+	for _, src := range []string{"", "librivox", "europepmc"} {
+		args := map[string]any{"query": "Verne"}
+		if src != "" {
+			args["source"] = src
+		}
+		res, env := call(t, online, "catalog_search", args)
+		if res.IsError || env["tool"] != "catalog_search" {
+			t.Fatal(src, res, env)
+		}
+	}
+	if calls != 3 {
+		t.Fatalf("expected 3 provider search calls, got %d", calls)
 	}
 	var evaluated []string
 	works := connect(t, app.Service{Providers: map[string]app.Searcher{"openalex": works{&evaluated}}, Scanner: noScanner{t}}, Options{Scopes: []string{t.TempDir()}, Network: true, Version: "test"})
@@ -182,9 +195,9 @@ func TestToolsAreReadOnlyAndNetworkIsExplicit(t *testing.T) {
 	if !slices.Equal(evaluated, []string{"openalex:W1", "doi:10.1234/x"}) {
 		t.Fatal("evaluated", evaluated)
 	}
-	_, env = call(t, online, "nemalo_capabilities", map[string]any{})
+	_, env := call(t, online, "nemalo_capabilities", map[string]any{})
 	data := env["data"].(map[string]any)
-	if data["read_only"] != true || data["network"] != true || len(data["tools"].([]any)) != 22 {
+	if data["read_only"] != true || data["network"] != true || len(data["tools"].([]any)) != 24 {
 		t.Fatal("capabilities", data)
 	}
 }
@@ -743,5 +756,66 @@ func TestMCPImportRefusesChangedPacketProvenance(t *testing.T) {
 	res, env = call(t, s, "library_import_apply", map[string]any{"library": root, "source": intake, "plan": fresh["plan"]})
 	if res.IsError || !jsonEqual(env["data"].(map[string]any)["holding"], fresh["holding"]) {
 		t.Fatal(env)
+	}
+}
+
+func TestReadingListAndNotesReadOnlyMCPToolsAndScope(t *testing.T) {
+	ctx := context.Background()
+	scopeDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	outsideDir := t.TempDir()
+	lib := filepath.Join(scopeDir, "lib")
+	if err := os.MkdirAll(lib, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := library.Initialize(ctx, lib); err != nil {
+		t.Fatal(err)
+	}
+	listPath := filepath.Join(scopeDir, "reading-list.json")
+	outsideList := filepath.Join(outsideDir, "outside-list.json")
+	for _, p := range []string{listPath, outsideList} {
+		if _, err := library.ReadingListAdd(ctx, library.ReadingListAddRequest{
+			Path: p, Library: lib, ID: "rl-libby-1", Title: "Libby Sample", Provider: "libby", URL: "https://share.libbyapp.com/title/42",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exportPath := filepath.Join(scopeDir, "export.json")
+	if err := os.WriteFile(exportPath, []byte(`{"title":{"text":"Sample Notes"},"highlights":[{"quote":"Passage one"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notesPath := filepath.Join(scopeDir, "notes.json")
+	preview, err := library.ImportNotes(ctx, library.NotesImportRequest{Input: exportPath, Output: notesPath, Library: lib})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := library.ImportNotes(ctx, library.NotesImportRequest{Input: exportPath, Output: notesPath, Library: lib, Apply: true, Plan: preview.Plan}); err != nil {
+		t.Fatal(err)
+	}
+
+	s := connect(t, app.Service{Scanner: noScanner{t}}, Options{Scopes: []string{scopeDir}, Version: "test"})
+	res, env := call(t, s, "reading_list_status", map[string]any{"path": listPath, "library": lib})
+	if res.IsError || env["data"].(map[string]any)["total"] != float64(1) {
+		t.Fatalf("reading_list_status failed: %+v", env)
+	}
+	res, env = call(t, s, "notes_list", map[string]any{"path": notesPath, "library": lib})
+	if res.IsError || env["data"].(map[string]any)["total_batches"] != float64(1) {
+		t.Fatalf("notes_list failed: %+v", env)
+	}
+	// Out-of-scope file and out-of-scope library are refused identically.
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"reading_list_status", map[string]any{"path": outsideList}},
+		{"reading_list_status", map[string]any{"path": listPath, "library": outsideDir}},
+		{"notes_list", map[string]any{"path": filepath.Join(outsideDir, "notes.json")}},
+		{"notes_list", map[string]any{"path": notesPath, "library": outsideDir}},
+	} {
+		if res, _ := call(t, s, tc.tool, tc.args); !res.IsError {
+			t.Fatalf("%s accepted out-of-scope args %+v", tc.tool, tc.args)
+		}
 	}
 }

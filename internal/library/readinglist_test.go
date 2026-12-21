@@ -142,6 +142,52 @@ func TestReadingListProofLocalVsExternalSameTitleOffline(t *testing.T) {
 	if !bytes.Equal(holdingsBefore, mustRead(t, filepath.Join(lib, ".nemalo", holdingsName))) {
 		t.Fatal("reading list operations modified library holdings")
 	}
+
+	// ANSI control and Unicode bidi overrides are rejected across text fields.
+	for _, badTitle := range []string{"Bad\x1b[31mTitle", "Bad\u202eTitle", "Line1\nLine2"} {
+		if _, err := ReadingListAdd(ctx, ReadingListAddRequest{
+			Path: listFile, Library: lib, Title: badTitle, Provider: "libby", URL: "https://share.libbyapp.com/title/99",
+		}); err == nil {
+			t.Fatalf("accepted unsafe reading-list title %q", badTitle)
+		}
+	}
+}
+
+func TestReadingListAndNotesRefuseSymlinkedLibraryControlPaths(t *testing.T) {
+	ctx := context.Background()
+	base := t.TempDir()
+	realLib := filepath.Join(base, "real-lib")
+	if err := os.MkdirAll(realLib, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Initialize(ctx, realLib); err != nil {
+		t.Fatal(err)
+	}
+	linkLib := filepath.Join(base, "link-lib")
+	if err := os.Symlink(realLib, linkLib); err != nil {
+		t.Skipf("symlinks unavailable in this test environment: %v", err)
+	}
+	for _, candidate := range []string{
+		filepath.Join(realLib, ".nemalo", "reading-list.json"),
+		filepath.Join(realLib, "assets", "reading-list.json"),
+		filepath.Join(realLib, "cleanup", "reading-list.json"),
+		filepath.Join(linkLib, ".nemalo", "reading-list.json"),
+	} {
+		if _, err := ReadingListAdd(ctx, ReadingListAddRequest{
+			Path: candidate, Library: linkLib, Title: "Escape Test", Provider: "libby", URL: "https://share.libbyapp.com/title/123",
+		}); err == nil {
+			t.Fatalf("allowed writing reading list into protected path %s", candidate)
+		}
+	}
+	exportPath := filepath.Join(base, "notes.json")
+	if err := os.WriteFile(exportPath, []byte(`{"title":{"text":"B"},"highlights":[{"quote":"Q"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportNotes(ctx, NotesImportRequest{
+		Input: exportPath, Output: filepath.Join(realLib, "assets", "notes.json"), Library: linkLib, Apply: true,
+	}); err == nil {
+		t.Fatal("allowed writing notes inside real library assets via symlinked library root")
+	}
 }
 
 func writeEPUBWithTitle(t *testing.T, dir, title string) string {

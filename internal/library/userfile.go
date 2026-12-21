@@ -12,10 +12,62 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/blisspixel/nemalo/internal/safeio"
 )
+
+func libraryControlRoots(libraryDir string) ([]string, error) {
+	if libraryDir == "" {
+		return nil, nil
+	}
+	absLib, err := filepath.Abs(libraryDir)
+	if err != nil {
+		return nil, err
+	}
+	roots := []string{absLib}
+	if resolved, err := safeio.ResolveExistingPath(absLib); err == nil && resolved != absLib {
+		roots = append(roots, resolved)
+	}
+	return roots, nil
+}
+
+func pathInLibraryProtected(roots []string, target string) bool {
+	for _, root := range roots {
+		if safeio.Contains(filepath.Join(root, ".nemalo"), target) ||
+			safeio.Contains(filepath.Join(root, "assets"), target) ||
+			safeio.Contains(filepath.Join(root, "cleanup"), target) {
+			return true
+		}
+	}
+	return false
+}
+
+// validSingleLineText accepts non-empty valid UTF-8 up to max bytes without any
+// C0/C1/DEL control runes or Unicode Cf format/bidi override characters.
+func validSingleLineText(value string, max int) bool {
+	if value == "" || len(value) > max || !utf8.ValidString(value) {
+		return false
+	}
+	return strings.IndexFunc(value, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+	}) < 0
+}
+
+// validMultiLineText accepts valid UTF-8 up to max bytes allowing line breaks
+// and tabs, while rejecting all other control and Unicode Cf bidi characters.
+func validMultiLineText(value string, max int) bool {
+	if len(value) > max || !utf8.ValidString(value) {
+		return false
+	}
+	return strings.IndexFunc(value, func(r rune) bool {
+		if r == '\n' || r == '\r' || r == '\t' {
+			return false
+		}
+		return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+	}) < 0
+}
 
 // validateOutsideLibraryControl refuses any user-owned file path inside a
 // library's .nemalo control directory, stored assets, or cleanup holding area,
@@ -31,16 +83,12 @@ func validateOutsideLibraryControl(filePath, libraryDir, label string) (string, 
 	if safeio.HasElement(absOut, ".nemalo") {
 		return "", fmt.Errorf("%s must stay outside .nemalo", label)
 	}
-	if libraryDir != "" {
-		absLib, err := filepath.Abs(libraryDir)
-		if err != nil {
-			return "", err
-		}
-		if safeio.Contains(filepath.Join(absLib, ".nemalo"), absOut) ||
-			safeio.Contains(filepath.Join(absLib, "assets"), absOut) ||
-			safeio.Contains(filepath.Join(absLib, "cleanup"), absOut) {
-			return "", fmt.Errorf("%s must stay outside the library control, assets, and cleanup directories", label)
-		}
+	roots, err := libraryControlRoots(libraryDir)
+	if err != nil {
+		return "", err
+	}
+	if pathInLibraryProtected(roots, absOut) {
+		return "", fmt.Errorf("%s must stay outside the library control, assets, and cleanup directories", label)
 	}
 	if info, err := safeio.Lstat(absOut); err == nil {
 		if info.Mode()&os.ModeSymlink != 0 || info.IsDir() || !info.Mode().IsRegular() {
@@ -56,16 +104,12 @@ func checkResolvedUserParent(resolvedParent, libraryDir, label string) error {
 	if safeio.HasElement(resolvedParent, ".nemalo") {
 		return fmt.Errorf("%s must stay outside .nemalo", label)
 	}
-	if libraryDir != "" {
-		absLib, err := filepath.Abs(libraryDir)
-		if err != nil {
-			return err
-		}
-		if safeio.Contains(filepath.Join(absLib, ".nemalo"), resolvedParent) ||
-			safeio.Contains(filepath.Join(absLib, "assets"), resolvedParent) ||
-			safeio.Contains(filepath.Join(absLib, "cleanup"), resolvedParent) {
-			return fmt.Errorf("%s must stay outside the library control, assets, and cleanup directories", label)
-		}
+	roots, err := libraryControlRoots(libraryDir)
+	if err != nil {
+		return err
+	}
+	if pathInLibraryProtected(roots, resolvedParent) {
+		return fmt.Errorf("%s must stay outside the library control, assets, and cleanup directories", label)
 	}
 	return nil
 }

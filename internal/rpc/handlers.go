@@ -1049,6 +1049,146 @@ func (s *Server) handleBookmarksResume(ctx context.Context, raw json.RawMessage)
 	return res, nil
 }
 
+func (s *Server) handleReadingListStatus(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Path    string `json:"path"`
+		Library string `json:"library"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(p.Path) == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "path is required"}
+	}
+	res, err := s.opts.Service.ReadingListStatus(ctx, p.Path, p.Library)
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleReadingListAdd(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Path       string   `json:"path"`
+		Library    string   `json:"library"`
+		ID         string   `json:"id"`
+		Title      string   `json:"title"`
+		Authors    []string `json:"authors"`
+		Provider   string   `json:"provider"`
+		URL        string   `json:"url"`
+		CatalogURL string   `json:"catalog_url"`
+		AssetID    string   `json:"asset_id"`
+		Provenance string   `json:"provenance"`
+		Note       string   `json:"note"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(p.Path) == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "path is required"}
+	}
+	res, err := s.opts.Service.ReadingListAdd(ctx, library.ReadingListAddRequest{
+		Path:       p.Path,
+		Library:    p.Library,
+		ID:         p.ID,
+		Title:      p.Title,
+		Authors:    p.Authors,
+		Provider:   p.Provider,
+		URL:        p.URL,
+		CatalogURL: p.CatalogURL,
+		AssetID:    p.AssetID,
+		Provenance: p.Provenance,
+		Note:       p.Note,
+	})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleReadingListRemove(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Path    string `json:"path"`
+		Library string `json:"library"`
+		ID      string `json:"id"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(p.Path) == "" || strings.TrimSpace(p.ID) == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "path and id are required"}
+	}
+	res, err := s.opts.Service.ReadingListRemove(ctx, p.Path, p.Library, p.ID)
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleNotesImport(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Input   string `json:"input"`
+		Output  string `json:"output"`
+		Library string `json:"library"`
+		Apply   bool   `json:"apply"`
+		Plan    string `json:"plan"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(p.Input) == "" || strings.TrimSpace(p.Output) == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "input and output are required"}
+	}
+	res, err := s.opts.Service.ImportNotes(ctx, library.NotesImportRequest{
+		Input:   p.Input,
+		Output:  p.Output,
+		Library: p.Library,
+		Apply:   p.Apply,
+		Plan:    p.Plan,
+	})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleNotesList(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Path    string `json:"path"`
+		Library string `json:"library"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(p.Path) == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "path is required"}
+	}
+	res, err := s.opts.Service.ListNotes(ctx, p.Path, p.Library)
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleNotesRemove(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Path    string `json:"path"`
+		Library string `json:"library"`
+		BatchID string `json:"batch_id"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(p.Path) == "" || strings.TrimSpace(p.BatchID) == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "path and batch_id are required"}
+	}
+	res, err := s.opts.Service.RemoveNotesBatch(ctx, p.Path, p.Library, p.BatchID)
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
 func (s *Server) handleSpeechStatus(_ context.Context, raw json.RawMessage) (any, *Error) {
 	if err := decodeParams(raw, &struct{}{}); err != nil {
 		return nil, err
