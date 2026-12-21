@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/blisspixel/nemalo/internal/safeio"
@@ -90,7 +91,8 @@ func equalSliceChecksums(a, b []par2SliceChecksum) bool {
 }
 
 // safePAR2DeclaredFilename enforces single-directory plain-basename containment
-// for untrusted PAR2 FileDesc names (decision 0127).
+// for untrusted PAR2 FileDesc names (decision 0127), rejecting C0/C1 controls,
+// Unicode bidi/format controls, trailing dots/spaces, and Windows reserved device names.
 func safePAR2DeclaredFilename(name string) bool {
 	if name == "" || len(name) > par2NameBytes || !utf8.ValidString(name) {
 		return false
@@ -98,12 +100,31 @@ func safePAR2DeclaredFilename(name string) bool {
 	if name == "." || name == ".." || strings.ContainsAny(name, "/\\:\x00") {
 		return false
 	}
+	if strings.HasSuffix(name, " ") || strings.HasSuffix(name, ".") {
+		return false
+	}
 	for _, r := range name {
-		if r < 0x20 || r == 0x7f {
+		if r < 0x20 || r == 0x7f || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return false
 		}
 	}
-	return path.Base(name) == name && path.Clean(name) == name
+	if path.Base(name) != name || path.Clean(name) != name {
+		return false
+	}
+	return !isWindowsReservedDeviceName(name)
+}
+
+func isWindowsReservedDeviceName(name string) bool {
+	stem, _, _ := strings.Cut(name, ".")
+	upper := strings.ToUpper(strings.TrimRight(stem, " "))
+	switch upper {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+		return true
+	}
+	if len(upper) == 4 && (strings.HasPrefix(upper, "COM") || strings.HasPrefix(upper, "LPT")) && upper[3] >= '1' && upper[3] <= '9' {
+		return true
+	}
+	return false
 }
 
 func (r *par2Run) verifyProtectedFiles(ctx context.Context, root *os.Root, entries []Entry, limits Limits, report *Report) bool {
@@ -143,12 +164,16 @@ func (r *par2Run) verifyProtectedFiles(ctx context.Context, root *os.Root, entri
 				anyIncomplete = true
 				continue
 			}
-			if hasConflictingMain || hasConflictingDesc {
+			if hasConflictingMain || hasConflictingDesc || hasConflictingIFSC {
+				detail := "conflicting_or_missing_set_metadata"
+				if hasConflictingIFSC && !hasConflictingMain && !hasConflictingDesc {
+					detail = "conflicting_ifsc_packets"
+				}
 				set.Verifications = append(set.Verifications, PAR2FileVerification{
 					FileID:        desc.FileID,
 					Status:        "not_verified",
 					DeclaredBytes: desc.Bytes,
-					Detail:        "conflicting_or_missing_set_metadata",
+					Detail:        detail,
 				})
 				anyIncomplete = true
 				continue
@@ -276,9 +301,27 @@ func verifyOneProtectedFile(ctx context.Context, root *os.Root, rel string, desc
 	first16K := md5.New()
 	firstRem := min(before.Size(), int64(par2First16KBytes))
 
+	const par2MaxVerifySlices = par2IFSCMaxBytes / 20
 	checkSlices := len(sliceSpecs) > 0 && sliceBytes > 0 && sliceBytes <= par2MaxVerifySliceLen && sliceBytes <= uint64(limits.FileBytes)
-	if len(sliceSpecs) > 0 && !checkSlices {
-		v.Detail = "slice_size_exceeds_verification_limit"
+	if checkSlices && before.Size() > 0 {
+		neededSlices := uint64(before.Size()) / sliceBytes
+		if uint64(before.Size())%sliceBytes != 0 {
+			neededSlices++
+		}
+		if neededSlices > par2MaxVerifySlices {
+			checkSlices = false
+		}
+	}
+	slicesSkipped := len(sliceSpecs) > 0 && !checkSlices
+	if slicesSkipped {
+		switch {
+		case sliceBytes == 0:
+			v.Detail = "missing_or_zero_slice_size"
+		case sliceBytes > par2MaxVerifySliceLen || sliceBytes > uint64(limits.FileBytes):
+			v.Detail = "slice_size_exceeds_verification_limit"
+		default:
+			v.Detail = "slice_count_exceeds_verification_limit"
+		}
 	}
 
 	var (
@@ -374,6 +417,10 @@ func verifyOneProtectedFile(ctx context.Context, root *os.Root, rel string, desc
 	sizeMatch := uint64(before.Size()) == desc.Bytes
 
 	if sizeMatch && v.MD5First16KMatch && v.MD5Match && v.SlicesDamaged == 0 {
+		if slicesSkipped {
+			v.Status = "not_verified"
+			return v, true
+		}
 		v.Status = "verified"
 		return v, false
 	}
@@ -386,7 +433,7 @@ func verifyOneProtectedFile(ctx context.Context, root *os.Root, rel string, desc
 	default:
 		v.Detail = "checksum_mismatch"
 	}
-	return v, false
+	return v, slicesSkipped
 }
 
 var par2ZeroBlock [32 << 10]byte

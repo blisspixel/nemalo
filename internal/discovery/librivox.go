@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // LibriVox reads one project record from the LibriVox catalog API, for the
@@ -267,6 +268,11 @@ func archiveDetailsItem(raw string) string {
 }
 
 func librivoxPage(raw string) bool {
+	if strings.IndexFunc(raw, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.IsSpace(r)
+	}) >= 0 {
+		return false
+	}
 	u, err := url.Parse(raw)
 	return err == nil && u.Scheme == "https" && u.Host == "librivox.org" && u.User == nil && len(raw) <= 500
 }

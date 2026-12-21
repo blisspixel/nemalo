@@ -895,3 +895,77 @@ func TestHoldingsLanguageFilterMatchesBaseLanguages(t *testing.T) {
 		t.Fatal(p, err)
 	}
 }
+
+func TestImportWriteOutcomeDistinguishesPreviewFirstApplyAndAlreadyHeldNoOp(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	source := writeEPUB(t, t.TempDir())
+
+	preview, err := Import(ctx, ImportRequest{Library: root, Source: source})
+	if err != nil || preview.Applied || preview.WriteOutcome != ImportWritePreview || preview.Durability != importDurability() {
+		t.Fatal(preview, err)
+	}
+
+	first, err := Import(ctx, ImportRequest{Library: root, Source: source, Apply: true})
+	if err != nil || !first.Applied || first.AlreadyHeld || first.WriteOutcome != ImportWriteWritten || first.Durability != importDurability() {
+		t.Fatal(first, err)
+	}
+
+	opsPath := filepath.Join(root, ".nemalo", operationsName)
+	holdingsPath := filepath.Join(root, ".nemalo", holdingsName)
+	opsBefore := mustRead(t, opsPath)
+	holdingsBefore := mustRead(t, holdingsPath)
+	storedPath := filepath.Join(root, filepath.FromSlash(first.Path))
+	infoBefore, err := os.Stat(storedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	repeat, err := Import(ctx, ImportRequest{Library: root, Source: source, Apply: true})
+	if err != nil || !repeat.Applied || !repeat.AlreadyHeld || repeat.WriteOutcome != ImportWriteNoOpAlreadyHeld || repeat.Durability != importDurability() {
+		t.Fatal(repeat, err)
+	}
+	if !bytes.Equal(opsBefore, mustRead(t, opsPath)) {
+		t.Fatal("already-held repeat wrote to operations.jsonl")
+	}
+	if !bytes.Equal(holdingsBefore, mustRead(t, holdingsPath)) {
+		t.Fatal("already-held repeat wrote to holdings.jsonl")
+	}
+	infoAfter, err := os.Stat(storedPath)
+	if err != nil || infoAfter.Size() != infoBefore.Size() || !infoAfter.ModTime().Equal(infoBefore.ModTime()) {
+		t.Fatal("already-held repeat modified stored object", infoAfter, err)
+	}
+
+	// Nonexclusive stored object (an interrupted copy/link holding a .partial
+	// hard link to the final stored file) is rematerialized and reports written.
+	partialLink := storedPath + ".partial"
+	if err := os.Link(storedPath, partialLink); err != nil {
+		t.Fatal(err)
+	}
+	remat, err := Import(ctx, ImportRequest{Library: root, Source: source, Apply: true})
+	if err != nil || !remat.Applied || !remat.AlreadyHeld || remat.WriteOutcome != ImportWriteWritten {
+		t.Fatal(remat, err)
+	}
+	if _, err := os.Stat(partialLink); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("rematerialization left .partial behind", err)
+	}
+	if !bytes.Equal(opsBefore, mustRead(t, opsPath)) || !bytes.Equal(holdingsBefore, mustRead(t, holdingsPath)) {
+		t.Fatal("nonexclusive rematerialization rewrote journals")
+	}
+	rematStore, err := safeio.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rematStore.Close()
+	if links, err := regularLinkCount(rematStore, first.Path); err != nil || links != 1 {
+		t.Fatal("rematerialized object is still nonexclusive", links, err)
+	}
+
+	failed, err := Import(ctx, ImportRequest{Library: root, Source: source, Apply: true, Plan: strings.Repeat("0", 64)})
+	if !errors.Is(err, ErrPlanChanged) || failed.Applied || failed.WriteOutcome != ImportWriteNotCompleted {
+		t.Fatal(failed, err)
+	}
+}

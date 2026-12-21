@@ -149,6 +149,9 @@ func cmdRead(rc *runCtx) int {
 	if rc.v.contentRequest.AssetID == "" {
 		return rc.write(nil, errors.New("read needs --asset sha256:HASH"), 2)
 	}
+	if err := content.ValidateAssetID(rc.v.contentRequest.AssetID); err != nil {
+		return rc.write(nil, err, 2)
+	}
 	if !stdinTerminal() {
 		code := rc.write(nil, errors.New("read requires an interactive terminal"), 2)
 		if c := present.ContentReadCommand(catalog, root, rc.v.contentRequest.AssetID); c != "" {

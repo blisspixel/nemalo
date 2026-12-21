@@ -238,3 +238,57 @@ func TestCLIImportPlanBindsPacketDeclarations(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestCLIImportPreviewWriteOutcomeAndAlreadyHeld(t *testing.T) {
+	libraryRoot := t.TempDir()
+	source := writeCLIEPUB(t, t.TempDir())
+	if code, out, _ := execute(t, []string{"library", "init", libraryRoot}, nil); code != 0 {
+		t.Fatal(out)
+	}
+
+	// 1. Preview
+	code, out, stderr := execute(t, []string{"library", "import", libraryRoot, source}, nil)
+	if code != 0 || stderr != "" || !strings.Contains(out, "Durability on apply:") || !strings.Contains(out, "Preview only. No library files were written.") || strings.Contains(out, "\nDurability:") {
+		t.Fatal(code, out, stderr)
+	}
+	code, out, _ = execute(t, []string{"library", "import", libraryRoot, source, "--json"}, nil)
+	var env struct {
+		Data library.ImportResult `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil || code != 0 || env.Data.WriteOutcome != library.ImportWritePreview || env.Data.Durability == "" {
+		t.Fatal(code, out, err)
+	}
+
+	// 2. First apply
+	code, out, stderr = execute(t, []string{"library", "import", libraryRoot, source, "--apply"}, nil)
+	if code != 0 || stderr != "" || !strings.Contains(out, "Write outcome: written\n") || !strings.Contains(out, "\nDurability: ") {
+		t.Fatal(code, out, stderr)
+	}
+
+	// 3. Repeat already-held apply (exclusive no-op)
+	opsPath := filepath.Join(libraryRoot, ".nemalo", "operations.jsonl")
+	holdingsPath := filepath.Join(libraryRoot, ".nemalo", "holdings.jsonl")
+	opsBefore, err := os.ReadFile(opsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holdingsBefore, err := os.ReadFile(holdingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, stderr = execute(t, []string{"library", "import", libraryRoot, source, "--apply"}, nil)
+	if code != 0 || stderr != "" || !strings.Contains(out, "Write outcome: already held; no library files or journal records were written\n") || !strings.Contains(out, "Durability capability:") || strings.Contains(out, "\nDurability:") {
+		t.Fatal(code, out, stderr)
+	}
+	env.Data = library.ImportResult{}
+	code, out, _ = execute(t, []string{"library", "import", libraryRoot, source, "--apply", "--json"}, nil)
+	if err := json.Unmarshal([]byte(out), &env); err != nil || code != 0 || env.Data.WriteOutcome != library.ImportWriteNoOpAlreadyHeld || !env.Data.AlreadyHeld || !env.Data.Applied || env.Data.Durability == "" {
+		t.Fatal(code, out, err)
+	}
+	opsAfter, _ := os.ReadFile(opsPath)
+	holdingsAfter, _ := os.ReadFile(holdingsPath)
+	if !bytes.Equal(opsBefore, opsAfter) || !bytes.Equal(holdingsBefore, holdingsAfter) {
+		t.Fatal("already-held repeat modified library journals")
+	}
+}

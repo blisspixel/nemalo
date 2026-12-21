@@ -744,6 +744,43 @@ internal/app.PassageResult schema_version int
 internal/app.PassageResult searched int
 internal/app.PassageResult status string
 internal/app.PassageResult terms []string
+internal/app.ReadingListOpenResult applied bool
+internal/app.ReadingListOpenResult apply_requested bool
+internal/app.ReadingListOpenResult entry library.ReadingListEntryStatus
+internal/app.ReadingListOpenResult entry.action_state string
+internal/app.ReadingListOpenResult entry.availability string
+internal/app.ReadingListOpenResult entry.entry ReadingListEntry
+internal/app.ReadingListOpenResult entry.entry.added_at string
+internal/app.ReadingListOpenResult entry.entry.asset_id string ,omitempty
+internal/app.ReadingListOpenResult entry.entry.authors []string ,omitempty
+internal/app.ReadingListOpenResult entry.entry.catalog_url string ,omitempty
+internal/app.ReadingListOpenResult entry.entry.id string
+internal/app.ReadingListOpenResult entry.entry.kind string
+internal/app.ReadingListOpenResult entry.entry.note string ,omitempty
+internal/app.ReadingListOpenResult entry.entry.provenance string ,omitempty
+internal/app.ReadingListOpenResult entry.entry.provider string ,omitempty
+internal/app.ReadingListOpenResult entry.entry.title string
+internal/app.ReadingListOpenResult entry.entry.url string ,omitempty
+internal/app.ReadingListOpenResult entry.holding_format string ,omitempty
+internal/app.ReadingListOpenResult entry.holding_path string ,omitempty
+internal/app.ReadingListOpenResult entry.holding_status string ,omitempty
+internal/app.ReadingListOpenResult export *library.ExportResult ,omitempty
+internal/app.ReadingListOpenResult export.asset_id string
+internal/app.ReadingListOpenResult export.bytes int64
+internal/app.ReadingListOpenResult export.format string
+internal/app.ReadingListOpenResult export.launched string ,omitempty
+internal/app.ReadingListOpenResult export.library_id string
+internal/app.ReadingListOpenResult export.limitations []string
+internal/app.ReadingListOpenResult export.path string
+internal/app.ReadingListOpenResult export.read_only bool
+internal/app.ReadingListOpenResult export.reused bool
+internal/app.ReadingListOpenResult export.sha256 string
+internal/app.ReadingListOpenResult export.title string ,omitempty
+internal/app.ReadingListOpenResult launched string ,omitempty
+internal/app.ReadingListOpenResult limitations []string
+internal/app.ReadingListOpenResult schema string
+internal/app.ReadingListOpenResult schema_version int
+internal/app.ReadingListOpenResult target string ,omitempty
 internal/app.evidenceReference asset_id string
 internal/app.evidenceReference extractor string
 internal/app.evidenceReference holding_sha256 string
@@ -2310,6 +2347,7 @@ internal/library.ImportResult source_evidence.source_id string ,omitempty
 internal/library.ImportResult source_kind string ,omitempty
 internal/library.ImportResult status string ,omitempty
 internal/library.ImportResult titles []string
+internal/library.ImportResult write_outcome string ,omitempty
 internal/library.IngestResult applied bool
 internal/library.IngestResult checked int
 internal/library.IngestResult complete bool
@@ -2435,6 +2473,7 @@ internal/library.IngestResult items[].import.source_evidence.source_id string ,o
 internal/library.IngestResult items[].import.source_kind string ,omitempty
 internal/library.IngestResult items[].import.status string ,omitempty
 internal/library.IngestResult items[].import.titles []string
+internal/library.IngestResult items[].import.write_outcome string ,omitempty
 internal/library.IngestResult items[].kind string
 internal/library.IngestResult items[].outcome string
 internal/library.IngestResult items[].source string
@@ -2507,6 +2546,111 @@ internal/library.NarrationResult statement.selections[].status string
 internal/library.NarrationResult statement.status string
 internal/library.NarrationResult verified_assets int
 internal/library.NarrationResult verified_bytes int64
+internal/library.NotesImportResult already_recorded bool ,omitempty
+internal/library.NotesImportResult applied bool
+internal/library.NotesImportResult apply_requested bool
+internal/library.NotesImportResult batch NoteBatch
+internal/library.NotesImportResult batch.asset_id string ,omitempty
+internal/library.NotesImportResult batch.batch_id string
+internal/library.NotesImportResult batch.candidate_asset_ids []string ,omitempty
+internal/library.NotesImportResult batch.declared_identifiers []string
+internal/library.NotesImportResult batch.entries []NoteEntry
+internal/library.NotesImportResult batch.entries[].chapter string ,omitempty
+internal/library.NotesImportResult batch.entries[].kind string
+internal/library.NotesImportResult batch.entries[].location string ,omitempty
+internal/library.NotesImportResult batch.entries[].note string ,omitempty
+internal/library.NotesImportResult batch.entries[].quote string ,omitempty
+internal/library.NotesImportResult batch.entries[].timestamp string ,omitempty
+internal/library.NotesImportResult batch.imported_at string ,omitempty
+internal/library.NotesImportResult batch.link_confidence string
+internal/library.NotesImportResult batch.matched_identifier string ,omitempty
+internal/library.NotesImportResult batch.source_format string
+internal/library.NotesImportResult batch.source_sha256 string
+internal/library.NotesImportResult batch.work_authors []string ,omitempty
+internal/library.NotesImportResult batch.work_title string
+internal/library.NotesImportResult durability string ,omitempty
+internal/library.NotesImportResult input string
+internal/library.NotesImportResult library string ,omitempty
+internal/library.NotesImportResult library_id string ,omitempty
+internal/library.NotesImportResult limitations []string
+internal/library.NotesImportResult output string
+internal/library.NotesImportResult plan string ,omitempty
+internal/library.NotesImportResult schema string
+internal/library.NotesImportResult schema_version int
+internal/library.NotesImportResult total_batches int
+internal/library.NotesListResult batches []NoteBatchView
+internal/library.NotesListResult batches[].batch NoteBatch
+internal/library.NotesListResult batches[].batch.asset_id string ,omitempty
+internal/library.NotesListResult batches[].batch.batch_id string
+internal/library.NotesListResult batches[].batch.candidate_asset_ids []string ,omitempty
+internal/library.NotesListResult batches[].batch.declared_identifiers []string
+internal/library.NotesListResult batches[].batch.entries []NoteEntry
+internal/library.NotesListResult batches[].batch.entries[].chapter string ,omitempty
+internal/library.NotesListResult batches[].batch.entries[].kind string
+internal/library.NotesListResult batches[].batch.entries[].location string ,omitempty
+internal/library.NotesListResult batches[].batch.entries[].note string ,omitempty
+internal/library.NotesListResult batches[].batch.entries[].quote string ,omitempty
+internal/library.NotesListResult batches[].batch.entries[].timestamp string ,omitempty
+internal/library.NotesListResult batches[].batch.imported_at string ,omitempty
+internal/library.NotesListResult batches[].batch.link_confidence string
+internal/library.NotesListResult batches[].batch.matched_identifier string ,omitempty
+internal/library.NotesListResult batches[].batch.source_format string
+internal/library.NotesListResult batches[].batch.source_sha256 string
+internal/library.NotesListResult batches[].batch.work_authors []string ,omitempty
+internal/library.NotesListResult batches[].batch.work_title string
+internal/library.NotesListResult batches[].holding_present bool
+internal/library.NotesListResult library string ,omitempty
+internal/library.NotesListResult library_id string ,omitempty
+internal/library.NotesListResult limitations []string
+internal/library.NotesListResult path string
+internal/library.NotesListResult schema string
+internal/library.NotesListResult schema_version int
+internal/library.NotesListResult total_batches int
+internal/library.NotesRemoveResult durability string
+internal/library.NotesRemoveResult path string
+internal/library.NotesRemoveResult removed NoteBatch
+internal/library.NotesRemoveResult removed.asset_id string ,omitempty
+internal/library.NotesRemoveResult removed.batch_id string
+internal/library.NotesRemoveResult removed.candidate_asset_ids []string ,omitempty
+internal/library.NotesRemoveResult removed.declared_identifiers []string
+internal/library.NotesRemoveResult removed.entries []NoteEntry
+internal/library.NotesRemoveResult removed.entries[].chapter string ,omitempty
+internal/library.NotesRemoveResult removed.entries[].kind string
+internal/library.NotesRemoveResult removed.entries[].location string ,omitempty
+internal/library.NotesRemoveResult removed.entries[].note string ,omitempty
+internal/library.NotesRemoveResult removed.entries[].quote string ,omitempty
+internal/library.NotesRemoveResult removed.entries[].timestamp string ,omitempty
+internal/library.NotesRemoveResult removed.imported_at string ,omitempty
+internal/library.NotesRemoveResult removed.link_confidence string
+internal/library.NotesRemoveResult removed.matched_identifier string ,omitempty
+internal/library.NotesRemoveResult removed.source_format string
+internal/library.NotesRemoveResult removed.source_sha256 string
+internal/library.NotesRemoveResult removed.work_authors []string ,omitempty
+internal/library.NotesRemoveResult removed.work_title string
+internal/library.NotesRemoveResult schema string
+internal/library.NotesRemoveResult schema_version int
+internal/library.NotesRemoveResult total_batches int
+internal/library.NotesStore batches []NoteBatch
+internal/library.NotesStore batches[].asset_id string ,omitempty
+internal/library.NotesStore batches[].batch_id string
+internal/library.NotesStore batches[].candidate_asset_ids []string ,omitempty
+internal/library.NotesStore batches[].declared_identifiers []string
+internal/library.NotesStore batches[].entries []NoteEntry
+internal/library.NotesStore batches[].entries[].chapter string ,omitempty
+internal/library.NotesStore batches[].entries[].kind string
+internal/library.NotesStore batches[].entries[].location string ,omitempty
+internal/library.NotesStore batches[].entries[].note string ,omitempty
+internal/library.NotesStore batches[].entries[].quote string ,omitempty
+internal/library.NotesStore batches[].entries[].timestamp string ,omitempty
+internal/library.NotesStore batches[].imported_at string ,omitempty
+internal/library.NotesStore batches[].link_confidence string
+internal/library.NotesStore batches[].matched_identifier string ,omitempty
+internal/library.NotesStore batches[].source_format string
+internal/library.NotesStore batches[].source_sha256 string
+internal/library.NotesStore batches[].work_authors []string ,omitempty
+internal/library.NotesStore batches[].work_title string
+internal/library.NotesStore schema string
+internal/library.NotesStore schema_version int
 internal/library.Page assets []Asset
 internal/library.Page assets[].bytes int64
 internal/library.Page assets[].health *assessment.Report ,omitempty
@@ -2647,6 +2791,64 @@ internal/library.PurgeResult purged int
 internal/library.PurgeResult purged_bytes int64
 internal/library.PurgeResult resumed bool
 internal/library.PurgeResult schema_version int
+internal/library.ReadingList entries []ReadingListEntry
+internal/library.ReadingList entries[].added_at string
+internal/library.ReadingList entries[].asset_id string ,omitempty
+internal/library.ReadingList entries[].authors []string ,omitempty
+internal/library.ReadingList entries[].catalog_url string ,omitempty
+internal/library.ReadingList entries[].id string
+internal/library.ReadingList entries[].kind string
+internal/library.ReadingList entries[].note string ,omitempty
+internal/library.ReadingList entries[].provenance string ,omitempty
+internal/library.ReadingList entries[].provider string ,omitempty
+internal/library.ReadingList entries[].title string
+internal/library.ReadingList entries[].url string ,omitempty
+internal/library.ReadingList name string ,omitempty
+internal/library.ReadingList schema string
+internal/library.ReadingList schema_version int
+internal/library.ReadingListChangeResult action string
+internal/library.ReadingListChangeResult durability string
+internal/library.ReadingListChangeResult entry ReadingListEntry
+internal/library.ReadingListChangeResult entry.added_at string
+internal/library.ReadingListChangeResult entry.asset_id string ,omitempty
+internal/library.ReadingListChangeResult entry.authors []string ,omitempty
+internal/library.ReadingListChangeResult entry.catalog_url string ,omitempty
+internal/library.ReadingListChangeResult entry.id string
+internal/library.ReadingListChangeResult entry.kind string
+internal/library.ReadingListChangeResult entry.note string ,omitempty
+internal/library.ReadingListChangeResult entry.provenance string ,omitempty
+internal/library.ReadingListChangeResult entry.provider string ,omitempty
+internal/library.ReadingListChangeResult entry.title string
+internal/library.ReadingListChangeResult entry.url string ,omitempty
+internal/library.ReadingListChangeResult path string
+internal/library.ReadingListChangeResult schema string
+internal/library.ReadingListChangeResult schema_version int
+internal/library.ReadingListChangeResult total int
+internal/library.ReadingListStatusResult entries []ReadingListEntryStatus
+internal/library.ReadingListStatusResult entries[].action_state string
+internal/library.ReadingListStatusResult entries[].availability string
+internal/library.ReadingListStatusResult entries[].entry ReadingListEntry
+internal/library.ReadingListStatusResult entries[].entry.added_at string
+internal/library.ReadingListStatusResult entries[].entry.asset_id string ,omitempty
+internal/library.ReadingListStatusResult entries[].entry.authors []string ,omitempty
+internal/library.ReadingListStatusResult entries[].entry.catalog_url string ,omitempty
+internal/library.ReadingListStatusResult entries[].entry.id string
+internal/library.ReadingListStatusResult entries[].entry.kind string
+internal/library.ReadingListStatusResult entries[].entry.note string ,omitempty
+internal/library.ReadingListStatusResult entries[].entry.provenance string ,omitempty
+internal/library.ReadingListStatusResult entries[].entry.provider string ,omitempty
+internal/library.ReadingListStatusResult entries[].entry.title string
+internal/library.ReadingListStatusResult entries[].entry.url string ,omitempty
+internal/library.ReadingListStatusResult entries[].holding_format string ,omitempty
+internal/library.ReadingListStatusResult entries[].holding_path string ,omitempty
+internal/library.ReadingListStatusResult entries[].holding_status string ,omitempty
+internal/library.ReadingListStatusResult library string ,omitempty
+internal/library.ReadingListStatusResult library_id string ,omitempty
+internal/library.ReadingListStatusResult limitations []string
+internal/library.ReadingListStatusResult path string
+internal/library.ReadingListStatusResult schema string
+internal/library.ReadingListStatusResult schema_version int
+internal/library.ReadingListStatusResult total int
 internal/library.RecordingsResult byte_identities []RecordingByteIdentity
 internal/library.RecordingsResult byte_identities[].id string
 internal/library.RecordingsResult byte_identities[].ordered_assets []string

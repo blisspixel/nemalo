@@ -58,13 +58,15 @@ func (s cmdSpec) renderHelp() string {
 }
 
 var groupCommands = map[string]string{
-	"library":    "use library init/status/import/ingest/list/recordings/narration/related/citation/cleanup/restore/purge/rescan/open/export/audit/check/snapshot",
-	"content":    "use content search/units/navigation/pages/read/locate/source/resource/capabilities",
-	"bookmark":   "use bookmark enable/disable/list/save/note/delete/export/import/resume [LIBRARY]",
-	"collection": "use collection diff BEFORE AFTER, collection status COLLECTION [LIBRARY], or collection acquire COLLECTION [LIBRARY] --output INTAKE [--apply]",
-	"jobs":       "use jobs snapshot [LIBRARY], jobs list, jobs get ID, or jobs cancel ID",
-	"catalog":    "use catalog fetch gutenberg --output FILE",
-	"mcp":        "use mcp serve --transport stdio [--scope DIRECTORY]",
+	"library":      "use library init/status/import/ingest/list/recordings/narration/related/citation/cleanup/restore/purge/rescan/open/export/audit/check/snapshot",
+	"content":      "use content search/units/navigation/pages/read/locate/source/resource/capabilities",
+	"bookmark":     "use bookmark enable/disable/list/save/note/delete/export/import/resume [LIBRARY]",
+	"reading-list": "use reading-list add/status/open/remove LIST [LIBRARY]",
+	"notes":        "use notes import/list/remove [OPTIONS]",
+	"collection":   "use collection diff BEFORE AFTER, collection status COLLECTION [LIBRARY], or collection acquire COLLECTION [LIBRARY] --output INTAKE [--apply]",
+	"jobs":         "use jobs snapshot [LIBRARY], jobs list, jobs get ID, or jobs cancel ID",
+	"catalog":      "use catalog fetch gutenberg --output FILE",
+	"mcp":          "use mcp serve --transport stdio [--scope DIRECTORY]",
 }
 
 func isGroupCommand(name string) bool {
@@ -80,7 +82,9 @@ func groupUsage(name string) string {
 }
 
 var groupNotes = map[string]string{
-	"bookmark": "Bookmarks are explicit local records; MCP does not read or write them.",
+	"bookmark":     "Bookmarks are explicit local records; MCP does not read or write them.",
+	"reading-list": "Reading lists are user-owned files kept outside .nemalo; external handoffs never verify availability or capture credentials.",
+	"notes":        "Exported notes are stored outside .nemalo and link to holdings only by corroborated edition identifiers; MCP does not access them.",
 }
 
 func renderGroupHelp(command string) string {
@@ -287,6 +291,48 @@ func contentSpecs() []cmdSpec {
 		{command: "bookmark", action: "export", needsConfig: true, run: cmdBookmark, usage: "nemalo bookmark export [LIBRARY] --output FILE", summary: "Export current bookmarks to a new file outside .nemalo.", flags: makeFlagSpecs("output:new bookmark export file path", "library", "config", "json")},
 		{command: "bookmark", action: "import", needsConfig: true, run: cmdBookmark, usage: "nemalo bookmark import [LIBRARY] --input FILE [--replace]", summary: "Import bookmarks from an export file.", flags: makeFlagSpecs("input", "replace", "library", "config", "json")},
 		{command: "bookmark", action: "resume", needsConfig: true, run: cmdBookmark, usage: "nemalo bookmark resume [LIBRARY] --asset sha256:HASH", summary: "Open the saved location when stored bytes still match.", flags: makeFlagSpecs("asset", "library", "config", "json")},
+		{
+			command: "reading-list", action: "add", needsConfig: true, run: cmdReadingList,
+			usage:   "nemalo reading-list add LIST --title TITLE [options]",
+			summary: "Save an external provider title handoff or local holding to LIST outside .nemalo.",
+			flags:   makeFlagSpecs("title", "url", "provider", "catalog-url", "asset", "provenance", "note", "id:optional custom entry ID (1-64 ASCII chars)", "library", "config", "json"),
+		},
+		{
+			command: "reading-list", action: "status", needsConfig: true, run: cmdReadingList,
+			usage:   "nemalo reading-list status LIST [LIBRARY]",
+			summary: "Show offline availability and open actions for entries in LIST.",
+			flags:   makeFlagSpecs("library", "config", "json"),
+		},
+		{
+			command: "reading-list", action: "open", needsConfig: true, run: cmdReadingList,
+			usage:   "nemalo reading-list open LIST [LIBRARY] --id ID [options]",
+			summary: "Preview or open a reading-list provider URL or verified local holding copy.",
+			flags:   makeFlagSpecs("id:reading list entry ID to open", "app", "apply:open the provider URL or verified local holding copy", "library", "config", "json"),
+		},
+		{
+			command: "reading-list", action: "remove", needsConfig: true, run: cmdReadingList,
+			usage:   "nemalo reading-list remove LIST --id ID",
+			summary: "Remove one entry by ID from LIST.",
+			flags:   makeFlagSpecs("id:reading list entry ID to remove", "library", "config", "json"),
+		},
+		{
+			command: "notes", action: "import", needsConfig: true, run: cmdNotes,
+			usage:   "nemalo notes import --input FILE --output NOTES_FILE [LIBRARY]",
+			summary: "Preview or import exported reading notes outside .nemalo.",
+			flags:   makeFlagSpecs("input:exported notes JSON file (Libby reading journey or nemalo-reading-notes/1)", "output:notes file path outside .nemalo", "apply:record the previewed notes batch", "plan", "library", "config", "json"),
+		},
+		{
+			command: "notes", action: "list", needsConfig: true, run: cmdNotes,
+			usage:   "nemalo notes list NOTES_FILE [LIBRARY]",
+			summary: "Show saved reading-note batches and corroborated local holdings offline.",
+			flags:   makeFlagSpecs("library", "config", "json"),
+		},
+		{
+			command: "notes", action: "remove", needsConfig: true, run: cmdNotes,
+			usage:   "nemalo notes remove NOTES_FILE --batch BATCH_ID",
+			summary: "Remove one imported reading-note batch from NOTES_FILE.",
+			flags:   makeFlagSpecs("batch", "library", "config", "json"),
+		},
 	}
 }
 

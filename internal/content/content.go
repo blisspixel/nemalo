@@ -21,6 +21,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/audio"
 	"github.com/blisspixel/nemalo/internal/library"
 	"github.com/blisspixel/nemalo/internal/safeio"
+	"github.com/blisspixel/nemalo/internal/textsafe"
 	"golang.org/x/net/html"
 )
 
@@ -103,12 +104,17 @@ func (r Request) Validate() error {
 			return errors.New("source access does not support evidence")
 		}
 	}
-	if r.SchemaVersion != 1 || r.Catalog == "" || r.Root == "" || len(r.Catalog) > 4096 || len(r.Root) > 4096 || len(r.AssetID) != 71 || !strings.HasPrefix(r.AssetID, "sha256:") {
-		return errors.New("content requires a catalog, explicit root, and sha256: asset ID")
+	if r.SchemaVersion != 1 {
+		return errors.New("content request schema_version must be 1")
 	}
-	b, err := hex.DecodeString(r.AssetID[7:])
-	if err != nil || len(b) != 32 || hex.EncodeToString(b) != r.AssetID[7:] {
-		return errors.New("invalid asset ID")
+	if r.Catalog == "" || len(r.Catalog) > 4096 {
+		return errors.New("content requires a library directory or catalog file (at most 4096 bytes)")
+	}
+	if r.Root == "" || len(r.Root) > 4096 {
+		return errors.New("content requires --root (optional for a managed library directory, at most 4096 bytes)")
+	}
+	if err := ValidateAssetID(r.AssetID); err != nil {
+		return err
 	}
 	if r.Unit < 0 || r.Unit >= maxRequestUnit || r.Offset < 0 || r.Offset > maxText || r.MaxBytes < 4 || r.MaxBytes > 65536 || len(r.Cursor) > 2048 {
 		return errors.New("content requires unit 0-9999, offset 0-8388608, max-bytes 4-65536, and cursor at most 2048 bytes")
@@ -153,6 +159,38 @@ func (r Request) Validate() error {
 		return errors.New("cross-units applies only to epub-text/2, epub-text/1, or pdf-text/1 reads")
 	}
 	return nil
+}
+
+// ValidateAssetID validates a sha256: asset identifier and returns an
+// actionable error when it is missing, bare 64-hex, uppercase, or malformed.
+func ValidateAssetID(id string) error {
+	if id == "" {
+		return errors.New("--asset is required and must be sha256: followed by 64 lowercase hex characters")
+	}
+	if len(id) == 71 && strings.HasPrefix(id, "sha256:") {
+		hexPart := id[7:]
+		b, err := hex.DecodeString(hexPart)
+		if err == nil && len(b) == 32 {
+			if hex.EncodeToString(b) == hexPart {
+				return nil
+			}
+			return fmt.Errorf("--asset must be sha256: followed by 64 lowercase hex characters (got %q; did you mean sha256:%s?)", id, strings.ToLower(hexPart))
+		}
+	}
+	if len(id) == 64 {
+		if b, err := hex.DecodeString(id); err == nil && len(b) == 32 {
+			return fmt.Errorf("--asset must be sha256: followed by 64 lowercase hex characters (got %q; did you mean sha256:%s?)", id, strings.ToLower(id))
+		}
+	}
+	preview := textsafe.Visible(id)
+	if len(preview) > 80 {
+		cut := 80
+		for cut > 0 && !utf8.ValidString(preview[:cut]) {
+			cut--
+		}
+		preview = preview[:cut] + "..."
+	}
+	return fmt.Errorf("--asset must be sha256: followed by 64 lowercase hex characters (got %q)", preview)
 }
 
 type Unit struct {

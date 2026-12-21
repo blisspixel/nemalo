@@ -137,7 +137,27 @@ func Import(r library.ImportResult) string {
 	field(&b, "Readable through content", Line(r.ContentReadability))
 	notes(&b, "Finding", r.Findings)
 	notes(&b, "Limitation", r.Limitations)
-	field(&b, "Durability", words(r.Durability))
+	outcome := r.WriteOutcome
+	if outcome == "" {
+		switch {
+		case r.Applied:
+			outcome = library.ImportWriteWritten
+		case r.ApplyRequested:
+			outcome = library.ImportWriteNotCompleted
+		default:
+			outcome = library.ImportWritePreview
+		}
+	}
+	switch outcome {
+	case library.ImportWriteNoOpAlreadyHeld:
+		field(&b, "Write outcome", "already held; no library files or journal records were written")
+		field(&b, "Durability capability", words(r.Durability))
+	case library.ImportWriteWritten:
+		field(&b, "Write outcome", "written")
+		field(&b, "Durability", words(r.Durability))
+	default:
+		field(&b, "Durability on apply", words(r.Durability))
+	}
 	if r.RecoveredRescan {
 		b.WriteString("Completed an earlier pending rescan before this import.\n")
 	}

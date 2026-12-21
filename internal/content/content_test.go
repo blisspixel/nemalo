@@ -452,3 +452,41 @@ func FuzzTextExtraction(f *testing.F) {
 		}
 	})
 }
+
+func TestValidateAssetIDAndRequestErrors(t *testing.T) {
+	hexLower := strings.Repeat("a1", 32)
+	hexUpper := strings.ToUpper(hexLower)
+	if err := ValidateAssetID("sha256:" + hexLower); err != nil {
+		t.Fatal("valid asset refused:", err)
+	}
+	if err := ValidateAssetID(""); err == nil || !strings.Contains(err.Error(), "--asset is required") {
+		t.Fatal("empty asset:", err)
+	}
+	if err := ValidateAssetID(hexLower); err == nil || !strings.Contains(err.Error(), "did you mean sha256:"+hexLower+"?") {
+		t.Fatal("bare hex:", err)
+	}
+	if err := ValidateAssetID("sha256:" + hexUpper); err == nil || !strings.Contains(err.Error(), "did you mean sha256:"+hexLower+"?") {
+		t.Fatal("uppercase asset:", err)
+	}
+	if err := ValidateAssetID("sha256:XYZ"); err == nil || !strings.Contains(err.Error(), `--asset must be sha256: followed by 64 lowercase hex characters (got "sha256:XYZ")`) || strings.Contains(err.Error(), "requires a catalog") {
+		t.Fatal("malformed asset:", err)
+	}
+	long := strings.Repeat("z", 120) + "\x1b"
+	if err := ValidateAssetID(long); err == nil || len(err.Error()) > 180 || strings.Contains(err.Error(), "\x1b") {
+		t.Fatal("long/control asset:", err)
+	}
+	for _, tc := range []struct {
+		name string
+		req  Request
+		want string
+	}{
+		{"schema", Request{SchemaVersion: 2, Catalog: "c", Root: "r", AssetID: "sha256:" + hexLower, MaxBytes: 64}, "schema_version"},
+		{"catalog", Request{SchemaVersion: 1, Root: "r", AssetID: "sha256:" + hexLower, MaxBytes: 64}, "library directory or catalog file"},
+		{"root", Request{SchemaVersion: 1, Catalog: "c.json", AssetID: "sha256:" + hexLower, MaxBytes: 64}, "--root"},
+		{"asset", Request{SchemaVersion: 1, Catalog: "lib", Root: "lib", AssetID: "sha256:XYZ", MaxBytes: 64}, `got "sha256:XYZ"`},
+	} {
+		if err := tc.req.Validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s: got %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}

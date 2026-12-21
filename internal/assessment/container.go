@@ -217,6 +217,21 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 		return c, err
 	}
 	switch format {
+	case "acsm":
+		head := make([]byte, min(size, int64(16<<10)))
+		if n, err := r.ReadAt(head, 0); n != len(head) || (err != nil && !errors.Is(err, io.EOF)) {
+			if err == nil {
+				err = io.ErrUnexpectedEOF
+			}
+			return c, err
+		}
+		if !detectACSM(head) {
+			return c, errors.New("ACSM fulfillment token missing")
+		}
+		c.Signature = "adobe_acsm_fulfillment_stub"
+		c.ContentReview = "protected_loan_stub_acsm"
+		c.Warnings = append(c.Warnings, "protected_loan_stub_acsm: Adobe ACSM loan fulfillment stub; not an open book file; open in its authorized provider reader")
+		return c, nil
 	case "pdf":
 		if !bytes.HasPrefix(header, []byte("%PDF-")) {
 			return c, errors.New("PDF header missing")

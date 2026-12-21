@@ -305,7 +305,12 @@ header-checked dimension limits, with standard-library decoders only
 ([decision 0105](decisions/0105-local-epub-covers.md)).
 Explicit bookmarks are a separate library journal, written only by bookmark
 commands and the TUI save key
-([decision 0027](decisions/0027-explicit-local-bookmarks.md)).
+([decision 0027](decisions/0027-explicit-local-bookmarks.md)). User reading lists
+(`nemalo reading-list`, [decision 0128](decisions/0128-local-reading-list-and-provider-handoffs.md))
+and exported reading notes (`nemalo notes`, [decision 0129](decisions/0129-open-loan-assessment-and-exported-reading-notes.md))
+live in explicit user-owned files outside `.nemalo/` without implicit network
+calls, credential storage, or title-based edition guessing, while Adobe ACSM
+fulfillment stubs are flagged and refused before import.
 Declared EPUB contents are `epub-nav/1`
 ([decision 0026](decisions/0026-epub-navigation-and-chapter-selection.md)), and declared
 page labels are `epub-page-list/1`
