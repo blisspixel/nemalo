@@ -73,8 +73,11 @@ decision records in `docs/decisions/` remain authoritative.
   roots, exclusive outside-root outputs, all duplicate locations, retained
   corrupt state, canonical records, and OS-held locks. The initialization
   journal stays two records; managed operations use intent/completed pairs, and
-  every writer completes a trailing rescan intent before its own work. Never
-  remove a lock file to release an active writer.
+  every writer completes a trailing rescan intent before its own work. Do not
+  remove a lock file to bypass an active writer. Library journals enforce fixed caps
+  with typed `ErrJournalFull` (`journal_full` / RPC `-32004`), report `journals`
+  headroom and `>= 90%` warnings in `library status` and `library check`, and
+  preserve existing records on refusal (decision 0133).
 - User narration statements live in `.nemalo/narrations.jsonl` (decision 0055):
   exact held recording selections and `recording-bytes/1` identities with one
   synced declaration or withdrawal fact. Keep user assertions, provider evidence
@@ -138,7 +141,14 @@ decision records in `docs/decisions/` remain authoritative.
 - Source-bound retrieval lives in `internal/content` (see
   `docs/CONTENT-ACCESS.md`). Preserve stateless offline reads, exact-byte and
   extractor-bound references, explicit unsupported units, no silent continuation
-  skips, and no inferred consumption.
+  skips, and no inferred consumption. `content.DerivationCache` (decision 0130)
+  reuses immutable derived extraction structures only after verifying stored
+  file bytes and SHA-256 on every request. Portable `nemaloevidence2:` tokens
+  retain backward-compatible `nemaloevidence1:` verification, deterministic
+  `stale_binding` failures, and offline batch `evidence_check` without opening
+  bodies (decision 0131). Opt-in `library citation --package` /
+  `include_package` projects verified EPUB OPF declarations only while keeping
+  default exports journal-only (decision 0132).
 - Default EPUB representation is `epub-text/2` (decision 0011); derive plain
   text from the structured extractor, keep earlier representations selectable
   and continuations valid, and allocate a new extractor ID when rules change.

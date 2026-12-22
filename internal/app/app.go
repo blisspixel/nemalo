@@ -133,6 +133,10 @@ type Service struct {
 	// Speaker is the optional offline synthesized speech driver for explicit
 	// Read Aloud sessions. Nil uses speech.New(); tests inject a double.
 	Speaker speech.Speaker
+	// DerivationCache optionally reuses verified in-memory content derivations
+	// keyed by freshly verified asset SHA-256 and extractor identity. Nil keeps
+	// per-request stateless derivation.
+	DerivationCache *content.DerivationCache
 }
 
 func (s Service) speaker() speech.Speaker {
@@ -628,7 +632,7 @@ func (s Service) Content(ctx context.Context, req content.Request) (content.Resu
 	if req.Evidence || req.EvidenceReference != "" {
 		return s.contentEvidence(ctx, req)
 	}
-	return content.GetWithDecoder(ctx, req, s.PCMDecoder)
+	return content.GetWithOptions(ctx, req, content.Options{Decoder: s.PCMDecoder, Cache: s.DerivationCache})
 }
 
 // TextUnits lists an asset's units in the first text representation that

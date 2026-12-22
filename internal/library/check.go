@@ -40,6 +40,7 @@ type LibraryCheck struct {
 	Cleanups      int            `json:"cleanups"`
 	HeldFiles     int            `json:"held_files"`
 	HeldBytes     int64          `json:"held_bytes"`
+	Journals      []JournalUsage `json:"journals,omitempty"`
 	Issues        []CheckIssue   `json:"issues"`
 	Next          []string       `json:"next"`
 	Limitations   []string       `json:"limitations"`
@@ -92,6 +93,7 @@ func CheckLibraryFrom(ctx context.Context, directory, startAfter string) (r Libr
 		return r, &NotInitialized{Directory: directory, Detail: fmt.Sprintf("check requires an initialized library; control state is %q", state.Status)}
 	}
 	r.LibraryID = state.LibraryID
+	r.Journals = state.Journals
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
 	store, err := safeio.OpenRoot(abs)
@@ -250,6 +252,11 @@ func CheckLibraryFrom(ctx context.Context, directory, startAfter string) (r Libr
 	}
 	if r.Cleanups > 0 && r.HeldFiles > 0 {
 		r.Next = append(r.Next, "Held cleanup sources can be returned with library restore, or removed with library purge once the library holds them.")
+	}
+	for _, j := range r.Journals {
+		if j.Warning {
+			r.Next = append(r.Next, fmt.Sprintf("Journal %s is at %d%% (%d/%d bytes); run nemalo library status and split new acquisitions into a new library directory before writes refuse with journal_full.", j.Name, j.Percent, j.Bytes, j.LimitBytes))
+		}
 	}
 	r.Healthy = len(r.Issues) == 0
 	if !r.Healthy {

@@ -83,6 +83,7 @@ refusal, gates compatibility there.
   | `not_found` | 1 | Missing file, asset, bookmark, job, or release |
   | `invalid_cursor` | 1 or 2 | Malformed, mismatched, or stale continuation or reference token |
   | `budget_exceeded` | 1 | Content, inventory, or transfer limit exceeded |
+  | `journal_full` | 1 | A bounded control journal under `.nemalo/` is at capacity; existing records were preserved |
   | `unsupported` | 1 | Unsupported format, representation, or extraction |
   | `changed_source` | 1 | Source/stored bytes changed or preview plan digest no longer matches |
   | `busy` | 1 | Library or acquisition lock held by another process |
@@ -101,7 +102,13 @@ refusal, gates compatibility there.
   2.0 frames over private stdin/stdout pipes (2 MiB maximum request line, zero
   TCP sockets). Standard error codes `-32700` (parse error), `-32600` (invalid
   request), `-32601` (method not found), and `-32602` (invalid params), plus
-  Nemalo codes `-32001` (operation failed) and `-32003` (network disabled).
+  Nemalo codes `-32001` (operation failed), `-32003` (network disabled), and
+  `-32004` (`journal_full`, control journal capacity reached).
+- `library.State` (`library status`) and `library.LibraryCheck` (`library check`)
+  also include additive `journals` entries reporting `bytes`, `limit_bytes`,
+  `percent`, and `warning` (`true` at 90% or above capacity) for
+  `operations.jsonl`, `holdings.jsonl`, `narrations.jsonl`, and `bookmarks.jsonl`
+  ([0133](decisions/0133-journal-headroom-and-typed-capacity-refusal.md)).
 - Result payloads inside `data` carry their own `schema_version` 1. `library.ImportResult` also includes additive `write_outcome` (`preview`, `not_completed`, `written`, `no_op_already_held`) alongside capability `durability`. Within a
   version their fields are only added; the field contract test in
   `internal/contract` fails on any removed, renamed or retyped field
@@ -112,8 +119,8 @@ refusal, gates compatibility there.
 | Kind | Identifiers |
 | --- | --- |
 | Representations and extractors | `epub-text/1` (`nemalo.epub.text/1`), `epub-text/2` default (`nemalo.epub.text/2`), `epub-structure/1` and `epub-source/1` (`nemalo.epub.structure/1`), `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1` (`nemalo.mpeg.frames/1`), `mp4-audio/1` (`nemalo.mp4.samples/2`), `mp4-audio/2` (`nemalo.mp4.packets/1`), `mp4-pcm/1` (`nemalo.ffmpeg.pcm/1`). See [content access](CONTENT-ACCESS.md). |
-| Continuations | Content cursor (base64url JSON, version 1; no `representation` means `epub-text/1`; optional `max_bytes`, `cross_units`, `end_at`), passage search cursor (base64url JSON, version 1, `content search`, [0114](decisions/0114-library-passage-search.md)), `mp4pcm1:` decoded-audio cursor, `nemaloevidence1:` evidence reference |
-| Result schemas | `nemalo-evidence/1`, `nemalo-citation/1`, `holding-metadata/1`, `recording-manifest/1`, `recording-bytes/1`, `nemalo-job-snapshot/1`, `user_declaration/1`, `nemalo-reading-list-status/1`, `nemalo-reading-list-change/1`, `nemalo-reading-list-open/1`, `nemalo-notes-import/1`, `nemalo-notes-list/1`, `nemalo-notes-remove/1` |
+| Continuations | Content cursor (base64url JSON, version 1; no `representation` means `epub-text/1`; optional `max_bytes`, `cross_units`, `end_at`), passage search cursor (base64url JSON, version 1, `content search`, [0114](decisions/0114-library-passage-search.md)), `mp4pcm1:` decoded-audio cursor, `nemaloevidence2:` (portable) and `nemaloevidence1:` evidence references |
+| Result schemas | `nemalo-evidence/1`, `nemalo-evidence-check/1`, `nemalo-citation/1`, `holding-metadata/1`, `recording-manifest/1`, `recording-bytes/1`, `nemalo-job-snapshot/1`, `user_declaration/1`, `nemalo-reading-list-status/1`, `nemalo-reading-list-change/1`, `nemalo-reading-list-open/1`, `nemalo-notes-import/1`, `nemalo-notes-list/1`, `nemalo-notes-remove/1` |
 | Plan digests | `nemalo-import-plan/2`, `nemalo-purge-plan/1` and `/2`, `nemalo-archive-leaves/1`, `narration-plan/1`, `collection-acquire/1`, `nemalo-notes-import-plan/1`; the cleanup plan digest has no tag and its construction is frozen, because manifests record it |
 | Cleanup proofs | `archive-tree/1`, `/2`, `/3`, `rar5-frames/1`, `rar4-frames/1`, `rar5-set/1`, `rar4-set/1`, `rar5-old-set/1`, `rar4-old-set/1`, `zip-stream/1`, `zip-segments/1`. Unknown proofs retain bytes. See [architecture](ARCHITECTURE.md). |
 | Acceptance reports | `nemalo-native-check/1`, `nemalo-terminal-check/1`, `nemalo-cross-edition-check/1`, `nemalo-rpc-check/1`, `nemalo-installed-tools-check/1` (tooling only) |

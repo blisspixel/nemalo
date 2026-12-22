@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -111,4 +112,86 @@ func TestCitationCLIUsesSharedServiceAndPreservesState(t *testing.T) {
 	if !reflect.DeepEqual(before, citationFiles(t, root)) || !reflect.DeepEqual(stateBefore, citationFiles(t, state)) {
 		t.Fatal("citation changed library or user state")
 	}
+}
+
+func TestWave36CitationCLIPackageProjection(t *testing.T) {
+	ctx := context.Background()
+	root, state := t.TempDir(), t.TempDir()
+	if _, err := library.Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	service := app.Service{Scanner: citationScanner{t}}
+	source := writeCLIEPUBWithCreator(t, t.TempDir())
+	imported, err := service.Import(ctx, library.ImportRequest{Library: root, Source: source, Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, stateBefore := citationFiles(t, root), citationFiles(t, state)
+	run := func(args ...string) (int, string) {
+		var out, stderr bytes.Buffer
+		code := Execute(ctx, args, &out, &stderr, service, func(string) string { return "" }, func() (config.Paths, error) {
+			return config.Paths{Config: filepath.Join(state, "missing"), State: state}, nil
+		}, nil)
+		return code, out.String() + stderr.String()
+	}
+
+	code, text := run("library", "citation", root, "--asset", imported.AssetID, "--package", "--json")
+	var env struct {
+		Data  app.CitationResult `json:"data"`
+		Error string             `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(text), &env); err != nil || code != 0 || env.Error != "" {
+		t.Fatal(code, text, err)
+	}
+	if !env.Data.PackageVerified || env.Data.PackageStatus != "verified_epub_package" || env.Data.Metadata == nil || env.Data.Metadata.ByteStatus != "not_revalidated" {
+		t.Fatalf("unexpected CLI --package result: %+v", env.Data)
+	}
+	if len(env.Data.CSLJSON) != 1 || len(env.Data.CSLJSON[0].Author) != 1 || env.Data.CSLJSON[0].Author[0].Literal != "Jane Austen" || env.Data.CSLJSON[0].Publisher != "T. Egerton" {
+		t.Fatalf("CLI --package missing projected metadata: %+v", env.Data.CSLJSON)
+	}
+	if code, bib := run("library", "citation", root, "--asset", imported.AssetID, "--package", "--format", "bibtex"); code != 0 || !strings.Contains(bib, "author = {Jane Austen}") || !strings.Contains(bib, "year = {1813}") || !strings.Contains(bib, "publisher = {T. Egerton}") {
+		t.Fatalf("CLI --package bibtex unexpected (%d): %s", code, bib)
+	}
+	if code, ris := run("library", "citation", root, "--asset", imported.AssetID, "--package", "--format", "ris"); code != 0 || !strings.Contains(ris, "AU  - Jane Austen") || !strings.Contains(ris, "PY  - 1813") || !strings.Contains(ris, "PB  - T. Egerton") {
+		t.Fatalf("CLI --package ris unexpected (%d): %s", code, ris)
+	}
+	if !reflect.DeepEqual(before, citationFiles(t, root)) || !reflect.DeepEqual(stateBefore, citationFiles(t, state)) {
+		t.Fatal("citation --package changed library or user state")
+	}
+}
+
+func writeCLIEPUBWithCreator(t *testing.T, dir string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	for _, entry := range []struct {
+		name  string
+		body  string
+		store bool
+	}{
+		{"mimetype", "application/epub+zip", true},
+		{"META-INF/container.xml", `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`, false},
+		{"book.opf", `<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Pride and Prejudice</dc:title><dc:language>en</dc:language><dc:creator opf:role="aut">Jane Austen</dc:creator><dc:date opf:event="publication">1813</dc:date><dc:publisher>T. Egerton</dc:publisher></metadata><manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`, false},
+		{"chapter.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hello</p></body></html>`, false},
+	} {
+		method := zip.Deflate
+		if entry.store {
+			method = zip.Store
+		}
+		h, err := z.CreateHeader(&zip.FileHeader{Name: entry.name, Method: method})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.Write([]byte(entry.body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "book.epub")
+	if err := os.WriteFile(p, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

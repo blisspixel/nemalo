@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/library"
 	"github.com/blisspixel/nemalo/internal/present"
 )
@@ -205,7 +206,7 @@ func cmdLibraryRelated(rc *runCtx) int {
 func cmdLibraryCitation(rc *runCtx) int {
 	lib, ok := rc.resolveSingleLibrary("library citation")
 	if !ok || rc.v.contentRequest.AssetID == "" {
-		return rc.write(nil, errors.New("use library citation [LIBRARY] --asset sha256:HASH [--format csl|bibtex|ris] [--json]"), 2)
+		return rc.write(nil, errors.New("use library citation [LIBRARY] --asset sha256:HASH [--format csl|bibtex|ris] [--package] [--json]"), 2)
 	}
 	citeFormat := "csl"
 	if rc.visited("format") {
@@ -219,7 +220,7 @@ func cmdLibraryCitation(rc *runCtx) int {
 	if rc.v.jsonMode && citeFormat != "csl" {
 		return rc.write(nil, errors.New("use --format bibtex or --format ris without --json; JSON output always uses nemalo-citation/1"), 2)
 	}
-	data, err := rc.service.Citation(rc.ctx, lib, rc.v.contentRequest.AssetID)
+	data, err := rc.service.CitationWithOptions(rc.ctx, lib, rc.v.contentRequest.AssetID, app.CitationOptions{IncludePackage: rc.v.citePackage})
 	if err != nil {
 		return rc.write(data, err, 1)
 	}
@@ -236,6 +237,23 @@ func cmdLibraryCitation(rc *runCtx) int {
 			}
 			return 0
 		}
+	}
+	return rc.write(data, nil, 0)
+}
+
+func cmdLibraryEvidenceCheck(rc *runCtx) int {
+	lib, ok := rc.resolveSingleLibrary("library evidence-check")
+	if !ok || len(rc.v.evidenceRefs) == 0 {
+		return rc.write(nil, errors.New("use library evidence-check [LIBRARY] --ref TOKEN [--ref TOKEN ...]"), 2)
+	}
+	if len(rc.v.evidenceRefs) > 100 {
+		return rc.write(nil, errors.New("evidence check accepts 1 to 100 --ref tokens"), 2)
+	}
+	data, err := rc.service.CheckEvidence(rc.ctx, lib, rc.v.evidenceRefs)
+	if err != nil {
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	return rc.write(data, nil, 0)
 }

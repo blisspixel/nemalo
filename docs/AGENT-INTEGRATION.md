@@ -40,15 +40,17 @@ nemalo mcp serve --scope /path/to/library --allow-network
 ```
 
 Implemented tools are all read-only: `nemalo_capabilities`, `library_status`,
-`library_list`, `library_recordings`, `library_related`, `library_citation`, `collection_diff`, `collection_status`, `reading_list_status`, `notes_list`, `library_audit`, `library_check`, `file_check` (no antivirus), and
+`library_list`, `library_recordings`, `library_related`, `library_citation`, `evidence_check`, `collection_diff`, `collection_status`, `reading_list_status`, `notes_list`, `library_audit`, `library_check`, `file_check` (no antivirus), and
 `content_capabilities`, `content_units`, `content_navigation`, `content_pages`, `content_read`, `content_locate`, `content_search`, `content_source`,
 `content_resource`.
 `content_search` finds whole words in EPUB and PDF text of one library. It is
 read-only, writes no index, and records no reading
 ([decision 0114](decisions/0114-library-passage-search.md)).
 `library_citation` exports a selected managed holding's recorded declarations as
-the standard `csl_json` item array, with separate unknown fields and provenance.
-It opens neither stored bodies nor acquisition receipt paths. `content_read`
+the standard `csl_json` item array, with separate unknown fields and provenance
+(and optional `include_package: true` to verify stored EPUB SHA-256 bytes once
+for OPF creator/date/publisher projection; [decision 0132](decisions/0132-opt-in-package-citation-declarations.md)).
+By default it opens neither stored bodies nor acquisition receipt paths. `evidence_check` checks 1-100 `nemaloevidence2:` or `nemaloevidence1:` references against committed journals without reopening stored content ([decision 0131](decisions/0131-portable-evidence-and-stale-bindings.md)). `library_status` also exposes `operations_sequence`, `narration_sequence`, and per-journal `journals` capacity headroom ([decision 0133](decisions/0133-journal-headroom-and-typed-capacity-refusal.md)). `content_read`
 and independently enabled `content_decode_read` accept optional `evidence: true`
 or `evidence_reference` for a managed read. Repeat all original `selection`
 parameters explicitly when comparing a reference; it supplies no paths or decoder
@@ -139,7 +141,10 @@ Do not introduce legacy HTTP+SSE as the default for a new server.
 The table below summarizes the planned and implemented MCP tool families (see
 the implemented tool list in [DEVELOPMENT.md](DEVELOPMENT.md); implemented
 `content_read` also supports `units`/`include_units`, `cross_units`, and
-`end_at` for compact and cross-unit text retrieval):
+`end_at` for compact and cross-unit text retrieval: on long books, call
+`content_units` once and pass `units: "selected"` or `units: "none"` on
+`content_read`, using `cross_units: true` with `end_at: "break"` for longer
+contiguous reads):
 
 The [EPUB content service and CLI JSON contract](CONTENT-ACCESS.md) now exist,
 including [versioned structured parts and resources](STRUCTURED-EPUB.md).
@@ -159,7 +164,7 @@ transport/restart behavior still needs external integration evidence.
 | --- | --- | --- |
 | `nemalo_capabilities` | Implemented: server version, configured scopes, network/write/decode flags, and `providers` availability | Read-only |
 | `catalog_search`, `catalog_evaluate` | Implemented (on unless `--no-network` or config `"network": false`): bounded Open Library, Internet Archive, OpenAlex, LibriVox, Europe PMC searches and Archive/OpenAlex/OAPEN handle evaluations | Network read |
-| `library_status`, `library_list`, `library_audit`, `library_check`, `library_recordings`, `library_related`, `library_citation`, `collection_diff`, `collection_status`, `reading_list_status`, `notes_list`, `file_check` | Implemented: paginated local metadata, checks, citations, collection comparisons, reading-list/notes status outside `.nemalo/`, and assessment evidence within configured scopes | Read-only |
+| `library_status`, `library_list`, `library_audit`, `library_check`, `library_recordings`, `library_related`, `library_citation`, `evidence_check`, `collection_diff`, `collection_status`, `reading_list_status`, `notes_list`, `file_check` | Implemented: paginated local metadata, journal headroom warnings, sequence invalidators, checks, citations (optional `include_package`), batch evidence verification (1-100 tokens), collection comparisons, reading-list/notes status outside `.nemalo/`, and assessment evidence within configured scopes | Read-only |
 | `content_capabilities`, `content_units`, `content_navigation`, `content_pages`, `content_read`, `content_locate`, `content_search`, `content_source`, `content_resource` | Implemented: bounded supported content with exact asset ID, locators, and opt-in evidence | Local read |
 | `content_decode_units`, `content_decode_read` | Implemented (only with `--allow-decode`): explicit `mp4-pcm/1` full-output-hash-bound decoded audio | Local read + installed FFmpeg |
 | `library_import_preview`, `library_import_apply` | Implemented (only with `--allow-write`): one file or packet bound to its preview digest (decision 0054) | Library/state write; source retained |

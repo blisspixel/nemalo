@@ -9,6 +9,7 @@ import (
 
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/buildinfo"
+	"github.com/blisspixel/nemalo/internal/content"
 	"github.com/blisspixel/nemalo/internal/jobs"
 	"github.com/blisspixel/nemalo/internal/mcpserver"
 	"github.com/blisspixel/nemalo/internal/present"
@@ -80,7 +81,11 @@ func cmdTUI(rc *runCtx) int {
 		return rc.write(nil, errors.New("tui requires an interactive terminal"), 2)
 	}
 	d := rc.service.Doctor(rc.cfgPaths, rc.cfg, app.Lookup)
-	if err := rc.terminal(rc.ctx, rc.service, TerminalOptions{
+	svc := rc.service
+	if svc.DerivationCache == nil {
+		svc.DerivationCache = content.NewDerivationCache(content.DefaultDerivationCacheBytes)
+	}
+	if err := rc.terminal(rc.ctx, svc, TerminalOptions{
 		Plain: rc.v.plain, Library: rc.cfg.Library, Doctor: &d, CoversOff: rc.cfg.Covers == "off", Theme: rc.cfg.Theme,
 	}); err != nil {
 		return rc.write(nil, err, 1)
@@ -172,7 +177,11 @@ func cmdMCPServe(rc *runCtx) int {
 			return fail(err, 1)
 		}
 	}
-	server, err := mcpserver.New(rc.service, mcpserver.Options{
+	svc := rc.service
+	if svc.DerivationCache == nil {
+		svc.DerivationCache = content.NewDerivationCache(content.DefaultDerivationCacheBytes)
+	}
+	server, err := mcpserver.New(svc, mcpserver.Options{
 		Scopes: scopes, Network: network, Write: rc.v.allowWrite,
 		Decode: rc.v.allowDecode, Jobs: store, Version: Version,
 	})

@@ -158,7 +158,7 @@ func TestToolsAreReadOnlyAndNetworkIsExplicit(t *testing.T) {
 		"europepmc":   catalog{&calls},
 	}, Scanner: noScanner{t}}
 	offline := toolNames(t, connect(t, service, Options{Scopes: []string{t.TempDir()}, Version: "test"}))
-	want := []string{"collection_diff", "collection_status", "content_capabilities", "content_locate", "content_navigation", "content_pages", "content_read", "content_resource", "content_search", "content_source", "content_units", "file_check", "library_audit", "library_check", "library_citation", "library_list", "library_recordings", "library_related", "library_status", "nemalo_capabilities", "notes_list", "reading_list_status"}
+	want := []string{"collection_diff", "collection_status", "content_capabilities", "content_locate", "content_navigation", "content_pages", "content_read", "content_resource", "content_search", "content_source", "content_units", "evidence_check", "file_check", "library_audit", "library_check", "library_citation", "library_list", "library_recordings", "library_related", "library_status", "nemalo_capabilities", "notes_list", "reading_list_status"}
 	if !slices.Equal(offline, want) || calls != 0 {
 		t.Fatal("offline tools", offline, calls)
 	}
@@ -197,7 +197,7 @@ func TestToolsAreReadOnlyAndNetworkIsExplicit(t *testing.T) {
 	}
 	_, env := call(t, online, "nemalo_capabilities", map[string]any{})
 	data := env["data"].(map[string]any)
-	if data["read_only"] != true || data["network"] != true || len(data["tools"].([]any)) != 24 {
+	if data["read_only"] != true || data["network"] != true || len(data["tools"].([]any)) != 25 {
 		t.Fatal("capabilities", data)
 	}
 }

@@ -625,6 +625,72 @@ targets commit `b8f91e4438b64c9de4455eb2761906b2567cf40d` (`go1.27.5`,
   PowerShell 7 and Windows PowerShell 5.1. The machine was left with the
   published Windows amd64 executable installed.
 
+### Compact MCP response measurements on 2026-12-22
+
+In-process `internal/mcpserver` (`TestMCPCompactReadSizesAndBudgets` and
+`TestMCPCompactReplayJourneysUnderByteBudgets`) measured exact `TextContent`
+payload sizes across synthetic fixtures using `max_bytes: 4096` (keeping the
+default `units: "all"` for compatibility while updating MCP instructions,
+`content_read` tool description, and `SKILL.md` to guide callers to `content_units`
+once plus `units: "selected"` / `"none"`):
+
+| Synthetic fixture | `units: "all"` (bytes) | `units: "selected"` (bytes) | `units: "none"` / `include_units: false` (bytes) |
+| --- | --- | --- | --- |
+| 60-unit EPUB (`epub-text/2`) | 14,540 | 2,581 | 2,370 |
+| 400-unit EPUB (`epub-text/2`) | 84,160 | 2,581 | 2,370 |
+| 2,048-unit EPUB (`epub-text/2`) | 421,950 | 2,481 | 2,270 |
+| 500-page PDF (`pdf-text/1`) | 70,456 | 2,307 | 2,164 |
+
+Scripted replay budgets on the 400-unit EPUB measured `841,902` bytes across 10
+sequential `400`-byte `units: "all"` reads versus `24,002` bytes with
+`units: "none"` (35.1x smaller), `6,817` bytes for `content_locate` plus
+evidence-backed `content_read` (`units: "selected"`), and `2,872` bytes for a
+`content_search` hit read (`units: "selected"`). Deciding whether to change the
+MCP server default from `"all"` to `"selected"` stays gated on a person-run host
+session in issue 153.
+
+### Verified derivation reuse benchmarks on 2026-12-22
+
+Measured on `go1.27.5 windows/amd64` (AMD Ryzen 9 5950X 16-Core Processor) on
+synthetic fixtures before and after Wave 34 (`validateAndParseManaged` single-pass
+journal parsing, request-scoped `content.LoadPassageBook`, and 64 MiB
+`content.DerivationCache` under [decision 0130](decisions/0130-reuse-verified-derivation.md)):
+
+| Benchmark | Baseline | After Wave 34 | Ratio |
+| --- | --- | --- | --- |
+| `BenchmarkStageReadAssetEPUB400` (bytes + SHA-256) | 816,602 ns/op | - | stage baseline |
+| `BenchmarkStageLoadEPUBText400` (extract 400 units) | 15,822,376 ns/op | - | 19.4x vs read |
+| `BenchmarkStagePDFExtract500` (extract 500 pages) | 4,492,827 ns/op | - | stage baseline |
+| `BenchmarkLockedManaged_100KiB` | 9,427,279 ns/op (3.02 MB/op) | 4,488,727 ns/op (1.59 MB/op) | 2.1x faster |
+| `BenchmarkLockedManaged_1MiB` | 67,365,288 ns/op (30.31 MB/op) | 36,103,893 ns/op (15.93 MB/op) | 1.9x faster |
+| `BenchmarkLockedManaged_3500KiB` | 218,894,433 ns/op (102.68 MB/op) | 112,785,220 ns/op (54.03 MB/op) | 1.9x faster |
+| `BenchmarkPassageSearch400Units` (400-unit EPUB) | 9,407.73 ms/op (4,634.1 MB/op, 25,695,446 allocs) | 29.77 ms/op (15.68 MB/op, 64,398 allocs) | 316.0x faster |
+| `BenchmarkPassageSearch500PagesPDF` (500-page PDF) | 5,466.50 ms/op (2,442.6 MB/op, 15,107,573 allocs) | 11.01 ms/op (5.91 MB/op, 30,630 allocs) | 496.7x faster |
+| `BenchmarkSequential4KiBReads1MiB` vs `Cached` (~256 reads) | 14,712.19 ms/op (8,436.4 MB/op, 6,404,115 allocs) | 909.22 ms/op (61.05 MB/op, 186,180 allocs) | 16.2x faster |
+
+`TestPassage400UnitsCallCountsAndCacheReuse` verified that one `SearchPassages`
+call over a 400-unit EPUB performs 1 journal parse, 1 asset verification read,
+and 1 EPUB extraction pass (down from 401+), and 20 sequential cached reads
+perform 20 fresh byte/SHA-256 verifications with 1 EPUB extraction pass.
+`TestMCPCompactReplayJourneysUnderByteBudgets` wall time dropped from 9.86 s to
+0.53 s.
+
+### Journal capacity measurements on 2026-12-22
+
+Measured on `go1.27.5 windows/amd64` (AMD Ryzen 9 5950X 16-Core Processor) on
+synthetic fixtures via `TestJournalCapacityMeasurements` and
+`BenchmarkLockedManaged` ([decision 0133](decisions/0133-journal-headroom-and-typed-capacity-refusal.md)):
+
+| Operation or fixture | `operations.jsonl` bytes | `holdings.jsonl` bytes | Note |
+| --- | --- | --- | --- |
+| Single EPUB import (`Apply: true`) | 1,302 B | 592 B | `import_intent` + `holding` + `import_completed` |
+| Single EPUB rescan promotion (`Apply: true`) | 952 B | 608 B | `rescan_intent` + `holding` + `rescan_completed` |
+| Single MP3 track import (`Apply: true`) | 1,303 B | 554 B | `import_intent` + `holding` + `import_completed` |
+| Synthetic ceiling to 4 MiB / 8 MiB caps | 4,193,685 / 4,194,304 B | 1,861,674 / 8,388,608 B | 3,528 holdings hit `operations.jsonl` limit first (~22.2% holdings usage) |
+| `BenchmarkLockedManaged_100KiB` | - | - | 4,559,253 ns/op |
+| `BenchmarkLockedManaged_1MiB` | - | - | 35,803,339 ns/op |
+| `BenchmarkLockedManaged_3500KiB` | - | - | 112,076,780 ns/op |
+
 ### Installed-tool acceptance
 
 The `--installed-tools` mode in

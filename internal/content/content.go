@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,7 +23,6 @@ import (
 	"github.com/blisspixel/nemalo/internal/library"
 	"github.com/blisspixel/nemalo/internal/safeio"
 	"github.com/blisspixel/nemalo/internal/textsafe"
-	"golang.org/x/net/html"
 )
 
 const Extractor = "nemalo.epub.text/1"
@@ -230,6 +230,7 @@ type Result struct {
 	Evidence         *Evidence     `json:"evidence,omitempty"`
 	SchemaVersion    int           `json:"schema_version"`
 	Status           string        `json:"status"`
+	StaleBinding     string        `json:"stale_binding,omitempty"`
 	AssetID          string        `json:"asset_id"`
 	Library          string        `json:"library,omitempty"`
 	CatalogID        string        `json:"catalog_id,omitempty"`
@@ -314,16 +315,29 @@ func encodeCursor(c cursor) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
+// Options injects trusted optional adapters and in-memory derivation reuse.
+// Nil Cache preserves stateless per-request derivation.
+type Options struct {
+	Decoder PCMDecoder
+	Cache   *DerivationCache
+}
+
 // Get changes no selected source or persistent state, and makes no network calls,
 // rendering or consumption records. MP4 packet access uses bounded private scratch.
 // Every call revalidates the bytes. An error returns no text or continuation.
 func Get(ctx context.Context, req Request) (result Result, err error) {
-	return GetWithDecoder(ctx, req, nil)
+	return GetWithOptions(ctx, req, Options{})
 }
 
 // GetWithDecoder injects the trusted optional adapter, not request authority.
 // Nil uses the installed adapter only after explicit decoded-access validation.
 func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (result Result, err error) {
+	return GetWithOptions(ctx, req, Options{Decoder: decoder})
+}
+
+// GetWithOptions runs content retrieval with optional trusted decoder and
+// verified in-memory derivation cache. Bytes on disk are always hashed first.
+func GetWithOptions(ctx context.Context, req Request, opts Options) (result Result, err error) {
 	result = Result{SchemaVersion: 1, Status: "invalid_request", Extractor: Extractor, Limitations: []string{
 		"Plain source text, not rendered layout, a summary, or proof of reading.",
 		"Reading-order documents are not necessarily chapters. No page counts inferred.",
@@ -396,7 +410,7 @@ func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (resul
 		if req.Part != "" || req.Resource {
 			return result, errors.New("part/resource access requires a structured EPUB representation")
 		}
-		return getTextV2(ctx, req, result)
+		return getTextV2WithCache(ctx, req, result, opts.Cache)
 	case "epub-structure/1", "epub-source/1":
 		return getStructured(ctx, req, result)
 	case "mpeg-audio/1":
@@ -406,22 +420,22 @@ func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (resul
 	case MP4PacketRepresentation:
 		return getMP4Packets(ctx, req, result)
 	case PCMRepresentation:
-		return getPCM(ctx, req, result, decoder)
+		return getPCM(ctx, req, result, opts.Decoder)
 	case "pdf-text/1":
 		if req.Part != "" || req.Resource {
 			return result, errors.New("part/resource access is unavailable for pdf-text/1")
 		}
-		return getPDFText(ctx, req, result)
+		return getPDFTextWithCache(ctx, req, result, opts.Cache)
 	case "epub-page-list/1":
 		if req.Part != "" || req.Resource || req.Find != "" {
 			return result, errors.New("part, resource, and find are unavailable for epub-page-list/1")
 		}
-		return getPageList(ctx, req, result)
+		return getPageListWithCache(ctx, req, result, opts.Cache)
 	case "epub-nav/1":
 		if req.Part != "" || req.Resource || req.Find != "" || req.Sample != 0 {
 			return result, errors.New("epub-nav/1 reads a declared entry by --unit, or continues with its cursor")
 		}
-		return getNavigation(ctx, req, result)
+		return getNavigationWithCache(ctx, req, result, opts.Cache)
 	default:
 		result.Status = "unsupported_representation"
 		return result, errors.New("unsupported content representation; inspect content capabilities")
@@ -443,7 +457,7 @@ func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (resul
 		req.Unit, req.Offset = continuation.Unit, continuation.Offset
 		applyCursorOptions(&req, continuation)
 	}
-	data, err := resolveSource(ctx, req, &result)
+	data, asset, err := resolveSourceVerified(ctx, req, &result)
 	if err != nil {
 		return result, err
 	}
@@ -451,76 +465,18 @@ func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (resul
 		result.Status = "unsupported_extraction"
 		return result, errUnsupported
 	}
-	texts := []string{}
-	units := []Unit{}
-	total := 0
-	packagePath := ""
-	checks, err := assessment.VisitEPUB(ctx, bytes.NewReader(data), int64(len(data)), func(d assessment.EPUBDocument) error {
-		if len(units) >= maxUnits {
-			return newBudgetError("units", maxUnits, int64(len(units)+1))
-		}
-		if len(d.Package) > 4096 {
-			return newBudgetError("package_path_bytes", 4096, int64(len(d.Package)))
-		}
-		if len(d.Path) > 4096 {
-			return newBudgetError("member_path_bytes", 4096, int64(len(d.Path)))
-		}
-		if d.Index != len(units) {
-			return errUnsupported
-		}
-		if packagePath != "" && packagePath != d.Package {
-			return errUnsupported
-		}
-		packagePath = d.Package
-		if d.Linear != "" && d.Linear != "yes" && d.Linear != "no" {
-			return errUnsupported
-		}
-		text, extractErr := "", error(errUnsupported)
-		if d.Media == "application/xhtml+xml" {
-			text, extractErr = extractText(ctx, d.Data, maxText-total)
-		}
-		extraction := "supported_plain_text"
-		if errors.Is(extractErr, errUnsupported) {
-			extraction = "unsupported_document"
-			result.UnsupportedUnits = append(result.UnsupportedUnits, d.Index)
-		} else if extractErr != nil {
-			return extractErr
-		}
-		total += len(text)
-		linear := d.Linear
-		if linear == "" {
-			linear = "yes"
-		}
-		units = append(units, Unit{Index: d.Index, Kind: "epub_reading_order_document", Package: d.Package, Member: d.Path, Linear: linear, TextBytes: len(text), Extraction: extraction})
-		texts = append(texts, text)
-		return nil
-	})
-	if err != nil || len(checks.Warnings) != 0 || len(units) == 0 {
-		result.Status = "malformed_content"
-		if errors.Is(err, errUnsupported) || (err == nil && len(checks.Warnings) != 0) {
-			result.Status = "unsupported_extraction"
-		}
-		if errors.Is(err, errBudget) || errors.Is(err, assessment.ErrLimit) || errors.Is(err, html.ErrBufferExceeded) {
-			result.Status = "budget_exceeded"
-		}
-		if ctx.Err() != nil {
-			result.Status, err = "cancelled", ctx.Err()
-		}
-		if err == nil {
-			err = fmt.Errorf("extraction requires review: %q", checks.Warnings)
-		}
-		return result, err
-	}
-	representation, err := json.Marshal(struct {
-		Extractor string
-		Units     []Unit
-		Texts     []string
-	}{Extractor, units, texts})
+	v1, err := obtainTextV1View(ctx, data, asset, opts.Cache)
 	if err != nil {
+		var de derivedError
+		if errors.As(err, &de) {
+			result.Status = de.status
+			err = de.err
+		}
 		return result, err
 	}
-	hash := sha256.Sum256(representation)
-	result.RepresentationID = "sha256:" + hex.EncodeToString(hash[:])
+	texts, units := v1.texts, slices.Clone(v1.units)
+	result.UnsupportedUnits = slices.Clone(v1.unsupported)
+	result.RepresentationID = v1.id
 	result.Units = units
 	if req.Cursor != "" && continuation.RepresentationID != result.RepresentationID {
 		result.Status = "stale_reference"
@@ -603,15 +559,21 @@ func GetWithDecoder(ctx context.Context, req Request, decoder PCMDecoder) (resul
 }
 
 func resolveSource(ctx context.Context, req Request, result *Result) ([]byte, error) {
+	data, _, err := resolveSourceVerified(ctx, req, result)
+	return data, err
+}
+
+func resolveSourceVerified(ctx context.Context, req Request, result *Result) ([]byte, library.Asset, error) {
 	directory, asset, err := findAsset(ctx, req, result)
 	if err != nil {
-		return nil, err
+		return nil, library.Asset{}, err
 	}
 	data, status, err := readAsset(ctx, directory, result.SourcePath, asset)
 	if err != nil {
 		result.Status = status
+		return nil, library.Asset{}, err
 	}
-	return data, err
+	return data, asset, nil
 }
 
 // resolveFile is resolveSource for a parser that reads at offsets: use reads
@@ -696,6 +658,7 @@ func sourceBudget(asset library.Asset) int64 {
 }
 
 func readAsset(ctx context.Context, directory, name string, asset library.Asset) ([]byte, string, error) {
+	assetVerifyPassCount.Add(1)
 	if asset.Bytes <= 0 || asset.Bytes > sourceBudget(asset) {
 		return nil, "budget_exceeded", errBudget
 	}
@@ -755,6 +718,7 @@ func readAsset(ctx context.Context, directory, name string, asset library.Asset)
 // then hashes the whole file and rechecks its identity. A file replaced or
 // changed while use read it is refused, and use's result is not kept.
 func useAsset(ctx context.Context, directory, name string, asset library.Asset, use func(io.ReaderAt, int64) error) (string, error) {
+	assetVerifyPassCount.Add(1)
 	if asset.Bytes <= 0 || asset.Bytes > assessment.MaxMP4Bytes {
 		return "budget_exceeded", errBudget
 	}

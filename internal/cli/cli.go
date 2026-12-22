@@ -593,6 +593,8 @@ func formatTextData(data any, catalog, root string) (string, bool) {
 		return present.ManagedHoldings(value), true
 	case app.CitationResult:
 		return present.Citation(value), true
+	case app.EvidenceCheckResult:
+		return present.EvidenceCheck(value), true
 	case library.Audit:
 		return present.Audit(value), true
 	case library.ImportResult:

@@ -11,6 +11,9 @@ import (
 func Citation(r app.CitationResult) string {
 	var b strings.Builder
 	field(&b, "Citation", words(r.Status))
+	if r.PackageStatus != "" {
+		field(&b, "Package metadata", words(r.PackageStatus))
+	}
 	field(&b, "Metadata SHA-256", Line(r.MetadataSHA256))
 	if r.Metadata != nil {
 		field(&b, "Asset", Line(r.Metadata.AssetID))
@@ -56,8 +59,31 @@ func CitationBibTeX(r app.CitationResult) string {
 	var b strings.Builder
 	b.WriteString("% Recorded Nemalo declarations only; unknown fields omitted.\n")
 	fmt.Fprintf(&b, "@misc{%s,\n", bibtexKey(item.ID))
+	if len(item.Author) > 0 {
+		names := make([]string, 0, len(item.Author))
+		for _, a := range item.Author {
+			names = append(names, bibtexEscape(a.Literal))
+		}
+		fmt.Fprintf(&b, "  author = {%s},\n", strings.Join(names, " and "))
+	}
+	if len(item.Editor) > 0 {
+		names := make([]string, 0, len(item.Editor))
+		for _, e := range item.Editor {
+			names = append(names, bibtexEscape(e.Literal))
+		}
+		fmt.Fprintf(&b, "  editor = {%s},\n", strings.Join(names, " and "))
+	}
 	if item.Title != "" {
 		fmt.Fprintf(&b, "  title = {%s},\n", bibtexEscape(item.Title))
+	}
+	if item.Issued != nil && len(item.Issued.DateParts) > 0 && len(item.Issued.DateParts[0]) > 0 {
+		fmt.Fprintf(&b, "  year = {%d},\n", item.Issued.DateParts[0][0])
+		if len(item.Issued.DateParts[0]) >= 2 {
+			fmt.Fprintf(&b, "  month = {%d},\n", item.Issued.DateParts[0][1])
+		}
+	}
+	if item.Publisher != "" {
+		fmt.Fprintf(&b, "  publisher = {%s},\n", bibtexEscape(item.Publisher))
 	}
 	if item.Language != "" {
 		fmt.Fprintf(&b, "  language = {%s},\n", bibtexEscape(item.Language))
@@ -91,8 +117,30 @@ func CitationRIS(r app.CitationResult) string {
 	var b strings.Builder
 	b.WriteString("TY  - GEN\n")
 	fmt.Fprintf(&b, "ID  - %s\n", Line(item.ID))
+	for _, a := range item.Author {
+		fmt.Fprintf(&b, "AU  - %s\n", Line(a.Literal))
+	}
+	for _, e := range item.Editor {
+		fmt.Fprintf(&b, "ED  - %s\n", Line(e.Literal))
+	}
 	if item.Title != "" {
 		fmt.Fprintf(&b, "TI  - %s\n", Line(item.Title))
+	}
+	if item.Issued != nil && len(item.Issued.DateParts) > 0 && len(item.Issued.DateParts[0]) > 0 {
+		dp := item.Issued.DateParts[0]
+		switch len(dp) {
+		case 1:
+			fmt.Fprintf(&b, "PY  - %04d\n", dp[0])
+		case 2:
+			fmt.Fprintf(&b, "PY  - %04d\n", dp[0])
+			fmt.Fprintf(&b, "DA  - %04d/%02d//\n", dp[0], dp[1])
+		default:
+			fmt.Fprintf(&b, "PY  - %04d\n", dp[0])
+			fmt.Fprintf(&b, "DA  - %04d/%02d/%02d/\n", dp[0], dp[1], dp[2])
+		}
+	}
+	if item.Publisher != "" {
+		fmt.Fprintf(&b, "PB  - %s\n", Line(item.Publisher))
 	}
 	if item.Language != "" {
 		fmt.Fprintf(&b, "LA  - %s\n", Line(item.Language))

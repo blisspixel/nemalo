@@ -57,7 +57,7 @@ three hosted OSes. See
 
 `help`, `version`, `update`, `doctor`, `search`, `evaluate`, `catalog fetch`, `acquire`, `inspect`, `check`, `library snapshot`,
 `library list`, `library audit`, `library check`, `library import`, `library ingest`, `library cleanup`, `library restore`, `library purge`,
-`library rescan`, `library recordings`, `library related`, `library narration`, `library citation`,
+`library rescan`, `library recordings`, `library related`, `library narration`, `library citation`, `library evidence-check`,
 `collection status`, `collection diff`, `collection acquire`,
 `library open`, `library export`, `library init`, `library status`, `bookmark`,
 `reading-list`, `notes`,
@@ -65,10 +65,16 @@ three hosted OSes. See
 `content read`, `content locate`, `content search`, `content source`, `content resource`, `content capabilities`,
 `read`, `mcp serve`, `rpc`, `jobs`, and `tui` are implemented.
 Managed `content read` can add `--evidence`, or compare the same explicit
-selection with `--evidence-reference TOKEN`. `library citation LIBRARY --asset ID [--format csl|bibtex|ris]`
-exports recorded metadata as CSL-JSON plus an uncertainty/provenance sidecar, or
-renders deterministic BibTeX (`@misc`) or RIS (`TY  - GEN`) presentation exports
-without inventing unknown fields (JSON output always uses `nemalo-citation/1`).
+selection with `--evidence-reference TOKEN` (using portable `nemaloevidence2:`
+or legacy `nemaloevidence1:` tokens, returning `stale_binding` on mismatch).
+`library evidence-check LIBRARY --ref TOKEN [...] --json` checks 1-100 tokens
+against committed journals without opening stored content. `library citation
+LIBRARY --asset ID [--package] [--format csl|bibtex|ris]` exports recorded
+metadata as CSL-JSON plus an uncertainty/provenance sidecar (and with
+`--package` verifies stored EPUB SHA-256 bytes once to project declared
+creators, publication date, and publisher), or renders deterministic BibTeX
+(`@misc`) or RIS (`TY  - GEN`) presentation exports without inventing unknown
+fields (JSON output always uses `nemalo-citation/1`).
 These are read-only and offline; citation export opens no stored bodies, and
 evidence keeps each representation's existing retrieval and decoder boundaries.
 TUI Read exposes citation metadata with F2 and evidence for its last successful
@@ -621,6 +627,11 @@ Busy, corrupt, linked, oversized, or unexpected control state fails explicitly.
 Do not remove a lock file to bypass another process. Preserve malformed state for
 review; automatic repair/truncation is unavailable. The initialization journal
 does not provide content import, publication, or cleanup recovery.
+`library status` and `library check` also report `journals` byte headroom for
+`operations.jsonl`, `holdings.jsonl`, `narrations.jsonl`, and `bookmarks.jsonl`
+with `warning: true` at `>= 90%` capacity, and writes hitting a cap fail with
+typed `journal_full` while leaving committed records untouched
+([decision 0133](decisions/0133-journal-headroom-and-typed-capacity-refusal.md)).
 Export, bookmark export, a catalog file, and acquire refuse a destination inside
 `.nemalo`, including a path that reaches it through a link. Import refuses a
 source that reaches the library through a link. The comparison uses file
@@ -1130,8 +1141,9 @@ nemalo mcp serve --scope /path/to/library
 
 `mcp serve` runs read-only MCP tools on stdio for an agent host: library status,
 holdings, audit, file checks without antivirus, and EPUB, PDF, MP3 and MP4 content,
-collection, citation, reading-list status (`reading_list_status`), imported
-reading-notes inspection (`notes_list`), and evidence reads, each
+collection, citation (`include_package`), reading-list status (`reading_list_status`),
+imported reading-notes inspection (`notes_list`), batch evidence checking
+(`evidence_check`), and evidence reads, each
 over the same services and JSON data as the CLI. Catalog search (Open Library,
 Archive, OpenAlex, LibriVox, and Europe PMC) and Archive, OpenAlex, or OAPEN evaluation are on unless
 `--no-network` is set or config.json says `"network": false`. `--allow-network`

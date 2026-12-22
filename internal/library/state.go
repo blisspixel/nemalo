@@ -23,6 +23,11 @@ const maxJournalBytes = 64 << 10
 var ErrBusy = errors.New("library state is busy; retry after the active operation")
 var ErrStateReview = errors.New("library control state needs review; preserve .nemalo and do not remove its lock file")
 var ErrInitializationPending = errors.New("initialization is pending; repeat library init with this explicit root")
+var ErrJournalFull = errors.New("library journal exceeds its byte limit; existing records were preserved")
+
+func journalFullError(name string) error {
+	return fmt.Errorf("%w (%s): run nemalo library status to inspect journal headroom", ErrJournalFull, name)
+}
 
 // newerFormatError refines ErrStateReview when a library holds a control file
 // or record version this executable does not know, such as one written by a
@@ -50,16 +55,29 @@ func newerRecord(line []byte, file string) error {
 
 var errNoControl = errors.New("no library control directory")
 
+// JournalUsage reports the current byte footprint and fixed capacity limit of
+// one append-only control journal in .nemalo/.
+type JournalUsage struct {
+	Name       string `json:"name"`
+	Bytes      int64  `json:"bytes"`
+	LimitBytes int64  `json:"limit_bytes"`
+	Percent    int    `json:"percent"`
+	Warning    bool   `json:"warning,omitempty"`
+}
+
 // State describes control metadata only, never content eligibility or integrity.
 type State struct {
-	Root           string     `json:"root"`
-	LibraryID      string     `json:"library_id,omitempty"`
-	Status         string     `json:"status"`
-	InitializedAt  *time.Time `json:"initialized_at,omitempty"`
-	JournalRecords int        `json:"journal_records"`
-	Created        bool       `json:"created"`
-	Resumed        bool       `json:"resumed"`
-	Durability     string     `json:"durability"`
+	Root               string         `json:"root"`
+	LibraryID          string         `json:"library_id,omitempty"`
+	Status             string         `json:"status"`
+	InitializedAt      *time.Time     `json:"initialized_at,omitempty"`
+	JournalRecords     int            `json:"journal_records"`
+	OperationsSequence int            `json:"operations_sequence,omitempty"`
+	NarrationSequence  int            `json:"narration_sequence,omitempty"`
+	Journals           []JournalUsage `json:"journals,omitempty"`
+	Created            bool           `json:"created"`
+	Resumed            bool           `json:"resumed"`
+	Durability         string         `json:"durability"`
 }
 
 type journalEvent struct {
@@ -135,10 +153,14 @@ func LibraryStatus(ctx context.Context, directory string) (report State, err err
 	if err = ctx.Err(); err != nil {
 		return report, err
 	}
-	if err = validateManaged(c.root, report.LibraryID); err != nil {
+	_, _, opsSeq, narSeq, err := validateAndParseManaged(c.root, report.LibraryID)
+	if err != nil {
 		report.Status = "needs_review"
 		return report, err
 	}
+	report.OperationsSequence = opsSeq
+	report.NarrationSequence = narSeq
+	report.Journals = inspectJournalUsage(c.root)
 	if len(events) == 1 {
 		return report, ErrInitializationPending
 	}
@@ -211,10 +233,13 @@ func initialize(ctx context.Context, directory string, checkpoint func(string) e
 		}
 		applyEvents(&report, events)
 	}
-	if err = validateManaged(c.root, report.LibraryID); err != nil {
+	_, _, opsSeq, narSeq, err := validateAndParseManaged(c.root, report.LibraryID)
+	if err != nil {
 		report.Status = "needs_review"
 		return report, err
 	}
+	report.OperationsSequence = opsSeq
+	report.NarrationSequence = narSeq
 	if len(events) == 1 {
 		e := events[0]
 		e.Sequence, e.Event, e.At = 2, "initialization_completed", time.Now().UTC()
@@ -233,7 +258,39 @@ func initialize(ctx context.Context, directory string, checkpoint func(string) e
 		}
 	}
 	applyEvents(&report, events)
+	report.Journals = inspectJournalUsage(c.root)
 	return report, nil
+}
+
+func inspectJournalUsage(root *os.Root) []JournalUsage {
+	specs := []struct {
+		name  string
+		limit int64
+	}{
+		{operationsName, int64(maxOperations)},
+		{holdingsName, int64(maxHoldings)},
+		{narrationName, int64(maxNarrationBytes)},
+		{bookmarkName, int64(maxBookmarkBytes)},
+	}
+	out := make([]JournalUsage, 0, len(specs))
+	for _, spec := range specs {
+		var size int64
+		if info, err := root.Lstat(spec.name); err == nil && info.Mode().IsRegular() {
+			size = info.Size()
+		}
+		pct := 0
+		if spec.limit > 0 {
+			pct = int((size * 100) / spec.limit)
+		}
+		out = append(out, JournalUsage{
+			Name:       spec.name,
+			Bytes:      size,
+			LimitBytes: spec.limit,
+			Percent:    pct,
+			Warning:    spec.limit > 0 && size*100 >= spec.limit*90,
+		})
+	}
+	return out
 }
 
 func applyEvents(s *State, events []journalEvent) {

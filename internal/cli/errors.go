@@ -55,6 +55,9 @@ func classifyError(err error, data any, exitCode int) string {
 	if errors.Is(err, library.ErrStateReview) {
 		return "needs_review"
 	}
+	if errors.Is(err, library.ErrJournalFull) {
+		return "journal_full"
+	}
 	if errors.Is(err, os.ErrPermission) || strings.Contains(msg, "must stay outside .nemalo") || strings.Contains(msg, "outside the library control") {
 		return "permission_denied"
 	}

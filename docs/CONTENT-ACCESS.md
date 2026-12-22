@@ -52,7 +52,11 @@ Markers are presentation only; JSON `text` never contains them.
 An initialized library can be passed as a single path (implying `--root` for
 managed library directories) or as both arguments when they are the same
 absolute non-link directory. `content read` also supports compact and cross-unit
-text options (`--units all|selected|none`, `--cross-units`, `--end-at break`):
+text options (`--units all|selected|none`, `--cross-units`, `--end-at break`).
+On long books over CLI or MCP, list units once (`content units`) and read with
+`--units selected` or `--units none` (`units: "selected"` / `units: "none"`, or
+`include_units: false`) so repeated chunks omit repeating the entire manifest,
+combining `--cross-units` with `--end-at break` for contiguous multi-unit reads:
 
 ```sh
 nemalo content read /path/library --root /path/library --asset sha256:HASH --json
@@ -92,10 +96,16 @@ catalogs remain files with their own `--root` and keep the 32 MiB source cap.
 The first recorded location is selected deterministically and reported. Missing
 or changed bytes do not trigger an undisclosed search of duplicate locations.
 Every request reads a bounded immutable in-memory copy, checks size and SHA-256,
-and checks file identity around the read. Paths are locations, never identity.
-Final source symlinks and special files are refused; `os.Root` confines traversal.
-Source reads write nothing and never execute content. Only an explicit resource
-read returns local embedded bytes; it never fetches links or renders those bytes.
+and checks file identity around the read. Within a single request or a
+long-lived session (`nemalo mcp serve`, `nemalo rpc`, `nemalo tui`), an
+optional 64 MiB in-memory LRU cache (`DerivationCache`) may reuse immutable
+derived text/view structures keyed by that freshly verified SHA-256 and
+extractor without skipping byte verification, writing to disk, or recording any
+reading history ([decision 0130](decisions/0130-reuse-verified-derivation.md)).
+Paths are locations, never identity. Final source symlinks and special files are
+refused; `os.Root` confines traversal. Source reads write nothing and never
+execute content. Only an explicit resource read returns local embedded bytes;
+it never fetches links or renders those bytes.
 
 ## Evidence and citation export
 
@@ -109,18 +119,31 @@ Implementation and stage acceptance are distinct from a release.
 ```sh
 nemalo content read /path/library --root /path/library --asset sha256:HASH --unit 1 --max-bytes 4096 --evidence --json
 nemalo content read /path/library --root /path/library --asset sha256:HASH --unit 1 --max-bytes 4096 --evidence-reference REFERENCE --json
+nemalo library evidence-check /path/library --ref REFERENCE --json
 nemalo library citation /path/library --asset sha256:HASH --json
+nemalo library citation /path/library --asset sha256:HASH --package --format csl|bibtex|ris
 ```
 
 `REFERENCE` is the earlier result's `evidence.reference`, not its continuation.
+Newly minted tokens use `nemaloevidence2:` (omitting the library mount directory
+so references remain valid when a library is copied or moved); legacy
+`nemaloevidence1:` tokens stay accepted at their original path and report
+`stale_binding: retrieval` when moved ([decision 0131](decisions/0131-portable-evidence-and-stale-bindings.md)).
 Repeat the original `evidence.selection` explicitly, including representation,
 range selector or original cursor, and max-bytes. A different requested bound
 fails even when it would produce identical bytes. The token contains no paths,
 selectors or decoder authority. It compares asset/library, the full selected
 holding and portable metadata digests, extractor, representation ID and a
 versioned digest of the actual result plus selection. It is not a signature or
-authorization credential. Unsupported or ambiguous selections can return their
-existing diagnostics without a quotation or evidence reference.
+authorization credential. On mismatch, `stale_reference` returns `stale_binding`
+(`asset`, `library`, `holding`, `metadata`, `extractor`, `representation`, or
+`retrieval`) with zero quotation, range, resource, or continuation. `library
+status` reports `operations_sequence` and `narration_sequence` so callers can
+skip re-checking unchanged libraries, and `library evidence-check` / MCP
+`evidence_check` / RPC `evidence.check` check 1 to 100 tokens against committed
+journals without re-opening stored bytes (`byte_status: "not_revalidated"`).
+Unsupported or ambiguous selections can return their existing diagnostics
+without a quotation or evidence reference.
 
 Evidence retains exact source `quotation` and its locator, or delivered audio
 SHA-256/byte count and the original typed range. EPUB text offsets and PDF pages,
@@ -157,14 +180,19 @@ only through its explicit F4 report and replays it with F3 or `r`
 `nemalo-citation/1`: a standard CSL-JSON item array in `csl_json`, separately from
 Nemalo's `metadata`, field provenance/candidates, `metadata_sha256`, unknown fields
 and limitations. Pass only that array to a CSL processor. Exact asset IDs identify
-items; only unambiguous recorded titles, languages and classified ISBN/DOI values
-are projected. Author, date, publisher, edition label and bibliographic type stay
-unknown; `document` is an explicit generic fallback. A narrator is not an author,
-and a different paper version supplies no missing metadata or license. Citation
-export reads committed journals only, works when stored content is missing and
-marks bytes `not_revalidated`. It never opens arbitrary receipt paths or contacts
-providers. See [decision 0087](decisions/0087-source-bound-evidence-and-citations.md)
-for the exact reference encoding and pinned CSL schema.
+items; by default only unambiguous recorded titles, languages and classified ISBN/DOI
+values are projected from committed journals, author/date/publisher/edition/type stay
+unknown, stored content is not opened, and bytes stay marked `not_revalidated`.
+`document` is an explicit generic fallback. Passing `--package` on the CLI or
+`include_package: true` on MCP `library_citation` and RPC `library.citation`
+opts into verifying stored EPUB SHA-256 bytes once to project declared creators
+(`aut`, `edt`, `trl`, or roleless fallback), strict publication `dc:date`, and
+unambiguous `dc:publisher` (with `bytes_verified: true` on projected `fields`,
+while keeping `metadata.byte_status` as `not_revalidated` and `metadata_sha256`
+unchanged); non-EPUB formats report `package_status: "unsupported_format"`, and
+a narrator is not an author. Citation exports never open arbitrary receipt paths
+or contact providers. See [decision 0087](decisions/0087-source-bound-evidence-and-citations.md)
+and [decision 0132](decisions/0132-opt-in-package-citation-declarations.md).
 
 ## Version 1 text and references
 

@@ -43,6 +43,41 @@
   documentation under `docs/` (`AGENT-INTEGRATION.md`, `RESEARCH.md`,
   `DEVELOPMENT.md`, `ARCHITECTURE.md`, `INVARIANTS.md`, `FORMATS.md`) and
   `ROADMAP.md`.
+- Added MCP `content_read` compact-mode measurements (`units: "selected"` and
+  `"none"` reducing 10 sequential reads on a 400-unit EPUB from 841,902 bytes to
+  24,002 bytes, 35.1x smaller) and updated MCP server instructions,
+  `content_read` tool description, and shared plugin skill guidance while
+  keeping the default `units: "all"` compatible (issue 153).
+- Added single-pass journal validation (`library.validateAndParseManaged`),
+  single-pass `content.LoadPassageBook` in `Service.SearchPassages`, and a
+  bounded 64 MiB LRU + single-flight `content.DerivationCache` across MCP,
+  stdio RPC, and TUI, speeding 400-unit EPUB passage search by 316.0x (9,408 ms
+  to 29.8 ms), 500-page PDF passage search by 496.7x (5,467 ms to 11.0 ms), and
+  sequential 4 KiB reads by 16.2x while retaining fresh byte/SHA-256 verification
+  on every read (issue 149, decision 0130).
+- Added portable `nemaloevidence2:` tokens (retaining legacy
+  `nemaloevidence1:` replay compatibility), deterministic `stale_binding`
+  diagnostics (`asset`, `library`, `holding`, `metadata`, `extractor`,
+  `representation`, `retrieval`), `operations_sequence`/`narration_sequence` on
+  `library status`, and offline batch `library evidence-check` / MCP
+  `evidence_check` / RPC `evidence.check` over 1-100 references without
+  opening stored book bytes (issue 152, decision 0131).
+- Added opt-in `--package` on `library citation` and `include_package` on MCP
+  `library_citation` and RPC `library.citation` to verify stored EPUB SHA-256
+  bytes once and project declared creators (`aut`, `edt`, `trl`, and roleless
+  fallback), strict W3C-DTF publication dates, and unambiguous publishers into
+  CSL-JSON, BibTeX, and RIS exports with `bytes_verified: true`, keeping
+  default journal-only exports byte-for-byte unchanged (issue 151, decision
+  0132).
+- Added per-journal `journals` headroom reporting and `>= 90%` warning flags on
+  `library status` and `library check`, exported `library.ErrJournalFull`, and
+  mapped journal capacity refusals to CLI `error_code: "journal_full"`, stdio
+  RPC `CodeJournalFull = -32004`, and MCP `journal_full:` while preserving
+  existing committed records untouched (issue 150, decision 0133).
+- Hardened `content.DerivationCache.waitInflight` against stale cancelled
+  entries when the last waiter exits, validated strict W3C-DTF time suffixes on
+  package citation timestamps, and added `FuzzEvidenceReference` and
+  `FuzzParseEPUBCitationMetadata` fuzz targets.
 
 ## 0.3.0
 
