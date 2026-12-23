@@ -234,11 +234,13 @@ configuration/init/retry/cancel/path-containment fixes
 [108](https://github.com/blisspixel/nemalo/issues/108),
 [112](https://github.com/blisspixel/nemalo/issues/112)), and replaces
 deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
-[`v0.4.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.4.0) is the
-newest published release (`00ab9dcd465e`, `go1.27.5`, `CGO_ENABLED=0`), with
+[`v0.5.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.0) is the
+newest published release (`dd7358f61242`, `go1.27.5`, `CGO_ENABLED=0`), with
 SLSA build provenance verified on all six published archives and `SHA256SUMS`
-([attestation 85712445](https://github.com/blisspixel/nemalo/attestations/85712445)),
-completing waves 27 through 42. It succeeds
+([attestation 85878151](https://github.com/blisspixel/nemalo/attestations/85878151)),
+completing waves 43 through 48. It succeeds
+[`v0.4.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.4.0)
+(`00ab9dcd465e`, [attestation 85712445](https://github.com/blisspixel/nemalo/attestations/85712445)),
 [`v0.3.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.3.0)
 (`b8f91e4438b6`, [attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947)),
 [`v0.2.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.2.0)
@@ -647,10 +649,10 @@ CI and updated documentation before moving to the next:
     Audit all Wave 43-46 changes, bump `cli.Version`, `internal/rpc` default,
     and plugin manifests to `0.5.0`, reconcile `CHANGELOG.md`, `ROADMAP.md`,
     `docs/TUI.md`, `docs/DEVELOPMENT.md`, and desktop READMEs.
-48. **Wave 48 (current): verification and attested `v0.5.0` release:**
-    Pass local checks, Windows builds/tests, 6-architecture CI + desktop CI +
-    CodeQL + `installed-tools.yml` + `fuzz.yml`, and publish attested
-    `v0.5.0` with receipt validation.
+48. **Wave 48 (done: verification and attested `v0.5.0` release):**
+    Passed local checks, Windows builds/tests, 6-architecture CI + desktop CI
+    + CodeQL + `installed-tools.yml` + `fuzz.yml`, and published attested
+    `v0.5.0` (`dd7358f61242`, attestation `85878151`) with receipt validation.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -861,9 +863,9 @@ session with the workspace check in `AGENTS.md`.
 ## Implementation status
 
 Authoritative capability summary reconciled against source `0.5.0` on current
-source (newest published release before `v0.5.0` publication is
-[`v0.4.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.4.0),
-`00ab9dcd465e`, [attestation 85712445](https://github.com/blisspixel/nemalo/attestations/85712445)):
+`main`. The newest published release is
+[`v0.5.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.0)
+(`dd7358f61242`, [attestation 85878151](https://github.com/blisspixel/nemalo/attestations/85878151)):
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
