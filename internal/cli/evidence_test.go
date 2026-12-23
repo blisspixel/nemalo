@@ -109,7 +109,7 @@ func TestEvidenceCLISharedReadReplayAndIndependentDecodePermission(t *testing.T)
 				code := Execute(ctx, args, &out, &stderr, service, func(string) string { return "" }, func() (config.Paths, error) {
 					return config.Paths{Config: filepath.Join(state, "none"), State: state}, nil
 				}, nil)
-				if code != 0 || !strings.Contains(out.String(), "Evidence reference: nemaloevidence1:") {
+				if code != 0 || !strings.Contains(out.String(), "Evidence reference: nemaloevidence2:") {
 					t.Fatal(code, out.String(), stderr.String())
 				}
 			}

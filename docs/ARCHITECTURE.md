@@ -316,17 +316,34 @@ Declared EPUB contents are `epub-nav/1`
 page labels are `epub-page-list/1`
 ([decision 0031](decisions/0031-epub-page-list.md)).
 
+`internal/content` also provides single-pass whole-book passage preparation
+(`LoadPassageBook`) and an optional byte-bounded 64 MiB LRU + single-flight
+`DerivationCache` wired into MCP, RPC, and TUI sessions after fresh asset byte
+and SHA-256 verification on every call
+([decision 0130](decisions/0130-reuse-verified-derivation.md)).
+
 Opt-in `nemalo-evidence/1` augments managed reads in `internal/app` using the same
 content retrieval. A non-mutating library reader lock holds selected journal
 metadata stable throughout the range retrieval. The portable declaration view is
 bounded to 256 KiB; original stored bytes are independently revalidated. Exact
 quotations/audio payload hashes, typed locators and single-range coverage remain
-separate from caller interpretations. Versioned references compare complete
-metadata context, retrieval and explicit selection without supplying paths or
-permissions. Every failure discards the payload. Shared `library citation` and
-`library_citation` export CSL-JSON separately from provenance and unknown fields,
-without opening stored bodies or historical receipt paths. See
-[decision 0087](decisions/0087-source-bound-evidence-and-citations.md) and the
+separate from caller interpretations. Versioned references (`nemaloevidence2:`
+plus legacy `nemaloevidence1:` replay) compare complete library/holding/metadata
+context, retrieval and explicit selection without supplying paths or
+permissions, returning deterministic `stale_binding` diagnostics on mismatch,
+and `library evidence-check` / `evidence_check` / `evidence.check` check 1-100
+tokens against committed journals without reopening stored content
+([decision 0131](decisions/0131-portable-evidence-and-stale-bindings.md)). Every
+failure discards the payload. Shared `library citation`, `library_citation`, and
+`library.citation` export CSL-JSON separately from provenance and unknown fields
+without opening stored bodies or historical receipt paths by default, or with
+explicit `--package` / `include_package` verify held EPUB SHA-256 bytes once to
+project declared creators, publication date, and publisher while leaving
+`metadata.byte_status` as `not_revalidated`
+([decision 0132](decisions/0132-opt-in-package-citation-declarations.md)). See
+[decision 0087](decisions/0087-source-bound-evidence-and-citations.md),
+[decision 0133](decisions/0133-journal-headroom-and-typed-capacity-refusal.md) for
+per-journal headroom warnings and `journal_full` refusal, and the
 [public contract](CONTENT-ACCESS.md#evidence-and-citation-export).
 [Selected semantic review](CITED-EVIDENCE-REVIEW.md) and the exact hosted
 acceptance ledger in [issue 39](https://github.com/blisspixel/nemalo/issues/39)

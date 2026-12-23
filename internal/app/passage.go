@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -18,8 +19,8 @@ import (
 )
 
 // Tests lower these to page inside one request. Production opens at most
-// eight holdings and finishes a normal asset, because content lists at most
-// 512 units.
+// eight holdings and finishes a normal asset up to content.MaxEPUBUnits
+// (2048) reading-order documents in slices of passageUnitLimit.
 var (
 	passageOpenLimit   = 8
 	passageUnitLimit   = 512
@@ -439,7 +440,7 @@ func (s Service) scanPassages(ctx context.Context, out PassageResult, sel passag
 			break
 		}
 		opened++
-		scanned, err := s.scanPassageHolding(ctx, sel.library, holding, representation, terms, limit-len(out.Hits), unit, start.Gaps && next == start.Asset)
+		scanned, err := s.scanPassageHolding(ctx, sel.library, sel.libraryID, holding, representation, terms, limit-len(out.Hits), unit, start.Gaps && next == start.Asset)
 		if err != nil {
 			out.Hits = append(out.Hits, scanned.hits...)
 			out.Status = "cancelled"
@@ -536,9 +537,30 @@ type passageScan struct {
 	gaps     bool
 }
 
-func (s Service) scanPassageHolding(ctx context.Context, libraryDir string, holding library.Holding, representation string, terms []string, room, startUnit int, gapsIn bool) (passageScan, error) {
+func (s Service) scanPassageHolding(ctx context.Context, libraryDir, libraryID string, holding library.Holding, representation string, terms []string, room, startUnit int, gapsIn bool) (passageScan, error) {
 	scan := passageScan{hits: []PassageHit{}, coverage: PassageCoverage{AssetID: holding.ID, Format: holding.Format}}
-	listed, err := s.Content(ctx, content.Request{SchemaVersion: 1, Catalog: libraryDir, Root: libraryDir, AssetID: holding.ID, Representation: representation, UnitsOnly: true, MaxBytes: 4096})
+	asset := library.Asset{
+		ID:     holding.ID,
+		SHA256: holding.SHA256,
+		Bytes:  holding.Bytes,
+		Locations: []library.Location{{
+			Path:          filepath.FromSlash(holding.Path),
+			CandidateKind: "managed_holding",
+		}},
+	}
+	book, listed, err := content.LoadPassageBook(ctx, content.Request{
+		SchemaVersion:  1,
+		Catalog:        libraryDir,
+		Root:           libraryDir,
+		AssetID:        holding.ID,
+		Representation: representation,
+		UnitsOnly:      true,
+		MaxBytes:       4096,
+	}, content.PassageBookOptions{
+		Cache:     s.DerivationCache,
+		Asset:     &asset,
+		CatalogID: libraryID,
+	})
 	if outcome, detail, halt := classifyPassage(ctx, listed, err); halt != nil || outcome != "" {
 		if halt != nil {
 			return scan, halt
@@ -547,35 +569,33 @@ func (s Service) scanPassageHolding(ctx context.Context, libraryDir string, hold
 		scan.coverage.Outcome, scan.coverage.Detail = outcome, detail
 		return scan, nil
 	}
-	if listed.Status != "units_available" || listed.RepresentationID == "" {
+	if listed.Status != "units_available" || book.RepresentationID == "" {
 		scan.finished = true
 		scan.coverage.Outcome, scan.coverage.Detail = "failed", passageDetail(listed.Status)
 		return scan, nil
 	}
-	if startUnit > len(listed.Units) {
-		startUnit = len(listed.Units)
+	if startUnit > len(book.Units) {
+		startUnit = len(book.Units)
 	}
 	title := ""
 	if len(holding.Titles) > 0 {
 		title = holding.Titles[0]
 	}
-	rep := listed.Representation
+	rep := book.Representation
 	if rep == "" {
 		rep = representation
 	}
 	sawText, sawNoText, sawGaps := false, false, gapsIn
 	sawTruncated, sawUnsupported := false, false
-	budgetDetail, failDetail := "", ""
-	sawBudget, sawFailed, sawMissing := false, false, false
 	examined := 0
-	for i := startUnit; i < len(listed.Units); i++ {
+	for i := startUnit; i < len(book.Units); i++ {
 		if examined >= passageUnitLimit {
 			scan.nextUnit = i
 			scan.gaps = sawGaps || sawNoText
 			return scan, nil
 		}
 		examined++
-		unit := listed.Units[i]
+		unit := book.Units[i]
 		switch unit.Extraction {
 		case "no_text_layer":
 			sawNoText = true
@@ -588,58 +608,35 @@ func (s Service) scanPassageHolding(ctx context.Context, libraryDir string, hold
 		if unit.KnownGaps > 0 || unit.Extraction == "supported_text_with_gaps" {
 			sawGaps = true
 		}
-		text, truncated, readGaps, outcome, detail, halt := s.passageUnitText(ctx, libraryDir, holding.ID, representation, unit.Index)
-		if halt != nil {
-			return scan, halt
-		}
-		if readGaps {
-			sawGaps = true
-		}
-		switch outcome {
-		case "budget":
-			sawBudget, budgetDetail = true, detail
-		case "missing":
-			sawMissing = true
-		case "failed":
-			sawFailed, failDetail = true, detail
-		default:
-			if truncated {
-				sawTruncated = true
-				continue
-			}
-			sawText = true
-			if room <= 0 {
-				continue
-			}
-			span, ok := content.MatchPassage(text, terms)
-			if !ok {
-				continue
-			}
-			token, err := content.TextCursor(holding.ID, rep, listed.RepresentationID, unit.Index, span.Start)
-			if err != nil {
-				sawFailed, failDetail = true, "content_error"
-				break
-			}
-			scan.hits = append(scan.hits, PassageHit{
-				SchemaVersion: 1, AssetID: holding.ID, Format: holding.Format, Title: title,
-				Representation: rep, Extractor: listed.Extractor, RepresentationID: listed.RepresentationID,
-				Unit: unit.Index, PageLabel: unit.PageLabel, Start: span.Start, End: span.End,
-				ExcerptStart: span.ExcerptStart, ExcerptEnd: span.ExcerptEnd, Excerpt: span.Excerpt, Cursor: token,
-			})
-			room--
+		if len(unit.Text) > passageTextCap {
+			sawTruncated = true
 			continue
 		}
-		break
+		sawText = true
+		if room <= 0 {
+			continue
+		}
+		span, ok := content.MatchPassage(unit.Text, terms)
+		if !ok {
+			continue
+		}
+		token, err := content.TextCursor(holding.ID, rep, book.RepresentationID, unit.Index, span.Start)
+		if err != nil {
+			scan.finished = true
+			scan.coverage.Outcome, scan.coverage.Detail = "failed", "content_error"
+			return scan, nil
+		}
+		scan.hits = append(scan.hits, PassageHit{
+			SchemaVersion: 1, AssetID: holding.ID, Format: holding.Format, Title: title,
+			Representation: rep, Extractor: book.Extractor, RepresentationID: book.RepresentationID,
+			Unit: unit.Index, PageLabel: unit.PageLabel, Start: span.Start, End: span.End,
+			ExcerptStart: span.ExcerptStart, ExcerptEnd: span.ExcerptEnd, Excerpt: span.Excerpt, Cursor: token,
+		})
+		room--
 	}
 	scan.finished = true
 	scan.gaps = sawGaps || sawNoText
 	switch {
-	case sawBudget:
-		scan.coverage.Outcome, scan.coverage.Detail = "budget", budgetDetail
-	case sawFailed:
-		scan.coverage.Outcome, scan.coverage.Detail = "failed", failDetail
-	case sawMissing:
-		scan.coverage.Outcome, scan.coverage.Detail = "missing", "missing_asset"
 	case sawTruncated || sawUnsupported:
 		scan.coverage.Outcome = "incomplete"
 		scan.coverage.Detail = "unit_truncated"
@@ -654,32 +651,6 @@ func (s Service) scanPassageHolding(ctx context.Context, libraryDir string, hold
 		scan.coverage.Outcome = "searched"
 	}
 	return scan, nil
-}
-
-func (s Service) passageUnitText(ctx context.Context, libraryDir, asset, representation string, unit int) (string, bool, bool, string, string, error) {
-	var b strings.Builder
-	offset := 0
-	gaps := false
-	for {
-		got, err := s.Content(ctx, content.Request{SchemaVersion: 1, Catalog: libraryDir, Root: libraryDir, AssetID: asset, Representation: representation, Unit: unit, Offset: offset, MaxBytes: 65536})
-		if outcome, detail, halt := classifyPassage(ctx, got, err); halt != nil || outcome != "" {
-			return "", false, gaps, outcome, detail, halt
-		}
-		if len(got.Gaps) > 0 {
-			gaps = true
-		}
-		if b.Len()+len(got.Text) > passageTextCap {
-			return "", true, gaps, "", "", nil
-		}
-		b.WriteString(got.Text)
-		if got.EndOfUnit {
-			return b.String(), false, gaps, "", "", nil
-		}
-		if got.Locator == nil || got.Locator.End <= offset {
-			return "", false, gaps, "failed", "content_error", nil
-		}
-		offset = got.Locator.End
-	}
 }
 
 // classifyPassage turns one content call into coverage. Only the caller's

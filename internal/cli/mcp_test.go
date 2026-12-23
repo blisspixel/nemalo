@@ -61,7 +61,7 @@ func TestMCPServeSpeaksOnlyProtocolOnStdout(t *testing.T) {
 	send(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	list := receive()
 	tools := list["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 24 {
+	if len(tools) != 25 {
 		t.Fatal("tool count", len(tools))
 	}
 	foundSearch := false

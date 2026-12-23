@@ -64,13 +64,17 @@ described below. Read `nemalo_capabilities` before assuming network is available
 
 ## Read content
 
-- `content_units` lists an EPUB's reading-order documents. Those documents are
-  spine files, not necessarily chapters. `content_navigation` lists the
-  source-declared contents (`epub-nav/1`). To read one entry, call
-  `content_read` with representation `epub-nav/1` and `unit` set to that
-  entry's order. When the book has both a navigation document and an NCX, pass
-  `navigation` as `nav-doc` or `ncx`. Stop at `range_status` `range_end`. The
-  end of a spine file is `end_of_unit` and can fall inside the entry.
+- `content_units` lists an EPUB's reading-order documents or a PDF's pages.
+  Those EPUB documents are spine files, not necessarily chapters. For long
+  books, call `content_units` once, then pass `units: "selected"` or `units:
+  "none"` (or `include_units: false`) on `content_read` so repeated reads do not
+  carry the whole manifest; use `cross_units: true` with `end_at: "break"` for
+  longer contiguous reads. `content_navigation` lists the source-declared
+  contents (`epub-nav/1`). To read one entry, call `content_read` with
+  representation `epub-nav/1` and `unit` set to that entry's order. When the
+  book has both a navigation document and an NCX, pass `navigation` as
+  `nav-doc` or `ncx`. Stop at `range_status` `range_end`. The end of a spine
+  file is `end_of_unit` and can fall inside the entry.
 - `content_pages` lists the book's declared page labels, such as `iv` or `42`,
   from its EPUB 3 page list. To cite or open a printed page, call
   `content_read` with representation `epub-page-list/1` and the entry's
@@ -82,8 +86,10 @@ described below. Read `nemalo_capabilities` before assuming network is available
   cursor back exactly as returned to continue; never edit or construct one.
 - The default text representation locates each omitted image, table, or formula
   as a gap. Mention gaps when they matter to the answer.
-- `stale_reference` means the file or extractor changed since the cursor was
-  issued. Start again from `content_units`.
+- `stale_reference` means a cursor or evidence reference no longer matches. For
+  cursors, the source or extractor changed since the cursor was issued; start
+  again from `content_units`. See the evidence section below for
+  `stale_binding` causes on evidence references.
 - PDF holdings read with `representation` `pdf-text/1`: `unit` is the zero-based
   physical page and `page_label` the printed label; cite both. Text is in
   content-stream order, so columns may interleave, and gaps locate images,
@@ -144,13 +150,26 @@ conflicting or qualifying ones. Physical PDF page indices and printed labels,
 declared EPUB labels and decoder-output samples retain their different units.
 Audio ranges identify bytes or samples, not spoken words or a transcript.
 
-An evidence reference compares the original retrieval. Repeat its `selection`
-parameters explicitly with `evidence_reference`; the token supplies neither a
-path nor permission. A continuation selects the next range, not the quotation
-just returned. Decoded evidence still requires an explicit decoded-audio request
-and `content_decode_read`. On a mismatch, report that the earlier reference no
-longer reproduces; obtain and review fresh evidence rather than silently replacing
-the citation. Ordinary cursors and unit listings remain useful without evidence.
+An evidence reference compares the original retrieval (`nemaloevidence2:`
+references omit the library mount path and survive copying the library; legacy
+`nemaloevidence1:` references remain bound to their original library path).
+Repeat its `selection` parameters explicitly with `evidence_reference`; the
+token supplies neither a path nor permission. A continuation selects the next
+range, not the quotation just returned. Decoded evidence still requires an
+explicit decoded-audio request and `content_decode_read`. A `stale_reference`
+result names the exact changed binding in `stale_binding` (`asset`, `library`,
+`holding`, `metadata`, `extractor`, `representation`, or `retrieval`) without
+returning any quotation, range, or continuation: for instance, rescan
+promotion or importing a second copy updates the holding record (`holding`), a
+moved library invalidates legacy `nemaloevidence1:` (`retrieval`), and an
+updated book or extractor changes `representation` or `extractor`. To avoid
+unnecessary whole-book replays across sessions, check `library_status`
+(`operations_sequence` and `narration_sequence`) or batch-check up to 100
+tokens with `evidence_check` (noting `byte_status: "not_revalidated"`). On any
+mismatch, report that the earlier reference no longer reproduces and re-mint
+from a fresh `content_read` with `evidence: true`, comparing the new quotation
+and locator with the old citation instead of reusing the old quote. Ordinary
+cursors and unit listings remain useful without evidence.
 
 Use `library_citation` to export a standard `csl_json` item array and its separate
 declaration/unknown-field sidecar. Pass only the array to a citation processor.

@@ -467,22 +467,7 @@ func lockedManaged(control *control, libraryID string) ([]operation, []Holding, 
 	if len(initEvents) != 2 || initEvents[0].LibraryID != libraryID {
 		return nil, nil, ErrNeedsInit
 	}
-	if err = validateManaged(control.root, libraryID); err != nil {
-		return nil, nil, err
-	}
-	ops, err := readOptional(control.root, operationsName, maxOperations)
-	if err != nil {
-		return nil, nil, err
-	}
-	holds, err := readOptional(control.root, holdingsName, maxHoldings)
-	if err != nil {
-		return nil, nil, err
-	}
-	events, err := parseOperations(ops, libraryID)
-	if err != nil {
-		return nil, nil, err
-	}
-	lines, err := parseHoldings(holds, libraryID)
+	events, lines, _, _, err := validateAndParseManaged(control.root, libraryID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1041,7 +1026,7 @@ func recordBytes(value any) ([]byte, error) {
 
 func roomFor(control *control, name string, max int, need int) error {
 	if need < 1 || need > max {
-		return errors.New("library journal exceeds its byte limit; existing records were preserved")
+		return journalFullError(name)
 	}
 	info, err := control.root.Lstat(name)
 	if errors.Is(err, os.ErrNotExist) {
@@ -1051,7 +1036,7 @@ func roomFor(control *control, name string, max int, need int) error {
 		return ErrStateReview
 	}
 	if info.Size() > int64(max-need) {
-		return errors.New("library journal exceeds its byte limit; existing records were preserved")
+		return journalFullError(name)
 	}
 	return nil
 }
@@ -1189,7 +1174,7 @@ func appendCanonical(ctx context.Context, control *control, name string, max int
 	} else if err != nil {
 		return err
 	} else if info.Size()+int64(len(data)) > int64(max) {
-		return errors.New("library journal exceeds its byte limit; existing records were preserved")
+		return journalFullError(name)
 	}
 	f, err := openRegular(control.root, name, flags)
 	if err != nil {
@@ -1213,7 +1198,7 @@ func appendCanonical(ctx context.Context, control *control, name string, max int
 		}
 	}
 	if size+int64(len(data)) > int64(max) {
-		return errors.New("library journal exceeds its byte limit; existing records were preserved")
+		return journalFullError(name)
 	}
 	if _, err = f.Seek(0, io.SeekEnd); err != nil {
 		return err

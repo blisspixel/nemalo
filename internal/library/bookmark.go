@@ -514,7 +514,7 @@ func appendBookmarkEvents(ctx context.Context, control *control, libraryID strin
 		}
 		size += int64(len(data) + 1)
 		if len(data)+1 > maxRecord || size > int64(maxBookmarkBytes) {
-			return errors.New("library journal exceeds its byte limit; existing records were preserved")
+			return journalFullError(bookmarkName)
 		}
 	}
 	for _, event := range events {

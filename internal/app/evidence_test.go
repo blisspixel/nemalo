@@ -74,7 +74,12 @@ func noEvidencePayload(t *testing.T, result content.Result, err error) {
 	if err == nil {
 		t.Fatal("failed evidence read succeeded", result)
 	}
-	want := content.Result{SchemaVersion: result.SchemaVersion, Status: result.Status, AssetID: result.AssetID, Limitations: result.Limitations}
+	switch result.StaleBinding {
+	case "", "asset", "library", "holding", "metadata", "extractor", "representation", "retrieval":
+	default:
+		t.Fatalf("unexpected stale_binding value %q", result.StaleBinding)
+	}
+	want := content.Result{SchemaVersion: result.SchemaVersion, Status: result.Status, StaleBinding: result.StaleBinding, AssetID: result.AssetID, Limitations: result.Limitations}
 	if !reflect.DeepEqual(result, want) || result.Status == "complete_range" || result.Status == "partial_range" {
 		t.Fatal("failed evidence leaked payload or successful status", result, err)
 	}
@@ -398,26 +403,34 @@ func TestEvidenceReferenceStrictCanonicalShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	encoded, _ := json.Marshal(ref)
-	for _, name := range []string{"prefix", "oversize", "padding", "whitespace", "duplicate", "extra", "schema", "hash", "library", "asset", "representation", "extractor", "json"} {
+	for _, name := range []string{"prefix", "oversize", "padding", "whitespace", "duplicate", "extra", "schema", "prefix_v1_schema_2", "prefix_v2_schema_1", "hash", "library", "asset", "representation", "extractor", "json"} {
 		t.Run(name, func(t *testing.T) {
 			token := valid
 			other := ref
 			switch name {
 			case "prefix":
-				token = "unknown:" + strings.TrimPrefix(valid, evidencePrefix)
+				token = "unknown:" + strings.TrimPrefix(valid, evidencePrefixV2)
 			case "oversize":
-				token = evidencePrefix + strings.Repeat("a", 2048)
+				token = evidencePrefixV2 + strings.Repeat("a", 2048)
 			case "padding":
 				token = valid + "="
 			case "whitespace":
-				token = evidencePrefix + base64.RawURLEncoding.EncodeToString(append([]byte(" "), encoded...))
+				token = evidencePrefixV2 + base64.RawURLEncoding.EncodeToString(append([]byte(" "), encoded...))
 			case "duplicate":
-				token = evidencePrefix + base64.RawURLEncoding.EncodeToString([]byte(`{"schema_version":1,`+string(encoded[1:])))
+				token = evidencePrefixV2 + base64.RawURLEncoding.EncodeToString([]byte(`{"schema_version":2,`+string(encoded[1:])))
 			case "extra":
-				token = evidencePrefix + base64.RawURLEncoding.EncodeToString([]byte(`{"path":"/tmp/book",`+string(encoded[1:])))
+				token = evidencePrefixV2 + base64.RawURLEncoding.EncodeToString([]byte(`{"path":"/tmp/book",`+string(encoded[1:])))
 			case "schema":
-				other.SchemaVersion = 2
+				other.SchemaVersion = 3
 				token = encodeEvidenceReference(other)
+			case "prefix_v1_schema_2":
+				other.SchemaVersion = 2
+				b, _ := json.Marshal(other)
+				token = evidencePrefix + base64.RawURLEncoding.EncodeToString(b)
+			case "prefix_v2_schema_1":
+				other.SchemaVersion = 1
+				b, _ := json.Marshal(other)
+				token = evidencePrefixV2 + base64.RawURLEncoding.EncodeToString(b)
 			case "hash":
 				other.RetrievalSHA256 = strings.Repeat("A", 64)
 				token = encodeEvidenceReference(other)

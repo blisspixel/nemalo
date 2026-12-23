@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 
+	"github.com/blisspixel/nemalo/internal/assessment"
+	"github.com/blisspixel/nemalo/internal/safeio"
 	"github.com/blisspixel/nemalo/internal/textsafe"
 )
 
@@ -76,21 +79,24 @@ func withManagedHolding(ctx context.Context, directory, assetID string, use func
 	if err != nil {
 		return err
 	}
-	state, err := LibraryStatus(ctx, abs)
-	if err != nil || state.Status != "initialized" {
-		if err == nil {
-			err = &NotInitialized{Directory: directory, Detail: "content library is not initialized"}
-		}
-		return err
-	}
 	store, _, err := openControl(abs, false)
+	if errors.Is(err, errNoControl) {
+		return &NotInitialized{Directory: directory, Detail: "content library is not initialized"}
+	}
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, store.close()) }()
-	_, lines, err := lockedManaged(store, state.LibraryID)
+	initEvents, err := readInit(store)
+	if err != nil {
+		return errors.Join(ErrStateReview, err)
+	}
+	_, lines, _, _, err := validateAndParseManaged(store.root, initEvents[0].LibraryID)
 	if err != nil {
 		return err
+	}
+	if len(initEvents) != 2 {
+		return ErrInitializationPending
 	}
 	holding, ok := latestHoldings(lines)[assetID]
 	if !ok {
@@ -159,6 +165,265 @@ func WithHoldingMetadata(ctx context.Context, directory, assetID string, use fun
 		}
 		return use(view)
 	})
+}
+
+// InspectHoldingsMetadata opens the library once under a shared reader lock,
+// checks journals and torn tails, and builds portable HoldingMetadata views for
+// each requested valid asset ID present in the library without reading content
+// bodies or receipts.
+func InspectHoldingsMetadata(ctx context.Context, directory string, assetIDs []string, use func(libraryID string, opsSeq, narSeq int, views map[string]HoldingMetadata) error) (err error) {
+	if use == nil {
+		return errors.New("metadata inspection requires a callback")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	abs, err := filepath.Abs(directory)
+	if err != nil {
+		return err
+	}
+	store, _, err := openControl(abs, false)
+	if errors.Is(err, errNoControl) {
+		return &NotInitialized{Directory: directory, Detail: "evidence check requires an initialized library"}
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, store.close()) }()
+	initEvents, err := readInit(store)
+	if err != nil {
+		return errors.Join(ErrStateReview, err)
+	}
+	libraryID := initEvents[0].LibraryID
+	_, lines, opsSeq, narSeq, err := validateAndParseManaged(store.root, libraryID)
+	if err != nil {
+		return err
+	}
+	if len(initEvents) != 2 {
+		return ErrInitializationPending
+	}
+	for _, name := range []string{journalName, operationsName, holdingsName, narrationName} {
+		torn, tornErr := checkedTornTail(store.root, name)
+		if (name == operationsName || name == holdingsName || name == narrationName) && errors.Is(tornErr, os.ErrNotExist) {
+			continue
+		}
+		if tornErr != nil || torn {
+			return errors.Join(ErrStateReview, tornErr)
+		}
+	}
+	latest := latestHoldings(lines)
+	views := make(map[string]HoldingMetadata, len(assetIDs))
+	var audioLoaded bool
+	var audioRecordings RecordingsResult
+	for _, assetID := range assetIDs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !validAssetID(assetID) {
+			continue
+		}
+		if _, seen := views[assetID]; seen {
+			continue
+		}
+		holding, ok := latest[assetID]
+		if !ok {
+			continue
+		}
+		data, err := json.Marshal(holding)
+		if err != nil {
+			return err
+		}
+		hash := sha256.Sum256(data)
+		view := HoldingMetadata{
+			Schema:             "holding-metadata/1",
+			LibraryID:          holding.LibraryID,
+			AssetID:            holding.ID,
+			HoldingSHA256:      hex.EncodeToString(hash[:]),
+			Bytes:              holding.Bytes,
+			Format:             holding.Format,
+			RecordedStatus:     holding.Status,
+			ByteStatus:         "not_revalidated",
+			Titles:             holding.Titles,
+			Languages:          holding.Languages,
+			IdentitiesRecorded: holding.IdentitiesRecorded,
+			IdentifiersOmitted: holding.IdentifiersOmitted,
+			Identities:         holding.Identities,
+			Sources:            []MetadataSource{},
+			Recordings:         []MetadataRecording{},
+			UserDeclarations:   []NarrationDeclarationStatus{},
+		}
+		for _, source := range holding.Sources {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			view.Sources = append(view.Sources, MetadataSource{
+				Kind:             source.Kind,
+				SourceID:         source.SourceID,
+				SourceFile:       source.SourceFile,
+				DeclaredRights:   source.DeclaredRights,
+				DeclaredLicenses: source.DeclaredLicenses,
+				Recording:        source.Recording,
+				Narration:        source.Narration,
+				Identities:       source.Identities,
+			})
+		}
+		if holding.Format == "mp3" || holding.Format == "m4b" || holding.Format == "m4a" {
+			if !audioLoaded {
+				audioRecordings, err = recordingManifests(ctx, RecordingsResult{Library: abs, LibraryID: holding.LibraryID}, lines, "")
+				if err != nil {
+					return err
+				}
+				narrations, err := readNarrationJournal(store.root, holding.LibraryID)
+				if err != nil {
+					return err
+				}
+				if err := decorateUserNarrations(ctx, &audioRecordings, narrations); err != nil {
+					return err
+				}
+				audioLoaded = true
+			}
+			if err := projectMetadataRecordings(ctx, &view, audioRecordings); err != nil {
+				return err
+			}
+		}
+		encoded, err := textsafe.MarshalJSON(view, false)
+		if err != nil {
+			return err
+		}
+		if len(encoded) > MaxHoldingMetadataBytes {
+			return ErrMetadataBudget
+		}
+		views[assetID] = view
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return use(libraryID, opsSeq, narSeq, views)
+}
+
+// VerifyManagedEPUB reads one holding's HoldingMetadata view and, when the
+// holding is an EPUB, safely opens and SHA-256 verifies its stored bytes via
+// safeio before returning them. Non-EPUB holdings return metadata with nil bytes
+// without opening stored files. Returned metadata keeps byte_status unchanged.
+func VerifyManagedEPUB(ctx context.Context, directory, assetID string) (meta HoldingMetadata, epubBytes []byte, err error) {
+	var relPath string
+	err = withManagedHolding(ctx, directory, assetID, func(store *control, abs string, holding Holding, lines []Holding) error {
+		for _, name := range []string{journalName, operationsName, holdingsName, narrationName} {
+			torn, tornErr := checkedTornTail(store.root, name)
+			if (name == operationsName || name == holdingsName || name == narrationName) && errors.Is(tornErr, os.ErrNotExist) {
+				continue
+			}
+			if tornErr != nil || torn {
+				return errors.Join(ErrStateReview, tornErr)
+			}
+		}
+		data, err := json.Marshal(holding)
+		if err != nil {
+			return err
+		}
+		hash := sha256.Sum256(data)
+		view := HoldingMetadata{
+			Schema:             "holding-metadata/1",
+			LibraryID:          holding.LibraryID,
+			AssetID:            holding.ID,
+			HoldingSHA256:      hex.EncodeToString(hash[:]),
+			Bytes:              holding.Bytes,
+			Format:             holding.Format,
+			RecordedStatus:     holding.Status,
+			ByteStatus:         "not_revalidated",
+			Titles:             holding.Titles,
+			Languages:          holding.Languages,
+			IdentitiesRecorded: holding.IdentitiesRecorded,
+			IdentifiersOmitted: holding.IdentifiersOmitted,
+			Identities:         holding.Identities,
+			Sources:            []MetadataSource{},
+			Recordings:         []MetadataRecording{},
+			UserDeclarations:   []NarrationDeclarationStatus{},
+		}
+		for _, source := range holding.Sources {
+			view.Sources = append(view.Sources, MetadataSource{
+				Kind:             source.Kind,
+				SourceID:         source.SourceID,
+				SourceFile:       source.SourceFile,
+				DeclaredRights:   source.DeclaredRights,
+				DeclaredLicenses: source.DeclaredLicenses,
+				Recording:        source.Recording,
+				Narration:        source.Narration,
+				Identities:       source.Identities,
+			})
+		}
+		if holding.Format == "mp3" || holding.Format == "m4b" || holding.Format == "m4a" {
+			r, err := recordingManifests(ctx, RecordingsResult{Library: abs, LibraryID: holding.LibraryID}, lines, "")
+			if err != nil {
+				return err
+			}
+			narrations, err := readNarrationJournal(store.root, holding.LibraryID)
+			if err != nil {
+				return err
+			}
+			if err := decorateUserNarrations(ctx, &r, narrations); err != nil {
+				return err
+			}
+			if err := projectMetadataRecordings(ctx, &view, r); err != nil {
+				return err
+			}
+		}
+		encoded, err := textsafe.MarshalJSON(view, false)
+		if err != nil {
+			return err
+		}
+		if len(encoded) > MaxHoldingMetadataBytes {
+			return ErrMetadataBudget
+		}
+		meta = view
+		relPath = filepath.FromSlash(holding.Path)
+		return nil
+	})
+	if err != nil {
+		return HoldingMetadata{}, nil, err
+	}
+	if meta.Format != "epub" {
+		return meta, nil, nil
+	}
+	if meta.Bytes < 1 || meta.Bytes > assessment.MaxParsedBytes {
+		return HoldingMetadata{}, nil, errors.New("EPUB size exceeds verification budget")
+	}
+	abs, err := filepath.Abs(directory)
+	if err != nil {
+		return HoldingMetadata{}, nil, err
+	}
+	root, err := safeio.OpenResolvedRoot(abs)
+	if err != nil {
+		return HoldingMetadata{}, nil, err
+	}
+	defer root.Close()
+	before, err := root.Lstat(relPath)
+	if err != nil {
+		return HoldingMetadata{}, nil, err
+	}
+	if !before.Mode().IsRegular() || before.Size() != meta.Bytes {
+		return HoldingMetadata{}, nil, errors.New("stored EPUB bytes changed or are not a regular file")
+	}
+	f, err := safeio.OpenRegular(root, relPath, before, os.O_RDONLY)
+	if err != nil {
+		return HoldingMetadata{}, nil, err
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(before, opened) {
+		return HoldingMetadata{}, nil, errors.New("stored EPUB replaced while opening")
+	}
+	b, err := io.ReadAll(io.LimitReader(importReader{ctx, f}, meta.Bytes+1))
+	if err != nil {
+		return HoldingMetadata{}, nil, err
+	}
+	current, err := root.Lstat(relPath)
+	after, afterErr := f.Stat()
+	sum := sha256.Sum256(b)
+	if err != nil || afterErr != nil || int64(len(b)) != meta.Bytes || !os.SameFile(before, current) || !after.ModTime().Equal(before.ModTime()) || after.Size() != before.Size() || "sha256:"+hex.EncodeToString(sum[:]) != meta.AssetID {
+		return HoldingMetadata{}, nil, errors.New("stored EPUB bytes or identity changed")
+	}
+	return meta, b, nil
 }
 
 func recordingRefKey(ref RecordingRef) string {

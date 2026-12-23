@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/blisspixel/nemalo/internal/assessment"
+	"github.com/blisspixel/nemalo/internal/library"
 )
 
 // PageListExtractor is the epub-page-list/1 extractor. It lists an EPUB 3
@@ -55,7 +57,87 @@ type Pagination struct {
 	PageBreakSources []string `json:"page_break_sources,omitempty"`
 }
 
-func getPageList(ctx context.Context, req Request, result Result) (Result, error) {
+type pageListView struct {
+	textView   textV2View
+	lists      []PageList
+	pagination Pagination
+	id         string
+}
+
+func (v pageListView) approxBytes() int64 {
+	total := int64(len(v.id)) + 256
+	for _, list := range v.lists {
+		total += int64(len(list.Path)+len(list.Problem)) + int64(len(list.Entries))*128
+	}
+	return total
+}
+
+func obtainPageListView(ctx context.Context, data []byte, asset library.Asset, cache *DerivationCache) (pageListView, error) {
+	view, err := obtainTextV2View(ctx, data, asset, cache)
+	if err != nil {
+		return pageListView{}, err
+	}
+	key := cacheKey{
+		kind:           "epub_pagelist_v1",
+		sha256:         asset.SHA256,
+		bytes:          asset.Bytes,
+		extractor:      PageListExtractor,
+		representation: "epub-page-list/1",
+	}
+	val, err := cache.getOrBuild(ctx, key, func(buildCtx context.Context) (any, int64, error) {
+		nav, _, err := assessment.ReadEPUBNavigation(buildCtx, bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			status := documentStatus(buildCtx, err)
+			if buildCtx.Err() != nil {
+				err = buildCtx.Err()
+			}
+			return nil, 0, derivedError{status: status, err: err}
+		}
+		lists, err := parsePageLists(buildCtx, nav, view.documents)
+		if err != nil {
+			status := documentStatus(buildCtx, err)
+			if buildCtx.Err() != nil {
+				err = buildCtx.Err()
+			}
+			return nil, 0, derivedError{status: status, err: err}
+		}
+		pagination := pageSource(nav, view.documents)
+		encoded, err := json.Marshal(struct {
+			Extractor  string
+			Text       string
+			PageLists  []PageList
+			Pagination Pagination
+		}{PageListExtractor, view.id, lists, pagination})
+		if err != nil {
+			return nil, 0, derivedError{status: "malformed_content", err: err}
+		}
+		hash := sha256.Sum256(encoded)
+		plv := pageListView{
+			textView:   view,
+			lists:      lists,
+			pagination: pagination,
+			id:         "sha256:" + hex.EncodeToString(hash[:]),
+		}
+		return plv, plv.approxBytes(), nil
+	})
+	if err != nil {
+		return pageListView{}, err
+	}
+	plv := val.(pageListView)
+	plv.textView = view
+	return plv, nil
+}
+
+func clonePageLists(lists []PageList) []PageList {
+	out := make([]PageList, len(lists))
+	for i, l := range lists {
+		l.Entries = slices.Clone(l.Entries)
+		out[i] = l
+	}
+	return out
+}
+
+func getPageListWithCache(ctx context.Context, req Request, result Result, cache *DerivationCache) (Result, error) {
 	result.Extractor, result.Representation = PageListExtractor, "epub-page-list/1"
 	result.Limitations[1] = "Page labels are the EPUB's declared page markers. They are not screen pages, chapters, or proof of a match to a print edition."
 	var saved cursor
@@ -71,43 +153,36 @@ func getPageList(ctx context.Context, req Request, result Result) (Result, error
 		}
 		saved = c
 	}
-	documents, data, err := loadEPUBText(ctx, req, &result)
+	data, asset, err := resolveSourceVerified(ctx, req, &result)
 	if err != nil {
 		return result, err
 	}
-	nav, _, err := assessment.ReadEPUBNavigation(ctx, bytes.NewReader(data), int64(len(data)))
+	if bytes.HasPrefix(data, []byte("%PDF-")) {
+		result.Status = "unsupported_extraction"
+		return result, errors.New("this asset is a PDF; request representation pdf-text/1")
+	}
+	if !bytes.HasPrefix(data, []byte("PK\x03\x04")) {
+		result.Status = "unsupported_extraction"
+		return result, errUnsupported
+	}
+	plv, err := obtainPageListView(ctx, data, asset, cache)
 	if err != nil {
-		result.Status = documentStatus(ctx, err)
-		if ctx.Err() != nil {
-			err = ctx.Err()
+		var de derivedError
+		if errors.As(err, &de) {
+			result.Status = de.status
+			return result, de.err
 		}
-		return result, err
-	}
-	view, err := viewTextV2(documents)
-	if err != nil {
-		result.Status = "budget_exceeded"
-		return result, err
-	}
-	lists, err := parsePageLists(ctx, nav, documents)
-	if err != nil {
 		result.Status = documentStatus(ctx, err)
-		if ctx.Err() != nil {
-			err = ctx.Err()
-		}
 		return result, err
 	}
-	pagination := pageSource(nav, documents)
-	encoded, err := json.Marshal(struct {
-		Extractor  string
-		Text       string
-		PageLists  []PageList
-		Pagination Pagination
-	}{PageListExtractor, view.id, lists, pagination})
-	if err != nil {
-		return result, err
+	view := plv.textView
+	lists := clonePageLists(plv.lists)
+	pagination := Pagination{
+		Status:           plv.pagination.Status,
+		Sources:          slices.Clone(plv.pagination.Sources),
+		PageBreakSources: slices.Clone(plv.pagination.PageBreakSources),
 	}
-	hash := sha256.Sum256(encoded)
-	result.RepresentationID = "sha256:" + hex.EncodeToString(hash[:])
+	result.RepresentationID = plv.id
 	if req.Cursor != "" && saved.RepresentationID != result.RepresentationID {
 		result.Status = "stale_reference"
 		return result, errors.New("the page list or text changed since this reference was issued")
@@ -120,7 +195,7 @@ func getPageList(ctx context.Context, req Request, result Result) (Result, error
 			}
 		}
 	}
-	result.Units, result.UnsupportedUnits, result.Pagination = view.units, view.unsupported, &pagination
+	result.Units, result.UnsupportedUnits, result.Pagination = slices.Clone(view.units), slices.Clone(view.unsupported), &pagination
 	if req.UnitsOnly {
 		result.Status, result.PageLists = "units_available", lists
 		if len(lists) == 0 {

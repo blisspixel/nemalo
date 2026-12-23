@@ -47,9 +47,11 @@ type flagValues struct {
 	auditRoot        string
 	assess           bool
 	apply            bool
+	citePackage      bool
 	noScan           bool
 	scopes           multiFlag
 	holdings         multiFlag
+	evidenceRefs     multiFlag
 	collectionFile   string
 	allowNetwork     bool
 	noNetwork        bool
@@ -178,6 +180,8 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"label":               {name: "label", arg: "LABEL", usage: "exact declared page label for epub-page-list/1"},
 	"evidence":            {name: "evidence", usage: "attach source-bound evidence to a managed content read"},
 	"evidence-reference":  {name: "evidence-reference", arg: "TOKEN", usage: "compare this read with an earlier evidence reference"},
+	"ref":                 {name: "ref", arg: "TOKEN", usage: "evidence reference token to check (repeatable, 1-100)"},
+	"package":             {name: "package", usage: "verify stored EPUB bytes and project declared creators, issued date, and publisher"},
 	"representation-id":   {name: "representation-id", arg: "sha256:HASH", usage: "observed representation identity for bookmark save"},
 	"input":               {name: "input", arg: "FILE", usage: "bookmark export JSON file to import"},
 	"replace":             {name: "replace", usage: "replace differing bookmark locations on import"},
@@ -266,12 +270,16 @@ func bindCoreFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 		fs.BoolVar(&v.assess, "assess", false, spec.usage)
 	case "apply":
 		fs.BoolVar(&v.apply, "apply", false, spec.usage)
+	case "package":
+		fs.BoolVar(&v.citePackage, "package", false, spec.usage)
 	case "no-scan":
 		fs.BoolVar(&v.noScan, "no-scan", false, spec.usage)
 	case "scope":
 		fs.Var(&v.scopes, "scope", spec.usage)
 	case "holding":
 		fs.Var(&v.holdings, "holding", spec.usage)
+	case "ref":
+		fs.Var(&v.evidenceRefs, "ref", spec.usage)
 	case "collection":
 		fs.StringVar(&v.collectionFile, "collection", "", spec.usage)
 	case "allow-network":

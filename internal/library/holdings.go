@@ -9,9 +9,18 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/blisspixel/nemalo/internal/assessment"
 )
+
+var managedJournalParseCount atomic.Int64
+
+// ManagedJournalParseCount returns the cumulative number of managed journal
+// validation/parse passes in this process (used by tests and benchmarks).
+func ManagedJournalParseCount() int64 {
+	return managedJournalParseCount.Load()
+}
 
 const operationsName = "operations.jsonl"
 const holdingsName = "holdings.jsonl"
@@ -212,20 +221,36 @@ func scanReason(status string) string {
 	}
 }
 
-func validateManaged(root *os.Root, libraryID string) error {
-	if _, err := readNarrationJournal(root, libraryID); err != nil {
-		return err
+// validateAndParseManaged reads and validates narrations.jsonl, operations.jsonl,
+// and holdings.jsonl in one pass and returns parsed records plus the latest
+// sequence numbers of operations and narrations.
+func validateAndParseManaged(root *os.Root, libraryID string) ([]operation, []Holding, int, int, error) {
+	managedJournalParseCount.Add(1)
+	narrations, err := readNarrationJournal(root, libraryID)
+	if err != nil {
+		return nil, nil, 0, 0, err
 	}
 	ops, err := readOptional(root, operationsName, maxOperations)
 	if err != nil {
-		return err
+		return nil, nil, 0, 0, err
 	}
 	holds, err := readOptional(root, holdingsName, maxHoldings)
 	if err != nil {
-		return err
+		return nil, nil, 0, 0, err
 	}
-	_, _, err = parseManagedJournals(ops, holds, libraryID)
-	return err
+	events, lines, err := parseManagedJournals(ops, holds, libraryID)
+	if err != nil {
+		return nil, nil, 0, 0, err
+	}
+	opsSeq := 0
+	if len(events) > 0 {
+		opsSeq = events[len(events)-1].Sequence
+	}
+	narSeq := 0
+	if len(narrations.events) > 0 {
+		narSeq = narrations.events[len(narrations.events)-1].Sequence
+	}
+	return events, lines, opsSeq, narSeq, nil
 }
 
 // parseManagedJournals is the canonical operations/holdings relationship check.

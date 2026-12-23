@@ -21,6 +21,8 @@ import (
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/blisspixel/nemalo/internal/config"
+	"github.com/blisspixel/nemalo/internal/content"
+	"github.com/blisspixel/nemalo/internal/library"
 	"github.com/blisspixel/nemalo/internal/present"
 	"github.com/blisspixel/nemalo/internal/textsafe"
 )
@@ -43,6 +45,7 @@ const (
 	CodeInternalError   = -32603
 	CodeOperationFailed = -32001
 	CodeNetworkDisabled = -32003
+	CodeJournalFull     = -32004
 )
 
 // Options configures a stdio JSON-RPC bridge server.
@@ -96,6 +99,9 @@ func New(opts Options) *Server {
 	if opts.Lookup == nil {
 		opts.Lookup = app.Lookup
 	}
+	if opts.Service.DerivationCache == nil {
+		opts.Service.DerivationCache = content.NewDerivationCache(content.DefaultDerivationCacheBytes)
+	}
 	s := &Server{opts: opts}
 	s.handlers = map[string]handlerFunc{
 		"system.hello":        s.handleHello,
@@ -108,6 +114,7 @@ func New(opts Options) *Server {
 		"library.recordings":  s.handleLibraryRecordings,
 		"library.citation":    s.handleLibraryCitation,
 		"library.check":       s.handleLibraryCheck,
+		"evidence.check":      s.handleEvidenceCheck,
 		"library.import":      s.handleLibraryImport,
 		"library.ingest":      s.handleLibraryIngest,
 		"library.rescan":      s.handleLibraryRescan,
@@ -305,6 +312,9 @@ func decodeParams(raw json.RawMessage, dst any) *Error {
 func opErr(err error) *Error {
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, library.ErrJournalFull) {
+		return &Error{Code: CodeJournalFull, Message: present.Error(err)}
 	}
 	return &Error{Code: CodeOperationFailed, Message: present.Error(err)}
 }

@@ -7,16 +7,111 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/blisspixel/nemalo/internal/library"
 	"github.com/blisspixel/nemalo/internal/pdftext"
 )
 
-// getPDFText serves pdf-text/1: one unit per physical page (zero-based index)
+type pdfTextView struct {
+	extractor string
+	units     []Unit
+	texts     []string
+	gaps      [][]Gap
+	findings  []string
+	id        string
+}
+
+func (v pdfTextView) approxBytes() int64 {
+	total := int64(len(v.id)) + int64(len(v.units))*256 + 256
+	for i, t := range v.texts {
+		total += int64(len(t)) + 32
+		if i < len(v.gaps) {
+			total += int64(len(v.gaps[i])) * 128
+		}
+	}
+	for _, f := range v.findings {
+		total += int64(len(f)) + 16
+	}
+	return total
+}
+
+func obtainPDFTextView(ctx context.Context, data []byte, asset library.Asset, cache *DerivationCache) (pdfTextView, error) {
+	key := cacheKey{
+		kind:           "pdf_text_v1",
+		sha256:         asset.SHA256,
+		bytes:          asset.Bytes,
+		extractor:      pdftext.Extractor,
+		representation: "pdf-text/1",
+	}
+	val, err := cache.getOrBuild(ctx, key, func(buildCtx context.Context) (any, int64, error) {
+		v, status, err := buildPDFTextView(buildCtx, data)
+		if err != nil {
+			return nil, 0, derivedError{status: status, err: err}
+		}
+		return v, v.approxBytes(), nil
+	})
+	if err != nil {
+		return pdfTextView{}, err
+	}
+	return val.(pdfTextView), nil
+}
+
+func buildPDFTextView(ctx context.Context, data []byte) (pdfTextView, string, error) {
+	pdfExtractPassCount.Add(1)
+	var v pdfTextView
+	v.extractor = pdftext.Extractor
+	doc, err := pdftext.Extract(ctx, data, pdftext.Defaults())
+	if err != nil {
+		status := "malformed_content"
+		switch {
+		case ctx.Err() != nil:
+			status, err = "cancelled", ctx.Err()
+		case errors.Is(err, pdftext.ErrNotPDF), errors.Is(err, pdftext.ErrEncrypted):
+			status = "unsupported_extraction"
+		case errors.Is(err, pdftext.ErrBudget):
+			status = "budget_exceeded"
+		}
+		return v, status, err
+	}
+	units, texts, gaps := make([]Unit, len(doc.Pages)), make([]string, len(doc.Pages)), make([][]Gap, len(doc.Pages))
+	for i, p := range doc.Pages {
+		u := Unit{Index: p.Index, Kind: "pdf_page", Linear: "yes", TextBytes: len(p.Text), Extraction: "supported_text", PageLabel: p.Label, KnownGaps: len(p.Gaps)}
+		for j, g := range p.Gaps {
+			gaps[i] = append(gaps[i], Gap{Part: fmt.Sprintf("page-%d-gap-%d", p.Index, j), Element: g.Kind, Reason: g.Detail, Offset: g.Offset, Count: g.Count})
+			if g.Kind == "no_text_layer" {
+				u.Extraction = "no_text_layer"
+			}
+		}
+		if u.Extraction == "supported_text" && len(p.Gaps) > 0 {
+			u.Extraction = "supported_text_with_gaps"
+		}
+		units[i], texts[i] = u, p.Text
+	}
+	if len(units) == 0 {
+		return v, "malformed_content", errors.New("the PDF has no pages")
+	}
+	encoded, err := json.Marshal(struct {
+		Extractor string
+		Units     []Unit
+		Texts     []string
+		Gaps      [][]Gap
+	}{pdftext.Extractor, units, texts, gaps})
+	if err != nil {
+		return v, "malformed_content", err
+	}
+	hash := sha256.Sum256(encoded)
+	v.units, v.texts, v.gaps, v.findings = units, texts, gaps, doc.Findings
+	v.id = "sha256:" + hex.EncodeToString(hash[:])
+	return v, "", nil
+}
+
+// getPDFTextWithCache serves pdf-text/1: one unit per physical page (zero-based index)
 // with its printed label, text in content-stream order, and located gaps for
 // images, unmapped font codes, pages without a text layer, and unread forms.
-func getPDFText(ctx context.Context, req Request, result Result) (Result, error) {
+func getPDFTextWithCache(ctx context.Context, req Request, result Result, cache *DerivationCache) (Result, error) {
 	result.Extractor, result.Representation = pdftext.Extractor, "pdf-text/1"
 	result.Limitations = []string{
 		"Text is in content-stream order. Reading order across columns, layout, and hyphenation are not reconstructed.",
@@ -39,60 +134,29 @@ func getPDFText(ctx context.Context, req Request, result Result) (Result, error)
 		req.Unit, req.Offset = c.Unit, c.Offset
 		applyCursorOptions(&req, c)
 	}
-	data, err := resolveSource(ctx, req, &result)
+	data, asset, err := resolveSourceVerified(ctx, req, &result)
 	if err != nil {
 		return result, err
 	}
-	doc, err := pdftext.Extract(ctx, data, pdftext.Defaults())
+	view, err := obtainPDFTextView(ctx, data, asset, cache)
 	if err != nil {
-		switch {
-		case ctx.Err() != nil:
-			result.Status, err = "cancelled", ctx.Err()
-		case errors.Is(err, pdftext.ErrNotPDF), errors.Is(err, pdftext.ErrEncrypted):
-			result.Status = "unsupported_extraction"
-		case errors.Is(err, pdftext.ErrBudget):
-			result.Status = "budget_exceeded"
-		default:
-			result.Status = "malformed_content"
+		var de derivedError
+		if errors.As(err, &de) {
+			result.Status = de.status
+			return result, de.err
 		}
-		return result, err
-	}
-	units, texts, gaps := make([]Unit, len(doc.Pages)), make([]string, len(doc.Pages)), make([][]Gap, len(doc.Pages))
-	for i, p := range doc.Pages {
-		u := Unit{Index: p.Index, Kind: "pdf_page", Linear: "yes", TextBytes: len(p.Text), Extraction: "supported_text", PageLabel: p.Label, KnownGaps: len(p.Gaps)}
-		for j, g := range p.Gaps {
-			gaps[i] = append(gaps[i], Gap{Part: fmt.Sprintf("page-%d-gap-%d", p.Index, j), Element: g.Kind, Reason: g.Detail, Offset: g.Offset, Count: g.Count})
-			if g.Kind == "no_text_layer" {
-				u.Extraction = "no_text_layer"
-			}
-		}
-		if u.Extraction == "supported_text" && len(p.Gaps) > 0 {
-			u.Extraction = "supported_text_with_gaps"
-		}
-		units[i], texts[i] = u, p.Text
-	}
-	if len(units) == 0 {
 		result.Status = "malformed_content"
-		return result, errors.New("the PDF has no pages")
-	}
-	encoded, err := json.Marshal(struct {
-		Extractor string
-		Units     []Unit
-		Texts     []string
-		Gaps      [][]Gap
-	}{pdftext.Extractor, units, texts, gaps})
-	if err != nil {
 		return result, err
 	}
-	hash := sha256.Sum256(encoded)
-	result.RepresentationID = "sha256:" + hex.EncodeToString(hash[:])
+	units, texts, gaps := slices.Clone(view.units), view.texts, view.gaps
+	result.RepresentationID = view.id
 	result.Units = units
 	if req.Cursor != "" && c.RepresentationID != result.RepresentationID {
 		result.Status = "stale_reference"
 		return result, errors.New("continuation representation changed")
 	}
-	if len(doc.Findings) > 0 {
-		result.Limitations = append(result.Limitations, "Document findings: "+strings.Join(doc.Findings, "; "))
+	if len(view.findings) > 0 {
+		result.Limitations = append(result.Limitations, "Document findings: "+strings.Join(view.findings, "; "))
 	}
 	if req.UnitsOnly {
 		result.Status = "units_available"

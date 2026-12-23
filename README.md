@@ -39,8 +39,14 @@ telemetry.
   record.
 - **Source-bound evidence and citations:** Retrieve bounded text, MP3 ranges,
   original MP4 packets, and opt-in FFmpeg PCM slices over CLI, JSON, and scoped
-  MCP, retaining source identities, byte offsets, gaps, and unknown fields with
-  CSL-JSON, BibTeX, and RIS citation exports.
+  MCP (`units: "selected"` / `"none"` for compact sequential reads), retaining
+  source identities, byte offsets, gaps, and unknown fields with portable
+  `nemaloevidence2:` references, batch `library evidence-check`, and CSL-JSON,
+  BibTeX, and RIS `library citation` exports (plus opt-in `--package` verified
+  EPUB bibliographic projection).
+- **Control state and diagnostics:** Check per-journal headroom (`journals` and
+  `>= 90%` warnings) in `library status` / `library check` before writes hit
+  typed `journal_full` capacity limits.
 
 ## Install
 

@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/binary"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 )
 
 const fuzzContainer = `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`
@@ -120,4 +122,54 @@ func TestMP3ChecksIndexFramesAndFindTruncationAndDamage(t *testing.T) {
 	if c := inspect(append([]byte("ID3"), bytes.Repeat([]byte{0}, 64)...)); len(c.Warnings) != 1 || c.Warnings[0] != "mp3_frames_not_indexed" {
 		t.Fatal(c.Warnings)
 	}
+}
+
+// FuzzParseEPUBCitationMetadata verifies OPF citation metadata extraction never
+// panics, is deterministic, obeys item and byte limits, and emits no control
+// or Unicode format characters.
+func FuzzParseEPUBCitationMetadata(f *testing.F) {
+	f.Add([]byte(`<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Book</dc:title><dc:creator opf:role="aut">Jane Austen</dc:creator><dc:date opf:event="publication">1813</dc:date><dc:publisher>T. Egerton</dc:publisher></metadata></package>`))
+	f.Add([]byte(`<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator id="c1">Mary Shelley</dc:creator><meta refines="#c1" property="role" scheme="marc:relators">aut</meta><dc:date>1818-01</dc:date></metadata></package>`))
+	f.Add([]byte(`<package><metadata><dc:creator id="c1" role="aut">X</dc:creator><meta refines="#c1" property="role">edt</meta></metadata></package>`))
+	f.Add([]byte("not xml at all"))
+	f.Add([]byte(`<package><metadata><creator>` + string([]byte{0x07}) + `bad</creator></metadata></package>`))
+
+	f.Fuzz(func(t *testing.T, opf []byte) {
+		if len(opf) > 1<<18 {
+			t.Skip()
+		}
+		first, err1 := ParseEPUBCitationMetadata(opf)
+		second, err2 := ParseEPUBCitationMetadata(opf)
+		if (err1 == nil) != (err2 == nil) {
+			t.Fatalf("non-deterministic OPF parse error: %v vs %v", err1, err2)
+		}
+		if err1 != nil {
+			return
+		}
+		if len(first.Creators) > maxCitationCreators || len(first.Dates) > maxCitationDates || len(first.Publishers) > maxCitationPublishers {
+			t.Fatalf("citation metadata exceeded bounds: %+v", first)
+		}
+		if len(first.Creators) != len(second.Creators) || len(first.Dates) != len(second.Dates) || len(first.Publishers) != len(second.Publishers) || first.PackageVersion != second.PackageVersion {
+			t.Fatalf("non-deterministic OPF parse result")
+		}
+		checkClean := func(s string) {
+			if !utf8.ValidString(s) || len(s) > maxCitationValueBytes {
+				t.Fatalf("invalid or oversized sanitized value: %q", s)
+			}
+			for _, r := range s {
+				if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || unicode.Is(unicode.Cf, r) {
+					t.Fatalf("control or Cf rune %U survived sanitization in %q", r, s)
+				}
+			}
+		}
+		for _, c := range first.Creators {
+			checkClean(c.Name)
+		}
+		for _, d := range first.Dates {
+			checkClean(d.Value)
+		}
+		for _, p := range first.Publishers {
+			checkClean(p)
+		}
+	})
 }

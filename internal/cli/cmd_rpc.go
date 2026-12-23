@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/blisspixel/nemalo/internal/app"
+	"github.com/blisspixel/nemalo/internal/content"
 	"github.com/blisspixel/nemalo/internal/present"
 	"github.com/blisspixel/nemalo/internal/rpc"
 )
@@ -31,8 +32,12 @@ func cmdRPC(rc *runCtx) int {
 	} else if rc.v.allowNetwork {
 		network = true
 	}
+	svc := rc.service
+	if svc.DerivationCache == nil {
+		svc.DerivationCache = content.NewDerivationCache(content.DefaultDerivationCacheBytes)
+	}
 	server := rpc.New(rpc.Options{
-		Service:        rc.service,
+		Service:        svc,
 		Paths:          rc.cfgPaths,
 		Config:         rc.cfg,
 		ConfigFault:    rc.configFault,

@@ -463,11 +463,21 @@ internal/acquisition.transferRecord strong_etag bool
 internal/app.CitationResult csl_json []CSLItem ,omitempty
 internal/app.CitationResult csl_json[].DOI string ,omitempty
 internal/app.CitationResult csl_json[].ISBN string ,omitempty
+internal/app.CitationResult csl_json[].author []CSLName ,omitempty
+internal/app.CitationResult csl_json[].author[].literal string
+internal/app.CitationResult csl_json[].editor []CSLName ,omitempty
+internal/app.CitationResult csl_json[].editor[].literal string
 internal/app.CitationResult csl_json[].id string
+internal/app.CitationResult csl_json[].issued *CSLDate ,omitempty
+internal/app.CitationResult csl_json[].issued.date-parts [][]int
 internal/app.CitationResult csl_json[].language string ,omitempty
+internal/app.CitationResult csl_json[].publisher string ,omitempty
 internal/app.CitationResult csl_json[].title string ,omitempty
+internal/app.CitationResult csl_json[].translator []CSLName ,omitempty
+internal/app.CitationResult csl_json[].translator[].literal string
 internal/app.CitationResult csl_json[].type string
 internal/app.CitationResult fields []CitationField ,omitempty
+internal/app.CitationResult fields[].bytes_verified bool ,omitempty
 internal/app.CitationResult fields[].candidates []string
 internal/app.CitationResult fields[].field string
 internal/app.CitationResult fields[].origin string
@@ -564,6 +574,8 @@ internal/app.CitationResult metadata.user_declarations[].selections[].selection.
 internal/app.CitationResult metadata.user_declarations[].selections[].status string
 internal/app.CitationResult metadata.user_declarations[].status string
 internal/app.CitationResult metadata_sha256 string ,omitempty
+internal/app.CitationResult package_status string ,omitempty
+internal/app.CitationResult package_verified bool ,omitempty
 internal/app.CitationResult schema string
 internal/app.CitationResult schema_version int
 internal/app.CitationResult status string
@@ -654,6 +666,19 @@ internal/app.Doctor signatures.status string
 internal/app.Doctor signatures.tool string
 internal/app.Doctor signatures.updated *time.Time ,omitempty
 internal/app.Doctor signatures.version string ,omitempty
+internal/app.EvidenceCheckResult byte_status string
+internal/app.EvidenceCheckResult items []EvidenceCheckItem
+internal/app.EvidenceCheckResult items[].asset_id string ,omitempty
+internal/app.EvidenceCheckResult items[].reference string
+internal/app.EvidenceCheckResult items[].stale_binding string ,omitempty
+internal/app.EvidenceCheckResult items[].status string
+internal/app.EvidenceCheckResult library string
+internal/app.EvidenceCheckResult library_id string
+internal/app.EvidenceCheckResult limitations []string
+internal/app.EvidenceCheckResult narration_sequence int
+internal/app.EvidenceCheckResult operations_sequence int
+internal/app.EvidenceCheckResult schema string
+internal/app.EvidenceCheckResult schema_version int
 internal/app.JobSnapshotResult catalog_observation string
 internal/app.JobSnapshotResult jobs []RecordedJob
 internal/app.JobSnapshotResult jobs[].error_recorded bool
@@ -1570,6 +1595,7 @@ internal/content.Result resource.sha256 string
 internal/content.Result resource.total_bytes int
 internal/content.Result schema_version int
 internal/content.Result source_path string ,omitempty
+internal/content.Result stale_binding string ,omitempty
 internal/content.Result status string
 internal/content.Result text string ,omitempty
 internal/content.Result units []Unit ,omitempty
@@ -2492,6 +2518,12 @@ internal/library.LibraryCheck issues []CheckIssue
 internal/library.LibraryCheck issues[].detail string
 internal/library.LibraryCheck issues[].kind string
 internal/library.LibraryCheck issues[].path string ,omitempty
+internal/library.LibraryCheck journals []JournalUsage ,omitempty
+internal/library.LibraryCheck journals[].bytes int64
+internal/library.LibraryCheck journals[].limit_bytes int64
+internal/library.LibraryCheck journals[].name string
+internal/library.LibraryCheck journals[].percent int
+internal/library.LibraryCheck journals[].warning bool ,omitempty
 internal/library.LibraryCheck library string
 internal/library.LibraryCheck library_id string
 internal/library.LibraryCheck limitations []string
@@ -3017,7 +3049,15 @@ internal/library.State created bool
 internal/library.State durability string
 internal/library.State initialized_at *time.Time ,omitempty
 internal/library.State journal_records int
+internal/library.State journals []JournalUsage ,omitempty
+internal/library.State journals[].bytes int64
+internal/library.State journals[].limit_bytes int64
+internal/library.State journals[].name string
+internal/library.State journals[].percent int
+internal/library.State journals[].warning bool ,omitempty
 internal/library.State library_id string ,omitempty
+internal/library.State narration_sequence int ,omitempty
+internal/library.State operations_sequence int ,omitempty
 internal/library.State resumed bool
 internal/library.State root string
 internal/library.State status string

@@ -17,6 +17,9 @@ import (
 func Content(r content.Result) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Source access: %s\n", words(r.Status))
+	if r.StaleBinding != "" {
+		field(&b, "Stale binding", words(r.StaleBinding))
+	}
 	if r.Budget != nil {
 		fmt.Fprintf(&b, "Budget exceeded: %s %d exceeds limit %d\n", words(r.Budget.Budget), r.Budget.Observed, r.Budget.Limit)
 	}

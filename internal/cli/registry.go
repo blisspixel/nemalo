@@ -58,7 +58,7 @@ func (s cmdSpec) renderHelp() string {
 }
 
 var groupCommands = map[string]string{
-	"library":      "use library init/status/import/ingest/list/recordings/narration/related/citation/cleanup/restore/purge/rescan/open/export/audit/check/snapshot",
+	"library":      "use library init/status/import/ingest/list/recordings/narration/related/citation/evidence-check/cleanup/restore/purge/rescan/open/export/audit/check/snapshot",
 	"content":      "use content search/units/navigation/pages/read/locate/source/resource/capabilities",
 	"bookmark":     "use bookmark enable/disable/list/save/note/delete/export/import/resume [LIBRARY]",
 	"reading-list": "use reading-list add/status/open/remove LIST [LIBRARY]",
@@ -362,7 +362,8 @@ func librarySpecs() []cmdSpec {
 			summary: "Group holdings sharing declared identifiers, narrations, or source items.",
 			flags:   makeFlagSpecs("asset", "limit:page size (1-100, default 10)", "offset:result offset (0-100000, default 0)", "library", "config", "json"),
 		},
-		{command: "library", action: "citation", needsConfig: true, run: cmdLibraryCitation, usage: "nemalo library citation [LIBRARY] --asset sha256:HASH [--format csl|bibtex|ris] [--json]", summary: "Export recorded citation metadata as CSL-JSON, BibTeX, or RIS with provenance.", flags: makeFlagSpecs("asset", "format:citation format: csl (default), bibtex, or ris", "library", "config", "json")},
+		{command: "library", action: "citation", needsConfig: true, run: cmdLibraryCitation, usage: "nemalo library citation [LIBRARY] --asset sha256:HASH [--format csl|bibtex|ris] [--package] [--json]", summary: "Export recorded citation metadata (and optional verified EPUB package declarations) as CSL-JSON, BibTeX, or RIS.", flags: makeFlagSpecs("asset", "format:citation format: csl (default), bibtex, or ris", "package", "library", "config", "json")},
+		{command: "library", action: "evidence-check", needsConfig: true, run: cmdLibraryEvidenceCheck, usage: "nemalo library evidence-check [LIBRARY] --ref TOKEN [--ref TOKEN ...]", summary: "Check 1-100 evidence references against committed library journals without opening stored bytes.", flags: makeFlagSpecs("ref", "library", "config", "json")},
 		{command: "library", action: "cleanup", needsConfig: true, run: cmdLibraryCleanup, usage: "nemalo library cleanup [LIBRARY] FOLDER [--apply --plan DIGEST | --stop]", summary: "Preview or move held sources into the recoverable holding area.", flags: makeFlagSpecs("apply", "plan", "stop", "library", "config", "json")},
 		{command: "library", action: "restore", needsConfig: true, run: cmdLibraryRestore, usage: "nemalo library restore [LIBRARY] --cleanup ID [--apply | --stop]", summary: "Restore held cleanup files to their original folder without replacing.", flags: makeFlagSpecs("cleanup", "apply", "stop", "library", "config", "json")},
 		{command: "library", action: "purge", needsConfig: true, run: cmdLibraryPurge, usage: "nemalo library purge [LIBRARY] --cleanup ID [--apply --plan DIGEST | --stop]", summary: "Preview or permanently remove held cleanup copies still verified in the library.", flags: makeFlagSpecs("cleanup", "apply", "plan", "stop", "library", "config", "json")},

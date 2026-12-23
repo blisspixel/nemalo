@@ -225,11 +225,42 @@ func LibraryState(s library.State) string {
 	field(&b, "Control state", state)
 	field(&b, "Library ID", Line(s.LibraryID))
 	fmt.Fprintf(&b, "Journal records: %d\n", s.JournalRecords)
+	if s.OperationsSequence > 0 || s.NarrationSequence > 0 {
+		fmt.Fprintf(&b, "Journal sequences: operations %d | narrations %d\n", s.OperationsSequence, s.NarrationSequence)
+	}
+	for _, j := range s.Journals {
+		warn := ""
+		if j.Warning {
+			warn = " (warning: >= 90% capacity)"
+		}
+		fmt.Fprintf(&b, "Journal %s: %d / %d bytes (%d%%)%s\n", Line(j.Name), j.Bytes, j.LimitBytes, j.Percent, warn)
+	}
 	if s.InitializedAt != nil {
 		fmt.Fprintf(&b, "Initialized at: %s\n", s.InitializedAt.UTC().Format("2006-01-02T15:04:05Z"))
 	}
 	field(&b, "Durability", words(s.Durability))
 	b.WriteString("Control metadata only. Content was not imported, checked, opened, or deleted.\n")
+	return b.String()
+}
+
+func EvidenceCheck(r app.EvidenceCheckResult) string {
+	var b strings.Builder
+	field(&b, "Library", Exact(r.Library))
+	field(&b, "Library ID", Line(r.LibraryID))
+	field(&b, "Byte status", words(r.ByteStatus))
+	fmt.Fprintf(&b, "Journal sequences: operations %d | narrations %d\n", r.OperationsSequence, r.NarrationSequence)
+	fmt.Fprintf(&b, "Checked references: %d\n", len(r.Items))
+	for _, item := range r.Items {
+		line := fmt.Sprintf("  %s", words(item.Status))
+		if item.AssetID != "" {
+			line += " | " + Line(item.AssetID)
+		}
+		if item.StaleBinding != "" {
+			line += " | stale binding: " + words(item.StaleBinding)
+		}
+		b.WriteString(line + "\n")
+	}
+	notes(&b, "Limitation", r.Limitations)
 	return b.String()
 }
 
@@ -635,6 +666,15 @@ func LibraryCheck(r library.LibraryCheck) string {
 	}
 	if r.Cleanups > 0 {
 		fmt.Fprintf(&b, "Cleanups: %d | held files: %d (%s)\n", r.Cleanups, r.HeldFiles, byteCount(r.HeldBytes))
+	}
+	for _, j := range r.Journals {
+		if j.Bytes > 0 || j.Warning {
+			warn := ""
+			if j.Warning {
+				warn = " (warning: >= 90% capacity)"
+			}
+			fmt.Fprintf(&b, "Journal %s: %d / %d bytes (%d%%)%s\n", Line(j.Name), j.Bytes, j.LimitBytes, j.Percent, warn)
+		}
 	}
 	for _, i := range r.Issues {
 		if i.Path != "" {

@@ -47,9 +47,9 @@ func FindManaged(ctx context.Context, directory, query, format, status string, l
 }
 
 // FindManagedFiltered is FindManaged with a language filter.
-func FindManagedFiltered(ctx context.Context, directory string, f ManagedFilter) (ManagedPage, error) {
+func FindManagedFiltered(ctx context.Context, directory string, f ManagedFilter) (p ManagedPage, err error) {
 	query, format, status, limit, offset := f.Query, f.Format, f.Status, f.Limit, f.Offset
-	p := ManagedPage{Query: query, Format: format, Status: status, Offset: offset, Holdings: []Holding{}}
+	p = ManagedPage{Query: query, Format: format, Status: status, Offset: offset, Holdings: []Holding{}}
 	if f.Language != "" {
 		base, ok := langtag.Base(f.Language)
 		if !ok {
@@ -71,23 +71,26 @@ func FindManagedFiltered(ctx context.Context, directory string, f ManagedFilter)
 		return p, err
 	}
 	p.Library = root
-	state, err := LibraryStatus(ctx, root)
-	if err != nil {
-		return p, err
-	}
-	if state.Status != "initialized" {
+	control, _, err := openControl(root, false)
+	if errors.Is(err, errNoControl) {
 		return p, &NotInitialized{Directory: directory, Detail: "holdings require an initialized library; run library init on this explicit directory"}
 	}
-	p.LibraryID = state.LibraryID
-	control, _, err := openControl(root, false)
 	if err != nil {
 		return p, err
 	}
-	defer control.close()
-	_, lines, err := lockedManaged(control, state.LibraryID)
+	defer func() { err = errors.Join(err, control.close()) }()
+	initEvents, err := readInit(control)
+	if err != nil {
+		return p, errors.Join(ErrStateReview, err)
+	}
+	_, lines, _, _, err := validateAndParseManaged(control.root, initEvents[0].LibraryID)
 	if err != nil {
 		return p, err
 	}
+	if len(initEvents) != 2 {
+		return p, ErrInitializationPending
+	}
+	p.LibraryID = initEvents[0].LibraryID
 	query = strings.ToLower(strings.TrimSpace(query))
 	for _, h := range latestList(lines) {
 		if err := ctx.Err(); err != nil {

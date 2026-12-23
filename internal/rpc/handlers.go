@@ -206,8 +206,9 @@ func (s *Server) handleLibraryRecordings(ctx context.Context, raw json.RawMessag
 
 func (s *Server) handleLibraryCitation(ctx context.Context, raw json.RawMessage) (any, *Error) {
 	var p struct {
-		Library string `json:"library"`
-		AssetID string `json:"asset_id"`
+		Library        string `json:"library"`
+		AssetID        string `json:"asset_id"`
+		IncludePackage bool   `json:"include_package"`
 	}
 	if err := decodeParams(raw, &p); err != nil {
 		return nil, err
@@ -216,7 +217,7 @@ func (s *Server) handleLibraryCitation(ctx context.Context, raw json.RawMessage)
 	if lib == "" || p.AssetID == "" {
 		return nil, &Error{Code: CodeInvalidParams, Message: "library and asset_id are required"}
 	}
-	res, err := s.opts.Service.Citation(ctx, lib, p.AssetID)
+	res, err := s.opts.Service.CitationWithOptions(ctx, lib, p.AssetID, app.CitationOptions{IncludePackage: p.IncludePackage})
 	if err != nil {
 		return nil, opErr(err)
 	}
@@ -1208,4 +1209,23 @@ func (s *Server) handleSpeechSpeak(ctx context.Context, raw json.RawMessage) (an
 		return nil, opErr(err)
 	}
 	return map[string]any{"spoken": true}, nil
+}
+
+func (s *Server) handleEvidenceCheck(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Library    string   `json:"library"`
+		References []string `json:"references"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	lib := s.defaultLibrary(p.Library)
+	if lib == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "library is required"}
+	}
+	res, err := s.opts.Service.CheckEvidence(ctx, lib, p.References)
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
 }

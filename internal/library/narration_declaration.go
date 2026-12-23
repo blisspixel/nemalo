@@ -447,7 +447,7 @@ func DeclareNarration(ctx context.Context, request NarrationRequest) (result Nar
 			prefixBytes += len(b)
 		}
 		if prefixBytes+len(eventLine) > maxNarrationBytes {
-			return result, errors.New("narration journal exceeds its byte limit; existing records were preserved")
+			return result, journalFullError(narrationName)
 		}
 		if err := repairNarrationTail(ctx, c, result.LibraryID, view.digest); err != nil {
 			if errors.Is(err, ErrNarrationPlanChanged) {

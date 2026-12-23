@@ -238,7 +238,7 @@ deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
 newest published release (`b8f91e4438b6`, `go1.27.5`, `CGO_ENABLED=0`), with
 SLSA build provenance verified on all six published archives and `SHA256SUMS`
 ([attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947));
-waves 27 through 31 are implemented in source and `v0.4.0` is prepared below.
+waves 27 through 38 are implemented in source and `v0.4.0` is prepared below.
 It succeeds
 [`v0.2.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.2.0)
 (`9c28ab0e753d`, [attestation 81948589](https://github.com/blisspixel/nemalo/attestations/81948589)),
@@ -540,6 +540,50 @@ CI and updated documentation before moving to the next:
     and `librivox`/`europepmc` in `catalog_search` over MCP and `reading_list.*`/
     `notes.*` over `nemalo-rpc/1`; and record the analysis in
     [docs/RESEARCH.md](docs/RESEARCH.md).
+33. **Wave 33 (done in source: compact MCP retrieval measurements and guidance):**
+    Measure `TextContent` byte sizes across 60/400/2048-unit EPUB and 500-page
+    PDF fixtures (`841,902` down to `24,002` bytes across 10 sequential
+    `epub-400` reads, 35.1x reduction), update MCP server instructions,
+    `content_read` guidance, and `SKILL.md` for `content_units` plus
+    `units: "selected"`/`"none"`, and add CI byte-budget replay tests while
+    preserving `units: "all"` default compatibility until a host observation
+    decides otherwise.
+34. **Wave 34 (done in source: verified derivation reuse and single-pass search):**
+    Add single-pass `validateAndParseManaged` journal parsing (~2x faster),
+    single-pass `content.LoadPassageBook` in `Service.SearchPassages` (316.0x
+    faster EPUB search, 496.7x faster PDF search), and bounded 64 MiB LRU plus
+    single-flight `content.DerivationCache` in MCP, RPC, and TUI (16.2x faster
+    sequential 4 KiB reads) while always verifying on-disk file bytes and
+    SHA-256 on every call
+    ([decision 0130](docs/decisions/0130-reuse-verified-derivation.md)).
+35. **Wave 35 (done in source: portable evidence references, stale bindings, and batch check):**
+    Ship `nemaloevidence2:` portable references (omitting filesystem mount
+    paths) with full legacy `nemaloevidence1:` replay compatibility, typed
+    `stale_binding` diagnostics, `operations_sequence`/`narration_sequence`
+    cache invalidators on `library status`, and batch `library evidence-check` /
+    MCP `evidence_check` / RPC `evidence.check` over 1-100 tokens
+    ([decision 0131](docs/decisions/0131-portable-evidence-and-stale-bindings.md)).
+36. **Wave 36 (done in source: opt-in verified EPUB package citation projection):**
+    Add `--package` / `include_package` on `library citation`, MCP
+    `library_citation`, and RPC `library.citation` verifying stored EPUB
+    SHA-256 once to project MARC-role creators, strict W3C-DTF publication
+    dates, and unambiguous publishers into CSL-JSON, BibTeX, and RIS while
+    leaving journal-only exports byte-for-byte unchanged
+    ([decision 0132](docs/decisions/0132-opt-in-package-citation-declarations.md)).
+37. **Wave 37 (done in source: journal capacity headroom warnings and typed refusal):**
+    Measure exact per-operation journal byte growth (3,528 synthetic EPUB
+    imports to the 4 MiB `operations.jsonl` ceiling), add additive `journals`
+    headroom and `>= 90%` warning reporting on `library status` and
+    `library check`, export `library.ErrJournalFull` mapped to CLI
+    `journal_full`, RPC `-32004`, and MCP `journal_full:`, and document the
+    `journal.jsonl` compatibility upgrade path
+    ([decision 0133](docs/decisions/0133-journal-headroom-and-typed-capacity-refusal.md)).
+38. **Wave 38 (done in source: adversarial hardening, fuzzing, documentation, and release gates):**
+    Fix single-flight cancellation cleanup in `DerivationCache.waitInflight`,
+    enforce strict W3C-DTF time suffix checks on package citation timestamps,
+    add `FuzzEvidenceReference` and `FuzzParseEPUBCitationMetadata`, reconcile all
+    docs/changelog/roadmap, and run native, race, installed-tool, fuzz, and
+    signed release verification.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -756,10 +800,10 @@ Authoritative capability summary reconciled against source `0.4.0` on current
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
-| Core library, safety, and recovery (M1-M4) | Strict `config.json`, `doctor` (including offline speech and scanner signature freshness), OS locks, content-addressed holdings, EPUB/PDF/MP3/M4B/M4A checked policies plus bounded `protected_loan_stub_acsm` loan-stub refusal, explicit `write_outcome` preview vs already-held import reporting, ClamAV/Defender scanning and quarantine, ZIP/RAR4/RAR5/7z and nested volume-set staging/proofs (`archive-tree/1..3`, `rar*-frames/1`, `rar*-set/1`, `zip-stream/1`, `zip-segments/1`), recoverable cleanup/restore/purge, read-only `library check --after`, `inspect --par2` metadata inventory, opt-in read-only `--verify-par2` file verification | Optional PAR2 repair stays deferred |
+| Core library, safety, and recovery (M1-M4) | Strict `config.json`, `doctor` (including offline speech and scanner signature freshness), OS locks, content-addressed holdings, per-journal `journals` headroom and `>= 90%` warnings (`library status`/`check`) plus typed `journal_full` (`-32004`) refusal, EPUB/PDF/MP3/M4B/M4A checked policies plus bounded `protected_loan_stub_acsm` loan-stub refusal, explicit `write_outcome` preview vs already-held import reporting, ClamAV/Defender scanning and quarantine, ZIP/RAR4/RAR5/7z and nested volume-set staging/proofs (`archive-tree/1..3`, `rar*-frames/1`, `rar*-set/1`, `zip-stream/1`, `zip-segments/1`), recoverable cleanup/restore/purge, read-only `library check --after` past 64 GiB, `inspect --par2` metadata inventory, opt-in read-only `--verify-par2` file verification | Optional PAR2 repair and multi-file/rotated journal expansion stay deferred (decision 0133) |
 | Discovery, evaluation, and acquisition (M5, M7, M8) | Open Library works + edition drill-down, Internet Archive items + whole recordings, local Project Gutenberg CSV + `gutenberg.pglaf.org` EPUBs, OpenAlex work search + DOI lookup, keyless LibriVox title search, keyless Europe PMC literature search, explicit arXiv versions, explicit PMC OA/CC PDF versions, PMC DOI/PMID and OAPEN DOI/ISBN holding normalization, explicit OAPEN Library handles, validator-bound download resume, declarative `collection status/diff/acquire` | OpenStax, LibreTexts, and DOAB file APIs stay unverified |
-| Content access, reading, and citations (M7-M9) | `epub-text/1..2`, `epub-structure/1`, `epub-source/1`, `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1`, `mp4-audio/1..2`, explicit `mp4-pcm/1 --decode`, `content locate`, multilingual NFC/grapheme `content search`, cited evidence (`nemalo-evidence/1`) with cross-edition replay proof, CSL-JSON, BibTeX, and RIS `library citation` exports, explicit bookmarks, local reading list and provider HTTPS handoffs (`nemalo reading-list`), exported reading notes import with ISBN/DOI linking (`nemalo notes`), selective-color Light/Dark/System themes, Pages / Guided Highlight / ORP RSVP / offline Read Aloud | OCR and column reconstruction remain later Milestone 7 work |
-| Interfaces and native desktop shells (M6, Wave 15-26, Wave 32) | CLI, JSON, Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC), scoped stdio MCP (`nemalo mcp serve`, including `reading_list_status`, `notes_list`, `librivox`/`europepmc` in `catalog_search`, durable jobs, and Agent Plugins manifests), local stdio JSON-RPC (`nemalo-rpc/1`, including `content.navigation`, `content.pages`, `library.ingest`, `library.rescan`, `reading_list.*`, and `notes.*`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) | No further interface work in this row |
+| Content access, reading, and citations (M7-M9) | `epub-text/1..2`, `epub-structure/1`, `epub-source/1`, `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1`, `mp4-audio/1..2`, explicit `mp4-pcm/1 --decode`, `content locate`, single-pass multilingual NFC/grapheme `content search` and bounded 64 MiB LRU + single-flight `DerivationCache` (decision 0130), portable cited evidence (`nemaloevidence2:` plus legacy `nemaloevidence1:`, `stale_binding`, batch `library evidence-check` over 1-100 tokens, decision 0131), CSL-JSON, BibTeX, and RIS `library citation` exports with opt-in `--package` verified EPUB OPF projection (decision 0132), explicit bookmarks, local reading list and provider HTTPS handoffs (`nemalo reading-list`), exported reading notes import with ISBN/DOI linking (`nemalo notes`), selective-color Light/Dark/System themes, Pages / Guided Highlight / ORP RSVP / offline Read Aloud | OCR and column reconstruction remain later Milestone 7 work |
+| Interfaces and native desktop shells (M6, Wave 15-26, Wave 32-37) | CLI, JSON, Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC), scoped stdio MCP (`nemalo mcp serve`, including `evidence_check`, `include_package` on `library_citation`, compact `content_read` guidance, `reading_list_status`, `notes_list`, `librivox`/`europepmc` in `catalog_search`, durable jobs, and Agent Plugins manifests), local stdio JSON-RPC (`nemalo-rpc/1`, including `evidence.check`, `include_package` on `library.citation`, `CodeJournalFull = -32004`, `content.navigation`, `content.pages`, `library.ingest`, `library.rescan`, `reading_list.*`, and `notes.*`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) | Person-gated host observation of MCP `content_read` default (`153`) |
 | Packaging, CI, and 1.0 gates | Six-architecture native CI (`linux/macos/windows` x `amd64/arm64`), 30+ fuzz targets (`fuzz.yml`), `installed-tools.yml`, desktop CI (`desktop-windows`/`macos`/`linux`), CodeQL (5 languages), SLSA-attested `release.yml`, checksum-verifying `install.sh`/`install.ps1` and `nemalo update` | Person-gated TUI mouse/WezTerm observations (`65`/`70`/`72`), accessibility + macOS Claude Code checks (`62`), and 1.0 RC format freeze (`63`); topic watches and optional knowledge processing (`37`/`38`) stay post-1.0 |
 
 Historical collection-harness validation runs (104 curated resources, 216 assets)

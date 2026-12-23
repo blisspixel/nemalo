@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/blisspixel/nemalo/internal/assessment"
+	"github.com/blisspixel/nemalo/internal/library"
 )
 
 // NavExtractor is the epub-nav/1 extractor. Offsets are the epub-text/2 UTF-8
@@ -70,7 +72,101 @@ type NavRange struct {
 	Status      string `json:"status"`
 }
 
-func getNavigation(ctx context.Context, req Request, result Result) (Result, error) {
+type navView struct {
+	textView textV2View
+	parsed   []NavDocument
+	coverage *Coverage
+	id       string
+}
+
+func (v navView) approxBytes() int64 {
+	total := int64(len(v.id)) + 256
+	for _, doc := range v.parsed {
+		total += int64(len(doc.Evidence)+len(doc.Path)+len(doc.Problem)) + int64(len(doc.Entries))*192
+	}
+	return total
+}
+
+func obtainNavView(ctx context.Context, data []byte, asset library.Asset, cache *DerivationCache) (navView, error) {
+	textView, err := obtainTextV2View(ctx, data, asset, cache)
+	if err != nil {
+		return navView{}, err
+	}
+	key := cacheKey{
+		kind:           "epub_nav_v1",
+		sha256:         asset.SHA256,
+		bytes:          asset.Bytes,
+		extractor:      NavExtractor,
+		representation: "epub-nav/1",
+	}
+	val, err := cache.getOrBuild(ctx, key, func(buildCtx context.Context) (any, int64, error) {
+		nav, _, err := assessment.ReadEPUBNavigation(buildCtx, bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			status := documentStatus(buildCtx, err)
+			if buildCtx.Err() != nil {
+				err = buildCtx.Err()
+			}
+			return nil, 0, derivedError{status: status, err: err}
+		}
+		parsed, err := parseNavigation(buildCtx, nav, textView.documents)
+		if err != nil {
+			status := documentStatus(buildCtx, err)
+			if buildCtx.Err() != nil {
+				err = buildCtx.Err()
+			}
+			return nil, 0, derivedError{status: status, err: err}
+		}
+		encoded, err := json.Marshal(struct {
+			Extractor  string
+			Units      []Unit
+			Texts      []string
+			Gaps       [][]Gap
+			Navigation []NavDocument
+		}{NavExtractor, textView.units, textView.texts, textView.gaps, parsed})
+		if err != nil {
+			return nil, 0, derivedError{status: "malformed_content", err: err}
+		}
+		if len(encoded) > 32<<20 {
+			return nil, 0, derivedError{status: "budget_exceeded", err: errBudget}
+		}
+		hash := sha256.Sum256(encoded)
+		v := navView{
+			textView: textView,
+			parsed:   parsed,
+			coverage: navigationCoverage(parsed),
+			id:       "sha256:" + hex.EncodeToString(hash[:]),
+		}
+		return v, v.approxBytes(), nil
+	})
+	if err != nil {
+		return navView{}, err
+	}
+	v := val.(navView)
+	v.textView = textView
+	return v, nil
+}
+
+func cloneNavDocs(docs []NavDocument) []NavDocument {
+	out := make([]NavDocument, len(docs))
+	for i, d := range docs {
+		d.Entries = slices.Clone(d.Entries)
+		out[i] = d
+	}
+	return out
+}
+
+func cloneCoverage(c *Coverage) *Coverage {
+	if c == nil {
+		return nil
+	}
+	cp := *c
+	cp.KnownGaps = slices.Clone(c.KnownGaps)
+	cp.ReferencedOutsideRange = slices.Clone(c.ReferencedOutsideRange)
+	cp.Unknown = slices.Clone(c.Unknown)
+	return &cp
+}
+
+func getNavigationWithCache(ctx context.Context, req Request, result Result, cache *DerivationCache) (Result, error) {
 	result.Extractor, result.Representation = NavExtractor, "epub-nav/1"
 	result.Limitations[1] = "Declared navigation entries are not spine documents. A truncated result or a spine boundary is not the end of a declared range."
 	var saved cursor
@@ -86,7 +182,7 @@ func getNavigation(ctx context.Context, req Request, result Result) (Result, err
 		}
 		saved = c
 	}
-	data, err := resolveSource(ctx, req, &result)
+	data, asset, err := resolveSourceVerified(ctx, req, &result)
 	if err != nil {
 		return result, err
 	}
@@ -98,54 +194,26 @@ func getNavigation(ctx context.Context, req Request, result Result) (Result, err
 		result.Status = "unsupported_extraction"
 		return result, errUnsupported
 	}
-	documents, _, err := loadDocuments(ctx, req, cursor{}, data, true)
+	nv, err := obtainNavView(ctx, data, asset, cache)
 	if err != nil {
-		result.Status = documentStatus(ctx, err)
-		if ctx.Err() != nil {
-			err = ctx.Err()
+		var de derivedError
+		if errors.As(err, &de) {
+			result.Status = de.status
+			return result, de.err
 		}
-		return result, err
-	}
-	nav, _, err := assessment.ReadEPUBNavigation(ctx, bytes.NewReader(data), int64(len(data)))
-	if err != nil {
 		result.Status = documentStatus(ctx, err)
-		if ctx.Err() != nil {
-			err = ctx.Err()
-		}
 		return result, err
 	}
-	parsed, err := parseNavigation(ctx, nav, documents)
-	if err != nil {
-		result.Status = documentStatus(ctx, err)
-		if ctx.Err() != nil {
-			err = ctx.Err()
-		}
-		return result, err
-	}
-	units, texts, gaps := navigationText(documents)
-	encoded, err := json.Marshal(struct {
-		Extractor  string
-		Units      []Unit
-		Texts      []string
-		Gaps       [][]Gap
-		Navigation []NavDocument
-	}{NavExtractor, units, texts, gaps, parsed})
-	if err != nil {
-		return result, err
-	}
-	if len(encoded) > 32<<20 {
-		result.Status = "budget_exceeded"
-		return result, errBudget
-	}
-	hash := sha256.Sum256(encoded)
-	result.RepresentationID = "sha256:" + hex.EncodeToString(hash[:])
+	parsed := cloneNavDocs(nv.parsed)
+	units, texts, gaps, documents := slices.Clone(nv.textView.units), nv.textView.texts, nv.textView.gaps, nv.textView.documents
+	result.RepresentationID = nv.id
 	result.Units = units
 	if req.Cursor != "" && saved.RepresentationID != result.RepresentationID {
 		result.Status = "stale_reference"
 		return result, errors.New("continuation representation changed")
 	}
 	result.Navigation = parsed
-	result.Coverage = navigationCoverage(parsed)
+	result.Coverage = cloneCoverage(nv.coverage)
 	if req.UnitsOnly {
 		result.Status = "units_available"
 		return finishStructured(ctx, result)
@@ -179,24 +247,6 @@ func getNavigation(ctx context.Context, req Request, result Result) (Result, err
 		}
 	}
 	return readNavRange(ctx, req, result, *entry, doc, texts, gaps, documents, absUnit, absOffset)
-}
-
-func navigationText(documents []document) ([]Unit, []string, [][]Gap) {
-	units, texts, gaps := []Unit{}, []string{}, [][]Gap{}
-	for _, d := range documents {
-		u := d.unit
-		u.Parts = 0
-		if u.Extraction != "unsupported_document" {
-			u.Extraction = "supported_plain_text"
-			if u.KnownGaps > 0 {
-				u.Extraction = "supported_text_with_gaps"
-			}
-		}
-		units = append(units, u)
-		texts = append(texts, d.text)
-		gaps = append(gaps, documentGaps(d))
-	}
-	return units, texts, gaps
 }
 
 func navigationCoverage(docs []NavDocument) *Coverage {

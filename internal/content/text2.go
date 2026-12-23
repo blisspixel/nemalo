@@ -7,9 +7,139 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/blisspixel/nemalo/internal/assessment"
+	"github.com/blisspixel/nemalo/internal/library"
+	"golang.org/x/net/html"
 )
+
+type derivedError struct {
+	status string
+	err    error
+}
+
+func (e derivedError) Error() string { return e.err.Error() }
+func (e derivedError) Unwrap() error { return e.err }
+
+type textV1View struct {
+	units       []Unit
+	texts       []string
+	unsupported []int
+	id          string
+}
+
+func (v textV1View) approxBytes() int64 {
+	total := int64(len(v.id)) + int64(len(v.units))*256 + int64(len(v.unsupported))*8 + 128
+	for _, t := range v.texts {
+		total += int64(len(t)) + 16
+	}
+	return total
+}
+
+func obtainTextV1View(ctx context.Context, data []byte, asset library.Asset, cache *DerivationCache) (textV1View, error) {
+	key := cacheKey{
+		kind:           "epub_text_v1",
+		sha256:         asset.SHA256,
+		bytes:          asset.Bytes,
+		extractor:      Extractor,
+		representation: "epub-text/1",
+	}
+	val, err := cache.getOrBuild(ctx, key, func(buildCtx context.Context) (any, int64, error) {
+		v, status, err := buildTextV1View(buildCtx, data)
+		if err != nil {
+			return nil, 0, derivedError{status: status, err: err}
+		}
+		return v, v.approxBytes(), nil
+	})
+	if err != nil {
+		return textV1View{}, err
+	}
+	return val.(textV1View), nil
+}
+
+func buildTextV1View(ctx context.Context, data []byte) (textV1View, string, error) {
+	epubExtractPassCount.Add(1)
+	var v textV1View
+	texts := []string{}
+	units := []Unit{}
+	total := 0
+	packagePath := ""
+	checks, err := assessment.VisitEPUB(ctx, bytes.NewReader(data), int64(len(data)), func(d assessment.EPUBDocument) error {
+		if len(units) >= maxUnits {
+			return newBudgetError("units", maxUnits, int64(len(units)+1))
+		}
+		if len(d.Package) > 4096 {
+			return newBudgetError("package_path_bytes", 4096, int64(len(d.Package)))
+		}
+		if len(d.Path) > 4096 {
+			return newBudgetError("member_path_bytes", 4096, int64(len(d.Path)))
+		}
+		if d.Index != len(units) {
+			return errUnsupported
+		}
+		if packagePath != "" && packagePath != d.Package {
+			return errUnsupported
+		}
+		packagePath = d.Package
+		if d.Linear != "" && d.Linear != "yes" && d.Linear != "no" {
+			return errUnsupported
+		}
+		text, extractErr := "", error(errUnsupported)
+		if d.Media == "application/xhtml+xml" {
+			text, extractErr = extractText(ctx, d.Data, maxText-total)
+		}
+		extraction := "supported_plain_text"
+		if errors.Is(extractErr, errUnsupported) {
+			extraction = "unsupported_document"
+			v.unsupported = append(v.unsupported, d.Index)
+		} else if extractErr != nil {
+			return extractErr
+		}
+		total += len(text)
+		linear := d.Linear
+		if linear == "" {
+			linear = "yes"
+		}
+		units = append(units, Unit{Index: d.Index, Kind: "epub_reading_order_document", Package: d.Package, Member: d.Path, Linear: linear, TextBytes: len(text), Extraction: extraction})
+		texts = append(texts, text)
+		return nil
+	})
+	if err != nil || len(checks.Warnings) != 0 || len(units) == 0 {
+		status := "malformed_content"
+		if errors.Is(err, errUnsupported) || (err == nil && len(checks.Warnings) != 0) {
+			status = "unsupported_extraction"
+		}
+		if errors.Is(err, errBudget) || errors.Is(err, assessment.ErrLimit) || errors.Is(err, html.ErrBufferExceeded) {
+			status = "budget_exceeded"
+		}
+		if ctx.Err() != nil {
+			status, err = "cancelled", ctx.Err()
+		}
+		if err == nil {
+			err = errors.New("extraction requires review")
+			if len(checks.Warnings) > 0 {
+				err = errors.New("extraction requires review: " + strings.Join(checks.Warnings, ", "))
+			}
+		}
+		return v, status, err
+	}
+	representation, err := json.Marshal(struct {
+		Extractor string
+		Units     []Unit
+		Texts     []string
+	}{Extractor, units, texts})
+	if err != nil {
+		return v, "malformed_content", err
+	}
+	hash := sha256.Sum256(representation)
+	v.units = units
+	v.texts = texts
+	v.id = "sha256:" + hex.EncodeToString(hash[:])
+	return v, "", nil
+}
 
 // TextExtractorV2 produces exactly the structured extractor's text with located
 // gap descriptors instead of parts. Documents the extractor cannot represent
@@ -56,7 +186,7 @@ func documentGaps(d document) []Gap {
 	return gaps
 }
 
-func getTextV2(ctx context.Context, req Request, result Result) (Result, error) {
+func getTextV2WithCache(ctx context.Context, req Request, result Result, cache *DerivationCache) (Result, error) {
 	result.Extractor, result.Representation = TextExtractorV2, "epub-text/2"
 	result.Limitations[2] = "Images, tables, mathematics, embedded media, and hidden content are omitted and located in gaps; CSS and semantic completeness are not reconstructed."
 	var c cursor
@@ -73,18 +203,31 @@ func getTextV2(ctx context.Context, req Request, result Result) (Result, error) 
 		req.Unit, req.Offset = c.Unit, c.Offset
 		applyCursorOptions(&req, c)
 	}
-	documents, _, err := loadEPUBText(ctx, req, &result)
+	data, asset, err := resolveSourceVerified(ctx, req, &result)
 	if err != nil {
 		return result, err
 	}
-	view, err := viewTextV2(documents)
+	if bytes.HasPrefix(data, []byte("%PDF-")) {
+		result.Status = "unsupported_extraction"
+		return result, errors.New("this asset is a PDF; request representation pdf-text/1")
+	}
+	if !bytes.HasPrefix(data, []byte("PK\x03\x04")) {
+		result.Status = "unsupported_extraction"
+		return result, errUnsupported
+	}
+	view, err := obtainTextV2View(ctx, data, asset, cache)
 	if err != nil {
-		result.Status = "budget_exceeded"
+		var de derivedError
+		if errors.As(err, &de) {
+			result.Status = de.status
+			return result, de.err
+		}
+		result.Status = documentStatus(ctx, err)
 		return result, err
 	}
-	result.UnsupportedUnits = view.unsupported
+	result.UnsupportedUnits = slices.Clone(view.unsupported)
 	result.RepresentationID = view.id
-	result.Units = view.units
+	result.Units = slices.Clone(view.units)
 	if req.Cursor != "" && c.RepresentationID != result.RepresentationID {
 		result.Status = "stale_reference"
 		return result, errors.New("continuation representation changed")
@@ -97,6 +240,58 @@ func getTextV2(ctx context.Context, req Request, result Result) (Result, error) 
 		return locate(ctx, req, result, view.units, view.texts)
 	}
 	return readTextV2Range(ctx, req, result, view, req.Unit, req.Offset)
+}
+
+func obtainTextV2View(ctx context.Context, data []byte, asset library.Asset, cache *DerivationCache) (textV2View, error) {
+	key := cacheKey{
+		kind:           "epub_text_v2",
+		sha256:         asset.SHA256,
+		bytes:          asset.Bytes,
+		extractor:      TextExtractorV2,
+		representation: "epub-text/2",
+	}
+	val, err := cache.getOrBuild(ctx, key, func(buildCtx context.Context) (any, int64, error) {
+		view, status, err := buildTextV2View(buildCtx, data)
+		if err != nil {
+			return nil, 0, derivedError{status: status, err: err}
+		}
+		return view, view.approxBytes(), nil
+	})
+	if err != nil {
+		return textV2View{}, err
+	}
+	return val.(textV2View), nil
+}
+
+func buildTextV2View(ctx context.Context, data []byte) (textV2View, string, error) {
+	epubExtractPassCount.Add(1)
+	documents, _, err := loadDocuments(ctx, Request{}, cursor{}, data, true)
+	if err != nil {
+		status := documentStatus(ctx, err)
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return textV2View{}, status, err
+	}
+	view, err := viewTextV2(documents)
+	if err != nil {
+		return textV2View{}, "budget_exceeded", err
+	}
+	return view, "", nil
+}
+
+func (v textV2View) approxBytes() int64 {
+	total := int64(len(v.id)) + int64(len(v.units))*256 + int64(len(v.unsupported))*8 + 256
+	for i, t := range v.texts {
+		total += int64(len(t)) + 32
+		if i < len(v.gaps) {
+			total += int64(len(v.gaps[i])) * 128
+		}
+		if i < len(v.documents) {
+			total += int64(len(v.documents[i].parts))*128 + int64(len(v.documents[i].breaks))*24
+		}
+	}
+	return total
 }
 
 // loadEPUBText resolves the source and loads every reading-order document
