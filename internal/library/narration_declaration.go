@@ -207,24 +207,31 @@ func readNarrationDeclaration(ctx context.Context, name string) (NarrationDeclar
 // readNarrationJournal accepts no fact from an incomplete final line. The
 // complete prefix must remain canonical, bounded, and valid under replay.
 func readNarrationJournal(root *os.Root, libraryID string) (narrationView, error) {
-	var empty narrationView
+	data, err := readNarrationRaw(root)
+	if err != nil {
+		return narrationView{}, err
+	}
+	return parseNarrationJournal(data, libraryID)
+}
+
+func readNarrationRaw(root *os.Root) ([]byte, error) {
 	info, err := root.Lstat(narrationName)
 	if errors.Is(err, os.ErrNotExist) {
-		return parseNarrationJournal(nil, libraryID)
+		return nil, nil
 	}
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxNarrationBytes+maxRecord {
-		return empty, ErrStateReview
+		return nil, ErrStateReview
 	}
 	f, err := openRegular(root, narrationName, os.O_RDONLY)
 	if err != nil {
-		return empty, err
+		return nil, err
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, info.Size()+1))
 	if err != nil || int64(len(data)) != info.Size() {
-		return empty, ErrStateReview
+		return nil, ErrStateReview
 	}
-	return parseNarrationJournal(data, libraryID)
+	return data, nil
 }
 
 func parseNarrationJournal(data []byte, libraryID string) (narrationView, error) {
@@ -343,6 +350,9 @@ func DeclareNarration(ctx context.Context, request NarrationRequest) (result Nar
 	events, lines, err := lockedManaged(c, result.LibraryID)
 	if err != nil {
 		return result, err
+	}
+	if hasPendingCompact(events) {
+		return result, errPendingCompact
 	}
 	if request.Apply {
 		result.RecoveredRescan = len(events) > 0 && events[len(events)-1].Event == "rescan_intent"

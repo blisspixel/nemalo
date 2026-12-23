@@ -508,6 +508,10 @@ func (s Service) Check(ctx context.Context, file string, options assessment.Opti
 	return assessment.Check(ctx, file, options, s.Scanner)
 }
 
+func (s Service) CompactLibrary(ctx context.Context, request library.CompactRequest) (library.CompactResult, error) {
+	return library.CompactLibrary(ctx, request)
+}
+
 func (s Service) Snapshot(ctx context.Context, directory, output string, limits inventory.Limits, assess bool) (library.Snapshot, error) {
 	if output == "" {
 		return library.Snapshot{}, errors.New("snapshot requires an explicit output path")

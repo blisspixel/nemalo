@@ -129,7 +129,7 @@ func TestMP3ChecksIndexFramesAndFindTruncationAndDamage(t *testing.T) {
 // or Unicode format characters.
 func FuzzParseEPUBCitationMetadata(f *testing.F) {
 	f.Add([]byte(`<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Book</dc:title><dc:creator opf:role="aut">Jane Austen</dc:creator><dc:date opf:event="publication">1813</dc:date><dc:publisher>T. Egerton</dc:publisher></metadata></package>`))
-	f.Add([]byte(`<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator id="c1">Mary Shelley</dc:creator><meta refines="#c1" property="role" scheme="marc:relators">aut</meta><dc:date>1818-01</dc:date></metadata></package>`))
+	f.Add([]byte(`<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator id="c1">Mary Shelley</dc:creator><meta refines="#c1" property="role" scheme="marc:relators">aut</meta><dc:date>1818-01</dc:date><meta property="dcterms:conformsTo">EPUB-A11Y-11_WCAG-21-AA</meta><link rel="dcterms:conformsTo" href="http://idpf.org/epub/a11y/accessibility-20170105.html#wcag-aa"/><meta property="schema:accessMode">textual</meta><meta property="schema:accessModeSufficient">textual</meta><meta property="schema:accessibilityFeature">tableOfContents</meta><meta property="schema:accessibilityHazard">none</meta><meta property="schema:accessibilitySummary">Full alt text.</meta><meta property="a11y:certifiedBy">Certifier</meta></metadata></package>`))
 	f.Add([]byte(`<package><metadata><dc:creator id="c1" role="aut">X</dc:creator><meta refines="#c1" property="role">edt</meta></metadata></package>`))
 	f.Add([]byte("not xml at all"))
 	f.Add([]byte(`<package><metadata><creator>` + string([]byte{0x07}) + `bad</creator></metadata></package>`))
@@ -170,6 +170,33 @@ func FuzzParseEPUBCitationMetadata(f *testing.F) {
 		}
 		for _, p := range first.Publishers {
 			checkClean(p)
+		}
+		if first.Accessibility != nil {
+			a := first.Accessibility
+			if len(a.ConformsTo) > maxAccessibilityConformsTo || len(a.AccessModes) > maxAccessibilityModes || len(a.AccessModesSufficient) > maxAccessibilitySufficient || len(a.Features) > maxAccessibilityFeatures || len(a.Hazards) > maxAccessibilityHazards || len(a.CertifiedBy) > maxAccessibilityCertifiedBy {
+				t.Fatalf("accessibility metadata exceeded bounds: %+v", a)
+			}
+			for _, s := range a.ConformsTo {
+				checkClean(s)
+			}
+			for _, s := range a.AccessModes {
+				checkClean(s)
+			}
+			for _, s := range a.AccessModesSufficient {
+				checkClean(s)
+			}
+			for _, s := range a.Features {
+				checkClean(s)
+			}
+			for _, s := range a.Hazards {
+				checkClean(s)
+			}
+			if a.Summary != "" {
+				checkClean(a.Summary)
+			}
+			for _, s := range a.CertifiedBy {
+				checkClean(s)
+			}
 		}
 	})
 }

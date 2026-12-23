@@ -65,6 +65,10 @@ func (m *model) populate(data any) {
 	switch p := data.(type) {
 	case library.CollectionStatusResult, library.CollectionDiffResult, app.CollectionAcquireResult:
 		m.entries = collectionEntries(p)
+	case library.ReadingListStatusResult:
+		m.entries = m.readingListEntries(p)
+	case library.NotesListResult:
+		m.entries = m.notesListEntries(p)
 	case app.JobSnapshotResult:
 		for _, j := range p.Jobs {
 			c := card{title: firstOf(words(j.Kind), "Recorded job"), facts: nonEmpty(words(j.Relationship)), chips: append([]chip{jobChip(j.RecordedStatus)}, labelledChips("Owner", words(j.Owner), "Journal", words(j.Integrity))...), identity: j.ID}

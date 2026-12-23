@@ -92,6 +92,9 @@ func Restore(ctx context.Context, request RestoreRequest) (result RestoreResult,
 		return result, err
 	}
 	if request.Apply {
+		if hasPendingCompact(events) {
+			return result, errPendingCompact
+		}
 		if _, _, err = rollForwardRescan(ctx, control, events, lines); err != nil {
 			return result, err
 		}

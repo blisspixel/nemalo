@@ -25,9 +25,9 @@ is [decision 0096](decisions/0096-on-disk-compatibility-policy.md).
 | Path | Contents | Version | Read |
 | --- | --- | --- | --- |
 | `.nemalo/writer.lock` | Empty file held with an OS lock by the one writer | none | must exist; never remove it to release a writer |
-| `.nemalo/journal.jsonl` | Two initialization records: library identity | 1 | strict ([0006](decisions/0006-library-control-state.md)) |
-| `.nemalo/operations.jsonl` | Import and rescan intent/completed records | 1 | strict ([0009](decisions/0009-managed-epub-import.md)) |
-| `.nemalo/holdings.jsonl` | Resolved holdings: hash, format, status, sources | 1 | strict |
+| `.nemalo/journal.jsonl` | Two initialization records: library identity | 1 or 2 | strict ([0006](decisions/0006-library-control-state.md), [0134](decisions/0134-journal-compaction-and-v2-capacity.md)); version 2 unlocks 64 MiB operations and 128 MiB holdings caps |
+| `.nemalo/operations.jsonl` | Import/rescan intent/completed records, or v2 `checkpoint` and `compact_intent` | 1 or 2 | strict ([0009](decisions/0009-managed-epub-import.md), [0134](decisions/0134-journal-compaction-and-v2-capacity.md)) |
+| `.nemalo/holdings.jsonl` | Resolved holdings: hash, format, status, sources | 1 or 2 | strict |
 | `.nemalo/cleanup.jsonl` | Cleanup, restore and purge records | 1 | strict ([0022](decisions/0022-recoverable-source-cleanup.md)) |
 | `.nemalo/bookmarks.jsonl` | Explicit bookmark events; exists only once enabled | 1 | strict ([0027](decisions/0027-explicit-local-bookmarks.md)) |
 | `.nemalo/narrations.jsonl` | User narration declarations and withdrawals | 1 | strict ([0055](decisions/0055-user-narration-declarations.md)) |
@@ -56,7 +56,7 @@ other entry in `.nemalo` is refused. Temporary names beginning `.nemalo-` or
 | Collection file (user-written) | Exact selections | 1 | strict ([0050](decisions/0050-collections.md)) |
 | Bookmark export | `kind` `nemalo-bookmarks/1` | 1 | unknown fields refused |
 | Reading list | User-chosen JSON outside `.nemalo/`, `schema` `nemalo-reading-list/1` | 1 | strict outside `.nemalo/`, zero MCP exposure ([0128](decisions/0128-local-reading-list-and-provider-handoffs.md)) |
-| Reading notes | User-chosen JSON outside `.nemalo/`, `schema` `nemalo-reading-notes/1` | 1 | strict outside `.nemalo/`, zero MCP exposure ([0129](decisions/0129-open-loan-assessment-and-exported-reading-notes.md)) |
+| Reading notes | User-chosen JSON outside `.nemalo/`, `schema` `nemalo-reading-notes/1` (imports Libby Reading Journey, `koreader_json`, or portable batch) | 1 | strict outside `.nemalo/`, zero write exposure via MCP ([0129](decisions/0129-open-loan-assessment-and-exported-reading-notes.md), [0136](decisions/0136-koreader-notes-and-tui-lists.md)) |
 | Narration declaration input | `schema` `narration-declaration/1` | 1 | strict |
 | Job journals `<state>/jobs/<id>.jsonl` with `.lock`, `.cancel` | Durable MCP jobs | 1 | strict for writer and passive snapshot; a torn final line is tolerated ([0045](decisions/0045-durable-mcp-jobs.md), [0098](decisions/0098-settle-remaining-format-items.md)) |
 | Job library context | `nemalo-job-library/1` | 1 | jobs without it are omitted from snapshots ([0088](decisions/0088-non-mutating-library-job-snapshot.md)) |
@@ -120,8 +120,8 @@ refusal, gates compatibility there.
 | --- | --- |
 | Representations and extractors | `epub-text/1` (`nemalo.epub.text/1`), `epub-text/2` default (`nemalo.epub.text/2`), `epub-structure/1` and `epub-source/1` (`nemalo.epub.structure/1`), `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1` (`nemalo.mpeg.frames/1`), `mp4-audio/1` (`nemalo.mp4.samples/2`), `mp4-audio/2` (`nemalo.mp4.packets/1`), `mp4-pcm/1` (`nemalo.ffmpeg.pcm/1`). See [content access](CONTENT-ACCESS.md). |
 | Continuations | Content cursor (base64url JSON, version 1; no `representation` means `epub-text/1`; optional `max_bytes`, `cross_units`, `end_at`), passage search cursor (base64url JSON, version 1, `content search`, [0114](decisions/0114-library-passage-search.md)), `mp4pcm1:` decoded-audio cursor, `nemaloevidence2:` (portable) and `nemaloevidence1:` evidence references |
-| Result schemas | `nemalo-evidence/1`, `nemalo-evidence-check/1`, `nemalo-citation/1`, `holding-metadata/1`, `recording-manifest/1`, `recording-bytes/1`, `nemalo-job-snapshot/1`, `user_declaration/1`, `nemalo-reading-list-status/1`, `nemalo-reading-list-change/1`, `nemalo-reading-list-open/1`, `nemalo-notes-import/1`, `nemalo-notes-list/1`, `nemalo-notes-remove/1` |
-| Plan digests | `nemalo-import-plan/2`, `nemalo-purge-plan/1` and `/2`, `nemalo-archive-leaves/1`, `narration-plan/1`, `collection-acquire/1`, `nemalo-notes-import-plan/1`; the cleanup plan digest has no tag and its construction is frozen, because manifests record it |
+| Result schemas | `nemalo-evidence/1`, `nemalo-evidence-check/1`, `nemalo-citation/1` (additive `accessibility`), `nemalo-compact/1`, `holding-metadata/1`, `recording-manifest/1`, `recording-bytes/1`, `nemalo-job-snapshot/1`, `user_declaration/1`, `nemalo-reading-list-status/1`, `nemalo-reading-list-change/1`, `nemalo-reading-list-open/1`, `nemalo-notes-import/1`, `nemalo-notes-list/1`, `nemalo-notes-remove/1` |
+| Plan digests | `nemalo-import-plan/2`, `nemalo-compact-plan/1`, `nemalo-purge-plan/1` and `/2`, `nemalo-archive-leaves/1`, `narration-plan/1`, `collection-acquire/1`, `nemalo-notes-import-plan/1`; the cleanup plan digest has no tag and its construction is frozen, because manifests record it |
 | Cleanup proofs | `archive-tree/1`, `/2`, `/3`, `rar5-frames/1`, `rar4-frames/1`, `rar5-set/1`, `rar4-set/1`, `rar5-old-set/1`, `rar4-old-set/1`, `zip-stream/1`, `zip-segments/1`. Unknown proofs retain bytes. See [architecture](ARCHITECTURE.md). |
 | Acceptance reports | `nemalo-native-check/1`, `nemalo-terminal-check/1`, `nemalo-cross-edition-check/1`, `nemalo-rpc-check/1`, `nemalo-installed-tools-check/1` (tooling only) |
 | State IDs | `library:`, `operation:`, `cleanup:`, `bookmark:`, `job:`, `rl:`, `notes:` followed by 32 hex digits |

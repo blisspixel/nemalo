@@ -48,9 +48,19 @@ read-only, writes no index, and records no reading
 ([decision 0114](decisions/0114-library-passage-search.md)).
 `library_citation` exports a selected managed holding's recorded declarations as
 the standard `csl_json` item array, with separate unknown fields and provenance
-(and optional `include_package: true` to verify stored EPUB SHA-256 bytes once
-for OPF creator/date/publisher projection; [decision 0132](decisions/0132-opt-in-package-citation-declarations.md)).
-By default it opens neither stored bodies nor acquisition receipt paths. `evidence_check` checks 1-100 `nemaloevidence2:` or `nemaloevidence1:` references against committed journals without reopening stored content ([decision 0131](decisions/0131-portable-evidence-and-stale-bindings.md)). `library_status` also exposes `operations_sequence`, `narration_sequence`, and per-journal `journals` capacity headroom ([decision 0133](decisions/0133-journal-headroom-and-typed-capacity-refusal.md)). `content_read`
+(and optional `include_package: true` to verify stored EPUB or PDF SHA-256
+bytes once for OPF creator/date/publisher/Accessibility 1.1 or PDF catalog XMP
+and trailer `/Info` `/Author` projection without projecting PDF file timestamps
+or audio ID3 tags;
+[decision 0132](decisions/0132-opt-in-package-citation-declarations.md),
+[decision 0135](decisions/0135-epub-accessibility-and-pdf-package-citations.md)).
+By default it opens neither stored bodies nor acquisition receipt paths.
+`evidence_check` checks 1-100 `nemaloevidence2:` or `nemaloevidence1:`
+references against committed journals without reopening stored content
+([decision 0131](decisions/0131-portable-evidence-and-stale-bindings.md)).
+`library_status` also exposes `operations_sequence`, `narration_sequence`, and
+per-journal `journals` capacity headroom including `estimated_remaining`
+([decision 0133](decisions/0133-journal-headroom-and-typed-capacity-refusal.md)). `content_read`
 and independently enabled `content_decode_read` accept optional `evidence: true`
 or `evidence_reference` for a managed read. Repeat all original `selection`
 parameters explicitly when comparing a reference; it supplies no paths or decoder
@@ -167,7 +177,7 @@ transport/restart behavior still needs external integration evidence.
 | `library_status`, `library_list`, `library_audit`, `library_check`, `library_recordings`, `library_related`, `library_citation`, `evidence_check`, `collection_diff`, `collection_status`, `reading_list_status`, `notes_list`, `file_check` | Implemented: paginated local metadata, journal headroom warnings, sequence invalidators, checks, citations (optional `include_package`), batch evidence verification (1-100 tokens), collection comparisons, reading-list/notes status outside `.nemalo/`, and assessment evidence within configured scopes | Read-only |
 | `content_capabilities`, `content_units`, `content_navigation`, `content_pages`, `content_read`, `content_locate`, `content_search`, `content_source`, `content_resource` | Implemented: bounded supported content with exact asset ID, locators, and opt-in evidence | Local read |
 | `content_decode_units`, `content_decode_read` | Implemented (only with `--allow-decode`): explicit `mp4-pcm/1` full-output-hash-bound decoded audio | Local read + installed FFmpeg |
-| `library_import_preview`, `library_import_apply` | Implemented (only with `--allow-write`): one file or packet bound to its preview digest (decision 0054) | Library/state write; source retained |
+| `library_import_preview`, `library_import_apply`, `library_compact_preview`, `library_compact_apply` | Implemented (only with `--allow-write`): one file or packet import, or lossless schema v2 journal compaction, each bound to its preview digest (decisions 0034, 0134) | Library/state write; source and assets retained |
 | `acquisition_start` | Implemented (only with `--allow-write`, network enabled, and `--jobs-dir`): acquire one selected Archive or OAPEN asset into an untrusted intake packet as a durable job | Network read and intake/jobs write; never writes the library |
 | `library_rescan_start` | Implemented (only with `--allow-write` and `--jobs-dir`): batch scan review holdings as a durable job | Library/jobs write |
 | `job_list`, `job_get`, `job_cancel` | Implemented (with `--jobs-dir`): inspect, reconcile, or cancel a durable job | Jobs state read/reconcile or cancellation |

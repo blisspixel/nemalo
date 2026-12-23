@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -178,7 +179,7 @@ func (b NoteBatch) validate() error {
 	if !validNoteBatchID(b.BatchID) {
 		return errors.New("notes batch requires a valid notes: identifier")
 	}
-	if b.SourceFormat != "libby-reading-journey" && b.SourceFormat != NotesStoreSchema {
+	if b.SourceFormat != "libby-reading-journey" && b.SourceFormat != NotesStoreSchema && b.SourceFormat != "koreader_json" {
 		return errors.New("notes batch source_format is unsupported")
 	}
 	if !validHash(b.SourceSHA256) {
@@ -289,7 +290,197 @@ func parseNotesExportBytes(data []byte) (NoteBatch, error) {
 		return b, nil
 	}
 
+	var topMap map[string]json.RawMessage
+	if err := json.Unmarshal(data, &topMap); err != nil {
+		return NoteBatch{}, errors.New("notes export is malformed JSON")
+	}
+	_, hasEntries := topMap["entries"]
+	_, hasDocs := topMap["documents"]
+	_, hasJourney := topMap["readingJourney"]
+	_, hasHighlights := topMap["highlights"]
+	_, hasBookmarks := topMap["bookmarks"]
+	_, hasNotes := topMap["notes"]
+	if (hasEntries || hasDocs) && !hasJourney && !hasHighlights && !hasBookmarks && !hasNotes {
+		return parseKOReaderJSON(data, sourceSHA, hasDocs)
+	}
+
 	return parseLibbyReadingJourney(data, sourceSHA)
+}
+
+type koreaderEntryWire struct {
+	Time    json.RawMessage `json:"time"`
+	Sort    string          `json:"sort"`
+	Text    string          `json:"text"`
+	Note    string          `json:"note"`
+	Drawer  string          `json:"drawer"`
+	Page    json.RawMessage `json:"page"`
+	PageNo  json.RawMessage `json:"pageno"`
+	Chapter string          `json:"chapter"`
+	Color   string          `json:"color"`
+}
+
+type koreaderDocWire struct {
+	Title       string              `json:"title"`
+	Author      string              `json:"author"`
+	Authors     []string            `json:"authors"`
+	ISBN        string              `json:"isbn"`
+	DOI         string              `json:"doi"`
+	Identifiers []string            `json:"identifiers"`
+	Entries     []koreaderEntryWire `json:"entries"`
+	// Private e-reader device fields ("file", "md5sum") are omitted intentionally.
+}
+
+func parseKOReaderJSON(data []byte, sourceSHA string, hasDocs bool) (NoteBatch, error) {
+	var top struct {
+		Documents   []koreaderDocWire   `json:"documents"`
+		Title       string              `json:"title"`
+		Author      string              `json:"author"`
+		Authors     []string            `json:"authors"`
+		ISBN        string              `json:"isbn"`
+		DOI         string              `json:"doi"`
+		Identifiers []string            `json:"identifiers"`
+		Entries     []koreaderEntryWire `json:"entries"`
+	}
+	if err := json.Unmarshal(data, &top); err != nil {
+		return NoteBatch{}, errors.New("notes export is malformed JSON")
+	}
+	doc := koreaderDocWire{
+		Title:       top.Title,
+		Author:      top.Author,
+		Authors:     top.Authors,
+		ISBN:        top.ISBN,
+		DOI:         top.DOI,
+		Identifiers: top.Identifiers,
+		Entries:     top.Entries,
+	}
+	if hasDocs {
+		if len(top.Documents) > 1 {
+			return NoteBatch{}, errors.New("KOReader multi-book export requires single-document JSON; split by book before importing")
+		}
+		if len(top.Documents) != 1 {
+			return NoteBatch{}, errors.New("KOReader export contains no documents")
+		}
+		doc = top.Documents[0]
+	}
+
+	workTitle := singleLineClean(doc.Title)
+	if !validNote(workTitle, 500) {
+		return NoteBatch{}, errors.New("notes export requires a valid work title")
+	}
+	var authors []string
+	if doc.Author != "" {
+		authors = append(authors, doc.Author)
+	}
+	authors = append(authors, doc.Authors...)
+	cleanAuthors := make([]string, 0, len(authors))
+	for _, a := range authors {
+		a = singleLineClean(a)
+		if a == "" {
+			continue
+		}
+		if len(cleanAuthors) >= 20 {
+			break
+		}
+		if !validSingleLineText(a, 200) {
+			return NoteBatch{}, errors.New("notes export author exceeds limit")
+		}
+		cleanAuthors = append(cleanAuthors, a)
+	}
+	var rawIDs []string
+	if doc.ISBN != "" {
+		rawIDs = append(rawIDs, doc.ISBN)
+	}
+	if doc.DOI != "" {
+		rawIDs = append(rawIDs, doc.DOI)
+	}
+	rawIDs = append(rawIDs, doc.Identifiers...)
+
+	entries := make([]NoteEntry, 0, min(len(doc.Entries), maxNotesEntriesPerBatch))
+	for _, item := range doc.Entries {
+		if len(entries) >= maxNotesEntriesPerBatch {
+			return NoteBatch{}, fmt.Errorf("notes export exceeds %d entries", maxNotesEntriesPerBatch)
+		}
+		quote := strings.TrimSpace(item.Text)
+		note := strings.TrimSpace(item.Note)
+		kind := koreaderEntryKind(item.Sort, quote, note)
+		rawTS, err := parseRawScalar(item.Time)
+		if err != nil {
+			return NoteBatch{}, errors.New("notes export contains an invalid entry timestamp")
+		}
+		ts := formatKOReaderTimestamp(rawTS)
+		pageStr, err := parseRawScalar(item.Page)
+		if err != nil {
+			return NoteBatch{}, errors.New("notes export contains an invalid entry location")
+		}
+		if pageStr == "" {
+			pageStr, err = parseRawScalar(item.PageNo)
+			if err != nil {
+				return NoteBatch{}, errors.New("notes export contains an invalid entry location")
+			}
+		}
+		loc := ""
+		if cleanPage := singleLineClean(pageStr); cleanPage != "" {
+			if strings.HasPrefix(strings.ToLower(cleanPage), "page:") {
+				loc = cleanPage
+			} else {
+				loc = "page:" + cleanPage
+			}
+		}
+		e := NoteEntry{
+			Kind:      kind,
+			Quote:     quote,
+			Note:      note,
+			Chapter:   singleLineClean(item.Chapter),
+			Timestamp: ts,
+			Location:  loc,
+		}
+		if err := e.validate(); err != nil {
+			return NoteBatch{}, err
+		}
+		entries = append(entries, e)
+	}
+	if len(entries) == 0 {
+		return NoteBatch{}, errors.New("notes export contains no highlights, notes, or bookmarks")
+	}
+
+	return NoteBatch{
+		SourceFormat:        "koreader_json",
+		SourceSHA256:        sourceSHA,
+		WorkTitle:           workTitle,
+		WorkAuthors:         cleanAuthors,
+		DeclaredIdentifiers: normalizeDeclaredIDs(rawIDs),
+		LinkConfidence:      LinkConfidenceUnmatched,
+		Entries:             entries,
+	}, nil
+}
+
+func koreaderEntryKind(sortHint, quote, note string) string {
+	switch strings.ToLower(strings.TrimSpace(sortHint)) {
+	case "bookmark":
+		return "bookmark"
+	case "note":
+		return "note"
+	case "highlight":
+		return "highlight"
+	}
+	if quote != "" {
+		return "highlight"
+	}
+	if note != "" {
+		return "note"
+	}
+	return "bookmark"
+}
+
+func formatKOReaderTimestamp(raw string) string {
+	clean := singleLineClean(raw)
+	if clean == "" {
+		return ""
+	}
+	if sec, err := strconv.ParseInt(clean, 10, 64); err == nil && sec >= 0 && sec <= 4102444800 {
+		return time.Unix(sec, 0).UTC().Format(time.RFC3339)
+	}
+	return clean
 }
 
 type libbyTitleWire struct {

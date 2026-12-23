@@ -169,6 +169,9 @@ func Cleanup(ctx context.Context, request CleanupRequest) (result CleanupResult,
 		return result, err
 	}
 	if write {
+		if hasPendingCompact(events) {
+			return result, errPendingCompact
+		}
 		// Every writer first completes an interrupted rescan.
 		if _, lines, err = rollForwardRescan(ctx, control, events, lines); err != nil {
 			return result, err

@@ -181,7 +181,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"evidence":            {name: "evidence", usage: "attach source-bound evidence to a managed content read"},
 	"evidence-reference":  {name: "evidence-reference", arg: "TOKEN", usage: "compare this read with an earlier evidence reference"},
 	"ref":                 {name: "ref", arg: "TOKEN", usage: "evidence reference token to check (repeatable, 1-100)"},
-	"package":             {name: "package", usage: "verify stored EPUB bytes and project declared creators, issued date, and publisher"},
+	"package":             {name: "package", usage: "verify stored EPUB or PDF bytes and project declared creators, issued date, publisher, or accessibility metadata"},
 	"representation-id":   {name: "representation-id", arg: "sha256:HASH", usage: "observed representation identity for bookmark save"},
 	"input":               {name: "input", arg: "FILE", usage: "bookmark export JSON file to import"},
 	"replace":             {name: "replace", usage: "replace differing bookmark locations on import"},

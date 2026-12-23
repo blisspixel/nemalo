@@ -56,7 +56,7 @@ three hosted OSes. See
 ## Current operations
 
 `help`, `version`, `update`, `doctor`, `search`, `evaluate`, `catalog fetch`, `acquire`, `inspect`, `check`, `library snapshot`,
-`library list`, `library audit`, `library check`, `library import`, `library ingest`, `library cleanup`, `library restore`, `library purge`,
+`library list`, `library audit`, `library check`, `library import`, `library ingest`, `library compact`, `library cleanup`, `library restore`, `library purge`,
 `library rescan`, `library recordings`, `library related`, `library narration`, `library citation`, `library evidence-check`,
 `collection status`, `collection diff`, `collection acquire`,
 `library open`, `library export`, `library init`, `library status`, `bookmark`,
@@ -71,10 +71,17 @@ or legacy `nemaloevidence1:` tokens, returning `stale_binding` on mismatch).
 against committed journals without opening stored content. `library citation
 LIBRARY --asset ID [--package] [--format csl|bibtex|ris]` exports recorded
 metadata as CSL-JSON plus an uncertainty/provenance sidecar (and with
-`--package` verifies stored EPUB SHA-256 bytes once to project declared
-creators, publication date, and publisher), or renders deterministic BibTeX
+`--package` verifies stored EPUB or PDF SHA-256 bytes once to project declared
+OPF creators, publication dates, publishers, and W3C EPUB Accessibility 1.1
+fields, or PDF catalog XMP Dublin Core and trailer `/Info` `/Author` without
+projecting `/CreationDate`/`/ModDate`), or renders deterministic BibTeX
 (`@misc`) or RIS (`TY  - GEN`) presentation exports without inventing unknown
 fields (JSON output always uses `nemalo-citation/1`).
+`library compact [LIBRARY] [--apply --plan DIGEST]` previews or atomically
+compacts committed journals (deduplicating `holdings.jsonl`, upgrading
+`journal.jsonl` to schema version 2 with 64 MiB operations and 128 MiB holdings
+caps, and recording a SHA-256 checkpoint with `compact_intent` crash recovery)
+while preserving all stored assets and receipts ([decision 0134](decisions/0134-journal-compaction-and-v2-capacity.md)).
 These are read-only and offline; citation export opens no stored bodies, and
 evidence keeps each representation's existing retrieval and decoder boundaries.
 TUI Read exposes citation metadata with F2 and evidence for its last successful
@@ -290,9 +297,15 @@ matching external titles by title string, making zero implicit network calls or
 credential reads, and launching validated `https://` links only on explicit
 `--apply`.
 
-`notes import|list|remove` imports exported Libby Reading Journey JSON or
+`notes import|list|remove` imports exported Libby Reading Journey JSON,
+single-book KOReader JSON highlight exports (`koreader_json`, ignoring private
+device paths and hashes and refusing multi-book bundles), or
 portable `nemalo-reading-notes/1` batches into user-owned files outside
-`.nemalo/` ([decision 0129](decisions/0129-open-loan-assessment-and-exported-reading-notes.md)).
+`.nemalo/` ([decision 0129](decisions/0129-open-loan-assessment-and-exported-reading-notes.md),
+[decision 0136](decisions/0136-koreader-notes-and-tui-lists.md)).
+The TUI also includes read-only keyboard-accessible `Reading list` and `Notes`
+steps under `Collections` (`Tab`, `Ctrl+O`, `F6`, `Enter`, `F5`, `/`) displaying
+action states and identifier-corroboration statuses with CLI presenter parity.
 Imports preview by default with a `nemalo-notes-import-plan/1` digest, link to
 a holding only when declared edition identifiers (`isbn:`/`doi:`) uniquely
 corroborate it (leaving similar-title/wrong-edition notes `unmatched`), keep
@@ -1149,11 +1162,13 @@ Archive, OpenAlex, LibriVox, and Europe PMC) and Archive, OpenAlex, or OAPEN eva
 `--no-network` is set or config.json says `"network": false`. `--allow-network`
 forces them on and cannot be combined with `--no-network`
 ([decision 0111](decisions/0111-mcp-catalog-tools-by-default.md)).
-`--allow-write` adds `library_import_preview`
-and `library_import_apply`; an apply stores only the plan digest its preview
-returned and refuses a changed source, assessment, normalized provenance,
+`--allow-write` adds `library_import_preview`,
+`library_import_apply`, `library_compact_preview`, and `library_compact_apply`;
+an import apply stores only the plan digest its preview returned and refuses a changed source, assessment, normalized provenance,
 proposed holding, or scan choice
-([decision 0034](decisions/0034-mcp-import-tools.md)). `library import
+([decision 0034](decisions/0034-mcp-import-tools.md)), while compaction upgrades
+committed journals losslessly to schema v2
+([decision 0134](decisions/0134-journal-compaction-and-v2-capacity.md)). `library import
 --apply --plan DIGEST` gives the CLI the same check. `--allow-write` also adds
 `library_rescan_start`, `job_get`, `job_list`, and `job_cancel`, and when
 network catalog tools are on, `acquisition_start` for one Archive file, one Archive recording, or one OAPEN ORIGINAL file. That long work runs as a durable job journaled

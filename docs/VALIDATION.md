@@ -645,9 +645,14 @@ Scripted replay budgets on the 400-unit EPUB measured `841,902` bytes across 10
 sequential `400`-byte `units: "all"` reads versus `24,002` bytes with
 `units: "none"` (35.1x smaller), `6,817` bytes for `content_locate` plus
 evidence-backed `content_read` (`units: "selected"`), and `2,872` bytes for a
-`content_search` hit read (`units: "selected"`). Deciding whether to change the
-MCP server default from `"all"` to `"selected"` stays gated on a person-run host
-session in issue 153.
+`content_search` hit read (`units: "selected"`). Extended mixed-library checks
+in `TestMCPExtendedCompactListAndSearchBudgets` across 14 distinct holdings
+(including 400-unit EPUB and 500-page PDF) measured `6,634` bytes for
+paginated `library_list` (`limit: 10, offset: 0`), `2,873` bytes for page 2
+(`offset: 10`, 4 holdings), `9,761` bytes for `content_search`, and `2,308`
+bytes for follow-up `content_read` (`units: "selected"`). Deciding whether to
+change the MCP server default from `"all"` to `"selected"` stays gated on a
+person-run host session in issue 153.
 
 ### Verified derivation reuse benchmarks on 2026-12-22
 
@@ -690,6 +695,28 @@ synthetic fixtures via `TestJournalCapacityMeasurements` and
 | `BenchmarkLockedManaged_100KiB` | - | - | 4,559,253 ns/op |
 | `BenchmarkLockedManaged_1MiB` | - | - | 35,803,339 ns/op |
 | `BenchmarkLockedManaged_3500KiB` | - | - | 112,076,780 ns/op |
+
+### Journal compaction, 50k warm cache, PDF/Accessibility citations, and KOReader/TUI checks on 2026-12-22
+
+Measured on `go1.27.5 windows/amd64` (AMD Ryzen 9 5950X 16-Core Processor) for
+Waves 39 through 41 ([decisions 0134](decisions/0134-journal-compaction-and-v2-capacity.md),
+[0135](decisions/0135-epub-accessibility-and-pdf-package-citations.md), and
+[0136](decisions/0136-koreader-notes-and-tui-lists.md)):
+
+- **Schema v2 capacity and warm SHA-256 parse cache (`internal/library/wave39_test.go`):**
+  `TestWave39V2CapacityOver50000HoldingsAndV1Refusal` opened and verified 50,001
+  holdings under schema version 2 (`operations_sequence=100002`, warm cached
+  `lockedManaged` `28.14 ms`), confirming immediate `journal.jsonl has schema_version 2`
+  refusal by schema-1-only parsers. `BenchmarkLockedManaged_50kCached-32`
+  measured `25,007,848 ns/op` (`25.01 ms/op`, `213 allocs/op`).
+  `TestWave39ReCompactionCrashSafeAtEveryStage` and
+  `TestWave39CompactCrashRecoveryAtEveryStage` verified lossless recovery across
+  simulated crashes at `compact_intent`, `holdings`, and `journal`.
+- **10-second local parser fuzzing smokes (`internal/pdftext`, `internal/assessment`, `internal/app`, `internal/library`):**
+  `FuzzParsePDFXMPMetadata` (`928,042` execs),
+  `FuzzParseEPUBCitationMetadata` (`198,801` execs),
+  `FuzzEvidenceReference` (`599,368` execs), and
+  `FuzzParseReadingNotes` (`1,137,256` execs) all passed cleanly.
 
 ### Installed-tool acceptance
 

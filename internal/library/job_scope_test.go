@@ -118,7 +118,7 @@ func TestJobScopeRejectsMissingPendingCorruptTornAndUnboundedControl(t *testing.
 				} else if name == "torn_init" {
 					b = b[:len(b)-1]
 				} else {
-					b = bytes.ReplaceAll(b, []byte(`"schema_version":1`), []byte(`"schema_version":2`))
+					b = bytes.ReplaceAll(b, []byte(`"schema_version":1`), []byte(`"schema_version":3`))
 				}
 				if err := os.WriteFile(p, b, 0600); err != nil {
 					t.Fatal(err)

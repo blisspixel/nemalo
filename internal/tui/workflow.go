@@ -197,6 +197,10 @@ func (m *model) arrival() string {
 		return "In Holdings, r opens Read. p is pages. s is one word at a time."
 	case "state":
 		return "F7 reviews a new library. F8 reviews an import. Each needs Enter."
+	case "readinglist":
+		return "Enter reads reading list status offline."
+	case "notes":
+		return "Enter lists reading notes offline."
 	default:
 		return "Ready."
 	}
@@ -292,7 +296,7 @@ func (m *model) start(reset bool) tea.Cmd {
 	}
 	m.submittedInput, m.submittedSecond = m.input.Value(), m.secondary.Value()
 	ctx, cancel := context.WithCancel(m.ctx)
-	if m.mode == "collections" || m.mode == "revisions" {
+	if m.mode == "collections" || m.mode == "revisions" || m.mode == "readinglist" || m.mode == "notes" {
 		cancel()
 		ctx, cancel = context.WithTimeout(m.ctx, 15*time.Second)
 	}
@@ -382,6 +386,12 @@ func (m *model) start(reset bool) tea.Cmd {
 			return result{id, data, err}
 		case "revisions":
 			data, err := m.service.CollectionDiff(ctx, value, second)
+			return result{id, data, err}
+		case "readinglist":
+			data, err := m.service.ReadingListStatus(ctx, value, strings.TrimSpace(second))
+			return result{id, data, err}
+		case "notes":
+			data, err := m.service.ListNotes(ctx, value, strings.TrimSpace(second))
 			return result{id, data, err}
 		case "evaluate":
 			if discovery.ValidOpenLibraryWork(value) {

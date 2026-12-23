@@ -1229,3 +1229,27 @@ func (s *Server) handleEvidenceCheck(ctx context.Context, raw json.RawMessage) (
 	}
 	return res, nil
 }
+
+func (s *Server) handleLibraryCompact(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Library string `json:"library"`
+		Apply   bool   `json:"apply"`
+		Plan    string `json:"plan"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	lib := s.defaultLibrary(p.Library)
+	if lib == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "library is required"}
+	}
+	res, err := s.opts.Service.CompactLibrary(ctx, library.CompactRequest{
+		Library: lib,
+		Apply:   p.Apply,
+		Plan:    p.Plan,
+	})
+	if err != nil {
+		return res, opErr(err)
+	}
+	return res, nil
+}

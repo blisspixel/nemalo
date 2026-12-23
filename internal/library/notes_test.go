@@ -186,8 +186,111 @@ func TestNotesImportCorroborationUnmatchedAmbiguousUndoAndACSMRefusal(t *testing
 	}
 }
 
+func TestWave41KOReaderNotesSingleAndDocumentsAndPrivacyAndRefusals(t *testing.T) {
+	ctx := context.Background()
+	lib := t.TempDir()
+	if _, err := Initialize(ctx, lib); err != nil {
+		t.Fatal(err)
+	}
+	epub := writeEPUBMetadata(t, t.TempDir(), "Chapter 1.", `<dc:title>KO Novel</dc:title><dc:identifier xmlns:opf="http://www.idpf.org/2007/opf" opf:scheme="ISBN">978-0-306-40615-7</dc:identifier>`)
+	held, err := Import(ctx, ImportRequest{Library: lib, Source: epub, Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	notesStore := filepath.Join(t.TempDir(), "koreader-notes.json")
+
+	// 1. Single-book KOReader JSON export with private device paths ("file", "md5sum") ignored.
+	koSingle := filepath.Join(t.TempDir(), "ko-single.json")
+	if err := os.WriteFile(koSingle, []byte(`{
+  "title": "KO Novel",
+  "author": "Ada Writer",
+  "isbn": "9780306406157",
+  "file": "/mnt/onboard/private_device_user/secret_folder/ko.epub",
+  "md5sum": "0123456789abcdef0123456789abcdef",
+  "entries": [
+    { "sort": "highlight", "time": 1700000000, "page": 14, "chapter": "Ch 1", "text": "Quoted passage from KOReader.", "note": "Margin note." },
+    { "sort": "note", "time": "2026-12-20T12:00:00Z", "pageno": 20, "chapter": "Ch 2", "note": "Standalone reader thought." },
+    { "sort": "bookmark", "time": 1700000500, "page": 33, "chapter": "Ch 3" }
+  ]
+}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	preview, err := ImportNotes(ctx, NotesImportRequest{Input: koSingle, Output: notesStore, Library: lib})
+	if err != nil {
+		t.Fatalf("KOReader preview failed: %v", err)
+	}
+	if preview.Applied || preview.Batch.SourceFormat != "koreader_json" || preview.Batch.LinkConfidence != LinkConfidenceCorroborated || preview.Batch.AssetID != held.AssetID {
+		t.Fatalf("unexpected KOReader preview: %+v", preview)
+	}
+	if len(preview.Batch.Entries) != 3 {
+		t.Fatalf("expected 3 entries, got %d", len(preview.Batch.Entries))
+	}
+	if preview.Batch.Entries[0].Timestamp != "2023-11-14T22:13:20Z" || preview.Batch.Entries[0].Location != "page:14" {
+		t.Fatalf("entry 0 = %+v", preview.Batch.Entries[0])
+	}
+	if preview.Batch.Entries[1].Kind != "note" || preview.Batch.Entries[1].Location != "page:20" {
+		t.Fatalf("entry 1 = %+v", preview.Batch.Entries[1])
+	}
+	if preview.Batch.Entries[2].Kind != "bookmark" || preview.Batch.Entries[2].Location != "page:33" {
+		t.Fatalf("entry 2 = %+v", preview.Batch.Entries[2])
+	}
+	rawPreview, _ := json.Marshal(preview)
+	if strings.Contains(string(rawPreview), "private_device_user") || strings.Contains(string(rawPreview), "secret_folder") {
+		t.Fatalf("private device path leaked into preview: %s", rawPreview)
+	}
+
+	applied, err := ImportNotes(ctx, NotesImportRequest{Input: koSingle, Output: notesStore, Library: lib, Apply: true, Plan: preview.Plan})
+	if err != nil || !applied.Applied || applied.TotalBatches != 1 {
+		t.Fatalf("KOReader apply failed: %+v err=%v", applied, err)
+	}
+
+	// 2. Single-book "documents" wrapper succeeds without ISBN (stays unmatched).
+	koWrapped := filepath.Join(t.TempDir(), "ko-doc.json")
+	if err := os.WriteFile(koWrapped, []byte(`{
+  "documents": [{
+    "title": "KO Novel",
+    "author": "Ada Writer",
+    "file": "/home/secret/ko.epub",
+    "entries": [{ "text": "Default highlight from text presence.", "page": 5 }]
+  }]
+}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wrappedRes, err := ImportNotes(ctx, NotesImportRequest{Input: koWrapped, Output: notesStore, Library: lib, Apply: true})
+	if err != nil || wrappedRes.Batch.SourceFormat != "koreader_json" || wrappedRes.Batch.LinkConfidence != LinkConfidenceUnmatched || wrappedRes.Batch.AssetID != "" {
+		t.Fatalf("wrapped KOReader failed or linked by title: %+v err=%v", wrappedRes, err)
+	}
+
+	// 3. Multi-book "documents" wrapper (>1 book) refuses cleanly.
+	koMulti := filepath.Join(t.TempDir(), "ko-multi.json")
+	if err := os.WriteFile(koMulti, []byte(`{
+  "documents": [
+    { "title": "Book One", "entries": [{ "text": "One" }] },
+    { "title": "Book Two", "entries": [{ "text": "Two" }] }
+  ]
+}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportNotes(ctx, NotesImportRequest{Input: koMulti, Output: notesStore, Library: lib}); err == nil || !strings.Contains(err.Error(), "single-document") {
+		t.Fatalf("expected multi-book KOReader refusal, got %v", err)
+	}
+
+	// 4. Control character / BiDi override inside KOReader text refuses without echoing private quote.
+	koCtrl := filepath.Join(t.TempDir(), "ko-ctrl.json")
+	if err := os.WriteFile(koCtrl, []byte("{\"title\":\"Clean\",\"entries\":[{\"text\":\"PRIVATE_KO_SECRET\u202eQUOTE\"}]}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportNotes(ctx, NotesImportRequest{Input: koCtrl, Output: notesStore, Library: lib}); err == nil || strings.Contains(err.Error(), "PRIVATE_KO_SECRET") {
+		t.Fatalf("expected refusal without leaking private quote, got %v", err)
+	}
+}
+
 func FuzzParseReadingNotes(f *testing.F) {
 	f.Add([]byte(`{"readingJourney":{"title":{"text":"Book","isbn":"9780306406157"},"highlights":[{"quote":"Hello"}]}}`))
+	f.Add([]byte(`{"title":"KOReader Book","author":"Author","isbn":"9780306406157","entries":[{"sort":"highlight","time":1700000000,"page":12,"chapter":"Ch 1","text":"Quote","note":"Note"}]}`))
+	f.Add([]byte(`{"documents":[{"title":"Wrapped Book","entries":[{"sort":"bookmark","page":4,"time":1700000000}]}]}`))
 	f.Add([]byte(`{"schema":"nemalo-reading-notes/1","schema_version":1,"batches":[]}`))
 	f.Add([]byte(`{`))
 	f.Fuzz(func(t *testing.T, data []byte) {

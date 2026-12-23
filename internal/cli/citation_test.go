@@ -14,6 +14,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/config"
 	"github.com/blisspixel/nemalo/internal/library"
+	"github.com/blisspixel/nemalo/internal/pdftext/pdftest"
 	"github.com/blisspixel/nemalo/internal/scanner"
 )
 
@@ -157,6 +158,52 @@ func TestWave36CitationCLIPackageProjection(t *testing.T) {
 	}
 	if !reflect.DeepEqual(before, citationFiles(t, root)) || !reflect.DeepEqual(stateBefore, citationFiles(t, state)) {
 		t.Fatal("citation --package changed library or user state")
+	}
+}
+
+func TestWave40CitationCLIPDFAndAccessibility(t *testing.T) {
+	ctx := context.Background()
+	root, state := t.TempDir(), t.TempDir()
+	if _, err := library.Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	service := app.Service{Scanner: citationScanner{t}}
+
+	// Import a synthetic PDF with /Info /Author (no /Metadata XMP).
+	pdfBytes := pdftest.Build(
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>",
+		pdftest.Stream("", "BT ET"),
+		"<< /Author (Ada Lovelace) /CreationDate (D:20260101000000Z) >>",
+	)
+	// Wire /Info 5 0 R into trailer cleanly.
+	pdfBytes = bytes.Replace(pdfBytes, []byte("/Root 1 0 R"), []byte("/Root 1 0 R /Info 5 0 R"), 1)
+	pdfPath := filepath.Join(t.TempDir(), "notes.pdf")
+	if err := os.WriteFile(pdfPath, pdfBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := service.Import(ctx, library.ImportRequest{Library: root, Source: pdfPath, Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) (int, string) {
+		var out, stderr bytes.Buffer
+		code := Execute(ctx, args, &out, &stderr, service, func(string) string { return "" }, func() (config.Paths, error) {
+			return config.Paths{Config: filepath.Join(state, "missing"), State: state}, nil
+		}, nil)
+		return code, out.String() + stderr.String()
+	}
+	code, text := run("library", "citation", root, "--asset", imported.AssetID, "--package", "--json")
+	var env struct {
+		Data  app.CitationResult `json:"data"`
+		Error string             `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(text), &env); err != nil || code != 0 || env.Error != "" {
+		t.Fatalf("PDF CLI citation failed (%d): %s (%v)", code, text, err)
+	}
+	if !env.Data.PackageVerified || env.Data.PackageStatus != "verified_pdf_package" || env.Data.CSLJSON[0].Author[0].Literal != "Ada Lovelace" || env.Data.CSLJSON[0].Issued != nil {
+		t.Fatalf("unexpected CLI PDF package citation: %+v", env.Data)
 	}
 }
 

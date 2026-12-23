@@ -2,6 +2,9 @@ package library
 
 import (
 	"bytes"
+	"container/list"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,17 +12,27 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/blisspixel/nemalo/internal/assessment"
 )
 
-var managedJournalParseCount atomic.Int64
+var (
+	managedJournalParseCount    atomic.Int64
+	managedJournalCacheHitCount atomic.Int64
+)
 
-// ManagedJournalParseCount returns the cumulative number of managed journal
-// validation/parse passes in this process (used by tests and benchmarks).
+// ManagedJournalParseCount returns the cumulative number of full managed journal
+// parse passes in this process (used by tests and benchmarks).
 func ManagedJournalParseCount() int64 {
 	return managedJournalParseCount.Load()
+}
+
+// ManagedJournalCacheHitCount returns the cumulative number of SHA-256-verified
+// parsed journal cache hits in this process.
+func ManagedJournalCacheHitCount() int64 {
+	return managedJournalCacheHitCount.Load()
 }
 
 const operationsName = "operations.jsonl"
@@ -143,20 +156,29 @@ func validReaderID(id string) bool {
 }
 
 type operation struct {
-	SchemaVersion       int    `json:"schema_version"`
-	Sequence            int    `json:"sequence"`
-	LibraryID           string `json:"library_id"`
-	OperationID         string `json:"operation_id"`
-	Event               string `json:"event"`
-	Source              string `json:"source"`
-	AssetID             string `json:"asset_id"`
-	Format              string `json:"format"`
-	Bytes               int64  `json:"bytes"`
-	Status              string `json:"status"`
-	Reason              string `json:"reason"`
-	At                  string `json:"at"`
-	ImportSourceSHA256  string `json:"import_source_sha256,omitempty"`
-	ImportHoldingSHA256 string `json:"import_holding_sha256,omitempty"`
+	SchemaVersion            int    `json:"schema_version"`
+	Sequence                 int    `json:"sequence"`
+	LibraryID                string `json:"library_id"`
+	OperationID              string `json:"operation_id"`
+	Event                    string `json:"event"`
+	Source                   string `json:"source"`
+	AssetID                  string `json:"asset_id"`
+	Format                   string `json:"format"`
+	Bytes                    int64  `json:"bytes"`
+	Status                   string `json:"status"`
+	Reason                   string `json:"reason"`
+	At                       string `json:"at"`
+	ImportSourceSHA256       string `json:"import_source_sha256,omitempty"`
+	ImportHoldingSHA256      string `json:"import_holding_sha256,omitempty"`
+	CheckpointHoldingsSHA256 string `json:"checkpoint_holdings_sha256,omitempty"`
+	CheckpointHoldingsCount  int    `json:"checkpoint_holdings_count,omitempty"`
+}
+
+func nextOpSequence(events []operation) int {
+	if len(events) == 0 {
+		return 1
+	}
+	return events[len(events)-1].Sequence + 1
 }
 
 func assetRel(hash, format string) string {
@@ -221,24 +243,125 @@ func scanReason(status string) string {
 	}
 }
 
+type parsedJournalKey struct {
+	libraryID string
+	opsMax    int
+	holdsMax  int
+	opsLen    int
+	holdsLen  int
+	narLen    int
+	opsSHA    [32]byte
+	holdsSHA  [32]byte
+	narSHA    [32]byte
+}
+
+type parsedJournalEntry struct {
+	key    parsedJournalKey
+	events []operation
+	lines  []Holding
+	opsSeq int
+	narSeq int
+	bytes  int64
+}
+
+type parsedJournalLRU struct {
+	mu       sync.Mutex
+	maxBytes int64
+	maxItems int
+	used     int64
+	lru      *list.List
+	entries  map[parsedJournalKey]*list.Element
+}
+
+var defaultParsedJournalCache = &parsedJournalLRU{
+	maxBytes: 96 << 20,
+	maxItems: 8,
+	lru:      list.New(),
+	entries:  make(map[parsedJournalKey]*list.Element),
+}
+
+func (c *parsedJournalLRU) get(key parsedJournalKey) (parsedJournalEntry, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if elem, ok := c.entries[key]; ok {
+		c.lru.MoveToFront(elem)
+		return *elem.Value.(*parsedJournalEntry), true
+	}
+	return parsedJournalEntry{}, false
+}
+
+func (c *parsedJournalLRU) put(entry parsedJournalEntry) {
+	if entry.bytes <= 0 || entry.bytes > c.maxBytes {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if elem, ok := c.entries[entry.key]; ok {
+		old := elem.Value.(*parsedJournalEntry)
+		c.used -= old.bytes
+		*old = entry
+		c.used += entry.bytes
+		c.lru.MoveToFront(elem)
+		return
+	}
+	cp := entry
+	elem := c.lru.PushFront(&cp)
+	c.entries[entry.key] = elem
+	c.used += cp.bytes
+	for len(c.entries) > c.maxItems || c.used > c.maxBytes {
+		back := c.lru.Back()
+		if back == nil {
+			break
+		}
+		ev := back.Value.(*parsedJournalEntry)
+		c.lru.Remove(back)
+		delete(c.entries, ev.key)
+		c.used -= ev.bytes
+	}
+}
+
 // validateAndParseManaged reads and validates narrations.jsonl, operations.jsonl,
-// and holdings.jsonl in one pass and returns parsed records plus the latest
-// sequence numbers of operations and narrations.
+// and holdings.jsonl using v1 caps, returning parsed records plus latest sequences.
 func validateAndParseManaged(root *os.Root, libraryID string) ([]operation, []Holding, int, int, error) {
+	return validateAndParseManagedLimits(root, libraryID, maxOperations, maxHoldings)
+}
+
+func validateAndParseManagedLimits(root *os.Root, libraryID string, opsMax, holdsMax int) ([]operation, []Holding, int, int, error) {
+	narRaw, err := readNarrationRaw(root)
+	if err != nil {
+		return nil, nil, 0, 0, err
+	}
+	ops, err := readOptional(root, operationsName, opsMax)
+	if err != nil {
+		return nil, nil, 0, 0, err
+	}
+	holds, err := readOptional(root, holdingsName, holdsMax)
+	if err != nil {
+		return nil, nil, 0, 0, err
+	}
+
+	key := parsedJournalKey{
+		libraryID: libraryID,
+		opsMax:    opsMax,
+		holdsMax:  holdsMax,
+		opsLen:    len(ops),
+		holdsLen:  len(holds),
+		narLen:    len(narRaw),
+		opsSHA:    sha256.Sum256(ops),
+		holdsSHA:  sha256.Sum256(holds),
+		narSHA:    sha256.Sum256(narRaw),
+	}
+	if hit, ok := defaultParsedJournalCache.get(key); ok {
+		managedJournalCacheHitCount.Add(1)
+		return slices.Clone(hit.events), slices.Clone(hit.lines), hit.opsSeq, hit.narSeq, nil
+	}
+
 	managedJournalParseCount.Add(1)
-	narrations, err := readNarrationJournal(root, libraryID)
+	narrations, err := parseNarrationJournal(narRaw, libraryID)
 	if err != nil {
 		return nil, nil, 0, 0, err
 	}
-	ops, err := readOptional(root, operationsName, maxOperations)
-	if err != nil {
-		return nil, nil, 0, 0, err
-	}
-	holds, err := readOptional(root, holdingsName, maxHoldings)
-	if err != nil {
-		return nil, nil, 0, 0, err
-	}
-	events, lines, err := parseManagedJournals(ops, holds, libraryID)
+	events, lines, err := parseManagedJournalsMax(ops, holds, libraryID, maxJournalSchemaVersion)
 	if err != nil {
 		return nil, nil, 0, 0, err
 	}
@@ -250,23 +373,38 @@ func validateAndParseManaged(root *os.Root, libraryID string) ([]operation, []Ho
 	if len(narrations.events) > 0 {
 		narSeq = narrations.events[len(narrations.events)-1].Sequence
 	}
+	approxBytes := int64(len(ops)+len(holds)+len(narRaw)) + int64(len(events)*200) + int64(len(lines)*400)
+	if approxBytes > 0 {
+		defaultParsedJournalCache.put(parsedJournalEntry{
+			key:    key,
+			events: slices.Clone(events),
+			lines:  slices.Clone(lines),
+			opsSeq: opsSeq,
+			narSeq: narSeq,
+			bytes:  approxBytes,
+		})
+	}
 	return events, lines, opsSeq, narSeq, nil
 }
 
 // parseManagedJournals is the canonical operations/holdings relationship check.
 // A newly initialized empty library has neither journal.
 func parseManagedJournals(ops, holds []byte, libraryID string) ([]operation, []Holding, error) {
+	return parseManagedJournalsMax(ops, holds, libraryID, maxJournalSchemaVersion)
+}
+
+func parseManagedJournalsMax(ops, holds []byte, libraryID string, maxSchema int) ([]operation, []Holding, error) {
 	if ops == nil && holds == nil {
 		return nil, nil, nil
 	}
 	if libraryID == "" || (holds != nil && ops == nil) {
 		return nil, nil, ErrStateReview
 	}
-	events, err := parseOperations(ops, libraryID)
+	events, err := parseOperationsMax(ops, libraryID, maxSchema)
 	if err != nil {
 		return nil, nil, ErrStateReview
 	}
-	lines, err := parseHoldings(holds, libraryID)
+	lines, err := parseHoldingsMax(holds, libraryID, maxSchema)
 	if err != nil {
 		return nil, nil, ErrStateReview
 	}
@@ -364,17 +502,53 @@ func dropTornTail(f *os.File, size int64) (int64, error) {
 }
 
 func parseOperations(b []byte, libraryID string) ([]operation, error) {
+	return parseOperationsMax(b, libraryID, maxJournalSchemaVersion)
+}
+
+func parseOperationsMax(b []byte, libraryID string, maxSchema int) ([]operation, error) {
 	if len(b) == 0 {
 		return nil, nil
 	}
 	lines := bytes.Split(b[:len(b)-1], []byte{'\n'})
 	events := make([]operation, 0, len(lines))
+	hasCheckpoint := false
 	for i, line := range lines {
-		if err := newerRecord(line, operationsName); err != nil {
+		if err := newerRecordFor(line, operationsName, maxSchema); err != nil {
 			return nil, err
 		}
 		var event operation
-		if err := canonical(line, &event); err != nil || event.SchemaVersion != 1 || event.Sequence != i+1 || event.LibraryID != libraryID || !validStateID(event.OperationID, "operation") || event.At == "" {
+		if err := canonical(line, &event); err != nil || event.SchemaVersion < 1 || event.SchemaVersion > maxSchema || event.LibraryID != libraryID || !validStateID(event.OperationID, "operation") || event.At == "" {
+			return nil, ErrStateReview
+		}
+		if i == 0 && maxSchema >= 2 && event.Event == "checkpoint" {
+			if event.SchemaVersion != 2 || event.Sequence < 1 || event.CheckpointHoldingsCount < 0 || !validHash(event.CheckpointHoldingsSHA256) ||
+				event.AssetID != "" || event.Format != "" || event.Bytes != 0 || event.Status != "" || event.Reason != "" || event.Source != "" ||
+				event.ImportSourceSHA256 != "" || event.ImportHoldingSHA256 != "" {
+				return nil, ErrStateReview
+			}
+			hasCheckpoint = true
+			events = append(events, event)
+			continue
+		}
+		if i == len(lines)-1 && hasCheckpoint && maxSchema >= 2 && event.Event == "compact_intent" {
+			pairIdx := i - 1
+			if pairIdx%2 != 0 || event.SchemaVersion != 2 || event.Sequence != events[i-1].Sequence+1 ||
+				event.CheckpointHoldingsCount < 0 || !validHash(event.CheckpointHoldingsSHA256) ||
+				event.AssetID != "" || event.Format != "" || event.Bytes != 0 || event.Status != "" || event.Reason != "" || event.Source != "" ||
+				event.ImportSourceSHA256 != "" || event.ImportHoldingSHA256 != "" {
+				return nil, ErrStateReview
+			}
+			events = append(events, event)
+			continue
+		}
+		if event.Event == "checkpoint" || event.Event == "compact_intent" || event.CheckpointHoldingsCount != 0 || event.CheckpointHoldingsSHA256 != "" {
+			return nil, ErrStateReview
+		}
+		wantSeq := 1
+		if i > 0 {
+			wantSeq = events[i-1].Sequence + 1
+		}
+		if event.Sequence != wantSeq {
 			return nil, ErrStateReview
 		}
 		if !validAssetID(event.AssetID) || !validFormat(event.Format) || event.Bytes < 1 || event.Bytes > assessment.MaxFileBytes(event.Format) || event.Source == "" || len(event.Source) > 4096 || strings.ContainsAny(event.Source, "\x00\r\n") {
@@ -392,7 +566,11 @@ func parseOperations(b []byte, libraryID string) ([]operation, error) {
 		if !validImportBinding(event) {
 			return nil, ErrStateReview
 		}
-		if i%2 == 0 {
+		pairIdx := i
+		if hasCheckpoint {
+			pairIdx = i - 1
+		}
+		if pairIdx%2 == 0 {
 			if completedEvent(event.Event) == "" {
 				return nil, ErrStateReview
 			}
@@ -427,17 +605,21 @@ func isCompleted(event string) bool {
 }
 
 func parseHoldings(b []byte, libraryID string) ([]Holding, error) {
+	return parseHoldingsMax(b, libraryID, maxJournalSchemaVersion)
+}
+
+func parseHoldingsMax(b []byte, libraryID string, maxSchema int) ([]Holding, error) {
 	if len(b) == 0 {
 		return nil, nil
 	}
 	lines := bytes.Split(b[:len(b)-1], []byte{'\n'})
 	out := make([]Holding, 0, len(lines))
 	for _, line := range lines {
-		if err := newerRecord(line, holdingsName); err != nil {
+		if err := newerRecordFor(line, holdingsName, maxSchema); err != nil {
 			return nil, err
 		}
 		var holding Holding
-		if err := canonical(line, &holding); err != nil || !validHolding(holding, libraryID) {
+		if err := canonical(line, &holding); err != nil || holding.SchemaVersion < 1 || holding.SchemaVersion > maxSchema || !validHolding(holding, libraryID) {
 			return nil, ErrStateReview
 		}
 		out = append(out, holding)
@@ -457,7 +639,7 @@ func validFormat(format string) bool {
 }
 
 func validHolding(h Holding, libraryID string) bool {
-	if h.SchemaVersion != 1 || h.LibraryID != libraryID || h.ID != "sha256:"+h.SHA256 || !validAssetID(h.ID) || !validFormat(h.Format) || h.Bytes < 1 || h.Bytes > assessment.MaxFileBytes(h.Format) {
+	if (h.SchemaVersion != 1 && h.SchemaVersion != 2) || h.LibraryID != libraryID || h.ID != "sha256:"+h.SHA256 || !validAssetID(h.ID) || !validFormat(h.Format) || h.Bytes < 1 || h.Bytes > assessment.MaxFileBytes(h.Format) {
 		return false
 	}
 	if h.Path != assetRel(h.SHA256, h.Format) || (h.Status != "review" && h.Status != "checked") || !validNote(h.Reason, 200) {
@@ -523,13 +705,56 @@ func validDeclaredList(values []string) bool {
 	return true
 }
 
+func holdingsMatchCheckpoint(lines []Holding, count int, wantSHA string) (map[string]Holding, bool) {
+	if count < 0 || len(lines) < count {
+		return nil, false
+	}
+	baselined := make(map[string]Holding, count)
+	var hBuf bytes.Buffer
+	for _, h := range lines[:count] {
+		if _, dup := baselined[h.ID]; dup {
+			return nil, false
+		}
+		lineBytes, err := recordBytes(h)
+		if err != nil {
+			return nil, false
+		}
+		hBuf.Write(lineBytes)
+		baselined[h.ID] = h
+	}
+	sum := sha256.Sum256(hBuf.Bytes())
+	if hex.EncodeToString(sum[:]) != wantSHA {
+		return nil, false
+	}
+	return baselined, true
+}
+
 func consistent(events []operation, lines []Holding) error {
 	if len(events) == 0 {
 		return ErrStateReview
 	}
+	if n := len(events); n > 0 && events[n-1].Event == "compact_intent" {
+		ci := events[n-1]
+		if len(lines) == ci.CheckpointHoldingsCount {
+			if _, ok := holdingsMatchCheckpoint(lines, ci.CheckpointHoldingsCount, ci.CheckpointHoldingsSHA256); ok {
+				return nil
+			}
+		}
+		return consistent(events[:n-1], lines)
+	}
+	baselined := map[string]Holding{}
+	eventStart := 0
+	if events[0].Event == "checkpoint" {
+		eventStart = 1
+		var ok bool
+		baselined, ok = holdingsMatchCheckpoint(lines, events[0].CheckpointHoldingsCount, events[0].CheckpointHoldingsSHA256)
+		if !ok {
+			return ErrStateReview
+		}
+	}
 	latest := map[string]operation{}
 	var pending *operation
-	for i := range events {
+	for i := eventStart; i < len(events); i++ {
 		event := events[i]
 		if completedEvent(event.Event) != "" && i == len(events)-1 {
 			pending = &events[i]
@@ -542,6 +767,23 @@ func consistent(events []operation, lines []Holding) error {
 	current := map[string]Holding{}
 	for _, holding := range lines {
 		current[holding.ID] = holding
+	}
+	for id, base := range baselined {
+		if _, overridden := latest[id]; overridden {
+			continue
+		}
+		if pending != nil && pending.AssetID == id {
+			continue
+		}
+		holding, ok := current[id]
+		if !ok {
+			return ErrStateReview
+		}
+		hBytes, err1 := recordBytes(holding)
+		bBytes, err2 := recordBytes(base)
+		if err1 != nil || err2 != nil || !bytes.Equal(hBytes, bBytes) {
+			return ErrStateReview
+		}
 	}
 	for id, event := range latest {
 		holding, ok := current[id]
@@ -559,13 +801,26 @@ func consistent(events []operation, lines []Holding) error {
 			return ErrStateReview
 		}
 		if holding, ok := current[pending.AssetID]; ok && !sameFact(holding, *pending) {
-			if previous, ok := latest[pending.AssetID]; !ok || !sameFact(holding, previous) {
+			if previous, ok := latest[pending.AssetID]; ok {
+				if !sameFact(holding, previous) {
+					return ErrStateReview
+				}
+			} else if base, ok := baselined[pending.AssetID]; ok {
+				hBytes, err1 := recordBytes(holding)
+				bBytes, err2 := recordBytes(base)
+				if err1 != nil || err2 != nil || !bytes.Equal(hBytes, bBytes) {
+					return ErrStateReview
+				}
+			} else {
 				return ErrStateReview
 			}
 		}
 	}
 	for id := range current {
 		if _, ok := latest[id]; ok {
+			continue
+		}
+		if _, ok := baselined[id]; ok {
 			continue
 		}
 		if pending != nil && pending.AssetID == id {

@@ -76,8 +76,14 @@ decision records in `docs/decisions/` remain authoritative.
   every writer completes a trailing rescan intent before its own work. Do not
   remove a lock file to bypass an active writer. Library journals enforce fixed caps
   with typed `ErrJournalFull` (`journal_full` / RPC `-32004`), report `journals`
-  headroom and `>= 90%` warnings in `library status` and `library check`, and
-  preserve existing records on refusal (decision 0133).
+  headroom (`estimated_remaining`, `assumed_record_bytes`, `>= 90%` warnings) in
+  `library status` and `library check`, and preserve existing records on refusal
+  (decision 0133). Preview-first `library compact` atomically deduplicates
+  `holdings.jsonl`, upgrades `journal.jsonl` to schema version 2 (64 MiB ops,
+  128 MiB holdings), writes SHA-256-bound `checkpoint` records with
+  `compact_intent` recovery, refuses older v1 executables at `journal.jsonl`
+  line 1, and accelerates warm reads via a SHA-256-keyed LRU parse cache
+  (decision 0134).
 - User narration statements live in `.nemalo/narrations.jsonl` (decision 0055):
   exact held recording selections and `recording-bytes/1` identities with one
   synced declaration or withdrawal fact. Keep user assertions, provider evidence
@@ -87,8 +93,11 @@ decision records in `docs/decisions/` remain authoritative.
   user-chosen files strictly outside `.nemalo/`, `assets/`, and `cleanup/`,
   enforcing `safeio` symlink/reparse containment and excluded from MCP. External
   handoffs never match local holdings by title or perform implicit network or
-  credential operations; reading notes link only by uniquely corroborated
-  edition identifiers (`isbn:`/`doi:`). Adobe ACSM fulfillment stubs (`acsm`)
+  credential operations; reading notes accept Libby Reading Journey,
+  `koreader_json` (ignoring private device paths/hashes), and portable batches
+  linking only by uniquely corroborated edition identifiers (`isbn:`/`doi:`), and
+  the TUI exposes read-only `Reading list` and `Notes` steps without opening
+  external links (decisions 0129, 0136). Adobe ACSM fulfillment stubs (`acsm`)
   remain non-importable protected loan stubs (`protected_loan_stub_acsm`).
 - `library check` (decision 0024) is read-only and never repairs.
 - Readers and players receive verified copies (`library open`/`export`), never
@@ -147,8 +156,9 @@ decision records in `docs/decisions/` remain authoritative.
   retain backward-compatible `nemaloevidence1:` verification, deterministic
   `stale_binding` failures, and offline batch `evidence_check` without opening
   bodies (decision 0131). Opt-in `library citation --package` /
-  `include_package` projects verified EPUB OPF declarations only while keeping
-  default exports journal-only (decision 0132).
+  `include_package` projects verified EPUB OPF/Accessibility 1.1 or PDF catalog
+  XMP/Info `/Author` declarations (never PDF file timestamps or audio ID3 tags)
+  while keeping default exports journal-only (decisions 0132, 0135).
 - Default EPUB representation is `epub-text/2` (decision 0011); derive plain
   text from the structured extractor, keep earlier representations selectable
   and continuations valid, and allocate a new extractor ID when rules change.

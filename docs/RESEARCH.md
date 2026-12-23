@@ -600,6 +600,49 @@ concrete edge boundaries resolved in Wave 32:
   `notes.*` over stdio `nemalo-rpc/1` without browser auto-launch or unpinned
   writes.
 
+## Accessibility 1.1, PDF XMP citations, KOReader JSON notes, and journal compaction (2026-12-22)
+
+Primary-specification and format checks ahead of `0.4.0` established four
+bounded designs implemented in Waves 39 through 41:
+
+- **W3C EPUB Accessibility 1.1 package declarations (`internal/assessment`, `internal/app`):**
+  The [EPUB Accessibility 1.1](https://www.w3.org/TR/epub-a11y-11/) and
+  Schema.org accessibility vocabularies record package-level conformance and
+  discovery declarations inside OPF `<metadata>` via
+  `<meta property="dcterms:conformsTo">` (plus `<link rel="dcterms:conformsTo" href="...">`),
+  `schema:accessMode`, `schema:accessModeSufficient`,
+  `schema:accessibilityFeature`, `schema:accessibilityHazard`,
+  `schema:accessibilitySummary`, and `a11y:certifiedBy`. Opt-in
+  `library citation --package` (`include_package: true`) now parses and exposes
+  these declared fields under `accessibility` as untrusted publisher assertions
+  within strict element, length, UTF-8, and Unicode control/BiDi budgets without
+  certifying conformance ([decision 0135](decisions/0135-epub-accessibility-and-pdf-package-citations.md)).
+- **PDF 2.0 XMP Dublin Core vs deprecated `/Info` (`internal/pdftext`, `internal/app`):**
+  ISO 32000-2 (PDF 2.0) deprecates trailer `/Info` descriptive keys in favor of
+  catalog `/Metadata` XMP streams using Dublin Core (`http://purl.org/dc/elements/1.1/`).
+  Verified PDF holdings (`package_status: "verified_pdf_package"`) now extract
+  bounded catalog XMP `dc:creator`, `dc:publisher`, and `dc:date` plus trailer
+  `/Info` `/Author` only; file timestamps (`/CreationDate`, `/ModDate`,
+  `xmp:CreateDate`, `xmp:ModifyDate`) remain unprojected, and disagreements
+  between XMP `dc:creator` and `/Info` `/Author` stay explicitly `ambiguous` in
+  the sidecar (`decision 0135`).
+- **KOReader JSON highlight exports (`internal/library/notes.go`):**
+  KOReader JSON exports appear both as single-book objects (`entries[]`) and
+  single-item `documents[]` wrappers carrying local e-reader paths (`file`) and
+  MD5 hashes (`md5sum`). `notes import` normalizes entries into `koreader_json`
+  (`highlight`, `note`, `bookmark`), refuses multi-book files cleanly, strips or
+  ignores local device paths/hashes, and keeps linking restricted to
+  corroborated `ISBN`/`DOI` identifiers
+  ([decision 0136](decisions/0136-koreader-notes-and-tui-lists.md)).
+- **Journal schema v2 compaction and SHA-256 parse cache (`internal/library/compact.go`, `holdings.go`):**
+  Combining preview-first `library compact` (atomic `holdings.jsonl`
+  deduplication plus `operations.jsonl` `checkpoint` and v2 `compact_intent`
+  recovery) with upgrading `journal.jsonl` to `schema_version: 2` ensures
+  schema-1-only executables fail immediately at `journal.jsonl` line 1 rather
+  than silently hitting old 4 MiB / 8 MiB file caps, while a bounded
+  SHA-256-verified LRU parse cache speeds warm 50,000-holding lookups to
+  millisecond latency ([decision 0134](decisions/0134-journal-compaction-and-v2-capacity.md)).
+
 ## Evidence still required
 
 No competitor runtime comparison, complete source audit, Go benchmark, or plugin-host

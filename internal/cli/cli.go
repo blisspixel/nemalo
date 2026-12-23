@@ -492,6 +492,8 @@ func started(data any) bool {
 		return v.LibraryID != ""
 	case library.LibraryCheck:
 		return v.LibraryID != ""
+	case library.CompactResult:
+		return v.LibraryID != ""
 	case library.ExportResult:
 		return v.Path != ""
 	case app.ReadingListOpenResult:
@@ -571,6 +573,8 @@ func formatTextData(data any, catalog, root string) (string, bool) {
 		return present.Cleanup(value), true
 	case library.LibraryCheck:
 		return present.LibraryCheck(value), true
+	case library.CompactResult:
+		return present.CompactResult(value), true
 	case library.PurgeResult:
 		return present.Purge(value), true
 	case []jobs.Job:

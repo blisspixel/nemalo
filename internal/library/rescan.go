@@ -97,6 +97,9 @@ func Rescan(ctx context.Context, request RescanRequest) (result RescanResult, er
 	if err != nil {
 		return result, err
 	}
+	if hasPendingCompact(events) {
+		return result, errPendingCompact
+	}
 	if request.Apply {
 		if events, lines, err = rollForwardRescan(ctx, control, events, lines); err != nil {
 			return result, err
@@ -241,7 +244,7 @@ func rescanDeadline(candidates []Holding) time.Duration {
 // recordRescan journals one status change: intent, holding line, completion.
 // A crash after the intent is completed by rollForwardRescan.
 func recordRescan(ctx context.Context, control *control, events *[]operation, h Holding, status, reason string) error {
-	intent := operation{SchemaVersion: 1, Sequence: len(*events) + 1, LibraryID: h.LibraryID, OperationID: newStateID("operation"), Event: "rescan_intent", Source: h.Path, AssetID: h.ID, Format: h.Format, Bytes: h.Bytes, Status: status, Reason: reason, At: time.Now().UTC().Format(time.RFC3339Nano)}
+	intent := operation{SchemaVersion: control.recordSchemaVersion(), Sequence: nextOpSequence(*events), LibraryID: h.LibraryID, OperationID: newStateID("operation"), Event: "rescan_intent", Source: h.Path, AssetID: h.ID, Format: h.Format, Bytes: h.Bytes, Status: status, Reason: reason, At: time.Now().UTC().Format(time.RFC3339Nano)}
 	next := h
 	next.Status, next.Reason = status, reason
 	if !validHolding(next, h.LibraryID) {
@@ -250,16 +253,16 @@ func recordRescan(ctx context.Context, control *control, events *[]operation, h 
 	if err := reserveNew(control, intent, next, true); err != nil {
 		return err
 	}
-	if err := appendCanonical(ctx, control, operationsName, maxOperations, intent); err != nil {
+	if err := appendCanonical(ctx, control, operationsName, control.opsLimit(), intent); err != nil {
 		return err
 	}
 	*events = append(*events, intent)
-	if err := appendCanonical(ctx, control, holdingsName, maxHoldings, next); err != nil {
+	if err := appendCanonical(ctx, control, holdingsName, control.holdsLimit(), next); err != nil {
 		return err
 	}
 	done := intent
-	done.Sequence, done.Event, done.At = len(*events)+1, "rescan_completed", time.Now().UTC().Format(time.RFC3339Nano)
-	if err := appendCanonical(ctx, control, operationsName, maxOperations, done); err != nil {
+	done.Sequence, done.Event, done.At = nextOpSequence(*events), "rescan_completed", time.Now().UTC().Format(time.RFC3339Nano)
+	if err := appendCanonical(ctx, control, operationsName, control.opsLimit(), done); err != nil {
 		return err
 	}
 	*events = append(*events, done)
@@ -289,14 +292,14 @@ func rollForwardRescan(ctx context.Context, control *control, events []operation
 		if err := reserveResume(control, intent, h, true); err != nil {
 			return nil, nil, err
 		}
-		if err := appendCanonical(ctx, control, holdingsName, maxHoldings, h); err != nil {
+		if err := appendCanonical(ctx, control, holdingsName, control.holdsLimit(), h); err != nil {
 			return nil, nil, err
 		}
 		lines = append(lines, h)
 	}
 	done := intent
-	done.Sequence, done.Event, done.At = len(events)+1, "rescan_completed", time.Now().UTC().Format(time.RFC3339Nano)
-	if err := appendCanonical(ctx, control, operationsName, maxOperations, done); err != nil {
+	done.Sequence, done.Event, done.At = nextOpSequence(events), "rescan_completed", time.Now().UTC().Format(time.RFC3339Nano)
+	if err := appendCanonical(ctx, control, operationsName, control.opsLimit(), done); err != nil {
 		return nil, nil, err
 	}
 	return append(events, done), lines, nil

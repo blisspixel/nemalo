@@ -20,7 +20,7 @@ func epubWithPackageCitation(t *testing.T, dir string) string {
 	for _, f := range []struct{ name, body string }{
 		{"mimetype", "application/epub+zip"},
 		{"META-INF/container.xml", `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`},
-		{"book.opf", `<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Sense and Sensibility</dc:title><dc:language>en</dc:language><dc:creator opf:role="aut">Jane Austen</dc:creator><dc:date opf:event="publication">1811</dc:date><dc:publisher>Thomas Egerton</dc:publisher></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`},
+		{"book.opf", `<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Sense and Sensibility</dc:title><dc:language>en</dc:language><dc:creator opf:role="aut">Jane Austen</dc:creator><dc:date opf:event="publication">1811</dc:date><dc:publisher>Thomas Egerton</dc:publisher><meta property="schema:accessMode">textual</meta><meta property="schema:accessibilityHazard">none</meta></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`},
 		{"c.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Synthetic body.</p></body></html>`},
 	} {
 		method := zip.Deflate
@@ -90,6 +90,9 @@ func TestMCPLibraryCitationIncludePackageAndRefusals(t *testing.T) {
 	}
 	if len(pkgRes.CSLJSON[0].Author) != 1 || pkgRes.CSLJSON[0].Author[0].Literal != "Jane Austen" || pkgRes.CSLJSON[0].Publisher != "Thomas Egerton" {
 		t.Fatalf("unexpected CSL item: %+v", pkgRes.CSLJSON[0])
+	}
+	if pkgRes.Accessibility == nil || len(pkgRes.Accessibility.AccessModes) != 1 || pkgRes.Accessibility.AccessModes[0] != "textual" {
+		t.Fatalf("unexpected MCP accessibility projection: %+v", pkgRes.Accessibility)
 	}
 
 	// Out-of-scope library refused even with include_package.

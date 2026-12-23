@@ -13,7 +13,7 @@ var sections = []section{
 	{"Home", []string{"home"}},
 	{"Discover", []string{"search", "evaluate"}},
 	{"Library", []string{"holdings", "passages", "read"}},
-	{"Collections", []string{"collections", "revisions"}},
+	{"Collections", []string{"collections", "revisions", "readinglist", "notes"}},
 	{"Check files", []string{"inspect", "check", "scan", "snapshot", "audit"}},
 	{"Manage", []string{"state"}},
 	{"Jobs", []string{"jobs"}},
@@ -21,7 +21,7 @@ var sections = []section{
 
 var stepTitles = map[string]string{
 	"search": "Search", "evaluate": "Evaluate", "holdings": "Holdings", "passages": "Passages", "read": "Read",
-	"collections": "Collections", "revisions": "Revisions", "inspect": "Inspect", "check": "Check",
+	"collections": "Collections", "revisions": "Revisions", "readinglist": "Reading list", "notes": "Notes", "inspect": "Inspect", "check": "Check",
 	"scan": "Scan", "snapshot": "Snapshot", "audit": "Audit", "state": "Status", "jobs": "Jobs", "home": "Home",
 }
 
