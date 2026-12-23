@@ -79,7 +79,7 @@ func TestNativecheckRPCBridgeSuite(t *testing.T) {
 	if s.err != nil {
 		t.Fatalf("rpcBridge failed: %v", s.err)
 	}
-	if s.result.RPC == nil || s.result.RPC.Status != "passed" || len(s.result.RPC.Calls) != 16 || scans != 0 {
+	if s.result.RPC == nil || s.result.RPC.Status != "passed" || len(s.result.RPC.Calls) != 33 || scans != 0 {
 		t.Fatalf("unexpected RPC report (scans=%d): %+v", scans, s.result.RPC)
 	}
 }

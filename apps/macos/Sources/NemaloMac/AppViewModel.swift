@@ -8,6 +8,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case library = "Library"
     case reader = "Reader"
     case discover = "Discover & Intake"
+    case lists = "Lists & Notes"
     case health = "Jobs & Health"
 
     var id: String { rawValue }
@@ -18,6 +19,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .library: return "books.vertical"
         case .reader: return "book"
         case .discover: return "magnifyingglass"
+        case .lists: return "list.bullet.rectangle"
         case .health: return "stethoscope"
         }
     }
@@ -118,6 +120,31 @@ final class AppViewModel: ObservableObject {
 
     @Published var libraryCheckOutput: String = "Run an integrity check to verify recorded holdings and cleanups."
     @Published var jobs: [RecordedJob] = []
+    @Published var journals: [JournalUsage] = []
+    @Published var compactPreviewText: String = "Compaction deduplicates holdings and upgrades journals to schema v2 (64 MiB ops / 128 MiB holdings)."
+    @Published var pendingCompactPlan: String?
+
+    @Published var includePackageCitations: Bool = false
+    @Published var citationFormat: String = "csl"
+    @Published var citationPackageSummary: String = ""
+
+    @Published var evidenceToken: String = ""
+    @Published var evidenceCheckOutput: String = ""
+
+    @Published var readingListPath: String = ""
+    @Published var readingListTitle: String = ""
+    @Published var readingListProvider: String = "libby"
+    @Published var readingListURL: String = ""
+    @Published var readingListEntries: [ReadingListEntryStatus] = []
+    @Published var readingListOpenTarget: String = ""
+    @Published var pendingOpenEntryID: String?
+
+    @Published var notesStorePath: String = ""
+    @Published var notesInputPath: String = ""
+    @Published var notesPreviewText: String = ""
+    @Published var pendingNotesImportPlan: String?
+    @Published var pendingNotesImportInput: String?
+    @Published var notesBatches: [ReadingNoteBatchView] = []
 
     private var rpc: RpcClient?
     private var coreBinaryPath: String?
@@ -139,6 +166,11 @@ final class AppViewModel: ObservableObject {
         if let lib = prefs.lastLibraryPath {
             libraryPath = lib
         }
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share")
+        let baseDir = appSupport.appendingPathComponent("nemalo")
+        readingListPath = baseDir.appendingPathComponent("reading-list.json").path
+        notesStorePath = baseDir.appendingPathComponent("reading-notes.json").path
 
         speechEngine.onWordBoundary = { [weak self] range in
             Task { @MainActor in
@@ -318,8 +350,15 @@ final class AppViewModel: ObservableObject {
         guard !libraryPath.isEmpty else { return }
         do {
             let state: LibraryState = try await callRpc("library.status", params: ["library": libraryPath])
+            journals = state.journals ?? []
+            var jSummary = ""
+            if !journals.isEmpty {
+                let maxPct = journals.map(\.percent).max() ?? 0
+                let warn = journals.contains { $0.warning == true }
+                jSummary = warn ? "  |  Journals: max \(maxPct)% (WARNING >= 90%)" : "  |  Journals: max \(maxPct)%"
+            }
             libraryStateSummary =
-                "Status: \(state.status)  |  Library ID: \(state.libraryID ?? "none")  |  Journal records: \(state.journalRecords)"
+                "Status: \(state.status)  |  Library ID: \(state.libraryID ?? "none")  |  Journal records: \(state.journalRecords)\(jSummary)"
             if state.status == "initialized" {
                 savePreferences()
                 await loadHoldings()
@@ -645,19 +684,29 @@ final class AppViewModel: ObservableObject {
     func copyCitation(assetID explicitAssetID: String? = nil) async {
         guard let assetID = explicitAssetID ?? readerState.chunk?.assetID ?? selectedHolding?.id, !libraryPath.isEmpty else { return }
         do {
-            let cite: CitationResult = try await callRpc("library.citation", params: [
+            let exported: CitationExportResult = try await callRpc("library.citation_export", params: [
                 "library": libraryPath,
                 "asset_id": assetID,
+                "include_package": includePackageCitations,
+                "format": citationFormat,
             ])
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(cite.cslJSON ?? [])
-            if let text = String(data: data, encoding: .utf8) {
-                let pb = NSPasteboard.general
-                pb.clearContents()
-                pb.setString(text, forType: .string)
-                showBanner("Copied CSL-JSON citation to clipboard.", isError: false)
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            pb.setString(exported.text, forType: .string)
+
+            var summaryParts: [String] = []
+            if let pkg = exported.result.packageStatus, !pkg.isEmpty {
+                summaryParts.append("Package status: \(pkg)")
             }
+            if let a11y = exported.result.accessibility {
+                var items: [String] = []
+                if let c = a11y.conformsTo, !c.isEmpty { items.append("conforms_to: \(c.joined(separator: ", "))") }
+                if let m = a11y.accessModes, !m.isEmpty { items.append("modes: \(m.joined(separator: ", "))") }
+                if let f = a11y.features, !f.isEmpty { items.append("features: \(f.joined(separator: ", "))") }
+                if !items.isEmpty { summaryParts.append("Accessibility declarations: \(items.joined(separator: "  |  "))") }
+            }
+            citationPackageSummary = summaryParts.joined(separator: "\n")
+            showBanner("Copied \(exported.format.uppercased()) citation to clipboard.", isError: false)
         } catch {
             showBanner(error.localizedDescription, isError: true)
         }
@@ -841,7 +890,7 @@ final class AppViewModel: ObservableObject {
             pendingImportPlan = res.alreadyHeld ? nil : res.plan
             pendingImportSource = source
             importPreviewText =
-                "Status: \(res.status ?? "unknown")  |  Format: \(res.format ?? "unknown")  |  Antivirus: \(res.antivirus ?? "not_run")\n" +
+                "Status: \(res.status ?? "unknown")  |  Format: \(res.format ?? "unknown")  |  Outcome: \(res.writeOutcome ?? "preview")  |  Antivirus: \(res.antivirus ?? "not_run")\n" +
                 "Plan digest: \(res.plan ?? "none")\n" +
                 (res.alreadyHeld ? "Already held in this library." : "Review plan and click Apply Plan to import (original file is preserved).")
         } catch {
@@ -860,9 +909,9 @@ final class AppViewModel: ObservableObject {
                 "plan": plan,
             ])
             pendingImportPlan = nil
-            importPreviewText = "Imported asset \(res.assetID ?? "unknown") (\(res.status ?? "ok")). Original source preserved."
+            importPreviewText = "Imported asset \(res.assetID ?? "unknown") (\(res.status ?? "ok"), write_outcome=\(res.writeOutcome ?? "written")). Original source preserved."
             showBanner("Import applied cleanly.", isError: false)
-            await loadHoldings()
+            await refreshLibraryOverview()
         } catch {
             showBanner(error.localizedDescription, isError: true)
         }
@@ -968,6 +1017,214 @@ final class AppViewModel: ObservableObject {
         do {
             let snap: JobSnapshotResult = try await callRpc("jobs.snapshot", params: ["library": libraryPath, "limit": 50])
             jobs = snap.jobs
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func previewCompact() async {
+        guard !libraryPath.isEmpty else { return }
+        do {
+            let res: CompactResult = try await callRpc("library.compact", params: ["library": libraryPath, "apply": false])
+            pendingCompactPlan = res.alreadyCompacted ? nil : res.plan
+            compactPreviewText = res.alreadyCompacted
+                ? "Already compacted on schema v\(res.journalSchemaAfter) (\(res.holdingsCount) holdings)."
+                : "Preview: v\(res.journalSchemaBefore) -> v\(res.journalSchemaAfter), \(res.holdingsCount) holdings, checkpoint seq \(res.checkpointSequence). Plan \(res.plan ?? "")"
+        } catch {
+            compactPreviewText = "Preview failed: \(error.localizedDescription)"
+            pendingCompactPlan = nil
+        }
+    }
+
+    func applyCompact() async {
+        guard !libraryPath.isEmpty, let plan = pendingCompactPlan else { return }
+        do {
+            let res: CompactResult = try await callRpc("library.compact", params: ["library": libraryPath, "apply": true, "plan": plan])
+            pendingCompactPlan = nil
+            compactPreviewText = "Compacted to schema v\(res.journalSchemaAfter) (\(res.holdingsCount) holdings, checkpoint seq \(res.checkpointSequence))."
+            await refreshLibraryOverview()
+            showBanner("Compacted library journals to schema v2.", isError: false)
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func verifyEvidenceToken() async {
+        guard !libraryPath.isEmpty else { return }
+        let token = evidenceToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else {
+            showBanner("Paste an evidence token first.", isError: true)
+            return
+        }
+        do {
+            let res: EvidenceCheckResult = try await callRpc("evidence.check", params: ["library": libraryPath, "references": [token]])
+            if let item = res.items.first {
+                evidenceCheckOutput = "\(item.displaySummary)  |  ops seq \(res.operationsSequence) (\(res.byteStatus))"
+            } else {
+                evidenceCheckOutput = "No items returned."
+            }
+        } catch {
+            evidenceCheckOutput = "Evidence check failed: \(error.localizedDescription)"
+        }
+    }
+
+    func refreshReadingList() async {
+        let p = readingListPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.isEmpty else { return }
+        do {
+            let res: ReadingListStatusResult = try await callRpc("reading_list.status", params: ["path": p, "library": libraryPath])
+            readingListEntries = res.entries ?? []
+        } catch {
+            showBanner("Reading list error: \(error.localizedDescription)", isError: true)
+        }
+    }
+
+    func addReadingListEntry() async {
+        let p = readingListPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = readingListTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = readingListURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.isEmpty, !title.isEmpty, !url.isEmpty else {
+            showBanner("Enter a reading list path, title, and provider HTTPS URL.", isError: true)
+            return
+        }
+        do {
+            let _: ReadingListChangeResult = try await callRpc("reading_list.add", params: [
+                "path": p,
+                "library": libraryPath,
+                "title": title,
+                "provider": readingListProvider,
+                "url": url,
+            ])
+            readingListTitle = ""
+            readingListURL = ""
+            await refreshReadingList()
+            showBanner("Added entry to external reading list.", isError: false)
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func previewOpenReadingList(id: String) async {
+        let p = readingListPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.isEmpty else { return }
+        do {
+            let res: ReadingListOpenResult = try await callRpc("reading_list.open", params: [
+                "path": p,
+                "library": libraryPath,
+                "id": id,
+                "apply": false,
+            ])
+            pendingOpenEntryID = id
+            readingListOpenTarget = "Preview target (\(res.entry.actionState)): \(res.target ?? "none"). Click Confirm Open to launch."
+        } catch {
+            pendingOpenEntryID = nil
+            readingListOpenTarget = "Preview failed: \(error.localizedDescription)"
+        }
+    }
+
+    func confirmOpenReadingList() async {
+        let p = readingListPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.isEmpty, let id = pendingOpenEntryID else { return }
+        do {
+            let res: ReadingListOpenResult = try await callRpc("reading_list.open", params: [
+                "path": p,
+                "library": libraryPath,
+                "id": id,
+                "apply": true,
+            ])
+            pendingOpenEntryID = nil
+            readingListOpenTarget = "Opened via \(res.launched ?? "system launcher"): \(res.target ?? "")"
+            showBanner("Opened reading-list item.", isError: false)
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func removeReadingListEntry(id: String) async {
+        let p = readingListPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.isEmpty else { return }
+        do {
+            let _: ReadingListChangeResult = try await callRpc("reading_list.remove", params: ["path": p, "library": libraryPath, "id": id])
+            await refreshReadingList()
+            showBanner("Removed reading-list entry.", isError: false)
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func pickNotesInputFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            notesInputPath = url.path
+            pendingNotesImportPlan = nil
+            pendingNotesImportInput = nil
+        }
+    }
+
+    func refreshNotes() async {
+        let p = notesStorePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.isEmpty else { return }
+        do {
+            let res: NotesListResult = try await callRpc("notes.list", params: ["path": p, "library": libraryPath])
+            notesBatches = res.batches ?? []
+        } catch {
+            showBanner("Notes error: \(error.localizedDescription)", isError: true)
+        }
+    }
+
+    func previewImportNotes() async {
+        let input = notesInputPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let output = notesStorePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty, !output.isEmpty else {
+            showBanner("Choose an export input file and an external notes store path.", isError: true)
+            return
+        }
+        do {
+            let res: NotesImportResult = try await callRpc("notes.import", params: [
+                "input": input,
+                "output": output,
+                "library": libraryPath,
+                "apply": false,
+            ])
+            pendingNotesImportPlan = (res.alreadyRecorded == true) ? nil : res.plan
+            pendingNotesImportInput = input
+            notesPreviewText = "Preview: \(res.batch.workTitle) (\(res.batch.sourceFormat), \(res.batch.entries?.count ?? 0) notes)  |  Link: \(res.batch.linkConfidence)\nPlan: \(res.plan ?? "none")"
+        } catch {
+            notesPreviewText = "Preview failed: \(error.localizedDescription)"
+            pendingNotesImportPlan = nil
+        }
+    }
+
+    func applyImportNotes() async {
+        let output = notesStorePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let input = pendingNotesImportInput, let plan = pendingNotesImportPlan, !output.isEmpty else { return }
+        do {
+            let res: NotesImportResult = try await callRpc("notes.import", params: [
+                "input": input,
+                "output": output,
+                "library": libraryPath,
+                "apply": true,
+                "plan": plan,
+            ])
+            pendingNotesImportPlan = nil
+            notesPreviewText = "Imported batch \(res.batch.batchID) (\(res.totalBatches) batches total)."
+            await refreshNotes()
+            showBanner("Imported reading notes cleanly.", isError: false)
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func removeNotesBatch(id: String) async {
+        let p = notesStorePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !p.isEmpty else { return }
+        do {
+            let _: NotesRemoveResult = try await callRpc("notes.remove", params: ["path": p, "library": libraryPath, "batch_id": id])
+            await refreshNotes()
+            showBanner("Removed notes batch (undo complete).", isError: false)
         } catch {
             showBanner(error.localizedDescription, isError: true)
         }

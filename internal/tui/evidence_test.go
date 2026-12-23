@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
@@ -12,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/content"
 	"github.com/blisspixel/nemalo/internal/decode"
 	"github.com/blisspixel/nemalo/internal/library"
@@ -403,5 +405,77 @@ func TestReadAuxMP4RemainsUnitsOnlyAndCancellationCannotReplay(t *testing.T) {
 	}
 	if cmd := m.requestReadAux(true); cmd != nil {
 		t.Fatal("failed replay reused old token")
+	}
+}
+
+func TestReadAuxCitationPackageAndFormatCycle(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := library.Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	epub := plainEPUB(t, "Package citation body.")
+	var zbuf bytes.Buffer
+	zw := zip.NewWriter(&zbuf)
+	for _, entry := range []struct {
+		name  string
+		body  string
+		store bool
+	}{
+		{"mimetype", "application/epub+zip", true},
+		{"META-INF/container.xml", `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`, false},
+		{"book.opf", `<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Sense and Sensibility</dc:title><dc:language>en</dc:language><dc:creator id="c1">Jane Austen</dc:creator><meta refines="#c1" property="role" scheme="marc:relators">aut</meta><dc:date>1811-10-30</dc:date><meta property="schema:accessMode">textual</meta></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`, false},
+		{"c.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Body.</p></body></html>`, false},
+	} {
+		_ = epub
+		method := zip.Deflate
+		if entry.store {
+			method = zip.Store
+		}
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: entry.name, Method: method})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(entry.body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	held := holdTUIBook(t, ctx, root, "sense.epub", zbuf.Bytes())
+	m := newModel(ctx, app.New())
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.switchMode("read")
+	m.input.SetValue(root)
+	m.secondary.SetValue(root)
+	m.reader = readerState{asset: held.AssetID, representation: "epub-text/2"}
+
+	auxAction(t, m, tea.KeyF2)
+	if m.readAux == nil || !m.readAux.citation || m.readAux.includePackage {
+		t.Fatal("default citation aux unexpectedly enabled package mode")
+	}
+	if strings.Contains(m.readAux.report, "Jane Austen") {
+		t.Fatalf("default citation aux projected package creator: %s", m.readAux.report)
+	}
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
+	if cmd == nil {
+		t.Fatal("p key did not reload package citation")
+	}
+	m.Update(cmd())
+	if !m.readAux.includePackage || !strings.Contains(m.readAux.report, "Jane Austen") || !strings.Contains(m.readAux.report, "textual") {
+		t.Fatalf("package toggle missing author or accessibility: %s", m.readAux.report)
+	}
+	m.Update(tea.KeyPressMsg{Code: 'f', Text: "f"})
+	if !strings.Contains(m.readAux.report, "@misc{") || !strings.Contains(m.readAux.report, "author = {Jane Austen}") {
+		t.Fatalf("f cycle 1 expected BibTeX, got: %s", m.readAux.report)
+	}
+	m.Update(tea.KeyPressMsg{Code: 'f', Text: "f"})
+	if !strings.Contains(m.readAux.report, "TY  - GEN") || !strings.Contains(m.readAux.report, "AU  - Jane Austen") {
+		t.Fatalf("f cycle 2 expected RIS, got: %s", m.readAux.report)
+	}
+	m.Update(tea.KeyPressMsg{Code: 'f', Text: "f"})
+	if !strings.Contains(m.readAux.report, "Portable citation with provenance") {
+		t.Fatalf("f cycle 3 expected summary, got: %s", m.readAux.report)
 	}
 }

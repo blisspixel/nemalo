@@ -22,13 +22,19 @@ runtime dependencies.
 - `src/window.c` and `src/main.c`: native GTK4 + libadwaita desktop shell
   (`AdwNavigationSplitView`, `GtkFileDialog`, `GdkTexture` covers, Pango serif
   typography, format-aware holding details with verified external handoff,
-  SHA-256 verified copy export via `library.export`, and CSL-JSON citation
-  copy, Pages / Guided Highlight / pixel-pinned true-center ORP RSVP via
+  SHA-256 verified copy export via `library.export`, multi-format citation
+  export (`library.citation_export` for CSL-JSON, BibTeX, RIS, and Summary with
+  optional verified `--package` inspection and EPUB Accessibility 1.1 display),
+  Pages / Guided Highlight / pixel-pinned true-center ORP RSVP via
   `GtkSizeGroup` / offline Read Aloud via `spd-say` or `espeak-ng`, auto-scroll
   and seamless chunk auto-continuation, chapter picker and Prev/Next Chapter
   controls, inline exact Find-in-Book via `Ctrl+F`, Focus Mode via `F11`,
   explicit bookmark lifecycle with notes and deletion, full Discover / Evaluate
-  / Acquire / preview-first Local Intake, live tool and security diagnostics via
+  / Acquire / preview-first Local Intake with `write_outcome` display, `Lists &
+  Notes` (external reading lists with preview-first `reading_list.open` and
+  exported reading-notes import/undo), `Jobs & Health` with `Journals` capacity,
+  preview/apply compaction to schema v2 (`library.compact`), `Evidence Reference
+  Check` (`evidence.check`), live tool and security diagnostics via
   `doctor.report`, AT-SPI accessibility labels, and keyboard shortcuts).
 - `tests/test_core.c`: headless GLib unit tests and live `nemalo rpc` stdio
   round-trip integration tests (activated when `NEMALO_TEST_BINARY` points to a

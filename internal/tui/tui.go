@@ -133,17 +133,20 @@ type model struct {
 	// purgeDigest, once reviewed, applies exactly that plan.
 	purgePlan   bool
 	purgeDigest string
-	mode        string
-	source      string
-	order       string
-	catalog     string
-	format      string
-	status      string
-	busy        bool
-	id          int
-	cancel      context.CancelFunc
-	reader      readerState
-	readAux     *readAux
+	// compactPlan previews lossless compaction; compactDigest applies it after review.
+	compactPlan   bool
+	compactDigest string
+	mode          string
+	source        string
+	order         string
+	catalog       string
+	format        string
+	status        string
+	busy          bool
+	id            int
+	cancel        context.CancelFunc
+	reader        readerState
+	readAux       *readAux
 	// pager, when open, fills the screen; closed is where it was closed.
 	pager    *pager
 	closed   *Closed
@@ -384,6 +387,17 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.purgeDigest = value.Digest
 			m.status = "Review purge. Enter removes the listed held copies; Escape returns without removing anything."
 			m.setReport(present.Purge(value) + "\nEnter removes exactly these held copies. The library keeps its own copy of each; a purged copy cannot be restored from the holding area.\n")
+			m.viewport.GotoTop()
+			m.resize()
+			return m, nil
+		}
+		// A compaction preview becomes a review when changes or v2 upgrade remain;
+		// Enter applies exactly that plan digest.
+		if value, ok := msg.data.(library.CompactResult); ok && msg.err == nil && !value.Applied && !value.AlreadyCompacted && value.Plan != "" {
+			m.confirmKind, m.confirmRoot, m.confirmSource, m.confirmReport, m.confirmStatus = "compact", value.Library, "", m.report, m.status
+			m.compactDigest = value.Plan
+			m.status = "Review compaction. Enter compacts holdings and upgrades to schema v2; Escape returns without writing."
+			m.setReport(present.CompactResult(value) + "\nEnter applies this exact compaction plan.\n")
 			m.viewport.GotoTop()
 			m.resize()
 			return m, nil
@@ -649,6 +663,8 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			data = []byte(present.Restore(value))
 		case library.PurgeResult:
 			data = []byte(present.Purge(value))
+		case library.CompactResult:
+			data = []byte(present.CompactResult(value))
 		case library.Audit:
 			data = []byte(present.Audit(value))
 		case library.ImportResult:
@@ -766,6 +782,9 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.String() == "ctrl+p" && m.mode == "state" && !m.busy {
 			return m, m.requestPurge()
+		}
+		if msg.String() == "ctrl+k" && m.mode == "state" && !m.busy {
+			return m, m.requestCompact()
 		}
 		if msg.String() == "f10" && (m.mode == "state" || m.mode == "jobs") {
 			return m, m.observeJobs()

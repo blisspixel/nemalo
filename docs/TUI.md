@@ -33,8 +33,9 @@ Nemalo opens on Home. The library resolved as for the CLI (`--library`,
 `NEMALO_LIBRARY`, then `library` in `config.json`) prefills Home, Holdings, Passages, Read,
 Status, Jobs, Audit and the Collections library field; every field stays
 editable. With a configured library Home reads an offline overview at startup:
-control status, holdings checked and in review, scanner availability from the
-same lookups as `nemalo doctor` (no scan runs), saved bookmarks and recorded
+control status, holdings checked and in review, a `Journals` schema, max-%
+capacity, and remaining-records summary (warning at `>= 90%` and hinting
+`Ctrl+K`), scanner availability from the same lookups as `nemalo doctor` (no scan runs), saved bookmarks and recorded
 jobs. It writes nothing, reads nothing more from a folder that is not an
 initialized library, and Escape cancels it. Each explicit bookmark is a Continue
 entry that Enter opens in Read; nothing else about reading is shown or inferred.
@@ -192,6 +193,7 @@ item's other files for a new, deliberate review. See
 | F8 in Status | Review import of the folder and one source; no antivirus scan |
 | F8 in Collections | Preview acquisition offline, then review the bound request before a separate confirming Enter permits network and intake writes |
 | Ctrl+R in Status | Review a rescan of review holdings that lack scan evidence |
+| Ctrl+K in Status | Preview lossless journal compaction to schema v2, then Enter confirms |
 | F10 in Status or Jobs, Enter in Jobs | Observe bounded recorded jobs for the selected existing library, without reconciliation, polling or job cancellation |
 | Ctrl+N in two-field forms | Switch between fields, including the Gutenberg catalog and the Status source |
 | Ctrl+N in Collections | Cycle collection file, initialized library and absolute outside intake |
@@ -228,7 +230,10 @@ one EPUB, PDF, MP3, M4B, M4A, or completed intake packet. F8 reviews that import
 Enter copies it into the library without scanning; a packet whose acquisition
 scan was clean and bound to the same bytes can still be recorded as checked.
 Ctrl+R reviews a rescan; a second Enter scans the review holdings that lack scan
-evidence and records the results. Escape, F7, F8, and Ctrl+R leave any review
+evidence and records the results. Ctrl+K reviews lossless journal compaction
+(keeping the latest holding record per asset, adding a checkpoint, and upgrading
+schema v1 journals to v2 64 MiB / 128 MiB limits); a second Enter applies that
+exact plan. Escape, F7, F8, Ctrl+R, and Ctrl+K leave any review
 without a new write. Review freezes fields/navigation and supports
 PageUp/PageDown. Initialization is not import; see
 [decision 0009](decisions/0009-managed-epub-import.md),
@@ -321,7 +326,10 @@ units fail explicitly.
 
 In Read, F2 explicitly opens recorded citation metadata for the selected managed
 holding. It includes CSL-JSON, provenance, unknown or ambiguous fields and limits;
-stored content is not opened or freshly checked. F4 explicitly repeats the last
+stored content is not opened or freshly checked by default. Inside the F2
+citation view, `p` toggles opt-in `--package` metadata inspection (EPUB OPF /
+Accessibility 1.1 and PDF XMP / Info), and `f` cycles between `summary`,
+`bibtex`, and `ris` citation formats. F4 explicitly repeats the last
 successful bounded excerpt with source-bound evidence. It shows exact identities,
 the returned range, declared metadata, coverage gaps, limits and the portable
 evidence JSON. A units listing is not an excerpt. A new listing, failed/cancelled

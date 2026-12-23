@@ -16,14 +16,20 @@ Swift packages, zero web views, zero browser wrappers, and zero Python.
   `NavigationSplitView`, native `NSOpenPanel` pickers, `NSImage` cover display,
   offline passage search, format-aware holding details with verified external
   handoff, SHA-256 verified copy export (`library.export`), and CSL-JSON
-  citation copy, CoreText serif typography, Pages / Guided Highlight /
+  citation export (`library.citation_export` for CSL-JSON, BibTeX, RIS, and
+  Summary with optional verified `--package` inspection and EPUB Accessibility
+  1.1 display), CoreText serif typography, Pages / Guided Highlight /
   pixel-pinned true-center ORP RSVP / offline `AVSpeechSynthesizer` Read Aloud
   with live `willSpeakRangeOfSpeechString` word-boundary updates, auto-scroll
   and seamless chunk auto-continuation, chapter picker and Prev/Next Chapter
   controls (`Cmd+[` / `Cmd+]`), inline exact Find-in-Book (`Cmd+F`), Focus Mode
   (`Cmd+Shift+F`), explicit bookmark lifecycle with notes and deletion, full
-  Discover / Evaluate / Acquire / preview-first Local Intake, and live tool and
-  security diagnostics (`doctor.report`).
+  Discover / Evaluate / Acquire / preview-first Local Intake with `write_outcome`
+  display, `Lists & Notes` (external reading lists with preview-first
+  `reading_list.open` and exported reading-notes import/undo), and `Jobs &
+  Health` with `Journals` capacity, preview/apply compaction to schema v2
+  (`library.compact`), `Evidence Reference Check` (`evidence.check`), and live
+  tool and security diagnostics (`doctor.report`).
 - `Tests/NemaloCoreTests`: XCTest unit tests and live `nemalo rpc` stdio
   round-trip integration tests (activated when `NEMALO_TEST_BINARY` points to a
   compiled `nemalo` binary).

@@ -13,7 +13,9 @@ import (
 	"github.com/blisspixel/nemalo/internal/content"
 	"github.com/blisspixel/nemalo/internal/discovery"
 	"github.com/blisspixel/nemalo/internal/library"
+	"github.com/blisspixel/nemalo/internal/present"
 	"github.com/blisspixel/nemalo/internal/speech"
+	"github.com/blisspixel/nemalo/internal/textsafe"
 	"github.com/blisspixel/nemalo/internal/theme"
 )
 
@@ -222,6 +224,63 @@ func (s *Server) handleLibraryCitation(ctx context.Context, raw json.RawMessage)
 		return nil, opErr(err)
 	}
 	return res, nil
+}
+
+// CitationExportResult pairs formatted citation text rendered through
+// internal/present with the underlying structured citation and uncertainty data.
+type CitationExportResult struct {
+	Format string             `json:"format"`
+	Text   string             `json:"text"`
+	Result app.CitationResult `json:"result"`
+}
+
+func (s *Server) handleLibraryCitationExport(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Library        string `json:"library"`
+		AssetID        string `json:"asset_id"`
+		IncludePackage bool   `json:"include_package"`
+		Format         string `json:"format"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	lib := s.defaultLibrary(p.Library)
+	if lib == "" || p.AssetID == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "library and asset_id are required"}
+	}
+	format := strings.ToLower(strings.TrimSpace(p.Format))
+	if format == "" {
+		format = "csl"
+	}
+	switch format {
+	case "csl", "bibtex", "ris", "summary":
+	default:
+		return nil, &Error{Code: CodeInvalidParams, Message: "format must be csl, bibtex, ris, or summary"}
+	}
+	res, err := s.opts.Service.CitationWithOptions(ctx, lib, p.AssetID, app.CitationOptions{IncludePackage: p.IncludePackage})
+	if err != nil {
+		return nil, opErr(err)
+	}
+	var text string
+	switch format {
+	case "csl":
+		data, err := textsafe.MarshalJSON(res.CSLJSON, true)
+		if err != nil {
+			return nil, &Error{Code: CodeInternalError, Message: present.Error(err)}
+		}
+		text = string(data)
+	case "bibtex":
+		text = present.CitationBibTeX(res)
+	case "ris":
+		text = present.CitationRIS(res)
+	case "summary":
+		text = present.Citation(res)
+	}
+	return CitationExportResult{
+		Format: format,
+		Text:   text,
+		Result: res,
+	}, nil
 }
 
 func (s *Server) handleLibraryCheck(ctx context.Context, raw json.RawMessage) (any, *Error) {
@@ -1120,6 +1179,33 @@ func (s *Server) handleReadingListRemove(ctx context.Context, raw json.RawMessag
 		return nil, &Error{Code: CodeInvalidParams, Message: "path and id are required"}
 	}
 	res, err := s.opts.Service.ReadingListRemove(ctx, p.Path, p.Library, p.ID)
+	if err != nil {
+		return nil, opErr(err)
+	}
+	return res, nil
+}
+
+func (s *Server) handleReadingListOpen(ctx context.Context, raw json.RawMessage) (any, *Error) {
+	var p struct {
+		Path    string `json:"path"`
+		Library string `json:"library"`
+		ID      string `json:"id"`
+		App     string `json:"app"`
+		Apply   bool   `json:"apply"`
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(p.Path) == "" || strings.TrimSpace(p.ID) == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "path and id are required"}
+	}
+	res, err := s.opts.Service.ReadingListOpen(ctx, app.ReadingListOpenRequest{
+		List:    p.Path,
+		Library: s.defaultLibrary(p.Library),
+		ID:      p.ID,
+		App:     p.App,
+		Apply:   p.Apply,
+	})
 	if err != nil {
 		return nil, opErr(err)
 	}

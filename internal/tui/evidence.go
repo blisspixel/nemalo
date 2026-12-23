@@ -15,7 +15,9 @@ import (
 // readAux owns only its report and captured request. Ordinary read navigation,
 // form drafts and explicit bookmark state are never replaced by these replies.
 type readAux struct {
-	citation                  bool
+	citation, includePackage  bool
+	format                    string
+	citationData              *app.CitationResult
 	request                   content.Request
 	reference, report, status string
 	viewport                  viewport.Model
@@ -64,12 +66,15 @@ func (m *model) requestReadAux(replay bool) tea.Cmd {
 		req.Evidence, req.EvidenceReference = false, screen.reference
 	}
 	// A failed/cancelled new request cannot leave an old quotation or token.
-	screen.reference, screen.report = "", ""
+	screen.reference, screen.report, screen.citationData = "", "", nil
 	screen.status = "Reading exact source evidence. Esc cancels. No progress is recorded."
 	deadline := 5 * time.Minute
 	if screen.citation {
 		deadline = 15 * time.Second
 		screen.status = "Reading recorded citation metadata. Stored content is not opened. Esc cancels."
+		if screen.includePackage {
+			screen.status = "Verifying stored EPUB/PDF package declarations for citation. Esc cancels."
+		}
 	} else if replay {
 		screen.status = "Replaying the same bounded selection and reference. Esc cancels."
 	}
@@ -81,7 +86,7 @@ func (m *model) requestReadAux(replay bool) tea.Cmd {
 	m.layoutReadAux()
 	return func() tea.Msg {
 		if screen.citation {
-			data, err := service.Citation(ctx, req.Catalog, req.AssetID)
+			data, err := service.CitationWithOptions(ctx, req.Catalog, req.AssetID, app.CitationOptions{IncludePackage: screen.includePackage})
 			return readAuxReply{screen, id, data, err}
 		}
 		data, err := service.Content(ctx, req)
@@ -109,8 +114,14 @@ func (m *model) acceptReadAux(reply readAuxReply) {
 	} else {
 		switch data := reply.data.(type) {
 		case app.CitationResult:
-			screen.report = present.Citation(data)
-			screen.status = "Recorded declarations with unknown fields and limits. No fresh content, rights or safety check."
+			cp := data
+			screen.citationData = &cp
+			screen.report = renderCitationAuxReport(cp, screen.format)
+			if screen.includePackage {
+				screen.status = "Verified stored package declarations (byte_status remains not_revalidated). Press p to toggle package, f for format."
+			} else {
+				screen.status = "Recorded declarations with unknown fields and limits. No fresh content, rights or safety check."
+			}
 		case content.Result:
 			screen.report = present.Content(data)
 			screen.status = "This returned range only. Reference comparison is not interpretation or permission."
@@ -143,6 +154,28 @@ func (m *model) readAuxKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "f3", "r": // r needs no function key (decision 0094).
 		return m.requestReadAux(true)
+	case "p":
+		if m.readAux.citation && !m.busy {
+			m.readAux.includePackage = !m.readAux.includePackage
+			return m.requestReadAux(false)
+		}
+	case "f":
+		if m.readAux.citation && !m.busy && m.readAux.citationData != nil {
+			switch m.readAux.format {
+			case "bibtex":
+				m.readAux.format = "ris"
+				m.readAux.status = "Showing RIS export from current citation declarations."
+			case "ris":
+				m.readAux.format = "summary"
+				m.readAux.status = "Showing citation summary and portable CSL-JSON."
+			default:
+				m.readAux.format = "bibtex"
+				m.readAux.status = "Showing BibTeX (@misc) export from current citation declarations."
+			}
+			m.readAux.report = renderCitationAuxReport(*m.readAux.citationData, m.readAux.format)
+			m.readAux.viewport.GotoTop()
+			m.layoutReadAux()
+		}
 	case "home", "g":
 		m.readAux.viewport.GotoTop()
 	case "end", "G":
@@ -168,6 +201,17 @@ func (m *model) layoutReadAux() {
 	}
 }
 
+func renderCitationAuxReport(r app.CitationResult, format string) string {
+	switch format {
+	case "bibtex":
+		return present.CitationBibTeX(r)
+	case "ris":
+		return present.CitationRIS(r)
+	default:
+		return present.Citation(r)
+	}
+}
+
 func (m *model) readAuxView() string {
 	s := m.readAux
 	title := "Source-bound evidence"
@@ -175,7 +219,9 @@ func (m *model) readAuxView() string {
 		title = "Recorded citation metadata"
 	}
 	footer := "PgUp/Dn scroll  Esc back  ^C quit"
-	if !s.citation && s.reference != "" && !m.busy {
+	if s.citation {
+		footer = "p package  f format  PgUp/Dn  Esc back  ^C quit"
+	} else if s.reference != "" && !m.busy {
 		footer = "F3/r replay  PgUp/Dn  Esc back  ^C quit"
 	}
 	lines := []string{m.paint(clip("Nemalo | "+title, m.width-2), accent, true), clip(s.status, m.width-2), strings.Repeat("-", m.width-2), s.viewport.View(), clip(footer, m.width-2)}

@@ -98,8 +98,18 @@ struct ContentView: View {
                     readerView
                 case .discover:
                     discoverView
+                case .lists:
+                    listsView
                 case .health:
                     healthView
+                }
+            }
+            .onChange(of: vm.selectedSection) { _, next in
+                if next == .lists {
+                    Task {
+                        await vm.refreshReadingList()
+                        await vm.refreshNotes()
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -313,10 +323,23 @@ struct ContentView: View {
                                     Task { await vm.exportVerifiedCopy() }
                                 }
                                 .frame(maxWidth: .infinity)
-                                Button("Copy CSL Citation JSON") {
+                                Toggle("Verify package metadata (--package)", isOn: $vm.includePackageCitations)
+                                Picker("Format", selection: $vm.citationFormat) {
+                                    Text("CSL-JSON").tag("csl")
+                                    Text("BibTeX").tag("bibtex")
+                                    Text("RIS").tag("ris")
+                                    Text("Summary").tag("summary")
+                                }
+                                .pickerStyle(.menu)
+                                Button("Copy Citation") {
                                     Task { await vm.copyCitation(assetID: holding.id) }
                                 }
                                 .frame(maxWidth: .infinity)
+                                if !vm.citationPackageSummary.isEmpty {
+                                    Text(vm.citationPackageSummary)
+                                        .font(.caption2)
+                                        .foregroundColor(Color(nemaloHex: palette.muted))
+                                }
                             } else {
                                 Text("Select a holding to inspect metadata, cover artwork, or open in the reader.")
                                     .foregroundColor(Color(nemaloHex: palette.muted))
@@ -749,6 +772,104 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Lists & Notes
+
+    private var listsView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Local Reading List (Outside .nemalo/)").font(.headline)
+                        Text("Distinguishes offline read_offline holdings from open_in_provider links without patron credentials.")
+                            .font(.caption)
+                            .foregroundColor(Color(nemaloHex: palette.muted))
+                        HStack(spacing: 8) {
+                            TextField("Path to reading-list.json...", text: $vm.readingListPath)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Load List") { Task { await vm.refreshReadingList() } }
+                        }
+                        HStack(spacing: 8) {
+                            TextField("Title...", text: $vm.readingListTitle)
+                                .textFieldStyle(.roundedBorder)
+                            Picker("Provider", selection: $vm.readingListProvider) {
+                                Text("libby").tag("libby")
+                                Text("palace").tag("palace")
+                                Text("catalog").tag("catalog")
+                            }
+                            .labelsHidden()
+                            .frame(width: 110)
+                            TextField("https://share.libbyapp.com/title/...", text: $vm.readingListURL)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Add Link") { Task { await vm.addReadingListEntry() } }
+                        }
+                        if vm.readingListEntries.isEmpty {
+                            Text("No reading list entries yet.").font(.callout).foregroundColor(Color(nemaloHex: palette.muted))
+                        } else {
+                            ForEach(vm.readingListEntries) { item in
+                                HStack(spacing: 8) {
+                                    Text(item.displaySummary).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                                    Button("Preview Open") { Task { await vm.previewOpenReadingList(id: item.entry.id) } }
+                                        .controlSize(.small)
+                                    Button("Remove") { Task { await vm.removeReadingListEntry(id: item.entry.id) } }
+                                        .controlSize(.small)
+                                }
+                                Divider()
+                            }
+                        }
+                        if vm.pendingOpenEntryID != nil || !vm.readingListOpenTarget.isEmpty {
+                            HStack(spacing: 8) {
+                                Text(vm.readingListOpenTarget).font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
+                                Spacer()
+                                if vm.pendingOpenEntryID != nil {
+                                    Button("Confirm Open") { Task { await vm.confirmOpenReadingList() } }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Exported Reading Notes (Libby / KOReader / Portable JSON)").font(.headline)
+                        Text("Stored outside .nemalo/. Links only on corroborated ISBN/DOI identity; unmatched notes stay readable with undo per batch.")
+                            .font(.caption)
+                            .foregroundColor(Color(nemaloHex: palette.muted))
+                        HStack(spacing: 8) {
+                            TextField("Path to reading-notes.json...", text: $vm.notesStorePath)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Load Notes") { Task { await vm.refreshNotes() } }
+                        }
+                        HStack(spacing: 8) {
+                            TextField("Select exported JSON file...", text: $vm.notesInputPath)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Pick Export...") { vm.pickNotesInputFile() }
+                            Button("Preview Import") { Task { await vm.previewImportNotes() } }
+                            Button("Confirm Import") { Task { await vm.applyImportNotes() } }
+                                .disabled(vm.pendingNotesImportPlan == nil)
+                        }
+                        if !vm.notesPreviewText.isEmpty {
+                            Text(vm.notesPreviewText).font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
+                        }
+                        if vm.notesBatches.isEmpty {
+                            Text("No imported note batches yet.").font(.callout).foregroundColor(Color(nemaloHex: palette.muted))
+                        } else {
+                            ForEach(vm.notesBatches) { b in
+                                HStack(spacing: 8) {
+                                    Text(b.displaySummary).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                                    Button("Undo Batch") { Task { await vm.removeNotesBatch(id: b.batch.batchID) } }
+                                        .controlSize(.small)
+                                }
+                                Divider()
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 920, alignment: .leading)
+            .padding(24)
+        }
+    }
+
     // MARK: - Jobs & Health
 
     private var healthView: some View {
@@ -762,6 +883,39 @@ struct ContentView: View {
                             Button("Refresh Diagnostics") { Task { await vm.refreshDoctor(showNotice: true) } }
                         }
                         Text(vm.libraryCheckOutput).font(.callout)
+                    }
+                }
+
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Journal Capacity & Lossless Compaction").font(.headline)
+                        if vm.journals.isEmpty {
+                            Text("Open a library to inspect journal capacity.").font(.callout).foregroundColor(Color(nemaloHex: palette.muted))
+                        } else {
+                            ForEach(vm.journals) { j in
+                                Text(j.displaySummary).font(.caption)
+                            }
+                        }
+                        HStack(spacing: 10) {
+                            Button("Preview Compaction") { Task { await vm.previewCompact() } }
+                            Button("Apply Compaction (Schema v2)") { Task { await vm.applyCompact() } }
+                                .disabled(vm.pendingCompactPlan == nil)
+                        }
+                        Text(vm.compactPreviewText).font(.caption).foregroundColor(Color(nemaloHex: palette.muted))
+                    }
+                }
+
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Evidence Reference Check (nemaloevidence2: / nemaloevidence1:)").font(.headline)
+                        HStack(spacing: 8) {
+                            TextField("Paste evidence reference token...", text: $vm.evidenceToken)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Verify Token") { Task { await vm.verifyEvidenceToken() } }
+                        }
+                        if !vm.evidenceCheckOutput.isEmpty {
+                            Text(vm.evidenceCheckOutput).font(.caption)
+                        }
                     }
                 }
 

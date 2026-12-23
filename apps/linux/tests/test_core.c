@@ -555,7 +555,7 @@ static void test_live_go_core_round_trip(void) {
     g_assert_cmpuint(json_array_get_length(caps), >, 0);
     json_node_unref(doc_r);
 
-    // Library citation export.
+    // Library citation export (BibTeX with include_package).
     JsonObject *cite_p = json_object_new();
     json_object_set_string_member(cite_p, "library", lib_dir);
     json_object_set_string_member(cite_p, "asset_id", asset_id);
@@ -564,6 +564,176 @@ static void test_live_go_core_round_trip(void) {
     g_assert_no_error(err);
     g_assert_cmpstr(json_object_get_string_member(json_node_get_object(cite_r), "status"), ==, "declared_metadata");
     json_node_unref(cite_r);
+
+    JsonObject *cexp_p = json_object_new();
+    json_object_set_string_member(cexp_p, "library", lib_dir);
+    json_object_set_string_member(cexp_p, "asset_id", asset_id);
+    json_object_set_boolean_member(cexp_p, "include_package", TRUE);
+    json_object_set_string_member(cexp_p, "format", "bibtex");
+    JsonNode *cexp_r = nemalo_rpc_client_call(client, "library.citation_export", cexp_p, &code, &err);
+    json_object_unref(cexp_p);
+    g_assert_no_error(err);
+    JsonObject *cexp_o = json_node_get_object(cexp_r);
+    g_assert_cmpstr(json_object_get_string_member(cexp_o, "format"), ==, "bibtex");
+    const char *bib_txt = json_object_get_string_member(cexp_o, "text");
+    g_assert_nonnull(bib_txt);
+    g_assert_true(strstr(bib_txt, "@misc{") != NULL);
+    json_node_unref(cexp_r);
+
+    // Journal headroom in library.status.
+    JsonObject *st_p = json_object_new();
+    json_object_set_string_member(st_p, "library", lib_dir);
+    JsonNode *st_r = nemalo_rpc_client_call(client, "library.status", st_p, &code, &err);
+    json_object_unref(st_p);
+    g_assert_no_error(err);
+    JsonObject *st_o = json_node_get_object(st_r);
+    JsonArray *journals = json_object_get_array_member(st_o, "journals");
+    g_assert_nonnull(journals);
+    g_assert_cmpuint(json_array_get_length(journals), >=, 2);
+    json_node_unref(st_r);
+
+    // Portable evidence token + batch evidence.check.
+    JsonObject *ev_p = json_object_new();
+    json_object_set_string_member(ev_p, "catalog", lib_dir);
+    json_object_set_string_member(ev_p, "asset_id", asset_id);
+    json_object_set_string_member(ev_p, "representation", "epub-text/2");
+    json_object_set_int_member(ev_p, "unit", 0);
+    json_object_set_int_member(ev_p, "max_bytes", 64);
+    json_object_set_boolean_member(ev_p, "evidence", TRUE);
+    JsonNode *ev_r = nemalo_rpc_client_call(client, "content.read", ev_p, &code, &err);
+    json_object_unref(ev_p);
+    g_assert_no_error(err);
+    JsonObject *ev_obj = json_object_get_object_member(json_node_get_object(ev_r), "evidence");
+    g_assert_nonnull(ev_obj);
+    const char *ev_tok = json_object_get_string_member(ev_obj, "reference");
+    g_assert_nonnull(ev_tok);
+    g_assert_true(g_str_has_prefix(ev_tok, "nemaloevidence2:"));
+
+    JsonObject *echk_p = json_object_new();
+    json_object_set_string_member(echk_p, "library", lib_dir);
+    JsonArray *refs_arr = json_array_new();
+    json_array_add_string_element(refs_arr, ev_tok);
+    json_object_set_array_member(echk_p, "references", refs_arr);
+    JsonNode *echk_r = nemalo_rpc_client_call(client, "evidence.check", echk_p, &code, &err);
+    json_object_unref(echk_p);
+    json_node_unref(ev_r);
+    g_assert_no_error(err);
+    JsonArray *echk_items = json_object_get_array_member(json_node_get_object(echk_r), "items");
+    g_assert_cmpuint(json_array_get_length(echk_items), ==, 1);
+    g_assert_cmpstr(json_object_get_string_member(json_array_get_object_element(echk_items, 0), "status"), ==, "current");
+    json_node_unref(echk_r);
+
+    // External reading list add / open(apply=false) / remove.
+    char *rl_path = g_build_filename(tmp, "reading-list.json", NULL);
+    JsonObject *rla_p = json_object_new();
+    json_object_set_string_member(rla_p, "path", rl_path);
+    json_object_set_string_member(rla_p, "library", lib_dir);
+    json_object_set_string_member(rla_p, "title", "Linux External Libby");
+    json_object_set_string_member(rla_p, "provider", "libby");
+    json_object_set_string_member(rla_p, "url", "https://share.libbyapp.com/title/12345");
+    JsonNode *rla_r = nemalo_rpc_client_call(client, "reading_list.add", rla_p, &code, &err);
+    json_object_unref(rla_p);
+    g_assert_no_error(err);
+    char *rl_id = g_strdup(json_object_get_string_member(json_object_get_object_member(json_node_get_object(rla_r), "entry"), "id"));
+    g_assert_nonnull(rl_id);
+    json_node_unref(rla_r);
+
+    JsonObject *rlo_p = json_object_new();
+    json_object_set_string_member(rlo_p, "path", rl_path);
+    json_object_set_string_member(rlo_p, "library", lib_dir);
+    json_object_set_string_member(rlo_p, "id", rl_id);
+    json_object_set_boolean_member(rlo_p, "apply", FALSE);
+    JsonNode *rlo_r = nemalo_rpc_client_call(client, "reading_list.open", rlo_p, &code, &err);
+    json_object_unref(rlo_p);
+    g_assert_no_error(err);
+    JsonObject *rlo_o = json_node_get_object(rlo_r);
+    g_assert_false(json_object_get_boolean_member(rlo_o, "applied"));
+    g_assert_cmpstr(json_object_get_string_member(rlo_o, "target"), ==, "https://share.libbyapp.com/title/12345");
+    json_node_unref(rlo_r);
+
+    JsonObject *rlrm_p = json_object_new();
+    json_object_set_string_member(rlrm_p, "path", rl_path);
+    json_object_set_string_member(rlrm_p, "library", lib_dir);
+    json_object_set_string_member(rlrm_p, "id", rl_id);
+    JsonNode *rlrm_r = nemalo_rpc_client_call(client, "reading_list.remove", rlrm_p, &code, &err);
+    json_object_unref(rlrm_p);
+    g_assert_no_error(err);
+    g_assert_cmpint(json_object_get_int_member(json_node_get_object(rlrm_r), "total"), ==, 0);
+    json_node_unref(rlrm_r);
+    g_free(rl_id);
+    g_free(rl_path);
+
+    // Exported KOReader JSON notes import preview / apply / remove.
+    char *notes_in = g_build_filename(tmp, "koreader.json", NULL);
+    char *notes_store = g_build_filename(tmp, "reading-notes.json", NULL);
+    g_assert_true(g_file_set_contents(notes_in, "{\"title\":\"Linux Notes\",\"author\":\"Fixture\",\"entries\":[{\"chapter\":\"Ch 1\",\"text\":\"Highlighted phrase.\",\"time\":1700000000}]}", -1, &err));
+    g_assert_no_error(err);
+
+    JsonObject *np_p = json_object_new();
+    json_object_set_string_member(np_p, "input", notes_in);
+    json_object_set_string_member(np_p, "output", notes_store);
+    json_object_set_string_member(np_p, "library", lib_dir);
+    json_object_set_boolean_member(np_p, "apply", FALSE);
+    JsonNode *np_r = nemalo_rpc_client_call(client, "notes.import", np_p, &code, &err);
+    json_object_unref(np_p);
+    g_assert_no_error(err);
+    JsonObject *np_o = json_node_get_object(np_r);
+    g_assert_false(json_object_get_boolean_member(np_o, "applied"));
+    char *nplan = g_strdup(json_object_get_string_member(np_o, "plan"));
+    json_node_unref(np_r);
+
+    JsonObject *na_p = json_object_new();
+    json_object_set_string_member(na_p, "input", notes_in);
+    json_object_set_string_member(na_p, "output", notes_store);
+    json_object_set_string_member(na_p, "library", lib_dir);
+    json_object_set_boolean_member(na_p, "apply", TRUE);
+    json_object_set_string_member(na_p, "plan", nplan);
+    JsonNode *na_r = nemalo_rpc_client_call(client, "notes.import", na_p, &code, &err);
+    json_object_unref(na_p);
+    g_free(nplan);
+    g_assert_no_error(err);
+    JsonObject *na_o = json_node_get_object(na_r);
+    g_assert_true(json_object_get_boolean_member(na_o, "applied"));
+    char *batch_id = g_strdup(json_object_get_string_member(json_object_get_object_member(na_o, "batch"), "batch_id"));
+    json_node_unref(na_r);
+
+    JsonObject *nrm_p = json_object_new();
+    json_object_set_string_member(nrm_p, "path", notes_store);
+    json_object_set_string_member(nrm_p, "library", lib_dir);
+    json_object_set_string_member(nrm_p, "batch_id", batch_id);
+    JsonNode *nrm_r = nemalo_rpc_client_call(client, "notes.remove", nrm_p, &code, &err);
+    json_object_unref(nrm_p);
+    g_free(batch_id);
+    g_assert_no_error(err);
+    g_assert_cmpint(json_object_get_int_member(json_node_get_object(nrm_r), "total_batches"), ==, 0);
+    json_node_unref(nrm_r);
+    g_free(notes_in);
+    g_free(notes_store);
+
+    // Lossless compaction preview / apply -> schema_version 2.
+    JsonObject *cp_p = json_object_new();
+    json_object_set_string_member(cp_p, "library", lib_dir);
+    json_object_set_boolean_member(cp_p, "apply", FALSE);
+    JsonNode *cp_r = nemalo_rpc_client_call(client, "library.compact", cp_p, &code, &err);
+    json_object_unref(cp_p);
+    g_assert_no_error(err);
+    JsonObject *cp_o = json_node_get_object(cp_r);
+    g_assert_false(json_object_get_boolean_member(cp_o, "applied"));
+    char *cplan = g_strdup(json_object_get_string_member(cp_o, "plan"));
+    json_node_unref(cp_r);
+
+    JsonObject *ca_p = json_object_new();
+    json_object_set_string_member(ca_p, "library", lib_dir);
+    json_object_set_boolean_member(ca_p, "apply", TRUE);
+    json_object_set_string_member(ca_p, "plan", cplan);
+    JsonNode *ca_r = nemalo_rpc_client_call(client, "library.compact", ca_p, &code, &err);
+    json_object_unref(ca_p);
+    g_free(cplan);
+    g_assert_no_error(err);
+    JsonObject *ca_o = json_node_get_object(ca_r);
+    g_assert_true(json_object_get_boolean_member(ca_o, "applied"));
+    g_assert_cmpint(json_object_get_int_member(ca_o, "journal_schema_after"), ==, 2);
+    json_node_unref(ca_r);
 
     // Verified copy export.
     char *exp_dir = g_build_filename(tmp, "exported", NULL);

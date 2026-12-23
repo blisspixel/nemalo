@@ -321,9 +321,14 @@ func (m *model) start(reset bool) tea.Cmd {
 		mode = "purgeplan"
 	} else if mode == "state" && m.purgeDigest != "" {
 		mode = "purge"
+	} else if mode == "state" && m.compactPlan {
+		mode = "compactplan"
+	} else if mode == "state" && m.compactDigest != "" {
+		mode = "compact"
 	}
-	digest, purgeDigest := m.cleanupDigest, m.purgeDigest
+	digest, purgeDigest, compactDigest := m.cleanupDigest, m.purgeDigest, m.compactDigest
 	m.purgePlan, m.purgeDigest = false, ""
+	m.compactPlan, m.compactDigest = false, ""
 	m.initializeAction, m.importAction, m.rescanAction, m.cleanupPlan, m.cleanupDigest = false, false, false, false, ""
 	m.restorePlan, m.restoreAction = false, false
 	second, assess, offset, format := m.secondary.Value(), m.assess, m.offset, m.format
@@ -371,6 +376,14 @@ func (m *model) start(reset bool) tea.Cmd {
 				request.Apply = purgeDigest
 			}
 			data, err := m.service.Purge(ctx, request)
+			return result{id, data, err}
+		case "compactplan", "compact":
+			request := library.CompactRequest{Library: value}
+			if mode == "compact" {
+				request.Apply = true
+				request.Plan = compactDigest
+			}
+			data, err := m.service.CompactLibrary(ctx, request)
 			return result{id, data, err}
 		case "cleanupplan":
 			data, err := m.service.Cleanup(ctx, library.CleanupRequest{Library: value, Folder: second})

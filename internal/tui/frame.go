@@ -432,7 +432,7 @@ func (m *model) panelTitle(f frame) (string, string, role) {
 	case m.reviewingDownload():
 		return "Review acquisition", scroll, warning
 	case m.confirmRoot != "":
-		label := map[string]string{"init": "initialization", "import": "import", "rescan": "rescan", "cleanup": "cleanup", "restore": "restore", "purge": "purge"}[m.confirmKind]
+		label := map[string]string{"init": "initialization", "import": "import", "rescan": "rescan", "cleanup": "cleanup", "restore": "restore", "purge": "purge", "compact": "compaction"}[m.confirmKind]
 		return "Review " + label, scroll, warning
 	}
 	title := stepTitle(m.mode)

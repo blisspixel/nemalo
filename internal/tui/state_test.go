@@ -407,3 +407,55 @@ func TestStatePurgePreviewsThenAppliesTheReviewedPlan(t *testing.T) {
 		t.Fatal("the library's copy", check.Issues, err)
 	}
 }
+
+func TestStateCompactPreviewsThenAppliesAndHomeJournalsLine(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := library.Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := library.Import(ctx, library.ImportRequest{Library: root, Source: writeStateEPUB(t, t.TempDir()), Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	m := newModel(ctx, app.Service{})
+	m.switchMode("state")
+	if cmd := m.requestCompact(); cmd != nil || !strings.Contains(m.status, "initialized library folder") {
+		t.Fatal("compact without root", m.status)
+	}
+	m.input.SetValue(root)
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
+	if cmd == nil {
+		t.Fatal("Ctrl+K did not preview")
+	}
+	m.Update(cmd())
+	if m.confirmKind != "compact" || m.compactDigest == "" || !strings.Contains(m.report, "v1 -> v2") || !strings.Contains(m.footer(), "Enter compact") {
+		t.Fatalf("compact review unexpected: kind=%q footer=%q\n%s", m.confirmKind, m.footer(), m.report)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.confirmKind != "" || m.compactDigest != "" {
+		t.Fatal("escape did not clear compact plan")
+	}
+	_, cmd = m.Update(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
+	m.Update(cmd())
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil || !m.busy {
+		t.Fatal("Enter did not apply compact")
+	}
+	m.Update(cmd())
+	if m.busy || !strings.Contains(m.report, "Compacted") || !strings.Contains(m.report, "v1 -> v2") {
+		t.Fatalf("compact apply output missing: %s", m.report)
+	}
+	line, warn := homeJournalsLine([]library.JournalUsage{
+		{Name: "operations.jsonl", Bytes: 3774874, LimitBytes: 4194304, Percent: 90, Warning: true},
+		{Name: "holdings.jsonl", Bytes: 592, LimitBytes: 8388608, Percent: 1},
+	})
+	if !warn || !strings.Contains(line, "schema v1") || !strings.Contains(line, "Ctrl+K") {
+		t.Fatalf("expected v1 >=90%% warning line, got warn=%t %q", warn, line)
+	}
+	line2, warn2 := homeJournalsLine([]library.JournalUsage{
+		{Name: "operations.jsonl", Bytes: 512, LimitBytes: 64 << 20, Percent: 0, EstimatedRemaining: 40000},
+	})
+	if warn2 || !strings.Contains(line2, "schema v2") || !strings.Contains(line2, "40000") {
+		t.Fatalf("expected v2 healthy line, got warn=%t %q", warn2, line2)
+	}
+}

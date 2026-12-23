@@ -72,7 +72,7 @@ func fingerprint(m *model) string {
 		m.secondaryFocused, m.intakeFocused, m.input.Value(), m.secondary.Value(), m.intake.Value(), m.source, m.order, m.format,
 		m.assess, m.largeBudget, m.collectionLargeBudget, m.overlay != nil, m.confirmKind, m.confirmRoot,
 		m.downloadReview != nil, m.recordingReview != nil, m.collectionReview != nil, m.readAux != nil, m.pager != nil,
-		m.initializeAction || m.importAction || m.rescanAction || m.cleanupPlan || m.purgePlan, m.restorePlan, m.restoreAction,
+		m.initializeAction || m.importAction || m.rescanAction || m.cleanupPlan || m.purgePlan || m.compactPlan, m.restorePlan, m.restoreAction,
 		m.offset, m.id, len(m.entries), m.viewport.YOffset() > 0) + fmt.Sprintf("|%t|%d|%d|%s", m.filter != nil, m.loadMore, m.panes, m.theme)
 }
 
