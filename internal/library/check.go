@@ -134,6 +134,8 @@ func CheckLibraryFrom(ctx context.Context, directory, startAfter string) (r Libr
 			issue("pending_import", "", "an import of "+events[n-1].Source+" was interrupted; repeat it to finish")
 		case "rescan_intent":
 			issue("pending_rescan", events[n-1].Source, "a rescan was interrupted; the next library write finishes it")
+		case "compact_intent":
+			issue("pending_compact", "", "a journal compaction was interrupted; run library compact to finish")
 		}
 	}
 	if open := openCleanup(records); open != nil {

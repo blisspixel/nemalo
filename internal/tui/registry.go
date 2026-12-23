@@ -136,7 +136,7 @@ func buildRegistry() []command {
 		{key: "f5", name: "Show or hide the full report", label: "report", when: needs(reasonNoReport, func(m *model) bool { return m.report != "" })},
 		{key: "pgup", name: "Scroll the report or details up", unprobed: true, when: func(*model) string { return "" }},
 		{key: "pgdown", name: "Scroll the report or details down", unprobed: true, when: func(*model) string { return "" }},
-		{key: "ctrl+n", name: "Move to the next field", label: "field", footer: 4, focus: anyFocus, steps: []string{"evaluate", "holdings", "passages", "read", "snapshot", "audit", "state", "collections", "revisions"}, when: notBusy},
+		{key: "ctrl+n", name: "Move to the next field", label: "field", footer: 4, focus: anyFocus, steps: []string{"evaluate", "holdings", "passages", "read", "snapshot", "audit", "state", "collections", "revisions", "readinglist", "notes"}, when: notBusy},
 		{key: "ctrl+n", name: "Move to the catalog field", label: "field", footer: 4, steps: []string{"search"}, when: needs("Only Gutenberg search has a catalog field", func(m *model) bool { return m.source == "gutenberg" })},
 
 		// Results.
@@ -212,6 +212,8 @@ func buildRegistry() []command {
 		{key: "f8", name: "Review the collection acquisition", label: "acquire", footer: 2, steps: []string{"collections"}, effect: review, when: notBusy},
 		{key: "f3", name: "Change the transfer cap", label: "cap", footer: 3, steps: []string{"collections"}, when: notBusy},
 		{key: "enter", name: "Compare the revisions", label: "compare", footer: 1, focus: formFocus, steps: []string{"revisions"}, when: needs("Enter the earlier collection file first", hasInput)},
+		{key: "enter", name: "Read reading list status", label: "status", footer: 1, focus: formFocus, steps: []string{"readinglist"}, when: needs("Enter a reading list file first", hasInput)},
+		{key: "enter", name: "List imported reading notes", label: "list", footer: 1, focus: formFocus, steps: []string{"notes"}, when: needs("Enter a reading notes file first", hasInput)},
 
 		// Check files.
 		{key: "enter", name: "Inspect the folder", label: "inspect", footer: 1, focus: formFocus, steps: []string{"inspect"}, when: needs("Enter a folder first", hasInput)},

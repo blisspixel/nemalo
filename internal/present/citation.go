@@ -30,6 +30,29 @@ func Citation(r app.CitationResult) string {
 	if len(r.UnknownFields) > 0 {
 		field(&b, "Unknown fields", Line(strings.Join(r.UnknownFields, ", ")))
 	}
+	if r.Accessibility != nil {
+		if len(r.Accessibility.ConformsTo) > 0 {
+			field(&b, "Accessibility conforms to", Line(strings.Join(r.Accessibility.ConformsTo, ", ")))
+		}
+		if len(r.Accessibility.AccessModes) > 0 {
+			field(&b, "Accessibility modes", Line(strings.Join(r.Accessibility.AccessModes, ", ")))
+		}
+		if len(r.Accessibility.AccessModesSufficient) > 0 {
+			field(&b, "Accessibility sufficient", Line(strings.Join(r.Accessibility.AccessModesSufficient, ", ")))
+		}
+		if len(r.Accessibility.Features) > 0 {
+			field(&b, "Accessibility features", Line(strings.Join(r.Accessibility.Features, ", ")))
+		}
+		if len(r.Accessibility.Hazards) > 0 {
+			field(&b, "Accessibility hazards", Line(strings.Join(r.Accessibility.Hazards, ", ")))
+		}
+		if r.Accessibility.Summary != "" {
+			field(&b, "Accessibility summary", Line(r.Accessibility.Summary))
+		}
+		if len(r.Accessibility.CertifiedBy) > 0 {
+			field(&b, "Accessibility certified by", Line(strings.Join(r.Accessibility.CertifiedBy, ", ")))
+		}
+	}
 	for _, f := range r.Fields {
 		if f.Status == "ambiguous" {
 			fmt.Fprintf(&b, "Ambiguous %s: %s\n", Line(f.Field), Line(strings.Join(f.Candidates, " | ")))

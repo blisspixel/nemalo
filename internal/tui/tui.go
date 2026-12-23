@@ -609,6 +609,10 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			data = []byte(present.CollectionStatus(value))
 		case library.CollectionDiffResult:
 			data = []byte(present.CollectionDiff(value))
+		case library.ReadingListStatusResult:
+			data = []byte(present.ReadingListStatus(value))
+		case library.NotesListResult:
+			data = []byte(present.NotesList(value))
 		case app.CollectionAcquireResult:
 			data = []byte(present.CollectionAcquire(value))
 			if msg.err == nil && value.Applied {
@@ -975,7 +979,7 @@ func (m *model) form() bool {
 	if m.mode == "search" {
 		return m.source == "gutenberg"
 	}
-	return m.mode == "snapshot" || m.mode == "holdings" || m.mode == "passages" || m.mode == "audit" || m.mode == "read" || m.mode == "evaluate" || m.mode == "state" || m.mode == "collections" || m.mode == "revisions"
+	return m.mode == "snapshot" || m.mode == "holdings" || m.mode == "passages" || m.mode == "audit" || m.mode == "read" || m.mode == "evaluate" || m.mode == "state" || m.mode == "collections" || m.mode == "revisions" || m.mode == "readinglist" || m.mode == "notes"
 }
 
 // The pinned renderer's scrolling optimization can leave the previous screen

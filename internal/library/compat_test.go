@@ -79,19 +79,24 @@ func isNewer(err error) bool {
 // reason. A malformed record of the current version keeps the plain refusal.
 func TestNewerRecordsExplainTheirRefusal(t *testing.T) {
 	const id = "library:0123456789abcdef0123456789abcdef"
-	newer := []byte(`{"schema_version":2,"library_id":"` + id + `","added":"field"}` + "\n")
+	newer2 := []byte(`{"schema_version":2,"library_id":"` + id + `","added":"field"}` + "\n")
+	newer3 := []byte(`{"schema_version":3,"library_id":"` + id + `","added":"field"}` + "\n")
 	malformed := []byte(`{"schema_version":1,"library_id":"` + id + `","added":"field"}` + "\n")
-	for name, parse := range map[string]func([]byte) error{
-		journalName:    func(b []byte) error { _, err := parseInitializationJournal(b); return err },
-		operationsName: func(b []byte) error { _, err := parseOperations(b, id); return err },
-		holdingsName:   func(b []byte) error { _, err := parseHoldings(b, id); return err },
-		bookmarkName:   func(b []byte) error { _, err := parseBookmarkJournal(b, id); return err },
-		narrationName:  func(b []byte) error { _, err := parseNarrationJournal(b, id); return err },
+	for name, parse := range map[string]struct {
+		fn    func([]byte) error
+		newer []byte
+		ver   string
+	}{
+		journalName:    {func(b []byte) error { _, err := parseInitializationJournal(b); return err }, newer3, "schema_version 3"},
+		operationsName: {func(b []byte) error { _, err := parseOperations(b, id); return err }, newer3, "schema_version 3"},
+		holdingsName:   {func(b []byte) error { _, err := parseHoldings(b, id); return err }, newer3, "schema_version 3"},
+		bookmarkName:   {func(b []byte) error { _, err := parseBookmarkJournal(b, id); return err }, newer2, "schema_version 2"},
+		narrationName:  {func(b []byte) error { _, err := parseNarrationJournal(b, id); return err }, newer2, "schema_version 2"},
 	} {
-		if err := parse(newer); !isNewer(err) || !strings.Contains(err.Error(), name+" has schema_version 2") {
+		if err := parse.fn(parse.newer); !isNewer(err) || !strings.Contains(err.Error(), name+" has "+parse.ver) {
 			t.Errorf("%s: newer record gave %v", name, err)
 		}
-		if err := parse(malformed); !errors.Is(err, ErrStateReview) || isNewer(err) {
+		if err := parse.fn(malformed); !errors.Is(err, ErrStateReview) || isNewer(err) {
 			t.Errorf("%s: malformed current record gave %v", name, err)
 		}
 	}

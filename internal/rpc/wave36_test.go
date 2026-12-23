@@ -40,7 +40,7 @@ func TestRPCLibraryCitationIncludePackage(t *testing.T) {
 	}{
 		{"mimetype", "application/epub+zip", true},
 		{"META-INF/container.xml", `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`, false},
-		{"book.opf", `<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Emma</dc:title><dc:language>en</dc:language><dc:creator id="c1">Jane Austen</dc:creator><meta refines="#c1" property="role" scheme="marc:relators">aut</meta><dc:date>1815-12-23</dc:date><dc:publisher>John Murray</dc:publisher></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`, false},
+		{"book.opf", `<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Emma</dc:title><dc:language>en</dc:language><dc:creator id="c1">Jane Austen</dc:creator><meta refines="#c1" property="role" scheme="marc:relators">aut</meta><dc:date>1815-12-23</dc:date><dc:publisher>John Murray</dc:publisher><meta property="schema:accessMode">textual</meta></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`, false},
 		{"c.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Body</p></body></html>`, false},
 	} {
 		method := zip.Deflate
@@ -93,5 +93,8 @@ func TestRPCLibraryCitationIncludePackage(t *testing.T) {
 	}
 	if pkgRes.MetadataSHA256 != defRes.MetadataSHA256 || len(pkgRes.CSLJSON[0].Author) != 1 || pkgRes.CSLJSON[0].Author[0].Literal != "Jane Austen" || pkgRes.CSLJSON[0].Publisher != "John Murray" {
 		t.Fatalf("unexpected RPC projected CSL item: %+v", pkgRes)
+	}
+	if pkgRes.Accessibility == nil || len(pkgRes.Accessibility.AccessModes) != 1 || pkgRes.Accessibility.AccessModes[0] != "textual" {
+		t.Fatalf("unexpected RPC accessibility metadata: %+v", pkgRes.Accessibility)
 	}
 }

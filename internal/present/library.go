@@ -233,13 +233,50 @@ func LibraryState(s library.State) string {
 		if j.Warning {
 			warn = " (warning: >= 90% capacity)"
 		}
-		fmt.Fprintf(&b, "Journal %s: %d / %d bytes (%d%%)%s\n", Line(j.Name), j.Bytes, j.LimitBytes, j.Percent, warn)
+		rem := ""
+		if j.EstimatedRemaining > 0 && j.AssumedRecordBytes > 0 {
+			rem = fmt.Sprintf(" (~%d records remaining at %d B/record)", j.EstimatedRemaining, j.AssumedRecordBytes)
+		}
+		fmt.Fprintf(&b, "Journal %s: %d / %d bytes (%d%%)%s%s\n", Line(j.Name), j.Bytes, j.LimitBytes, j.Percent, rem, warn)
 	}
 	if s.InitializedAt != nil {
 		fmt.Fprintf(&b, "Initialized at: %s\n", s.InitializedAt.UTC().Format("2006-01-02T15:04:05Z"))
 	}
 	field(&b, "Durability", words(s.Durability))
 	b.WriteString("Control metadata only. Content was not imported, checked, opened, or deleted.\n")
+	return b.String()
+}
+
+// CompactResult shows preview or applied lossless journal compaction details.
+func CompactResult(r library.CompactResult) string {
+	var b strings.Builder
+	state := "Preview"
+	switch {
+	case r.Applied && r.AlreadyCompacted:
+		state = "Already compacted"
+	case r.Applied:
+		state = "Compacted"
+	}
+	field(&b, "Library compaction", state)
+	field(&b, "Library", Exact(r.Library))
+	field(&b, "Library ID", Line(r.LibraryID))
+	fmt.Fprintf(&b, "Journal schema: v%d -> v%d | Holdings: %d | Checkpoint seq: %d\n", r.JournalSchemaBefore, r.JournalSchemaAfter, r.HoldingsCount, r.CheckpointSequence)
+	fmt.Fprintf(&b, "operations.jsonl: %d -> %d bytes | holdings.jsonl: %d -> %d bytes\n", r.OperationsBytesBefore, r.OperationsBytesAfter, r.HoldingsBytesBefore, r.HoldingsBytesAfter)
+	if r.CheckpointHoldingsSHA256 != "" {
+		field(&b, "Checkpoint holdings SHA-256", Line(r.CheckpointHoldingsSHA256))
+	}
+	if r.Plan != "" && !r.Applied {
+		field(&b, "Plan", Line(r.Plan))
+	}
+	field(&b, "Durability", words(r.Durability))
+	notes(&b, "Limitation", r.Limitations)
+	if !r.Applied {
+		if r.AlreadyCompacted {
+			b.WriteString("Library is already compacted on schema v2. Nothing was written.\n")
+		} else if c := command("nemalo", "library", "compact", r.Library, "--apply", "--plan", r.Plan); c != "" {
+			fmt.Fprintf(&b, "Preview only. Nothing was written. Next: %s\n", c)
+		}
+	}
 	return b.String()
 }
 

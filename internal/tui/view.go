@@ -142,6 +142,12 @@ func (m *model) contextLine() string {
 	if m.mode == "revisions" {
 		return "Offline declaration comparison | No holdings removed | No acquisition"
 	}
+	if m.mode == "readinglist" {
+		return "Offline reading list status | External links are never opened here"
+	}
+	if m.mode == "notes" {
+		return "Offline imported reading notes | Linked only by corroborated edition identifiers"
+	}
 	if m.mode == "read" {
 		if m.reader.asset == "" {
 			return "Local source access | Select an asset in Holdings, then r"
@@ -457,6 +463,10 @@ func (m *model) emptyHelp() string {
 		return "Observe recorded jobs for one library.\n\nEnter an existing initialized library folder, then Enter (or F10) reads its recorded jobs through the passive snapshot, as F10 in Manage does.\nNothing is reconciled, polled, started or cancelled. A recorded running job can be abandoned; ownership is not observed.\nF6 browses jobs; F5 shows observation scope, coverage and limits."
 	case "revisions":
 		return "Compare two collection declarations offline.\n\nEnter the before and after JSON files, using Ctrl+N to switch fields. Enter compares exact selections, notes, name and retained order.\nF6 browses changes; F5 shows both file hashes and all limitations.\nA removed selection never removes holdings or notes. This comparison grants no acquisition authority."
+	case "readinglist":
+		return "Browse a user-owned reading list offline.\n\nEnter a reading-list JSON file and optionally an initialized library folder (Ctrl+N switches fields).\nEnter loads offline action states (read offline, open in provider, or missing local holding) and availability without opening URLs or writing files.\nF6 browses entries; Enter shows full details; F5 shows the full report."
+	case "notes":
+		return "Browse imported reading notes offline.\n\nEnter a notes JSON file and optionally an initialized library folder (Ctrl+N switches fields).\nEnter lists imported note batches and corroborated edition identifier links read-only without writing files.\nF6 browses batches; Enter shows details and note previews; F5 shows the full report."
 	default:
 		return "Enter the fields above, then press Enter.\n\nResults stay with their operation when you switch modes.\nSources are preserved. Escape cancels active work."
 	}

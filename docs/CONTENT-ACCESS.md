@@ -185,14 +185,21 @@ values are projected from committed journals, author/date/publisher/edition/type
 unknown, stored content is not opened, and bytes stay marked `not_revalidated`.
 `document` is an explicit generic fallback. Passing `--package` on the CLI or
 `include_package: true` on MCP `library_citation` and RPC `library.citation`
-opts into verifying stored EPUB SHA-256 bytes once to project declared creators
-(`aut`, `edt`, `trl`, or roleless fallback), strict publication `dc:date`, and
-unambiguous `dc:publisher` (with `bytes_verified: true` on projected `fields`,
-while keeping `metadata.byte_status` as `not_revalidated` and `metadata_sha256`
-unchanged); non-EPUB formats report `package_status: "unsupported_format"`, and
-a narrator is not an author. Citation exports never open arbitrary receipt paths
-or contact providers. See [decision 0087](decisions/0087-source-bound-evidence-and-citations.md)
-and [decision 0132](decisions/0132-opt-in-package-citation-declarations.md).
+opts into verifying stored EPUB or PDF SHA-256 bytes once (`package_status`
+`"verified_epub_package"` or `"verified_pdf_package"`): for EPUBs, projecting
+declared OPF creators (`aut`, `edt`, `trl`, or roleless fallback), strict
+publication `dc:date`, unambiguous `dc:publisher`, and declared W3C EPUB
+Accessibility 1.1 metadata (`accessibility`); for PDFs, projecting catalog
+`/Metadata` XMP Dublin Core creators, publication dates, and publishers together
+with trailer `/Info` `/Author` (marking XMP/`/Info` creator disagreements
+`ambiguous` and never projecting `/CreationDate`/`/ModDate`). Projected fields
+carry `bytes_verified: true` while `metadata.byte_status` remains
+`not_revalidated` and `metadata_sha256` stays unchanged; audio formats report
+`package_status: "unsupported_format"`, and a narrator is not an author.
+Citation exports never open arbitrary receipt paths or contact providers. See
+[decision 0087](decisions/0087-source-bound-evidence-and-citations.md),
+[decision 0132](decisions/0132-opt-in-package-citation-declarations.md), and
+[decision 0135](decisions/0135-epub-accessibility-and-pdf-package-citations.md).
 
 ## Version 1 text and references
 

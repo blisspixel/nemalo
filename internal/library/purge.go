@@ -129,6 +129,9 @@ func Purge(ctx context.Context, request PurgeRequest) (result PurgeResult, err e
 		return result, err
 	}
 	if write {
+		if hasPendingCompact(events) {
+			return result, errPendingCompact
+		}
 		if _, lines, err = rollForwardRescan(ctx, control, events, lines); err != nil {
 			return result, err
 		}

@@ -256,6 +256,9 @@ func importLibrary(ctx context.Context, request ImportRequest, stage importStage
 		if err != nil {
 			return result, err
 		}
+		if hasPendingCompact(events) {
+			return result, errPendingCompact
+		}
 		if len(events) > 0 && events[len(events)-1].Event == "import_intent" {
 			if events[len(events)-1].ImportSourceSHA256 == "" {
 				return result, ErrLegacyPendingImport
@@ -277,6 +280,9 @@ func importLibrary(ctx context.Context, request ImportRequest, stage importStage
 	events, lines, err := lockedManaged(control, state.LibraryID)
 	if err != nil {
 		return result, err
+	}
+	if hasPendingCompact(events) {
+		return result, errPendingCompact
 	}
 	recoveredRescan := len(events) > 0 && events[len(events)-1].Event == "rescan_intent"
 	if events, lines, err = rollForwardRescan(ctx, control, events, lines); err != nil {
@@ -405,11 +411,11 @@ func finish(ctx context.Context, control *control, store *os.Root, libraryID str
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	if !resume {
-		intent = operation{SchemaVersion: 1, Sequence: len(events) + 1, LibraryID: libraryID, OperationID: newStateID("operation"), Event: "import_intent", Source: userSource, AssetID: holding.ID, Format: holding.Format, Bytes: holding.Bytes, Status: holding.Status, Reason: holding.Reason, At: now, ImportSourceSHA256: proposal.sourceHash, ImportHoldingSHA256: proposal.holdingHash}
+		intent = operation{SchemaVersion: control.recordSchemaVersion(), Sequence: nextOpSequence(events), LibraryID: libraryID, OperationID: newStateID("operation"), Event: "import_intent", Source: userSource, AssetID: holding.ID, Format: holding.Format, Bytes: holding.Bytes, Status: holding.Status, Reason: holding.Reason, At: now, ImportSourceSHA256: proposal.sourceHash, ImportHoldingSHA256: proposal.holdingHash}
 		if err = reserveNew(control, intent, holding, writeHolding); err != nil {
 			return result, err
 		}
-		if err = appendCanonical(ctx, control, operationsName, maxOperations, intent); err != nil {
+		if err = appendCanonical(ctx, control, operationsName, control.opsLimit(), intent); err != nil {
 			return result, err
 		}
 		events = append(events, intent)
@@ -423,7 +429,7 @@ func finish(ctx context.Context, control *control, store *os.Root, libraryID str
 		return result, err
 	}
 	if writeHolding {
-		if err = appendCanonical(ctx, control, holdingsName, maxHoldings, holding); err != nil {
+		if err = appendCanonical(ctx, control, holdingsName, control.holdsLimit(), holding); err != nil {
 			return result, err
 		}
 		if err = runStage(stage, "recorded"); err != nil {
@@ -431,8 +437,8 @@ func finish(ctx context.Context, control *control, store *os.Root, libraryID str
 		}
 	}
 	done := intent
-	done.Sequence, done.Event, done.At = len(events)+1, "import_completed", time.Now().UTC().Format(time.RFC3339Nano)
-	if err = appendCanonical(ctx, control, operationsName, maxOperations, done); err != nil {
+	done.Sequence, done.Event, done.At = nextOpSequence(events), "import_completed", time.Now().UTC().Format(time.RFC3339Nano)
+	if err = appendCanonical(ctx, control, operationsName, control.opsLimit(), done); err != nil {
 		return result, err
 	}
 	result.Applied, result.WriteOutcome = true, ImportWriteWritten
@@ -467,7 +473,9 @@ func lockedManaged(control *control, libraryID string) ([]operation, []Holding, 
 	if len(initEvents) != 2 || initEvents[0].LibraryID != libraryID {
 		return nil, nil, ErrNeedsInit
 	}
-	events, lines, _, _, err := validateAndParseManaged(control.root, libraryID)
+	control.schemaVersion = initEvents[0].SchemaVersion
+	opsMax, holdsMax := managedLimitsFor(control.schemaVersion)
+	events, lines, _, _, err := validateAndParseManagedLimits(control.root, libraryID, opsMax, holdsMax)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -977,7 +985,7 @@ func reserveNew(control *control, intent operation, holding Holding, writeHoldin
 	if err != nil {
 		return err
 	}
-	if err = roomFor(control, operationsName, maxOperations, len(intentLine)+len(completedLine)+32); err != nil {
+	if err = roomFor(control, operationsName, control.opsLimit(), len(intentLine)+len(completedLine)+32); err != nil {
 		return err
 	}
 	if !writeHolding {
@@ -987,7 +995,7 @@ func reserveNew(control *control, intent operation, holding Holding, writeHoldin
 	if err != nil {
 		return err
 	}
-	return roomFor(control, holdingsName, maxHoldings, len(line)+32)
+	return roomFor(control, holdingsName, control.holdsLimit(), len(line)+32)
 }
 
 func reserveResume(control *control, intent operation, holding Holding, writeHolding bool) error {
@@ -999,7 +1007,7 @@ func reserveResume(control *control, intent operation, holding Holding, writeHol
 	if err != nil {
 		return err
 	}
-	if err = roomFor(control, operationsName, maxOperations, len(line)+32); err != nil {
+	if err = roomFor(control, operationsName, control.opsLimit(), len(line)+32); err != nil {
 		return err
 	}
 	if !writeHolding {
@@ -1009,7 +1017,7 @@ func reserveResume(control *control, intent operation, holding Holding, writeHol
 	if err != nil {
 		return err
 	}
-	return roomFor(control, holdingsName, maxHoldings, len(holdingLine)+32)
+	return roomFor(control, holdingsName, control.holdsLimit(), len(holdingLine)+32)
 }
 
 func recordBytes(value any) ([]byte, error) {

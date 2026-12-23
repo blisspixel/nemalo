@@ -258,6 +258,24 @@ func cmdLibraryEvidenceCheck(rc *runCtx) int {
 	return rc.write(data, nil, 0)
 }
 
+func cmdLibraryCompact(rc *runCtx) int {
+	lib, ok := rc.resolveSingleLibrary("library compact")
+	if !ok || rc.v.apply != (rc.v.planDigest != "") {
+		return rc.write(nil, errors.New("use library compact [LIBRARY] to preview, then add --apply --plan DIGEST"), 2)
+	}
+	data, err := rc.service.CompactLibrary(rc.ctx, library.CompactRequest{
+		Library: lib,
+		Apply:   rc.v.apply,
+		Plan:    rc.v.planDigest,
+	})
+	if err != nil {
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
+	}
+	return rc.write(data, nil, 0)
+}
+
 func cmdLibraryCleanup(rc *runCtx) int {
 	if rc.v.stop {
 		lib, ok := rc.resolveSingleLibrary("library cleanup --stop")

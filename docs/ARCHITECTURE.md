@@ -337,13 +337,17 @@ tokens against committed journals without reopening stored content
 failure discards the payload. Shared `library citation`, `library_citation`, and
 `library.citation` export CSL-JSON separately from provenance and unknown fields
 without opening stored bodies or historical receipt paths by default, or with
-explicit `--package` / `include_package` verify held EPUB SHA-256 bytes once to
-project declared creators, publication date, and publisher while leaving
+explicit `--package` / `include_package` verify held EPUB or PDF SHA-256 bytes
+once to project declared EPUB OPF/Accessibility 1.1 or PDF XMP Dublin Core plus
+`/Info` `/Author` declarations (never file timestamps or audio ID3 tags) while leaving
 `metadata.byte_status` as `not_revalidated`
-([decision 0132](decisions/0132-opt-in-package-citation-declarations.md)). See
+([decision 0132](decisions/0132-opt-in-package-citation-declarations.md),
+[decision 0135](decisions/0135-epub-accessibility-and-pdf-package-citations.md)). See
 [decision 0087](decisions/0087-source-bound-evidence-and-citations.md),
 [decision 0133](decisions/0133-journal-headroom-and-typed-capacity-refusal.md) for
-per-journal headroom warnings and `journal_full` refusal, and the
+per-journal headroom warnings and `journal_full` refusal,
+[decision 0134](decisions/0134-journal-compaction-and-v2-capacity.md) for
+lossless schema v2 journal compaction and SHA-256 parse caching, and the
 [public contract](CONTENT-ACCESS.md#evidence-and-citation-export).
 [Selected semantic review](CITED-EVIDENCE-REVIEW.md) and the exact hosted
 acceptance ledger in [issue 39](https://github.com/blisspixel/nemalo/issues/39)

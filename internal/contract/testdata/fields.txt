@@ -460,6 +460,14 @@ internal/acquisition.transferRecord schema_version int
 internal/acquisition.transferRecord source_file string
 internal/acquisition.transferRecord status int
 internal/acquisition.transferRecord strong_etag bool
+internal/app.CitationResult accessibility *assessment.EPUBAccessibilityMetadata ,omitempty
+internal/app.CitationResult accessibility.access_modes []string ,omitempty
+internal/app.CitationResult accessibility.access_modes_sufficient []string ,omitempty
+internal/app.CitationResult accessibility.certified_by []string ,omitempty
+internal/app.CitationResult accessibility.conforms_to []string ,omitempty
+internal/app.CitationResult accessibility.features []string ,omitempty
+internal/app.CitationResult accessibility.hazards []string ,omitempty
+internal/app.CitationResult accessibility.summary string ,omitempty
 internal/app.CitationResult csl_json []CSLItem ,omitempty
 internal/app.CitationResult csl_json[].DOI string ,omitempty
 internal/app.CitationResult csl_json[].ISBN string ,omitempty
@@ -2196,6 +2204,25 @@ internal/library.CollectionStatusResult name string
 internal/library.CollectionStatusResult not_held int
 internal/library.CollectionStatusResult recording_incomplete int
 internal/library.CollectionStatusResult schema_version int
+internal/library.CompactResult already_compacted bool
+internal/library.CompactResult applied bool
+internal/library.CompactResult apply_requested bool
+internal/library.CompactResult checkpoint_holdings_sha256 string ,omitempty
+internal/library.CompactResult checkpoint_sequence int
+internal/library.CompactResult durability string
+internal/library.CompactResult holdings_bytes_after int64
+internal/library.CompactResult holdings_bytes_before int64
+internal/library.CompactResult holdings_count int
+internal/library.CompactResult journal_schema_after int
+internal/library.CompactResult journal_schema_before int
+internal/library.CompactResult library string
+internal/library.CompactResult library_id string ,omitempty
+internal/library.CompactResult limitations []string
+internal/library.CompactResult operations_bytes_after int64
+internal/library.CompactResult operations_bytes_before int64
+internal/library.CompactResult plan string ,omitempty
+internal/library.CompactResult schema string
+internal/library.CompactResult schema_version int
 internal/library.ExportResult asset_id string
 internal/library.ExportResult bytes int64
 internal/library.ExportResult format string
@@ -2519,7 +2546,9 @@ internal/library.LibraryCheck issues[].detail string
 internal/library.LibraryCheck issues[].kind string
 internal/library.LibraryCheck issues[].path string ,omitempty
 internal/library.LibraryCheck journals []JournalUsage ,omitempty
+internal/library.LibraryCheck journals[].assumed_record_bytes int64 ,omitempty
 internal/library.LibraryCheck journals[].bytes int64
+internal/library.LibraryCheck journals[].estimated_remaining int64 ,omitempty
 internal/library.LibraryCheck journals[].limit_bytes int64
 internal/library.LibraryCheck journals[].name string
 internal/library.LibraryCheck journals[].percent int
@@ -3050,7 +3079,9 @@ internal/library.State durability string
 internal/library.State initialized_at *time.Time ,omitempty
 internal/library.State journal_records int
 internal/library.State journals []JournalUsage ,omitempty
+internal/library.State journals[].assumed_record_bytes int64 ,omitempty
 internal/library.State journals[].bytes int64
+internal/library.State journals[].estimated_remaining int64 ,omitempty
 internal/library.State journals[].limit_bytes int64
 internal/library.State journals[].name string
 internal/library.State journals[].percent int
@@ -3143,6 +3174,8 @@ internal/library.narrationEvent sequence int
 internal/library.operation asset_id string
 internal/library.operation at string
 internal/library.operation bytes int64
+internal/library.operation checkpoint_holdings_count int ,omitempty
+internal/library.operation checkpoint_holdings_sha256 string ,omitempty
 internal/library.operation event string
 internal/library.operation format string
 internal/library.operation import_holding_sha256 string ,omitempty

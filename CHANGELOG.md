@@ -78,6 +78,28 @@
   entries when the last waiter exits, validated strict W3C-DTF time suffixes on
   package citation timestamps, and added `FuzzEvidenceReference` and
   `FuzzParseEPUBCitationMetadata` fuzz targets.
+- Added preview-first `library compact` (shared CLI, MCP
+  `library_compact_preview`/`library_compact_apply` under `--allow-write`, and
+  RPC `library.compact`) to deduplicate `holdings.jsonl`, upgrade
+  `journal.jsonl` to schema version 2 (64 MiB `operations.jsonl` and 128 MiB
+  `holdings.jsonl` limits supporting 50,000+ holdings), write SHA-256-bound
+  `checkpoint` records with crash-safe `compact_intent` re-compaction recovery,
+  add `estimated_remaining`/`assumed_record_bytes` on `JournalUsage`, and add a
+  SHA-256-verified parsed-journal LRU cache (issue 150, decision 0134).
+- Extended opt-in `library citation --package` (`include_package: true`) to
+  extract declared W3C EPUB Accessibility 1.1 metadata (`accessibility` across
+  CSL JSON and human presentation) and verify stored PDF SHA-256 bytes via
+  `library.VerifyManagedAsset` to project catalog XMP Dublin Core creators,
+  publication dates, and publishers alongside trailer `/Info` `/Author` (marking
+  disagreements `ambiguous`, ignoring file `/CreationDate`/`/ModDate`, and
+  adding `FuzzParsePDFXMPMetadata`; issue 151, decision 0135).
+- Added KOReader JSON highlight export import (`source_format: "koreader_json"`
+  ignoring private device paths/hashes and keeping corroborated-identifier links
+  only; issue 145), keyboard-accessible read-only TUI `Reading list` and `Notes`
+  steps (`issue 144`, `issue 145`) with plain-text status markers and CLI
+  presenter parity, and extended MCP replay byte-budget checks covering
+  paginated `library_list` and mixed EPUB+PDF `content_search` (issue 153,
+  decision 0136).
 
 ## 0.3.0
 

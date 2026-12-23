@@ -34,7 +34,7 @@ type homeOverview struct {
 var sectionUses = map[string]string{
 	"Discover":    "Find books in Open Library, Internet Archive or a local Gutenberg catalog",
 	"Library":     "Browse holdings, read, open a verified copy",
-	"Collections": "Resolve exact selections and compare revisions",
+	"Collections": "Resolve exact selections, compare revisions, reading lists and notes",
 	"Check files": "Inspect folders, check or scan files, snapshot and audit",
 	"Manage":      "Library status, initialize, import, rescan, clean up, restore, purge",
 	"Jobs":        "Recorded jobs for one library, observed without changing them",
@@ -54,10 +54,12 @@ func (m *model) configure(o Options) tea.Cmd {
 			d.input, d.second = fields[0], fields[1]
 			m.drafts[step] = d
 		}
-		d := m.drafts["collections"]
-		d.second = m.library
-		m.drafts["collections"] = d
-		d = m.drafts["home"]
+		for _, step := range []string{"collections", "readinglist", "notes"} {
+			d := m.drafts[step]
+			d.second = m.library
+			m.drafts[step] = d
+		}
+		d := m.drafts["home"]
 		d.input = m.library
 		m.drafts["home"] = d
 	}

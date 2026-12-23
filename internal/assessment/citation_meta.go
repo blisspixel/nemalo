@@ -9,18 +9,25 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
 const (
-	maxCitationCreators   = 64
-	maxCitationDates      = 32
-	maxCitationPublishers = 16
-	maxCitationValueBytes = 500
-	maxCitationXMLElems   = 2048
-	opfNamespace          = "http://www.idpf.org/2007/opf"
+	maxCitationCreators         = 64
+	maxCitationDates            = 32
+	maxCitationPublishers       = 16
+	maxCitationValueBytes       = 500
+	maxCitationXMLElems         = 2048
+	maxAccessibilityConformsTo  = 16
+	maxAccessibilityModes       = 16
+	maxAccessibilitySufficient  = 16
+	maxAccessibilityFeatures    = 32
+	maxAccessibilityHazards     = 16
+	maxAccessibilityCertifiedBy = 16
+	opfNamespace                = "http://www.idpf.org/2007/opf"
 )
 
 // EPUBCreator is a single package dc:creator declaration and its normalized MARC
@@ -36,14 +43,38 @@ type EPUBDate struct {
 	Event string `json:"event,omitempty"`
 }
 
-// EPUBCitationMetadata holds bounded untrusted bibliographic declarations read
-// directly from an EPUB OPF package document.
+// EPUBAccessibilityMetadata holds bounded declared W3C EPUB Accessibility 1.1
+// package metadata without inferring or certifying conformance.
+type EPUBAccessibilityMetadata struct {
+	ConformsTo            []string `json:"conforms_to,omitempty"`
+	AccessModes           []string `json:"access_modes,omitempty"`
+	AccessModesSufficient []string `json:"access_modes_sufficient,omitempty"`
+	Features              []string `json:"features,omitempty"`
+	Hazards               []string `json:"hazards,omitempty"`
+	Summary               string   `json:"summary,omitempty"`
+	CertifiedBy           []string `json:"certified_by,omitempty"`
+}
+
+// Empty reports whether no accessibility declarations were found.
+func (a EPUBAccessibilityMetadata) Empty() bool {
+	return len(a.ConformsTo) == 0 &&
+		len(a.AccessModes) == 0 &&
+		len(a.AccessModesSufficient) == 0 &&
+		len(a.Features) == 0 &&
+		len(a.Hazards) == 0 &&
+		a.Summary == "" &&
+		len(a.CertifiedBy) == 0
+}
+
+// EPUBCitationMetadata holds bounded untrusted bibliographic and accessibility
+// declarations read directly from an EPUB OPF package document.
 type EPUBCitationMetadata struct {
-	PackageVersion string        `json:"package_version,omitempty"`
-	Creators       []EPUBCreator `json:"creators"`
-	Dates          []EPUBDate    `json:"dates"`
-	Publishers     []string      `json:"publishers"`
-	Omitted        int           `json:"omitted,omitempty"`
+	PackageVersion string                     `json:"package_version,omitempty"`
+	Creators       []EPUBCreator              `json:"creators"`
+	Dates          []EPUBDate                 `json:"dates"`
+	Publishers     []string                   `json:"publishers"`
+	Accessibility  *EPUBAccessibilityMetadata `json:"accessibility,omitempty"`
+	Omitted        int                        `json:"omitted,omitempty"`
 }
 
 // InspectEPUBMetadata reads declared dc:creator, dc:date, and dc:publisher
@@ -137,14 +168,15 @@ func InspectEPUBMetadata(ctx context.Context, r io.ReaderAt, size int64) (EPUBCi
 				out.Omitted++
 			}
 		}
+		mergeEPUBAccessibility(&out.Accessibility, parsed.Accessibility, &out.Omitted)
 		out.Omitted += parsed.Omitted
 	}
 	return out, nil
 }
 
 // ParseEPUBCitationMetadata parses bounded dc:creator (including opf:role and
-// EPUB 3 refines role metadata), dc:date (including opf:event), and
-// dc:publisher from raw OPF XML bytes.
+// EPUB 3 refines role metadata), dc:date (including opf:event), dc:publisher,
+// and W3C EPUB Accessibility 1.1 metadata from raw OPF XML bytes.
 func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 	out := EPUBCitationMetadata{
 		Creators:   []EPUBCreator{},
@@ -163,6 +195,7 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 	var creators []rawCreator
 	refineRoles := map[string]string{}
 	conflictRoles := map[string]bool{}
+	var a11y EPUBAccessibilityMetadata
 	var stack []string
 	var activeTag string
 	var activeID string
@@ -171,6 +204,8 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 	var activeRefines string
 	var activeProp string
 	var activeScheme string
+	var activeRel string
+	var activeHref string
 	var textBuf strings.Builder
 	sawPackage := false
 	elemCount := 0
@@ -206,7 +241,7 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 			stack = append(stack, local)
 			if len(stack) == 3 && stack[1] == "metadata" {
 				activeTag = local
-				activeID, activeRole, activeEvent, activeRefines, activeProp, activeScheme = "", "", "", "", "", ""
+				activeID, activeRole, activeEvent, activeRefines, activeProp, activeScheme, activeRel, activeHref = "", "", "", "", "", "", "", ""
 				textBuf.Reset()
 				for _, a := range t.Attr {
 					switch a.Name.Local {
@@ -233,6 +268,14 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 					case "scheme":
 						if a.Name.Space == "" {
 							activeScheme, _ = sanitizeCitationToken(a.Value, 128)
+						}
+					case "rel":
+						if a.Name.Space == "" {
+							activeRel, _ = sanitizeCitationValue(a.Value, 256)
+						}
+					case "href":
+						if a.Name.Space == "" {
+							activeHref = a.Value
 						}
 					}
 				}
@@ -283,15 +326,28 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 						out.Omitted++
 					}
 				case "meta":
-					if ok && activeProp == "role" && strings.HasPrefix(activeRefines, "#") && (activeScheme == "" || strings.EqualFold(activeScheme, "marc:relators")) {
-						targetID := activeRefines[1:]
-						role := strings.ToLower(val)
-						if targetID != "" && role != "" {
-							if prev, exists := refineRoles[targetID]; exists && prev != role {
-								conflictRoles[targetID] = true
-							} else {
-								refineRoles[targetID] = role
+					switch {
+					case activeProp == "role" && strings.HasPrefix(activeRefines, "#") && (activeScheme == "" || strings.EqualFold(activeScheme, "marc:relators")):
+						if ok {
+							targetID := activeRefines[1:]
+							role := strings.ToLower(val)
+							if targetID != "" && role != "" {
+								if prev, exists := refineRoles[targetID]; exists && prev != role {
+									conflictRoles[targetID] = true
+								} else {
+									refineRoles[targetID] = role
+								}
 							}
+						}
+					case activeRefines == "":
+						applyEPUBAccessibilityMeta(&a11y, activeProp, val, ok, textBuf.String(), &out.Omitted)
+					}
+				case "link":
+					if activeRefines == "" && hasRelToken(activeRel, "dcterms:conformsTo") {
+						if hrefVal, hrefOK := sanitizeCitationValue(activeHref, maxCitationValueBytes); hrefOK {
+							appendUniqueBounded(&a11y.ConformsTo, hrefVal, maxAccessibilityConformsTo, &out.Omitted)
+						} else if strings.TrimSpace(activeHref) != "" {
+							out.Omitted++
 						}
 					}
 				}
@@ -321,7 +377,106 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 		}
 		out.Creators = append(out.Creators, EPUBCreator{Name: c.name, Role: role})
 	}
+	if !a11y.Empty() {
+		out.Accessibility = &a11y
+	}
 	return out, nil
+}
+
+func hasRelToken(rel, target string) bool {
+	for _, tok := range strings.Fields(rel) {
+		if strings.EqualFold(tok, target) {
+			return true
+		}
+	}
+	return false
+}
+
+func applyEPUBAccessibilityMeta(a *EPUBAccessibilityMetadata, prop, val string, ok bool, raw string, omitted *int) {
+	var target *[]string
+	var maxItems int
+	switch prop {
+	case "dcterms:conformsTo":
+		target, maxItems = &a.ConformsTo, maxAccessibilityConformsTo
+	case "schema:accessMode":
+		target, maxItems = &a.AccessModes, maxAccessibilityModes
+	case "schema:accessModeSufficient":
+		target, maxItems = &a.AccessModesSufficient, maxAccessibilitySufficient
+	case "schema:accessibilityFeature":
+		target, maxItems = &a.Features, maxAccessibilityFeatures
+	case "schema:accessibilityHazard":
+		target, maxItems = &a.Hazards, maxAccessibilityHazards
+	case "schema:accessibilitySummary":
+		if !ok {
+			if strings.TrimSpace(raw) != "" {
+				*omitted++
+			}
+			return
+		}
+		if a.Summary == "" {
+			a.Summary = val
+		} else {
+			*omitted++
+		}
+		return
+	case "a11y:certifiedBy":
+		target, maxItems = &a.CertifiedBy, maxAccessibilityCertifiedBy
+	default:
+		return
+	}
+	if !ok {
+		if strings.TrimSpace(raw) != "" {
+			*omitted++
+		}
+		return
+	}
+	appendUniqueBounded(target, val, maxItems, omitted)
+}
+
+func appendUniqueBounded(dst *[]string, val string, maxItems int, omitted *int) {
+	if slices.Contains(*dst, val) {
+		return
+	}
+	if len(*dst) < maxItems {
+		*dst = append(*dst, val)
+		return
+	}
+	*omitted++
+}
+
+func mergeEPUBAccessibility(dst **EPUBAccessibilityMetadata, src *EPUBAccessibilityMetadata, omitted *int) {
+	if src == nil || src.Empty() {
+		return
+	}
+	if *dst == nil {
+		*dst = &EPUBAccessibilityMetadata{}
+	}
+	a := *dst
+	for _, v := range src.ConformsTo {
+		appendUniqueBounded(&a.ConformsTo, v, maxAccessibilityConformsTo, omitted)
+	}
+	for _, v := range src.AccessModes {
+		appendUniqueBounded(&a.AccessModes, v, maxAccessibilityModes, omitted)
+	}
+	for _, v := range src.AccessModesSufficient {
+		appendUniqueBounded(&a.AccessModesSufficient, v, maxAccessibilitySufficient, omitted)
+	}
+	for _, v := range src.Features {
+		appendUniqueBounded(&a.Features, v, maxAccessibilityFeatures, omitted)
+	}
+	for _, v := range src.Hazards {
+		appendUniqueBounded(&a.Hazards, v, maxAccessibilityHazards, omitted)
+	}
+	if src.Summary != "" {
+		if a.Summary == "" {
+			a.Summary = src.Summary
+		} else {
+			*omitted++
+		}
+	}
+	for _, v := range src.CertifiedBy {
+		appendUniqueBounded(&a.CertifiedBy, v, maxAccessibilityCertifiedBy, omitted)
+	}
 }
 
 func sanitizeCitationToken(raw string, maxBytes int) (string, bool) {

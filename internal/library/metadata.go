@@ -301,11 +301,12 @@ func InspectHoldingsMetadata(ctx context.Context, directory string, assetIDs []s
 	return use(libraryID, opsSeq, narSeq, views)
 }
 
-// VerifyManagedEPUB reads one holding's HoldingMetadata view and, when the
-// holding is an EPUB, safely opens and SHA-256 verifies its stored bytes via
-// safeio before returning them. Non-EPUB holdings return metadata with nil bytes
-// without opening stored files. Returned metadata keeps byte_status unchanged.
-func VerifyManagedEPUB(ctx context.Context, directory, assetID string) (meta HoldingMetadata, epubBytes []byte, err error) {
+// VerifyManagedAsset reads one holding's HoldingMetadata view and, when the
+// holding is an EPUB or PDF, safely opens and SHA-256 verifies its stored bytes
+// via safeio before returning them. Non-EPUB/PDF holdings return metadata with
+// nil bytes without opening stored files. Returned metadata keeps byte_status
+// unchanged.
+func VerifyManagedAsset(ctx context.Context, directory, assetID string) (meta HoldingMetadata, assetBytes []byte, err error) {
 	var relPath string
 	err = withManagedHolding(ctx, directory, assetID, func(store *control, abs string, holding Holding, lines []Holding) error {
 		for _, name := range []string{journalName, operationsName, holdingsName, narrationName} {
@@ -382,11 +383,11 @@ func VerifyManagedEPUB(ctx context.Context, directory, assetID string) (meta Hol
 	if err != nil {
 		return HoldingMetadata{}, nil, err
 	}
-	if meta.Format != "epub" {
+	if meta.Format != "epub" && meta.Format != "pdf" {
 		return meta, nil, nil
 	}
 	if meta.Bytes < 1 || meta.Bytes > assessment.MaxParsedBytes {
-		return HoldingMetadata{}, nil, errors.New("EPUB size exceeds verification budget")
+		return HoldingMetadata{}, nil, errors.New("stored asset size exceeds verification budget")
 	}
 	abs, err := filepath.Abs(directory)
 	if err != nil {
@@ -402,7 +403,7 @@ func VerifyManagedEPUB(ctx context.Context, directory, assetID string) (meta Hol
 		return HoldingMetadata{}, nil, err
 	}
 	if !before.Mode().IsRegular() || before.Size() != meta.Bytes {
-		return HoldingMetadata{}, nil, errors.New("stored EPUB bytes changed or are not a regular file")
+		return HoldingMetadata{}, nil, errors.New("stored asset bytes changed or are not a regular file")
 	}
 	f, err := safeio.OpenRegular(root, relPath, before, os.O_RDONLY)
 	if err != nil {
@@ -411,7 +412,7 @@ func VerifyManagedEPUB(ctx context.Context, directory, assetID string) (meta Hol
 	defer f.Close()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(before, opened) {
-		return HoldingMetadata{}, nil, errors.New("stored EPUB replaced while opening")
+		return HoldingMetadata{}, nil, errors.New("stored asset replaced while opening")
 	}
 	b, err := io.ReadAll(io.LimitReader(importReader{ctx, f}, meta.Bytes+1))
 	if err != nil {
@@ -421,7 +422,7 @@ func VerifyManagedEPUB(ctx context.Context, directory, assetID string) (meta Hol
 	after, afterErr := f.Stat()
 	sum := sha256.Sum256(b)
 	if err != nil || afterErr != nil || int64(len(b)) != meta.Bytes || !os.SameFile(before, current) || !after.ModTime().Equal(before.ModTime()) || after.Size() != before.Size() || "sha256:"+hex.EncodeToString(sum[:]) != meta.AssetID {
-		return HoldingMetadata{}, nil, errors.New("stored EPUB bytes or identity changed")
+		return HoldingMetadata{}, nil, errors.New("stored asset bytes or identity changed")
 	}
 	return meta, b, nil
 }

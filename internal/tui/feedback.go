@@ -350,6 +350,10 @@ func summary(data any) string {
 			return "Collection diff: no declaration changes."
 		}
 		return fmt.Sprintf("Collection diff: %d added, %d removed, %d note change(s).", len(v.Added), len(v.Removed), len(v.NotesChanged))
+	case library.ReadingListStatusResult:
+		return fmt.Sprintf("Reading list status: %d entries; offline.", v.Total)
+	case library.NotesListResult:
+		return fmt.Sprintf("Reading notes: %d batches; offline.", v.TotalBatches)
 	case acquisition.Result, acquisition.RecordingResult, app.CollectionAcquireResult:
 		// Their own status lines below describe scanning and intake.
 	}

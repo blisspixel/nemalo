@@ -19,6 +19,16 @@ import (
 const journalName = "journal.jsonl"
 const lockName = "writer.lock"
 const maxJournalBytes = 64 << 10
+const maxJournalSchemaVersion = 2
+const opsLimitV2 = 64 << 20
+const holdsLimitV2 = 128 << 20
+
+func managedLimitsFor(schemaVersion int) (opsMax, holdsMax int) {
+	if schemaVersion >= 2 {
+		return opsLimitV2, holdsLimitV2
+	}
+	return maxOperations, maxHoldings
+}
 
 var ErrBusy = errors.New("library state is busy; retry after the active operation")
 var ErrStateReview = errors.New("library control state needs review; preserve .nemalo and do not remove its lock file")
@@ -44,10 +54,14 @@ func (e newerFormatError) Is(target error) bool { return target == ErrStateRevie
 // executable writes. It reads only that field; the caller still refuses every
 // other unexpected record, so nothing is accepted that was refused before.
 func newerRecord(line []byte, file string) error {
+	return newerRecordFor(line, file, 1)
+}
+
+func newerRecordFor(line []byte, file string, maxSchema int) error {
 	var v struct {
 		SchemaVersion int `json:"schema_version"`
 	}
-	if json.Unmarshal(line, &v) == nil && v.SchemaVersion > 1 {
+	if json.Unmarshal(line, &v) == nil && v.SchemaVersion > maxSchema {
 		return newerFormatError{fmt.Sprintf("%s has schema_version %d", file, v.SchemaVersion)}
 	}
 	return nil
@@ -58,11 +72,13 @@ var errNoControl = errors.New("no library control directory")
 // JournalUsage reports the current byte footprint and fixed capacity limit of
 // one append-only control journal in .nemalo/.
 type JournalUsage struct {
-	Name       string `json:"name"`
-	Bytes      int64  `json:"bytes"`
-	LimitBytes int64  `json:"limit_bytes"`
-	Percent    int    `json:"percent"`
-	Warning    bool   `json:"warning,omitempty"`
+	Name               string `json:"name"`
+	Bytes              int64  `json:"bytes"`
+	LimitBytes         int64  `json:"limit_bytes"`
+	Percent            int    `json:"percent"`
+	Warning            bool   `json:"warning,omitempty"`
+	EstimatedRemaining int64  `json:"estimated_remaining,omitempty"`
+	AssumedRecordBytes int64  `json:"assumed_record_bytes,omitempty"`
 }
 
 // State describes control metadata only, never content eligibility or integrity.
@@ -90,8 +106,35 @@ type journalEvent struct {
 }
 
 type control struct {
-	root *os.Root
-	lock *os.File
+	root          *os.Root
+	lock          *os.File
+	schemaVersion int
+}
+
+func (c *control) recordSchemaVersion() int {
+	if c.schemaVersion == 0 {
+		if events, err := readInit(c); err == nil && len(events) > 0 {
+			c.schemaVersion = events[0].SchemaVersion
+		}
+	}
+	if c.schemaVersion >= 2 {
+		return 2
+	}
+	return 1
+}
+
+func (c *control) managedLimits() (int, int) {
+	return managedLimitsFor(c.recordSchemaVersion())
+}
+
+func (c *control) opsLimit() int {
+	opsMax, _ := c.managedLimits()
+	return opsMax
+}
+
+func (c *control) holdsLimit() int {
+	_, holdsMax := c.managedLimits()
+	return holdsMax
 }
 
 func (c *control) close() error {
@@ -153,14 +196,15 @@ func LibraryStatus(ctx context.Context, directory string) (report State, err err
 	if err = ctx.Err(); err != nil {
 		return report, err
 	}
-	_, _, opsSeq, narSeq, err := validateAndParseManaged(c.root, report.LibraryID)
+	opsMax, holdsMax := managedLimitsFor(events[0].SchemaVersion)
+	_, _, opsSeq, narSeq, err := validateAndParseManagedLimits(c.root, report.LibraryID, opsMax, holdsMax)
 	if err != nil {
 		report.Status = "needs_review"
 		return report, err
 	}
 	report.OperationsSequence = opsSeq
 	report.NarrationSequence = narSeq
-	report.Journals = inspectJournalUsage(c.root)
+	report.Journals = inspectJournalUsage(c.root, opsMax, holdsMax)
 	if len(events) == 1 {
 		return report, ErrInitializationPending
 	}
@@ -233,7 +277,8 @@ func initialize(ctx context.Context, directory string, checkpoint func(string) e
 		}
 		applyEvents(&report, events)
 	}
-	_, _, opsSeq, narSeq, err := validateAndParseManaged(c.root, report.LibraryID)
+	opsMax, holdsMax := managedLimitsFor(events[0].SchemaVersion)
+	_, _, opsSeq, narSeq, err := validateAndParseManagedLimits(c.root, report.LibraryID, opsMax, holdsMax)
 	if err != nil {
 		report.Status = "needs_review"
 		return report, err
@@ -258,19 +303,20 @@ func initialize(ctx context.Context, directory string, checkpoint func(string) e
 		}
 	}
 	applyEvents(&report, events)
-	report.Journals = inspectJournalUsage(c.root)
+	report.Journals = inspectJournalUsage(c.root, opsMax, holdsMax)
 	return report, nil
 }
 
-func inspectJournalUsage(root *os.Root) []JournalUsage {
+func inspectJournalUsage(root *os.Root, opsMax, holdsMax int) []JournalUsage {
 	specs := []struct {
-		name  string
-		limit int64
+		name         string
+		limit        int64
+		assumedBytes int64
 	}{
-		{operationsName, int64(maxOperations)},
-		{holdingsName, int64(maxHoldings)},
-		{narrationName, int64(maxNarrationBytes)},
-		{bookmarkName, int64(maxBookmarkBytes)},
+		{operationsName, int64(opsMax), 1302},
+		{holdingsName, int64(holdsMax), 592},
+		{narrationName, int64(maxNarrationBytes), 1024},
+		{bookmarkName, int64(maxBookmarkBytes), 320},
 	}
 	out := make([]JournalUsage, 0, len(specs))
 	for _, spec := range specs {
@@ -279,15 +325,21 @@ func inspectJournalUsage(root *os.Root) []JournalUsage {
 			size = info.Size()
 		}
 		pct := 0
+		var rem int64
 		if spec.limit > 0 {
 			pct = int((size * 100) / spec.limit)
+			if spec.limit > size && spec.assumedBytes > 0 {
+				rem = (spec.limit - size) / spec.assumedBytes
+			}
 		}
 		out = append(out, JournalUsage{
-			Name:       spec.name,
-			Bytes:      size,
-			LimitBytes: spec.limit,
-			Percent:    pct,
-			Warning:    spec.limit > 0 && size*100 >= spec.limit*90,
+			Name:               spec.name,
+			Bytes:              size,
+			LimitBytes:         spec.limit,
+			Percent:            pct,
+			Warning:            spec.limit > 0 && size*100 >= spec.limit*90,
+			EstimatedRemaining: rem,
+			AssumedRecordBytes: spec.assumedBytes,
 		})
 	}
 	return out
@@ -324,6 +376,10 @@ func readJournal(f *os.File) ([]journalEvent, error) {
 }
 
 func parseInitializationJournal(b []byte) ([]journalEvent, error) {
+	return parseInitializationJournalMax(b, maxJournalSchemaVersion)
+}
+
+func parseInitializationJournalMax(b []byte, maxSchema int) ([]journalEvent, error) {
 	if len(b) == 0 || len(b) > maxJournalBytes || b[len(b)-1] != '\n' {
 		return nil, ErrStateReview
 	}
@@ -333,7 +389,7 @@ func parseInitializationJournal(b []byte) ([]journalEvent, error) {
 	}
 	events := make([]journalEvent, 0, len(lines))
 	for i, line := range lines {
-		if err := newerRecord(line, journalName); err != nil {
+		if err := newerRecordFor(line, journalName, maxSchema); err != nil {
 			return nil, err
 		}
 		var e journalEvent
@@ -342,13 +398,13 @@ func parseInitializationJournal(b []byte) ([]journalEvent, error) {
 		}
 		canonical, err := json.Marshal(e)
 		// Canonical encoding rejects duplicate/unknown fields and trailing data.
-		if err != nil || !bytes.Equal(canonical, line) || e.SchemaVersion != 1 || e.Sequence != i+1 || !validStateID(e.LibraryID, "library") || !validStateID(e.OperationID, "operation") || e.At.IsZero() {
+		if err != nil || !bytes.Equal(canonical, line) || e.SchemaVersion < 1 || e.SchemaVersion > maxSchema || e.Sequence != i+1 || !validStateID(e.LibraryID, "library") || !validStateID(e.OperationID, "operation") || e.At.IsZero() {
 			return nil, ErrStateReview
 		}
 		if i == 0 && e.Event != "initialization_started" {
 			return nil, ErrStateReview
 		}
-		if i == 1 && (e.Event != "initialization_completed" || e.LibraryID != events[0].LibraryID || e.OperationID != events[0].OperationID) {
+		if i == 1 && (e.Event != "initialization_completed" || e.SchemaVersion != events[0].SchemaVersion || e.LibraryID != events[0].LibraryID || e.OperationID != events[0].OperationID) {
 			return nil, ErrStateReview
 		}
 		events = append(events, e)
@@ -467,7 +523,7 @@ func openControl(directory string, write bool) (*control, bool, error) {
 			return nil, false, err
 		}
 	}
-	return &control{root, lock}, created, nil
+	return &control{root: root, lock: lock}, created, nil
 }
 
 func validateControl(root *os.Root) (err error) {

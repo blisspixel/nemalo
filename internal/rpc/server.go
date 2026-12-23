@@ -114,6 +114,7 @@ func New(opts Options) *Server {
 		"library.recordings":  s.handleLibraryRecordings,
 		"library.citation":    s.handleLibraryCitation,
 		"library.check":       s.handleLibraryCheck,
+		"library.compact":     s.handleLibraryCompact,
 		"evidence.check":      s.handleEvidenceCheck,
 		"library.import":      s.handleLibraryImport,
 		"library.ingest":      s.handleLibraryIngest,

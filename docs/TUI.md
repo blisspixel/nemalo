@@ -8,7 +8,7 @@ startup. Operations are steps grouped into sections named for what you come to d
 | Home | Library overview, saved bookmarks, first-run choices |
 | Discover | Search, Evaluate |
 | Library | Holdings, Passages, Read |
-| Collections | Collections, Revisions |
+| Collections | Collections, Revisions, Reading list, Notes |
 | Check files | Inspect, Check, Scan, Snapshot, Audit |
 | Manage | Status (initialize, import, rescan, clean up, restore, purge) |
 | Jobs | Recorded jobs |
@@ -275,7 +275,11 @@ not offer another transfer. Passive requests have a 15-second deadline, generati
 fences and no polling. No new MCP acquisition tool or collection store is added.
 
 Alt+B opens Revisions. Enter the before and after collection files; no library is
-required. The offline comparison separates exact additions/removals, name and note
+required. Reading list and Notes follow in the same section (`Tab`, `Ctrl+O`, or
+clicking them in the sidebar): enter a user-owned reading-list or notes JSON
+file (and optionally an initialized library) to inspect `read_offline` versus
+`open_in_provider` availability or corroborated identifier links offline without
+opening external links or writing any files. The offline comparison separates exact additions/removals, name and note
 changes, and relative-order changes. F6 browses changes, and F5 shows both file
 hashes and the complete report. Removed selections never remove holdings, sources
 or bookmark notes. The comparison does not authorize acquisition. Form drafts and

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/blisspixel/nemalo/internal/assessment"
 	"github.com/blisspixel/nemalo/internal/library"
+	"github.com/blisspixel/nemalo/internal/pdftext"
 	"github.com/blisspixel/nemalo/internal/textsafe"
 )
 
@@ -57,17 +59,18 @@ type CitationField struct {
 }
 
 type CitationResult struct {
-	SchemaVersion   int                      `json:"schema_version"`
-	Schema          string                   `json:"schema"`
-	Status          string                   `json:"status"`
-	PackageVerified bool                     `json:"package_verified,omitempty"`
-	PackageStatus   string                   `json:"package_status,omitempty"`
-	CSLJSON         []CSLItem                `json:"csl_json,omitempty"`
-	Metadata        *library.HoldingMetadata `json:"metadata,omitempty"`
-	MetadataSHA256  string                   `json:"metadata_sha256,omitempty"`
-	Fields          []CitationField          `json:"fields,omitempty"`
-	UnknownFields   []string                 `json:"unknown_fields,omitempty"`
-	Limitations     []string                 `json:"limitations"`
+	SchemaVersion   int                                   `json:"schema_version"`
+	Schema          string                                `json:"schema"`
+	Status          string                                `json:"status"`
+	PackageVerified bool                                  `json:"package_verified,omitempty"`
+	PackageStatus   string                                `json:"package_status,omitempty"`
+	Accessibility   *assessment.EPUBAccessibilityMetadata `json:"accessibility,omitempty"`
+	CSLJSON         []CSLItem                             `json:"csl_json,omitempty"`
+	Metadata        *library.HoldingMetadata              `json:"metadata,omitempty"`
+	MetadataSHA256  string                                `json:"metadata_sha256,omitempty"`
+	Fields          []CitationField                       `json:"fields,omitempty"`
+	UnknownFields   []string                              `json:"unknown_fields,omitempty"`
+	Limitations     []string                              `json:"limitations"`
 }
 
 // Citation exports only a selected committed holding's recorded declarations.
@@ -77,9 +80,10 @@ func (s Service) Citation(ctx context.Context, directory, asset string) (out Cit
 }
 
 // CitationWithOptions exports recorded journal declarations and, when
-// opts.IncludePackage is true for an EPUB holding, verifies stored EPUB bytes
-// once to project declared creators, publication date, and publisher without
-// modifying stored Metadata.ByteStatus or evidence references.
+// opts.IncludePackage is true for an EPUB or PDF holding, verifies stored
+// bytes once to project declared creators, publication date, publisher, and
+// (for EPUB) W3C EPUB Accessibility 1.1 metadata without modifying stored
+// Metadata.ByteStatus or evidence references.
 func (s Service) CitationWithOptions(ctx context.Context, directory, asset string, opts CitationOptions) (out CitationResult, err error) {
 	limitations := []string{
 		"Recorded declarations, not a fresh byte, registry, rights or safety check. Stored content and acquisition receipt paths are not opened.",
@@ -88,9 +92,9 @@ func (s Service) CitationWithOptions(ctx context.Context, directory, asset strin
 	}
 	if opts.IncludePackage {
 		limitations = []string{
-			"Recorded holding metadata (byte_status remains not_revalidated) supplemented by verified EPUB package declarations when held as an EPUB. Receipt paths are not opened and no network or scanner runs.",
-			"Projected author, editor, translator, issued date, and publisher come strictly from the EPUB OPF package declarations; non-EPUB formats and narrator ID3 tags are never projected.",
-			"Private intake paths and transfer URLs are omitted. Bibliographic type document is an explicit export fallback, and ambiguous dates or publishers stay in the sidecar.",
+			"Recorded holding metadata (byte_status remains not_revalidated) supplemented by verified EPUB OPF or PDF XMP/Info package declarations when held as an EPUB or PDF. Receipt paths are not opened and no network or scanner runs.",
+			"Projected fields come strictly from declared OPF metadata (including EPUB Accessibility 1.1) or PDF catalog XMP and /Info Author metadata; PDF /CreationDate and /ModDate, audio formats, and narrator ID3 tags are never projected.",
+			"Private intake paths and transfer URLs are omitted. Bibliographic type document is an explicit export fallback, and ambiguous authors, dates, or publishers stay in the sidecar.",
 		}
 	}
 	out = CitationResult{SchemaVersion: 1, Schema: "nemalo-citation/1", Status: "unavailable", Limitations: limitations}
@@ -100,6 +104,7 @@ func (s Service) CitationWithOptions(ctx context.Context, directory, asset strin
 		if err != nil {
 			out.Status = "unavailable"
 			out.PackageVerified, out.PackageStatus = false, ""
+			out.Accessibility = nil
 			out.CSLJSON, out.Metadata, out.Fields, out.UnknownFields = nil, nil, nil, nil
 			out.MetadataSHA256 = ""
 			switch {
@@ -132,7 +137,7 @@ func (s Service) CitationWithOptions(ctx context.Context, directory, asset strin
 		return out, err
 	}
 
-	metadata, epubBytes, err := library.VerifyManagedEPUB(ctx, directory, asset)
+	metadata, assetBytes, err := library.VerifyManagedAsset(ctx, directory, asset)
 	if err != nil {
 		return out, err
 	}
@@ -142,16 +147,26 @@ func (s Service) CitationWithOptions(ctx context.Context, directory, asset strin
 		return out, err
 	}
 	items, fields, unknown := citationFields(metadata)
-	if metadata.Format != "epub" {
-		out.PackageStatus = "unsupported_format"
-	} else {
-		pkgMeta, err := assessment.InspectEPUBMetadata(ctx, bytes.NewReader(epubBytes), int64(len(epubBytes)))
+	switch metadata.Format {
+	case "epub":
+		pkgMeta, err := assessment.InspectEPUBMetadata(ctx, bytes.NewReader(assetBytes), int64(len(assetBytes)))
 		if err != nil {
 			return out, err
 		}
 		out.PackageVerified = true
 		out.PackageStatus = "verified_epub_package"
+		out.Accessibility = pkgMeta.Accessibility
 		applyPackageCitation(&items[0], &fields, &unknown, pkgMeta)
+	case "pdf":
+		pdfMeta, err := pdftext.InspectCitationMetadata(ctx, assetBytes)
+		if err != nil {
+			return out, err
+		}
+		out.PackageVerified = true
+		out.PackageStatus = "verified_pdf_package"
+		applyPDFCitation(&items[0], &fields, &unknown, pdfMeta)
+	default:
+		out.PackageStatus = "unsupported_format"
 	}
 	out.CSLJSON, out.Fields, out.UnknownFields = items, fields, unknown
 	out.Status = "declared_metadata"
@@ -249,10 +264,6 @@ func applyPackageCitation(item *CSLItem, fields *[]CitationField, unknown *[]str
 		}
 	}
 	var dateCandidates []string
-	var parsedDates [][]int
-	var rawValid []string
-	var unusableDates int
-	seenValid := map[string]bool{}
 	for _, d := range pkg.Dates {
 		if hasPublicationEvent {
 			if d.Event != "publication" {
@@ -262,7 +273,67 @@ func applyPackageCitation(item *CSLItem, fields *[]CitationField, unknown *[]str
 			continue
 		}
 		dateCandidates = append(dateCandidates, d.Value)
-		if parts, norm, ok := parseW3CDTFDateParts(d.Value); ok {
+	}
+	projectIssuedDates(item, fields, unknown, "package_declaration", dateCandidates)
+
+	// 3. Publisher: project only a single unique non-empty dc:publisher.
+	projectPublishers(item, fields, unknown, "package_declaration", pkg.Publishers)
+	sort.Strings(*unknown)
+}
+
+func applyPDFCitation(item *CSLItem, fields *[]CitationField, unknown *[]string, meta pdftext.CitationMetadata) {
+	xmpAuthors := uniqueNonEmptyStrings(meta.XMPCreators)
+	infoAuthors := uniqueNonEmptyStrings(meta.InfoAuthors)
+	switch {
+	case len(xmpAuthors) > 0 && len(infoAuthors) > 0:
+		if slices.Equal(xmpAuthors, infoAuthors) {
+			for _, name := range xmpAuthors {
+				item.Author = append(item.Author, CSLName{Literal: name})
+			}
+			*fields = append(*fields, CitationField{
+				Field: "author", Origin: "pdf_xmp_and_info", Status: "package_declaration", Candidates: xmpAuthors, BytesVerified: true,
+			})
+			removeUnknown(unknown, "author")
+		} else {
+			combined := uniqueNonEmptyStrings(append(append([]string{}, xmpAuthors...), infoAuthors...))
+			*fields = append(*fields, CitationField{
+				Field: "author", Origin: "pdf_xmp_and_info", Status: "ambiguous", Candidates: combined, BytesVerified: true,
+			})
+		}
+	case len(xmpAuthors) > 0:
+		for _, name := range xmpAuthors {
+			item.Author = append(item.Author, CSLName{Literal: name})
+		}
+		*fields = append(*fields, CitationField{
+			Field: "author", Origin: "pdf_xmp", Status: "package_declaration", Candidates: xmpAuthors, BytesVerified: true,
+		})
+		removeUnknown(unknown, "author")
+	case len(infoAuthors) > 0:
+		for _, name := range infoAuthors {
+			item.Author = append(item.Author, CSLName{Literal: name})
+		}
+		*fields = append(*fields, CitationField{
+			Field: "author", Origin: "pdf_info", Status: "package_declaration", Candidates: infoAuthors, BytesVerified: true,
+		})
+		removeUnknown(unknown, "author")
+	default:
+		*fields = append(*fields, CitationField{
+			Field: "author", Origin: "pdf_xmp_and_info", Status: "unknown", Candidates: []string{}, BytesVerified: true,
+		})
+	}
+	// PDF /Info /CreationDate and /ModDate are file timestamps, never bibliographic dates.
+	projectIssuedDates(item, fields, unknown, "pdf_xmp", meta.XMPDates)
+	projectPublishers(item, fields, unknown, "pdf_xmp", meta.XMPPublishers)
+	sort.Strings(*unknown)
+}
+
+func projectIssuedDates(item *CSLItem, fields *[]CitationField, unknown *[]string, origin string, dateCandidates []string) {
+	var parsedDates [][]int
+	var rawValid []string
+	var unusableDates int
+	seenValid := map[string]bool{}
+	for _, raw := range dateCandidates {
+		if parts, norm, ok := parseW3CDTFDateParts(raw); ok {
 			if !seenValid[norm] {
 				seenValid[norm] = true
 				parsedDates = append(parsedDates, parts)
@@ -276,49 +347,54 @@ func applyPackageCitation(item *CSLItem, fields *[]CitationField, unknown *[]str
 	case len(parsedDates) == 1 && unusableDates == 0:
 		item.Issued = &CSLDate{DateParts: [][]int{parsedDates[0]}}
 		*fields = append(*fields, CitationField{
-			Field: "issued", Origin: "package_declaration", Status: "package_declaration", Candidates: rawValid, BytesVerified: true,
+			Field: "issued", Origin: origin, Status: "package_declaration", Candidates: rawValid, BytesVerified: true,
 		})
 		removeUnknown(unknown, "issued")
 	case len(parsedDates) > 1 || (len(parsedDates) == 1 && unusableDates > 0):
 		*fields = append(*fields, CitationField{
-			Field: "issued", Origin: "package_declaration", Status: "ambiguous", Candidates: dateCandidates, BytesVerified: true,
+			Field: "issued", Origin: origin, Status: "ambiguous", Candidates: dateCandidates, BytesVerified: true,
 		})
 	case len(dateCandidates) > 0:
 		*fields = append(*fields, CitationField{
-			Field: "issued", Origin: "package_declaration", Status: "unusable", Candidates: dateCandidates, BytesVerified: true,
+			Field: "issued", Origin: origin, Status: "unusable", Candidates: dateCandidates, BytesVerified: true,
 		})
 	default:
 		*fields = append(*fields, CitationField{
-			Field: "issued", Origin: "package_declaration", Status: "unknown", Candidates: []string{}, BytesVerified: true,
+			Field: "issued", Origin: origin, Status: "unknown", Candidates: []string{}, BytesVerified: true,
 		})
 	}
+}
 
-	// 3. Publisher: project only a single unique non-empty dc:publisher.
-	var uniquePubs []string
-	seenPubs := map[string]bool{}
-	for _, p := range pkg.Publishers {
-		if p != "" && !seenPubs[p] {
-			seenPubs[p] = true
-			uniquePubs = append(uniquePubs, p)
-		}
-	}
+func projectPublishers(item *CSLItem, fields *[]CitationField, unknown *[]string, origin string, publishers []string) {
+	uniquePubs := uniqueNonEmptyStrings(publishers)
 	switch len(uniquePubs) {
 	case 1:
 		item.Publisher = uniquePubs[0]
 		*fields = append(*fields, CitationField{
-			Field: "publisher", Origin: "package_declaration", Status: "package_declaration", Candidates: uniquePubs, BytesVerified: true,
+			Field: "publisher", Origin: origin, Status: "package_declaration", Candidates: uniquePubs, BytesVerified: true,
 		})
 		removeUnknown(unknown, "publisher")
 	case 0:
 		*fields = append(*fields, CitationField{
-			Field: "publisher", Origin: "package_declaration", Status: "unknown", Candidates: []string{}, BytesVerified: true,
+			Field: "publisher", Origin: origin, Status: "unknown", Candidates: []string{}, BytesVerified: true,
 		})
 	default:
 		*fields = append(*fields, CitationField{
-			Field: "publisher", Origin: "package_declaration", Status: "ambiguous", Candidates: uniquePubs, BytesVerified: true,
+			Field: "publisher", Origin: origin, Status: "ambiguous", Candidates: uniquePubs, BytesVerified: true,
 		})
 	}
-	sort.Strings(*unknown)
+}
+
+func uniqueNonEmptyStrings(values []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, v := range values {
+		if v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func removeUnknown(unknown *[]string, field string) {

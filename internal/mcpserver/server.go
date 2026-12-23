@@ -184,7 +184,7 @@ func New(service app.Service, opts Options) (*mcp.Server, error) {
 			}
 			return service.Related(ctx, library.RelatedRequest{Directory: dir, Holding: in.Asset, Limit: limit, Offset: in.Offset})
 		})
-	add(&r, "library_citation", "Export one exact holding's recorded citation declarations as CSL-JSON plus provenance, ambiguity and unknown fields. By default reads canonical journals only without opening content or receipt paths (byte status stays not_revalidated). Setting include_package verifies stored EPUB bytes once to project declared creators, issued date, and publisher while keeping metadata_sha256 unchanged.", false,
+	add(&r, "library_citation", "Export one exact holding's recorded citation declarations as CSL-JSON plus provenance, ambiguity and unknown fields. By default reads canonical journals only without opening content or receipt paths (byte status stays not_revalidated). Setting include_package verifies stored EPUB or PDF bytes once to project declared creators/accessibility or PDF XMP/Info declarations while keeping metadata_sha256 unchanged.", false,
 		func(ctx context.Context, in citationInput) (app.CitationResult, error) {
 			dir, err := scopes.path(in.Library)
 			if err != nil {
@@ -279,6 +279,22 @@ func New(service app.Service, opts Options) (*mcp.Server, error) {
 					return library.ImportResult{}, err
 				}
 				return service.Import(ctx, req)
+			})
+		addWrite(&r, "library_compact_preview", "Preview lossless journal compaction and schema v2 capacity upgrade (64 MiB operations.jsonl, 128 MiB holdings.jsonl) for an initialized library inside scope without writing.", true,
+			func(ctx context.Context, in compactInput) (library.CompactResult, error) {
+				req, err := compactRequest(scopes, in, false)
+				if err != nil {
+					return library.CompactResult{}, err
+				}
+				return service.CompactLibrary(ctx, req)
+			})
+		addWrite(&r, "library_compact_apply", "Apply the journal compaction plan returned by library_compact_preview atomically under the writer lock. Stored assets and receipts are unchanged. Ask the person before calling it.", false,
+			func(ctx context.Context, in compactInput) (library.CompactResult, error) {
+				req, err := compactRequest(scopes, in, true)
+				if err != nil {
+					return library.CompactResult{}, err
+				}
+				return service.CompactLibrary(ctx, req)
 			})
 	}
 	add(&r, "content_pages", "List an EPUB's declared page labels from its EPUB 3 page-list, such as iv or 42, with exact targets, resolution status, a reference for each, and the package's stated pagination source. These are the source's markers, not screen pages or a print-edition match. Read from one with content_read, representation epub-page-list/1, and its cursor or exact label.", false,
@@ -558,6 +574,25 @@ func importRequest(s scope, in importInput, apply bool) (library.ImportRequest, 
 	return library.ImportRequest{Library: dir, Source: source, Scan: in.Scan, Apply: apply, Plan: in.Plan}, nil
 }
 
+type compactInput struct {
+	Library string `json:"library" jsonschema:"an initialized library directory inside a configured scope"`
+	Plan    string `json:"plan,omitempty" jsonschema:"the 64-hex plan digest library_compact_preview returned; required to apply"`
+}
+
+func compactRequest(s scope, in compactInput, apply bool) (library.CompactRequest, error) {
+	dir, err := s.path(in.Library)
+	if err != nil {
+		return library.CompactRequest{}, err
+	}
+	switch {
+	case apply && (len(in.Plan) != 64 || strings.Trim(in.Plan, "0123456789abcdef") != ""):
+		return library.CompactRequest{}, errors.New("library_compact_apply needs the 64-character plan digest that library_compact_preview returned")
+	case !apply && in.Plan != "":
+		return library.CompactRequest{}, errors.New("a preview takes no plan")
+	}
+	return library.CompactRequest{Library: dir, Apply: apply, Plan: in.Plan}, nil
+}
+
 type libraryInput struct {
 	Library string `json:"library" jsonschema:"absolute path of a library directory inside a configured scope"`
 }
@@ -617,7 +652,7 @@ type relatedInput struct {
 type citationInput struct {
 	Library        string `json:"library" jsonschema:"an existing initialized library inside the configured scopes"`
 	Asset          string `json:"asset" jsonschema:"exact selected holding ID, sha256: followed by 64 lowercase hex digits"`
-	IncludePackage bool   `json:"include_package,omitempty" jsonschema:"verify stored EPUB bytes once and project declared creators, publication date, and publisher"`
+	IncludePackage bool   `json:"include_package,omitempty" jsonschema:"verify stored EPUB or PDF bytes once and project declared creators, issued date, publisher, or EPUB accessibility metadata"`
 }
 
 type evidenceCheckInput struct {

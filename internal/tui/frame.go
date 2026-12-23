@@ -82,6 +82,10 @@ func (m *model) formFields() []formField {
 		label, hint, second = "Collection", "Existing exact-selection JSON file", "Library"
 	case "revisions":
 		label, hint, second = "Before", "Earlier collection JSON file", "After"
+	case "readinglist":
+		label, hint, second = "List", "Existing reading list JSON file", "Library"
+	case "notes":
+		label, hint, second = "Notes", "Existing reading notes JSON file", "Library"
 	}
 	if m.mode == "search" && m.source == "gutenberg" {
 		label, hint, second = "Query", "Title, author, subject, or text number", "Catalog"
@@ -117,7 +121,7 @@ func (m *model) setFieldWidths(fields []formField, widths []int) {
 func (m *model) applyHints(width func(slot int) int) {
 	m.input.Placeholder = clipWords(m.inputHint, max(1, width(0)))
 	m.intake.Placeholder = clipWords("Absolute outside-library intake; F8 previews without writing", max(1, width(2)))
-	hint := map[string]string{"snapshot": "New catalog path outside the source folder", "holdings": "Optional title, language, filename, or hash", "passages": "Words to find in EPUB text or PDF pages", "audit": "Source directory for a catalog; leave empty to check a library", "read": "Explicit source directory (required)", "evaluate": "New folder. d reviews a download into it", "state": "EPUB, PDF, MP3, M4B, M4A, or completed intake packet", "collections": "Existing initialized library folder", "revisions": "Later collection JSON file"}[m.mode]
+	hint := map[string]string{"snapshot": "New catalog path outside the source folder", "holdings": "Optional title, language, filename, or hash", "passages": "Words to find in EPUB text or PDF pages", "audit": "Source directory for a catalog; leave empty to check a library", "read": "Explicit source directory (required)", "evaluate": "New folder. d reviews a download into it", "state": "EPUB, PDF, MP3, M4B, M4A, or completed intake packet", "collections": "Existing initialized library folder", "revisions": "Later collection JSON file", "readinglist": "Optional initialized library folder for offline holdings", "notes": "Optional initialized library folder for holding checks"}[m.mode]
 	if m.mode == "search" && m.source == "gutenberg" {
 		hint = "Absolute path of pg_catalog.csv"
 		if m.catalog != "" {
@@ -486,6 +490,10 @@ func (m *model) caveat() string {
 		return "Offline status. F8 previews acquisition before any request."
 	case "revisions":
 		return "Offline comparison. No holdings removed; no acquisition."
+	case "readinglist":
+		return "Offline status only. External links are handoffs and are never opened here."
+	case "notes":
+		return "Offline read-only notes. Corroborated edition identifier links only."
 	case "read":
 		if m.reader.asset != "" {
 			return "Offline. Asset " + present.Exact(m.reader.asset) + ". Nothing is recorded; bookmarks only on m."

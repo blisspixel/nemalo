@@ -43,10 +43,12 @@ telemetry.
   source identities, byte offsets, gaps, and unknown fields with portable
   `nemaloevidence2:` references, batch `library evidence-check`, and CSL-JSON,
   BibTeX, and RIS `library citation` exports (plus opt-in `--package` verified
-  EPUB bibliographic projection).
-- **Control state and diagnostics:** Check per-journal headroom (`journals` and
-  `>= 90%` warnings) in `library status` / `library check` before writes hit
-  typed `journal_full` capacity limits.
+  EPUB Accessibility 1.1 / OPF and PDF XMP/Info bibliographic projection).
+- **Control state and scaling:** Check per-journal headroom (`journals`,
+  `estimated_remaining`, and `>= 90%` warnings) in `library status` / `library
+  check` before writes hit typed `journal_full` limits, and compact committed
+  journals losslessly with `library compact` to schema version 2 (64 MiB
+  operations, 128 MiB holdings, and SHA-256-verified cache acceleration).
 
 ## Install
 

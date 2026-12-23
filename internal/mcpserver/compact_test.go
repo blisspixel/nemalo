@@ -292,3 +292,83 @@ func TestMCPCompactReplayJourneysUnderByteBudgets(t *testing.T) {
 	t.Logf("JOURNEY BUDGETS (400-unit EPUB): journey1_10reads_all=%d journey1_10reads_none=%d journey2_evidence=%d journey3_hit=%d",
 		allTotalBytes, compactTotalBytes, textContentBytes(t, evRes), textContentBytes(t, hitRes))
 }
+
+func TestMCPExtendedCompactListAndSearchBudgets(t *testing.T) {
+	ctx := context.Background()
+	lib, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := library.Initialize(ctx, lib); err != nil {
+		t.Fatal(err)
+	}
+	// Populate a multi-holding library including 400-unit EPUB, 500-page PDF, and 12 distinct EPUB holdings.
+	_ = importChaptersEPUBForMCP(t, lib, 400, 300)
+	_ = importPagesPDFForMCP(t, lib, 500)
+	for i := 0; i < 12; i++ {
+		_ = importChaptersEPUBForMCP(t, lib, 15+i, 120)
+	}
+	s := connect(t, app.Service{Scanner: noScanner{t}}, Options{Scopes: []string{lib}, Version: "test"})
+
+	// 1. library_list pagination budget check across page sizes.
+	listRes, listEnv := call(t, s, "library_list", map[string]any{"catalog": lib, "limit": 10, "offset": 0})
+	if listRes.IsError {
+		t.Fatalf("library_list failed: %+v", listEnv["error"])
+	}
+	listBytes := textContentBytes(t, listRes)
+	if listBytes >= 50000 {
+		t.Fatalf("library_list page exceeded 50k TextContent budget: %d", listBytes)
+	}
+	var listPage1Data, listPage2Data library.ManagedPage
+	bP1, _ := json.Marshal(listEnv["data"])
+	_ = json.Unmarshal(bP1, &listPage1Data)
+	if listPage1Data.Total != 14 || len(listPage1Data.Holdings) != 10 {
+		t.Fatalf("library_list page 1 unexpected counts: total=%d holdings=%d", listPage1Data.Total, len(listPage1Data.Holdings))
+	}
+	listPage2, listEnv2 := call(t, s, "library_list", map[string]any{"catalog": lib, "limit": 10, "offset": 10})
+	if listPage2.IsError {
+		t.Fatalf("library_list page 2 failed: %+v", listEnv2["error"])
+	}
+	listPage2Bytes := textContentBytes(t, listPage2)
+	if listPage2Bytes >= 50000 {
+		t.Fatalf("library_list page 2 exceeded 50k budget: %d", listPage2Bytes)
+	}
+	bP2, _ := json.Marshal(listEnv2["data"])
+	_ = json.Unmarshal(bP2, &listPage2Data)
+	if len(listPage2Data.Holdings) != 4 {
+		t.Fatalf("library_list page 2 unexpected holdings count: %d", len(listPage2Data.Holdings))
+	}
+
+	// 2. content_search across mixed 400-unit EPUB + 500-page PDF library + compact selected read.
+	searchRes, searchEnv := call(t, s, "content_search", map[string]any{"library": lib, "query": "synthetic", "limit": 10})
+	if searchRes.IsError {
+		t.Fatalf("content_search failed: %+v", searchEnv["error"])
+	}
+	searchBytes := textContentBytes(t, searchRes)
+	if searchBytes >= 50000 {
+		t.Fatalf("content_search exceeded 50k budget: %d", searchBytes)
+	}
+	var searchData app.PassageResult
+	bSearch, _ := json.Marshal(searchEnv["data"])
+	_ = json.Unmarshal(bSearch, &searchData)
+	if len(searchData.Hits) == 0 {
+		t.Fatal("content_search returned zero hits")
+	}
+	readRes, readEnv := call(t, s, "content_read", map[string]any{
+		"catalog": lib,
+		"root":    lib,
+		"asset":   searchData.Hits[0].AssetID,
+		"cursor":  searchData.Hits[0].Cursor,
+		"units":   "selected",
+	})
+	if readRes.IsError {
+		t.Fatalf("content_read from search hit failed: %+v", readEnv["error"])
+	}
+	readBytes := textContentBytes(t, readRes)
+	if readBytes >= 16384 {
+		t.Fatalf("compact hit read exceeded 16 KiB budget: %d", readBytes)
+	}
+
+	t.Logf("EXTENDED BUDGETS: library_list_p1=%d library_list_p2=%d content_search_mixed=%d hit_selected_read=%d",
+		listBytes, listPage2Bytes, searchBytes, readBytes)
+}
