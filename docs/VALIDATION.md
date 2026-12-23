@@ -671,6 +671,54 @@ targets commit `00ab9dcd465e8a05083e20902850ff8247f95a81` (`go1.27.5`,
   `-Version 0.4.0`, `version --json`, and `-Uninstall` on PowerShell 7, and
   unpinned, `version --json`, and `-Uninstall` on Windows PowerShell 5.1.
 
+### Release v0.5.0 attestation and gates on 2026-12-23
+
+Release [`v0.5.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.0)
+targets commit `dd7358f61242722d28fd339ed0fe7f5513954a65` (`go1.27.5`,
+`CGO_ENABLED=0`).
+
+- Main gates at `dd7358f61242722d28fd339ed0fe7f5513954a65`:
+  [CI 51367801742](https://github.com/blisspixel/nemalo/actions/runs/51367801742)
+  (15/15 passed across Linux, macOS, and Windows on amd64 and arm64, including
+  native verification, installers, and `desktop-windows`, `desktop-macos`, and
+  `desktop-linux`),
+  [CodeQL 51367801680](https://github.com/blisspixel/nemalo/actions/runs/51367801680)
+  (5/5 languages passed: `actions`, `c-cpp`, `csharp`, `go`, `swift`),
+  [Installed tools 51367812555](https://github.com/blisspixel/nemalo/actions/runs/51367812555)
+  (3/3 passed; logs inspected; Windows used Defender platform `4.18.26100.4-0`
+  and signatures `1.467.136.0`, 7-Zip `26.06`, and FFmpeg `9.1`; macOS used
+  ClamAV `1.5.5/28220`, 7-Zip `26.06`, and FFmpeg `9.1`; Ubuntu used ClamAV
+  `1.5.5/28220`, 7-Zip `26.00`, and FFmpeg `8.0.1-3ubuntu2`),
+  and
+  [Fuzz 51367817526](https://github.com/blisspixel/nemalo/actions/runs/51367817526)
+  (38/38 targets passed at 2 minutes each, `targets=38 failed=0`; logs
+  inspected).
+- [Release package 51367822054](https://github.com/blisspixel/nemalo/actions/runs/51367822054),
+  dispatched on `main`, built all six cgo-free archives with `go1.27.5` and
+  recorded SLSA build provenance
+  [attestation 85878151](https://github.com/blisspixel/nemalo/attestations/85878151)
+  (7 subjects: six archives and `SHA256SUMS`). Before publication, `BUILD.txt`
+  recorded `dd7358f61242722d28fd339ed0fe7f5513954a65`, every archive digest
+  matched `SHA256SUMS`, all seven subjects passed `gh attestation verify`, and
+  the extracted Windows amd64 executable passed `version --json`,
+  `doctor --json`, and `go version -m` (`go1.27.5`, `CGO_ENABLED=0`,
+  `vcs.revision=dd7358f61242722d28fd339ed0fe7f5513954a65`,
+  `vcs.modified=false`).
+- Local `go run ./cmd/package` succeeded cleanly across all six platform
+  archives; the published assets are the attested CI archives. The `v0.5.0` tag
+  push completed
+  [CI 51385533109](https://github.com/blisspixel/nemalo/actions/runs/51385533109)
+  (15/15 passed) and
+  [Release package 51385532860](https://github.com/blisspixel/nemalo/actions/runs/51385532860)
+  without replacing the eight published assets.
+- After publication, all eight assets downloaded from `v0.5.0` matched the
+  attested SHA-256 digests, and `gh attestation verify --repo blisspixel/nemalo`
+  passed on all six published archives and `SHA256SUMS`. Isolated
+  `scripts/install.ps1` checks (`-Dir ... -NoPath`) passed against live
+  `v0.5.0` unpinned, pinned `-Version 0.5.0`, `version --json`, and
+  `-Uninstall` on PowerShell 7, and unpinned, `version --json`, and
+  `-Uninstall` on Windows PowerShell 5.1.
+
 ### Compact MCP response measurements on 2026-12-22
 
 In-process `internal/mcpserver` (`TestMCPCompactReadSizesAndBudgets` and

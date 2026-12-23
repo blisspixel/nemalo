@@ -277,6 +277,20 @@ func (d *terminalDriver) send(text string) {
 		d.suite.fail(err)
 	}
 }
+func (d *terminalDriver) focusResults() {
+	if !d.suite.guard() {
+		return
+	}
+	before, err := d.session.send("\x1b[17~")
+	if err != nil {
+		d.suite.fail(err)
+		return
+	}
+	_, err = d.session.waitScreen(before, func(f terminalScreen) bool {
+		return f.cursorHidden && !strings.Contains(f.text, "F6 results") && strings.Contains(f.text, "Space item actions")
+	})
+	d.suite.fail(err)
+}
 
 func (d *terminalDriver) reader(pdf bool) {
 	text, query, choice := "Knowledge is power.", "Knowledge is power.", "Synthetic chapter"
@@ -399,11 +413,11 @@ func (d *terminalDriver) reference(lib, asset string) {
 		return false
 	})
 	d.key("holdings", "\r", containsScreen("Native synthetic fixture"))
-	d.send("\x1b[17~") // F6, results focus.
+	d.focusResults()
 	d.key("read-staged", "r", containsScreen("[Read]", "Asset "+asset[:19]))
 	d.key("no-excerpt-refusal", "\x1bOS", containsScreen("successful excerpt"))
 	d.key("units", "\r", containsScreen("Parts listed", "p for pages"))
-	d.send("\x1b[17~")
+	d.focusResults()
 	ordinary := d.key("excerpt", "\r", containsScreen("Bounded range delivered", "Knowledge is power."))
 	d.key("citation", "\x1bOQ", containsScreen("Nemalo | Recorded citation metadata", "Unknown fields"))
 	d.key("citation-sidecar", "\x1b[F", containsScreen(`"author"`, "Esc back"))
