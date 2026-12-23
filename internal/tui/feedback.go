@@ -286,6 +286,17 @@ func summary(data any) string {
 		if v.Applied {
 			return fmt.Sprintf("Purged %d held copies; the library keeps its own.", v.Purged)
 		}
+	case library.CompactResult:
+		switch {
+		case v.Applied && v.AlreadyCompacted:
+			return "Library is already compacted on schema v2."
+		case v.Applied:
+			return fmt.Sprintf("Compacted to schema v2: %d holdings, checkpoint seq %d.", v.HoldingsCount, v.CheckpointSequence)
+		case v.AlreadyCompacted:
+			return "Library is already compacted on schema v2. Nothing was written."
+		default:
+			return fmt.Sprintf("Compaction preview: v%d -> v%d, %d holdings.", v.JournalSchemaBefore, v.JournalSchemaAfter, v.HoldingsCount)
+		}
 	case library.RestoreResult:
 		if v.Applied {
 			return fmt.Sprintf("Restored %d files.", len(v.Files))

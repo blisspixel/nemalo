@@ -170,6 +170,30 @@ public struct DoctorReport: Codable, Equatable, Sendable {
     }
 }
 
+public struct JournalUsage: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { name }
+    public let name: String
+    public let bytes: Int64
+    public let limitBytes: Int64
+    public let percent: Int
+    public let warning: Bool?
+    public let estimatedRemaining: Int64?
+    public let assumedRecordBytes: Int64?
+
+    public var displaySummary: String {
+        let warn = (warning == true) ? "  |  WARNING >= 90%" : ""
+        let rem = (estimatedRemaining ?? 0) > 0 ? "  |  ~\(estimatedRemaining!) records left" : ""
+        return "\(name): \(bytes) / \(limitBytes) bytes (\(percent)%)\(rem)\(warn)"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, bytes, percent, warning
+        case limitBytes = "limit_bytes"
+        case estimatedRemaining = "estimated_remaining"
+        case assumedRecordBytes = "assumed_record_bytes"
+    }
+}
+
 public struct LibraryState: Codable, Equatable, Sendable {
     public let root: String
     public let libraryID: String?
@@ -178,11 +202,14 @@ public struct LibraryState: Codable, Equatable, Sendable {
     public let created: Bool
     public let resumed: Bool
     public let durability: String
+    public let operationsSequence: Int?
+    public let journals: [JournalUsage]?
 
     enum CodingKeys: String, CodingKey {
-        case root, status, created, resumed, durability
+        case root, status, created, resumed, durability, journals
         case libraryID = "library_id"
         case journalRecords = "journal_records"
+        case operationsSequence = "operations_sequence"
     }
 }
 
@@ -490,12 +517,14 @@ public struct ImportResult: Codable, Equatable, Sendable {
     public let antivirus: String?
     public let findings: [String]?
     public let limitations: [String]?
+    public let writeOutcome: String?
 
     enum CodingKeys: String, CodingKey {
         case applied, format, status, reason, plan, antivirus, findings, limitations
         case alreadyHeld = "already_held"
         case assetID = "asset_id"
         case scanRequested = "scan_requested"
+        case writeOutcome = "write_outcome"
     }
 }
 
@@ -516,6 +545,24 @@ public struct ExportResult: Codable, Equatable, Sendable {
     }
 }
 
+public struct AccessibilityMetadata: Codable, Equatable, Sendable {
+    public let conformsTo: [String]?
+    public let accessModes: [String]?
+    public let accessModesSufficient: [String]?
+    public let features: [String]?
+    public let hazards: [String]?
+    public let summary: String?
+    public let certifiedBy: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case features, hazards, summary
+        case conformsTo = "conforms_to"
+        case accessModes = "access_modes"
+        case accessModesSufficient = "access_modes_sufficient"
+        case certifiedBy = "certified_by"
+    }
+}
+
 public struct CslItem: Codable, Equatable, Sendable {
     public let id: String
     public let type: String
@@ -523,9 +570,10 @@ public struct CslItem: Codable, Equatable, Sendable {
     public let language: String?
     public let isbn: String?
     public let doi: String?
+    public let publisher: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, type, title, language
+        case id, type, title, language, publisher
         case isbn = "ISBN"
         case doi = "DOI"
     }
@@ -535,10 +583,233 @@ public struct CitationResult: Codable, Equatable, Sendable {
     public let status: String
     public let cslJSON: [CslItem]?
     public let limitations: [String]?
+    public let packageVerified: Bool?
+    public let packageStatus: String?
+    public let accessibility: AccessibilityMetadata?
 
     enum CodingKeys: String, CodingKey {
-        case status, limitations
+        case status, limitations, accessibility
         case cslJSON = "csl_json"
+        case packageVerified = "package_verified"
+        case packageStatus = "package_status"
+    }
+}
+
+public struct CitationExportResult: Codable, Equatable, Sendable {
+    public let format: String
+    public let text: String
+    public let result: CitationResult
+}
+
+public struct EvidenceCheckItem: Codable, Equatable, Sendable {
+    public let reference: String
+    public let status: String
+    public let assetID: String?
+    public let staleBinding: String?
+
+    public var displaySummary: String {
+        var parts = [status]
+        if let stale = staleBinding, !stale.isEmpty {
+            parts.append("(stale: \(stale))")
+        }
+        if let asset = assetID, !asset.isEmpty {
+            parts.append("|  \(asset)")
+        }
+        return parts.joined(separator: "  ")
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case reference, status
+        case assetID = "asset_id"
+        case staleBinding = "stale_binding"
+    }
+}
+
+public struct EvidenceCheckResult: Codable, Equatable, Sendable {
+    public let library: String
+    public let libraryID: String?
+    public let byteStatus: String
+    public let operationsSequence: Int
+    public let items: [EvidenceCheckItem]
+    public let limitations: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case library, items, limitations
+        case libraryID = "library_id"
+        case byteStatus = "byte_status"
+        case operationsSequence = "operations_sequence"
+    }
+}
+
+public struct CompactResult: Codable, Equatable, Sendable {
+    public let applied: Bool
+    public let alreadyCompacted: Bool
+    public let library: String
+    public let journalSchemaBefore: Int
+    public let journalSchemaAfter: Int
+    public let holdingsCount: Int
+    public let checkpointSequence: Int
+    public let plan: String?
+    public let durability: String
+
+    enum CodingKeys: String, CodingKey {
+        case applied, library, plan, durability
+        case alreadyCompacted = "already_compacted"
+        case journalSchemaBefore = "journal_schema_before"
+        case journalSchemaAfter = "journal_schema_after"
+        case holdingsCount = "holdings_count"
+        case checkpointSequence = "checkpoint_sequence"
+    }
+}
+
+public struct ReadingListEntry: Codable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let kind: String
+    public let provider: String?
+    public let url: String?
+    public let assetID: String?
+    public let addedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, kind, provider, url
+        case assetID = "asset_id"
+        case addedAt = "added_at"
+    }
+}
+
+public struct ReadingListEntryStatus: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { entry.id }
+    public let entry: ReadingListEntry
+    public let actionState: String
+    public let availability: String
+    public let holdingFormat: String?
+    public let holdingStatus: String?
+
+    public var displaySummary: String {
+        var parts = [entry.title, "\(actionState) (\(availability))"]
+        if let p = entry.provider, !p.isEmpty { parts.append(p) }
+        if let u = entry.url, !u.isEmpty { parts.append(u) }
+        return parts.joined(separator: "  |  ")
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case entry, availability
+        case actionState = "action_state"
+        case holdingFormat = "holding_format"
+        case holdingStatus = "holding_status"
+    }
+}
+
+public struct ReadingListStatusResult: Codable, Equatable, Sendable {
+    public let path: String
+    public let total: Int
+    public let entries: [ReadingListEntryStatus]?
+}
+
+public struct ReadingListChangeResult: Codable, Equatable, Sendable {
+    public let action: String
+    public let path: String
+    public let entry: ReadingListEntry
+    public let total: Int
+}
+
+public struct ReadingListOpenResult: Codable, Equatable, Sendable {
+    public let applyRequested: Bool
+    public let applied: Bool
+    public let entry: ReadingListEntryStatus
+    public let target: String?
+    public let launched: String?
+
+    enum CodingKeys: String, CodingKey {
+        case applied, entry, target, launched
+        case applyRequested = "apply_requested"
+    }
+}
+
+public struct ReadingNoteEntry: Codable, Equatable, Sendable {
+    public let kind: String
+    public let quote: String?
+    public let note: String?
+    public let chapter: String?
+}
+
+public struct ReadingNoteBatch: Codable, Equatable, Sendable {
+    public let batchID: String
+    public let sourceFormat: String
+    public let workTitle: String
+    public let linkConfidence: String
+    public let assetID: String?
+    public let matchedIdentifier: String?
+    public let entries: [ReadingNoteEntry]?
+
+    public var displaySummary: String {
+        var s = "\(workTitle) (\(sourceFormat), \(entries?.count ?? 0) notes)  |  \(linkConfidence)"
+        if let m = matchedIdentifier, !m.isEmpty { s += " (\(m))" }
+        return s
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case entries
+        case batchID = "batch_id"
+        case sourceFormat = "source_format"
+        case workTitle = "work_title"
+        case linkConfidence = "link_confidence"
+        case assetID = "asset_id"
+        case matchedIdentifier = "matched_identifier"
+    }
+}
+
+public struct ReadingNoteBatchView: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { batch.batchID }
+    public let batch: ReadingNoteBatch
+    public let holdingPresent: Bool
+
+    public var displaySummary: String {
+        batch.displaySummary + (holdingPresent ? "  |  held locally" : "")
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case batch
+        case holdingPresent = "holding_present"
+    }
+}
+
+public struct NotesImportResult: Codable, Equatable, Sendable {
+    public let applied: Bool
+    public let alreadyRecorded: Bool?
+    public let input: String
+    public let output: String
+    public let plan: String?
+    public let batch: ReadingNoteBatch
+    public let totalBatches: Int
+
+    enum CodingKeys: String, CodingKey {
+        case applied, input, output, plan, batch
+        case alreadyRecorded = "already_recorded"
+        case totalBatches = "total_batches"
+    }
+}
+
+public struct NotesListResult: Codable, Equatable, Sendable {
+    public let path: String
+    public let totalBatches: Int
+    public let batches: [ReadingNoteBatchView]?
+
+    enum CodingKeys: String, CodingKey {
+        case path, batches
+        case totalBatches = "total_batches"
+    }
+}
+
+public struct NotesRemoveResult: Codable, Equatable, Sendable {
+    public let path: String
+    public let removed: ReadingNoteBatch
+    public let totalBatches: Int
+
+    enum CodingKeys: String, CodingKey {
+        case path, removed
+        case totalBatches = "total_batches"
     }
 }
 

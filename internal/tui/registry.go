@@ -231,6 +231,7 @@ func buildRegistry() []command {
 		{key: "f9", name: "Review a cleanup, or a restore of a cleanup ID", label: "cleanup", footer: 3, steps: []string{"state"}, effect: review, when: notBusy},
 		{key: "ctrl+r", name: "Review a rescan", steps: []string{"state"}, effect: review, when: notBusy},
 		{key: "ctrl+p", name: "Review a purge of a cleanup ID", steps: []string{"state"}, effect: review, when: notBusy},
+		{key: "ctrl+k", name: "Review lossless journal compaction to schema v2", label: "compact", steps: []string{"state"}, effect: review, when: notBusy},
 		{key: "f10", name: "Show recorded jobs", label: "jobs", footer: 3, steps: []string{"state", "jobs"}, when: notBusy},
 
 		// Jobs.

@@ -721,7 +721,9 @@ commands say so and exit 2. `read` then names `content read` with the same
 catalog, root, and asset.
 
 `nemalo rpc --transport stdio` serves newline-delimited JSON-RPC 2.0
-(`nemalo-rpc/1`) over private stdin/stdout pipes with zero TCP sockets
+(`nemalo-rpc/1`, including `library.citation_export`, `reading_list.*` including
+`reading_list.open`, `notes.*`, `library.compact`, and `evidence.check`) over
+private stdin/stdout pipes with zero TCP sockets
 ([decision 0124](decisions/0124-local-stdio-rpc-bridge.md)). Network access
 follows `config.json` (`network` defaults to `true` unless set to `false`) and
 is explicitly overridden with `--no-network` or `--allow-network`. Thin native

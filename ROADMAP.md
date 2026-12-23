@@ -621,6 +621,36 @@ CI and updated documentation before moving to the next:
     Add crash-safe `compact_intent` recovery for v2 -> v2 re-compaction, audit
     bounds and control/BiDi sanitization, reconcile all docs and measurements,
     run all local/hosted gates and publish attested `v0.4.0`.
+43. **Wave 43 (done in source: dependency currency, `nemalo-rpc/1` parity, and 33-call `nativecheck --rpc`):**
+    Update `charm.land/cvt` (`v1.1.0`) and `github.com/charmbracelet/x/ansi`
+    (`v0.12.2`), add `library.citation_export` and `reading_list.open` to
+    `nemalo-rpc/1`, and expand `nativecheck --rpc` from 16 to 33 live stdio
+    JSON-RPC calls covering headroom, package-verified citation exports,
+    evidence checks, reading lists, KOReader notes import/undo, and lossless
+    v2 compaction.
+44. **Wave 44 (done in source: TUI parity for citations, journals, and compaction):**
+    Add `p` (`--package` toggle) and `f` (`summary` / `bibtex` / `ris` format
+    cycling) to Read `F2`, display the `Journals` headroom/warning line on
+    Home, and add `Ctrl+K` lossless journal compaction preview and confirm in
+    Manage Status.
+45. **Wave 45 (done in source: Windows desktop shell parity):**
+    Bring `apps/windows` (WinUI 3) to `v0.4.0`/`0.5.0` parity with `Lists &
+    Notes`, multi-format package-verified citations with Accessibility 1.1
+    display, `Journals` capacity and compaction, `evidence.check`, and
+    `write_outcome` intake reporting, plus expanded live RPC round-trip tests.
+46. **Wave 46 (done in source: macOS and Linux desktop shell parity):**
+    Bring `apps/macos` (SwiftUI/AppKit) and `apps/linux` (GTK4/libadwaita) to
+    the same `Lists & Notes`, citation export, `Journals`/compaction,
+    `evidence.check`, and `write_outcome` parity and expand both live stdio
+    RPC test suites.
+47. **Wave 47 (done in source: review, `0.5.0` bump, and docs reconciliation):**
+    Audit all Wave 43-46 changes, bump `cli.Version`, `internal/rpc` default,
+    and plugin manifests to `0.5.0`, reconcile `CHANGELOG.md`, `ROADMAP.md`,
+    `docs/TUI.md`, `docs/DEVELOPMENT.md`, and desktop READMEs.
+48. **Wave 48 (current): verification and attested `v0.5.0` release:**
+    Pass local checks, Windows builds/tests, 6-architecture CI + desktop CI +
+    CodeQL + `installed-tools.yml` + `fuzz.yml`, and publish attested
+    `v0.5.0` with receipt validation.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -830,17 +860,17 @@ session with the workspace check in `AGENTS.md`.
 
 ## Implementation status
 
-Authoritative capability summary reconciled against source `0.4.0` on current
-`main`. The newest published release is
-[`v0.4.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.4.0)
-(`00ab9dcd465e`, [attestation 85712445](https://github.com/blisspixel/nemalo/attestations/85712445)):
+Authoritative capability summary reconciled against source `0.5.0` on current
+source (newest published release before `v0.5.0` publication is
+[`v0.4.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.4.0),
+`00ab9dcd465e`, [attestation 85712445](https://github.com/blisspixel/nemalo/attestations/85712445)):
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
 | Core library, safety, and recovery (M1-M4) | Strict `config.json`, `doctor` (including offline speech and scanner signature freshness), OS locks, content-addressed holdings, per-journal `journals` headroom (`estimated_remaining`/`>= 90%` warnings), typed `journal_full` (`-32004`) refusal, lossless `library compact` to schema v2 (64 MiB ops, 128 MiB holdings, 50,000+ holdings) with `checkpoint`/`compact_intent` and SHA-256 parse cache (decision 0134), EPUB/PDF/MP3/M4B/M4A checked policies plus bounded `protected_loan_stub_acsm` loan-stub refusal, explicit `write_outcome` preview vs already-held import reporting, ClamAV/Defender scanning and quarantine, ZIP/RAR4/RAR5/7z and nested volume-set staging/proofs (`archive-tree/1..3`, `rar*-frames/1`, `rar*-set/1`, `zip-stream/1`, `zip-segments/1`), recoverable cleanup/restore/purge, read-only `library check --after` past 64 GiB, `inspect --par2` metadata inventory, opt-in read-only `--verify-par2` file verification | Optional PAR2 repair and multi-segment rotation past 128 MiB stay deferred (decision 0134) |
 | Discovery, evaluation, and acquisition (M5, M7, M8) | Open Library works + edition drill-down, Internet Archive items + whole recordings, local Project Gutenberg CSV + `gutenberg.pglaf.org` EPUBs, OpenAlex work search + DOI lookup, keyless LibriVox title search, keyless Europe PMC literature search, explicit arXiv versions, explicit PMC OA/CC PDF versions, PMC DOI/PMID and OAPEN DOI/ISBN holding normalization, explicit OAPEN Library handles, validator-bound download resume, declarative `collection status/diff/acquire` | OpenStax, LibreTexts, and DOAB file APIs stay unverified |
 | Content access, reading, and citations (M7-M9) | `epub-text/1..2`, `epub-structure/1`, `epub-source/1`, `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1`, `mp4-audio/1..2`, explicit `mp4-pcm/1 --decode`, `content locate`, single-pass multilingual NFC/grapheme `content search` and bounded 64 MiB LRU + single-flight `DerivationCache` (decision 0130), portable cited evidence (`nemaloevidence2:` plus legacy `nemaloevidence1:`, `stale_binding`, batch `library evidence-check` over 1-100 tokens, decision 0131), CSL-JSON, BibTeX, and RIS `library citation` exports with opt-in `--package` verified EPUB OPF/Accessibility 1.1 and PDF XMP/Info projection (decisions 0132, 0135), explicit bookmarks, local reading list and provider HTTPS handoffs (`nemalo reading-list`), exported Libby and KOReader JSON reading notes import with ISBN/DOI linking (`nemalo notes`, decision 0136), selective-color Light/Dark/System themes, Pages / Guided Highlight / ORP RSVP / offline Read Aloud | OCR and column reconstruction remain later Milestone 7 work |
-| Interfaces and native desktop shells (M6, Wave 15-26, Wave 32-41) | CLI, JSON, Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC; read-only `Reading list` and `Notes` views), scoped stdio MCP (`nemalo mcp serve`, including `evidence_check`, `include_package` on `library_citation`, compact `content_read` guidance, `reading_list_status`, `notes_list`, `library_compact_preview`/`apply` under `--allow-write`, `librivox`/`europepmc` in `catalog_search`, durable jobs, and Agent Plugins manifests), local stdio JSON-RPC (`nemalo-rpc/1`, including `evidence.check`, `include_package` on `library.citation`, `library.compact`, `CodeJournalFull = -32004`, `content.navigation`, `content.pages`, `library.ingest`, `library.rescan`, `reading_list.*`, and `notes.*`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) | Person-gated host observation of MCP `content_read` default (`153`) |
+| Interfaces and native desktop shells (M6, Wave 15-26, Wave 32-46) | CLI, JSON, Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC; Home `Journals` headroom line; Read `F2` package toggle `p` and citation format cycle `f`; Status `Ctrl+K` compaction; read-only `Reading list` and `Notes` views), scoped stdio MCP (`nemalo mcp serve`, including `evidence_check`, `include_package` on `library_citation`, compact `content_read` guidance, `reading_list_status`, `notes_list`, `library_compact_preview`/`apply` under `--allow-write`, `librivox`/`europepmc` in `catalog_search`, durable jobs, and Agent Plugins manifests), local stdio JSON-RPC (`nemalo-rpc/1`, including `library.citation_export`, `evidence.check`, `include_package` on `library.citation`, `library.compact`, `CodeJournalFull = -32004`, `content.navigation`, `content.pages`, `library.ingest`, `library.rescan`, `reading_list.*` including `reading_list.open`, and `notes.*`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) with `Lists & Notes`, citation export, `Journals`/compaction, and `evidence.check` parity | Person-gated host observation of MCP `content_read` default (`153`) |
 | Packaging, CI, and 1.0 gates | Six-architecture native CI (`linux/macos/windows` x `amd64/arm64`), 38 fuzz targets (`fuzz.yml`), `installed-tools.yml`, desktop CI (`desktop-windows`/`macos`/`linux`), CodeQL (5 languages), SLSA-attested `release.yml`, checksum-verifying `install.sh`/`install.ps1` and `nemalo update` | Person-gated TUI mouse/WezTerm observations (`65`/`70`/`72`), accessibility + macOS Claude Code checks (`62`), and 1.0 RC format freeze (`63`); topic watches and optional knowledge processing (`37`/`38`) stay post-1.0 |
 
 Historical collection-harness validation runs (104 curated resources, 216 assets)

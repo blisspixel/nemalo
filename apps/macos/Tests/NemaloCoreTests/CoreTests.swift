@@ -392,6 +392,100 @@ final class NemaloCoreTests: XCTestCase {
         XCTAssertEqual(cite.status, "declared_metadata")
         XCTAssertTrue((cite.cslJSON ?? []).contains { $0.title == "macOS Shell Fixture" })
 
+        let citeBib: CitationExportResult = try client.call("library.citation_export", params: [
+            "library": libDir,
+            "asset_id": assetID,
+            "include_package": true,
+            "format": "bibtex",
+        ])
+        XCTAssertEqual(citeBib.format, "bibtex")
+        XCTAssertTrue(citeBib.text.contains("@misc{"))
+        XCTAssertEqual(citeBib.result.packageVerified, true)
+
+        let libState: LibraryState = try client.call("library.status", params: ["library": libDir])
+        XCTAssertFalse((libState.journals ?? []).isEmpty)
+        XCTAssertGreaterThan(libState.operationsSequence ?? 0, 0)
+
+        let evRaw = try client.callRaw("content.read", params: [
+            "catalog": libDir,
+            "asset_id": assetID,
+            "representation": "epub-text/2",
+            "unit": 0,
+            "max_bytes": 64,
+            "evidence": true,
+        ])
+        let evObj = try XCTUnwrap(try JSONSerialization.jsonObject(with: evRaw, options: []) as? [String: Any])
+        let evField = try XCTUnwrap(evObj["evidence"] as? [String: Any])
+        let token = try XCTUnwrap(evField["reference"] as? String)
+        XCTAssertTrue(token.hasPrefix("nemaloevidence2:"))
+
+        let evCheck: EvidenceCheckResult = try client.call("evidence.check", params: [
+            "library": libDir,
+            "references": [token],
+        ])
+        XCTAssertEqual(evCheck.items.first?.status, "current")
+
+        let rlPath = tempDir.appendingPathComponent("reading-list.json").path
+        let rlAdd: ReadingListChangeResult = try client.call("reading_list.add", params: [
+            "path": rlPath,
+            "library": libDir,
+            "title": "External Libby Fixture",
+            "provider": "libby",
+            "url": "https://share.libbyapp.com/title/12345",
+        ])
+        XCTAssertEqual(rlAdd.total, 1)
+
+        let rlOpen: ReadingListOpenResult = try client.call("reading_list.open", params: [
+            "path": rlPath,
+            "library": libDir,
+            "id": rlAdd.entry.id,
+            "apply": false,
+        ])
+        XCTAssertFalse(rlOpen.applied)
+        XCTAssertEqual(rlOpen.target, "https://share.libbyapp.com/title/12345")
+
+        let rlRemoved: ReadingListChangeResult = try client.call("reading_list.remove", params: [
+            "path": rlPath,
+            "library": libDir,
+            "id": rlAdd.entry.id,
+        ])
+        XCTAssertEqual(rlRemoved.total, 0)
+
+        let notesInput = tempDir.appendingPathComponent("koreader.json").path
+        let notesStore = tempDir.appendingPathComponent("reading-notes.json").path
+        try Data("{\"title\":\"macOS Notes\",\"author\":\"Fixture\",\"entries\":[{\"chapter\":\"Ch 1\",\"text\":\"Highlighted phrase.\",\"time\":1700000000}]}".utf8).write(to: URL(fileURLWithPath: notesInput))
+        let notesPreview: NotesImportResult = try client.call("notes.import", params: [
+            "input": notesInput,
+            "output": notesStore,
+            "library": libDir,
+            "apply": false,
+        ])
+        XCTAssertFalse(notesPreview.applied)
+        XCTAssertEqual(notesPreview.batch.sourceFormat, "koreader_json")
+
+        let notesApplied: NotesImportResult = try client.call("notes.import", params: [
+            "input": notesInput,
+            "output": notesStore,
+            "library": libDir,
+            "apply": true,
+            "plan": notesPreview.plan ?? "",
+        ])
+        XCTAssertTrue(notesApplied.applied)
+        XCTAssertEqual(notesApplied.totalBatches, 1)
+
+        let notesRemoved: NotesRemoveResult = try client.call("notes.remove", params: [
+            "path": notesStore,
+            "library": libDir,
+            "batch_id": notesApplied.batch.batchID,
+        ])
+        XCTAssertEqual(notesRemoved.totalBatches, 0)
+
+        let cmpPreview: CompactResult = try client.call("library.compact", params: ["library": libDir, "apply": false])
+        XCTAssertFalse(cmpPreview.applied)
+        let cmpApplied: CompactResult = try client.call("library.compact", params: ["library": libDir, "apply": true, "plan": cmpPreview.plan ?? ""])
+        XCTAssertTrue(cmpApplied.applied)
+        XCTAssertEqual(cmpApplied.journalSchemaAfter, 2)
+
         let exportDir = tempDir.appendingPathComponent("exported").path
         try FileManager.default.createDirectory(atPath: exportDir, withIntermediateDirectories: true)
         let exported: ExportResult = try client.call("library.export", params: [

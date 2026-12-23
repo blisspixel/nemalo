@@ -79,6 +79,26 @@ public sealed record DoctorReport(
     [property: JsonPropertyName("signatures")] ScannerSignatures? Signatures,
     [property: JsonPropertyName("capabilities")] IReadOnlyList<Capability> Capabilities);
 
+public sealed record JournalUsage(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("bytes")] long Bytes,
+    [property: JsonPropertyName("limit_bytes")] long LimitBytes,
+    [property: JsonPropertyName("percent")] int Percent,
+    [property: JsonPropertyName("warning")] bool Warning,
+    [property: JsonPropertyName("estimated_remaining")] long EstimatedRemaining = 0,
+    [property: JsonPropertyName("assumed_record_bytes")] long AssumedRecordBytes = 0)
+{
+    public string DisplaySummary
+    {
+        get
+        {
+            var warn = Warning ? "  |  WARNING >= 90%" : string.Empty;
+            var rem = EstimatedRemaining > 0 ? $"  |  ~{EstimatedRemaining} records left" : string.Empty;
+            return $"{Name}: {Bytes} / {LimitBytes} bytes ({Percent}%){rem}{warn}";
+        }
+    }
+}
+
 public sealed record LibraryState(
     [property: JsonPropertyName("root")] string Root,
     [property: JsonPropertyName("library_id")] string? LibraryId,
@@ -86,7 +106,9 @@ public sealed record LibraryState(
     [property: JsonPropertyName("journal_records")] int JournalRecords,
     [property: JsonPropertyName("created")] bool Created,
     [property: JsonPropertyName("resumed")] bool Resumed,
-    [property: JsonPropertyName("durability")] string Durability);
+    [property: JsonPropertyName("durability")] string Durability,
+    [property: JsonPropertyName("operations_sequence")] int OperationsSequence = 0,
+    [property: JsonPropertyName("journals")] IReadOnlyList<JournalUsage>? Journals = null);
 
 public sealed record ManagedHolding(
     [property: JsonPropertyName("id")] string Id,
@@ -229,7 +251,8 @@ public sealed record ImportResult(
     [property: JsonPropertyName("scan_requested")] bool ScanRequested,
     [property: JsonPropertyName("antivirus")] string? Antivirus,
     [property: JsonPropertyName("findings")] IReadOnlyList<string>? Findings,
-    [property: JsonPropertyName("limitations")] IReadOnlyList<string>? Limitations);
+    [property: JsonPropertyName("limitations")] IReadOnlyList<string>? Limitations,
+    [property: JsonPropertyName("write_outcome")] string? WriteOutcome = null);
 
 public sealed record ExportResult(
     [property: JsonPropertyName("asset_id")] string AssetId,
@@ -241,18 +264,158 @@ public sealed record ExportResult(
     [property: JsonPropertyName("read_only")] bool ReadOnly,
     [property: JsonPropertyName("launched")] string? Launched);
 
+public sealed record AccessibilityMetadata(
+    [property: JsonPropertyName("conforms_to")] IReadOnlyList<string>? ConformsTo,
+    [property: JsonPropertyName("access_modes")] IReadOnlyList<string>? AccessModes,
+    [property: JsonPropertyName("access_modes_sufficient")] IReadOnlyList<string>? AccessModesSufficient,
+    [property: JsonPropertyName("features")] IReadOnlyList<string>? Features,
+    [property: JsonPropertyName("hazards")] IReadOnlyList<string>? Hazards,
+    [property: JsonPropertyName("summary")] string? Summary,
+    [property: JsonPropertyName("certified_by")] IReadOnlyList<string>? CertifiedBy);
+
 public sealed record CslItem(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("title")] string? Title,
     [property: JsonPropertyName("language")] string? Language,
     [property: JsonPropertyName("ISBN")] string? Isbn,
-    [property: JsonPropertyName("DOI")] string? Doi);
+    [property: JsonPropertyName("DOI")] string? Doi,
+    [property: JsonPropertyName("publisher")] string? Publisher = null);
 
 public sealed record CitationResult(
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("csl_json")] IReadOnlyList<CslItem>? CslJson,
+    [property: JsonPropertyName("limitations")] IReadOnlyList<string>? Limitations,
+    [property: JsonPropertyName("package_verified")] bool? PackageVerified = null,
+    [property: JsonPropertyName("package_status")] string? PackageStatus = null,
+    [property: JsonPropertyName("accessibility")] AccessibilityMetadata? Accessibility = null);
+
+public sealed record CitationExportResult(
+    [property: JsonPropertyName("format")] string Format,
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("result")] CitationResult Result);
+
+public sealed record EvidenceCheckItem(
+    [property: JsonPropertyName("reference")] string Reference,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("asset_id")] string? AssetId = null,
+    [property: JsonPropertyName("stale_binding")] string? StaleBinding = null)
+{
+    public string DisplaySummary =>
+        $"{Status}" +
+        (!string.IsNullOrWhiteSpace(StaleBinding) ? $" (stale: {StaleBinding})" : string.Empty) +
+        (!string.IsNullOrWhiteSpace(AssetId) ? $"  |  {AssetId}" : string.Empty);
+}
+
+public sealed record EvidenceCheckResult(
+    [property: JsonPropertyName("library")] string Library,
+    [property: JsonPropertyName("library_id")] string? LibraryId,
+    [property: JsonPropertyName("byte_status")] string ByteStatus,
+    [property: JsonPropertyName("operations_sequence")] int OperationsSequence,
+    [property: JsonPropertyName("items")] IReadOnlyList<EvidenceCheckItem> Items,
     [property: JsonPropertyName("limitations")] IReadOnlyList<string>? Limitations);
+
+public sealed record CompactResult(
+    [property: JsonPropertyName("applied")] bool Applied,
+    [property: JsonPropertyName("already_compacted")] bool AlreadyCompacted,
+    [property: JsonPropertyName("library")] string Library,
+    [property: JsonPropertyName("journal_schema_before")] int JournalSchemaBefore,
+    [property: JsonPropertyName("journal_schema_after")] int JournalSchemaAfter,
+    [property: JsonPropertyName("operations_bytes_before")] long OperationsBytesBefore,
+    [property: JsonPropertyName("operations_bytes_after")] long OperationsBytesAfter,
+    [property: JsonPropertyName("holdings_bytes_before")] long HoldingsBytesBefore,
+    [property: JsonPropertyName("holdings_bytes_after")] long HoldingsBytesAfter,
+    [property: JsonPropertyName("holdings_count")] int HoldingsCount,
+    [property: JsonPropertyName("checkpoint_sequence")] int CheckpointSequence,
+    [property: JsonPropertyName("plan")] string? Plan,
+    [property: JsonPropertyName("durability")] string Durability);
+
+public sealed record ReadingListEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("provider")] string? Provider,
+    [property: JsonPropertyName("url")] string? Url,
+    [property: JsonPropertyName("asset_id")] string? AssetId,
+    [property: JsonPropertyName("added_at")] string AddedAt);
+
+public sealed record ReadingListEntryStatus(
+    [property: JsonPropertyName("entry")] ReadingListEntry Entry,
+    [property: JsonPropertyName("action_state")] string ActionState,
+    [property: JsonPropertyName("availability")] string Availability,
+    [property: JsonPropertyName("holding_format")] string? HoldingFormat = null,
+    [property: JsonPropertyName("holding_status")] string? HoldingStatus = null)
+{
+    public string DisplaySummary =>
+        $"{Entry.Title}  |  {ActionState} ({Availability})" +
+        (!string.IsNullOrWhiteSpace(Entry.Provider) ? $"  |  {Entry.Provider}" : string.Empty) +
+        (!string.IsNullOrWhiteSpace(Entry.Url) ? $"  |  {Entry.Url}" : string.Empty);
+}
+
+public sealed record ReadingListStatusResult(
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("total")] int Total,
+    [property: JsonPropertyName("entries")] IReadOnlyList<ReadingListEntryStatus> Entries);
+
+public sealed record ReadingListChangeResult(
+    [property: JsonPropertyName("action")] string Action,
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("entry")] ReadingListEntry Entry,
+    [property: JsonPropertyName("total")] int Total);
+
+public sealed record ReadingListOpenResult(
+    [property: JsonPropertyName("apply_requested")] bool ApplyRequested,
+    [property: JsonPropertyName("applied")] bool Applied,
+    [property: JsonPropertyName("entry")] ReadingListEntryStatus Entry,
+    [property: JsonPropertyName("target")] string? Target = null,
+    [property: JsonPropertyName("launched")] string? Launched = null);
+
+public sealed record ReadingNoteEntry(
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("quote")] string? Quote = null,
+    [property: JsonPropertyName("note")] string? Note = null,
+    [property: JsonPropertyName("chapter")] string? Chapter = null);
+
+public sealed record ReadingNoteBatch(
+    [property: JsonPropertyName("batch_id")] string BatchId,
+    [property: JsonPropertyName("source_format")] string SourceFormat,
+    [property: JsonPropertyName("work_title")] string WorkTitle,
+    [property: JsonPropertyName("link_confidence")] string LinkConfidence,
+    [property: JsonPropertyName("asset_id")] string? AssetId = null,
+    [property: JsonPropertyName("matched_identifier")] string? MatchedIdentifier = null,
+    [property: JsonPropertyName("entries")] IReadOnlyList<ReadingNoteEntry>? Entries = null)
+{
+    public string DisplaySummary =>
+        $"{WorkTitle} ({SourceFormat}, {Entries?.Count ?? 0} notes)  |  {LinkConfidence}" +
+        (!string.IsNullOrWhiteSpace(MatchedIdentifier) ? $" ({MatchedIdentifier})" : string.Empty);
+}
+
+public sealed record ReadingNoteBatchView(
+    [property: JsonPropertyName("batch")] ReadingNoteBatch Batch,
+    [property: JsonPropertyName("holding_present")] bool HoldingPresent)
+{
+    public string DisplaySummary =>
+        $"{Batch.DisplaySummary}" + (HoldingPresent ? "  |  held locally" : string.Empty);
+}
+
+public sealed record NotesImportResult(
+    [property: JsonPropertyName("applied")] bool Applied,
+    [property: JsonPropertyName("already_recorded")] bool AlreadyRecorded,
+    [property: JsonPropertyName("input")] string Input,
+    [property: JsonPropertyName("output")] string Output,
+    [property: JsonPropertyName("plan")] string? Plan,
+    [property: JsonPropertyName("batch")] ReadingNoteBatch Batch,
+    [property: JsonPropertyName("total_batches")] int TotalBatches);
+
+public sealed record NotesListResult(
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("total_batches")] int TotalBatches,
+    [property: JsonPropertyName("batches")] IReadOnlyList<ReadingNoteBatchView> Batches);
+
+public sealed record NotesRemoveResult(
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("removed")] ReadingNoteBatch Removed,
+    [property: JsonPropertyName("total_batches")] int TotalBatches);
 
 public sealed record DiscoveryRecord(
     [property: JsonPropertyName("id")] string Id,

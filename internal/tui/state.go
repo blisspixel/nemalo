@@ -89,8 +89,8 @@ func (m *model) confirmInitialization(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.Keystroke() {
 	case "ctrl+c":
 		return tea.Quit
-	case "esc", "f7", "f8", "f9", "ctrl+r", "ctrl+p":
-		m.cleanupDigest, m.purgeDigest = "", ""
+	case "esc", "f7", "f8", "f9", "ctrl+r", "ctrl+p", "ctrl+k":
+		m.cleanupDigest, m.purgeDigest, m.compactDigest = "", "", ""
 		m.setReport(m.confirmReport)
 		m.status = m.confirmStatus
 		m.confirmKind, m.confirmRoot, m.confirmSource, m.confirmReport, m.confirmStatus = "", "", "", "", ""
@@ -112,7 +112,7 @@ func (m *model) confirmInitialization(msg tea.KeyPressMsg) tea.Cmd {
 			m.importAction = true
 		case "rescan":
 			m.rescanAction = true
-		case "cleanup", "purge":
+		case "cleanup", "purge", "compact":
 			// The digest stays set: start applies exactly the reviewed plan.
 		case "restore":
 			m.restoreAction = true
@@ -133,6 +133,18 @@ func (m *model) requestPurge() tea.Cmd {
 		return nil
 	}
 	m.purgePlan, m.purgeDigest = true, ""
+	return m.start(true)
+}
+
+// requestCompact previews lossless compaction and schema v2 upgrade of the
+// library journals. No write happens until Enter confirms the reviewed plan.
+func (m *model) requestCompact() tea.Cmd {
+	if m.input.Value() == "" {
+		m.status = "Enter an initialized library folder first."
+		m.resize()
+		return nil
+	}
+	m.compactPlan, m.compactDigest = true, ""
 	return m.start(true)
 }
 

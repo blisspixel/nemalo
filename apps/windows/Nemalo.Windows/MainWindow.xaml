@@ -43,6 +43,11 @@
                         <SymbolIcon Symbol="Find" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Lists &amp; Notes" Tag="lists" AutomationProperties.Name="Lists and Notes">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="List" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Jobs &amp; Health" Tag="health" AutomationProperties.Name="Jobs and Health">
                     <NavigationViewItem.Icon>
                         <SymbolIcon Symbol="Repair" />
@@ -313,12 +318,32 @@
                                         Content="Export Verified Copy..."
                                         IsEnabled="False"
                                         Click="OnExportVerifiedClick" />
+                                    <CheckBox
+                                        x:Name="VerifyPackageCheckBox"
+                                        Content="Verify package metadata (--package)"
+                                        IsChecked="False"
+                                        AutomationProperties.Name="Verify stored EPUB or PDF package declarations for citation" />
+                                    <ComboBox
+                                        x:Name="CitationFormatBox"
+                                        HorizontalAlignment="Stretch"
+                                        SelectedIndex="0"
+                                        AutomationProperties.Name="Citation export format">
+                                        <ComboBoxItem Content="CSL-JSON" Tag="csl" />
+                                        <ComboBoxItem Content="BibTeX (@misc)" Tag="bibtex" />
+                                        <ComboBoxItem Content="RIS" Tag="ris" />
+                                        <ComboBoxItem Content="Summary + Provenance" Tag="summary" />
+                                    </ComboBox>
                                     <Button
                                         x:Name="CopyCitationButton"
                                         HorizontalAlignment="Stretch"
-                                        Content="Copy CSL Citation JSON"
+                                        Content="Copy Citation"
                                         IsEnabled="False"
                                         Click="OnCopySelectedCitationClick" />
+                                    <TextBlock
+                                        x:Name="DetailAccessibilityText"
+                                        FontSize="12"
+                                        TextWrapping="Wrap"
+                                        Visibility="Collapsed" />
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
@@ -736,6 +761,134 @@
                     </StackPanel>
                 </ScrollViewer>
 
+                <!-- LISTS & NOTES VIEW -->
+                <ScrollViewer x:Name="ListsPanel" Grid.Row="1" Visibility="Collapsed">
+                    <StackPanel Spacing="18" MaxWidth="960" HorizontalAlignment="Left">
+                        <Border x:Name="ReadingListCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Local Reading List (Outside .nemalo/)" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock FontSize="12" Text="Distinguishes offline read_offline holdings from open_in_provider links without patron credentials or implicit fetches." />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="ReadingListPathBox"
+                                        Grid.Column="0"
+                                        PlaceholderText="Path to reading-list.json outside library control files..."
+                                        AutomationProperties.Name="Reading list file path" />
+                                    <Button Grid.Column="1" Content="Load List" Click="OnRefreshReadingListClick" />
+                                </Grid>
+
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="ReadingListTitleBox"
+                                        Grid.Column="0"
+                                        PlaceholderText="Title..."
+                                        AutomationProperties.Name="Reading list item title" />
+                                    <ComboBox
+                                        x:Name="ReadingListProviderBox"
+                                        Grid.Column="1"
+                                        SelectedIndex="0"
+                                        AutomationProperties.Name="Reading list provider">
+                                        <ComboBoxItem Content="libby" />
+                                        <ComboBoxItem Content="palace" />
+                                        <ComboBoxItem Content="catalog" />
+                                    </ComboBox>
+                                    <TextBox
+                                        x:Name="ReadingListUrlBox"
+                                        Grid.Column="2"
+                                        PlaceholderText="https://share.libbyapp.com/title/..."
+                                        AutomationProperties.Name="Provider HTTPS URL" />
+                                    <Button Grid.Column="3" Content="Add Link" Click="OnAddReadingListClick" />
+                                </Grid>
+
+                                <ListView
+                                    x:Name="ReadingListListView"
+                                    MaxHeight="220"
+                                    SelectionMode="Single"
+                                    SelectionChanged="OnReadingListSelectionChanged"
+                                    AutomationProperties.Name="Reading list entries">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Padding="4,6">
+                                                <TextBlock Text="{Binding DisplaySummary}" FontSize="13" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="PreviewOpenReadingListButton" Content="Preview Open" IsEnabled="False" Click="OnPreviewOpenReadingListClick" />
+                                    <Button x:Name="ConfirmOpenReadingListButton" Content="Confirm Open" IsEnabled="False" Click="OnConfirmOpenReadingListClick" />
+                                    <Button x:Name="RemoveReadingListButton" Content="Remove Entry" IsEnabled="False" Click="OnRemoveReadingListClick" />
+                                </StackPanel>
+                                <TextBlock x:Name="ReadingListOpenPreviewText" FontSize="12" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="NotesCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Exported Reading Notes (Libby / KOReader / Portable JSON)" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock FontSize="12" Text="Stored outside .nemalo/. Links only on corroborated ISBN/DOI identity; unmatched notes stay readable with undo per batch." />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="NotesStorePathBox"
+                                        Grid.Column="0"
+                                        PlaceholderText="Path to reading-notes.json outside library control files..."
+                                        AutomationProperties.Name="Reading notes store path" />
+                                    <Button Grid.Column="1" Content="Load Notes" Click="OnRefreshNotesClick" />
+                                </Grid>
+
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="NotesInputPathBox"
+                                        Grid.Column="0"
+                                        PlaceholderText="Select exported Libby, KOReader JSON, or portable notes file..."
+                                        AutomationProperties.Name="Exported reading notes input file" />
+                                    <Button Grid.Column="1" Content="Pick Export..." Click="OnPickNotesFileClick" />
+                                    <Button Grid.Column="2" Content="Preview Import" Click="OnPreviewImportNotesClick" />
+                                    <Button x:Name="ApplyNotesImportButton" Grid.Column="3" Content="Confirm Import" IsEnabled="False" Click="OnApplyImportNotesClick" />
+                                </Grid>
+                                <TextBlock x:Name="NotesPreviewText" FontSize="12" TextWrapping="Wrap" />
+
+                                <ListView
+                                    x:Name="NotesBatchesList"
+                                    MaxHeight="220"
+                                    SelectionMode="Single"
+                                    SelectionChanged="OnNotesBatchSelectionChanged"
+                                    AutomationProperties.Name="Imported reading note batches">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Padding="4,6">
+                                                <TextBlock Text="{Binding DisplaySummary}" FontSize="13" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <Button x:Name="RemoveNotesBatchButton" Content="Remove Selected Batch (Undo)" IsEnabled="False" Click="OnRemoveNotesBatchClick" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
                 <!-- JOBS & HEALTH VIEW -->
                 <ScrollViewer x:Name="HealthPanel" Grid.Row="1" Visibility="Collapsed">
                     <StackPanel Spacing="18" MaxWidth="920" HorizontalAlignment="Left">
@@ -747,6 +900,45 @@
                                     <Button Content="Refresh Diagnostics" Click="OnRefreshDiagnosticsClick" />
                                 </StackPanel>
                                 <TextBlock x:Name="LibraryCheckOutput" FontSize="13" TextWrapping="Wrap" Text="Run an integrity check to verify recorded holdings and cleanups." />
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="JournalsCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Journal Capacity &amp; Lossless Compaction" FontSize="16" FontWeight="SemiBold" />
+                                <ListView x:Name="JournalsList" MaxHeight="160" AutomationProperties.Name="Journal capacity headroom">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Padding="4,4">
+                                                <TextBlock Text="{Binding DisplaySummary}" FontSize="12" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Button x:Name="PreviewCompactButton" Content="Preview Compaction" Click="OnPreviewCompactClick" />
+                                    <Button x:Name="ApplyCompactButton" Content="Apply Compaction (Schema v2)" IsEnabled="False" Click="OnApplyCompactClick" />
+                                </StackPanel>
+                                <TextBlock x:Name="CompactPreviewText" FontSize="12" TextWrapping="Wrap" Text="Compaction deduplicates holdings and upgrades journals to schema v2 (64 MiB ops / 128 MiB holdings)." />
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="EvidenceCard" CornerRadius="8" BorderThickness="1" Padding="18">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Evidence Reference Check (nemaloevidence2: / nemaloevidence1:)" FontSize="16" FontWeight="SemiBold" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="EvidenceTokenBox"
+                                        Grid.Column="0"
+                                        PlaceholderText="Paste nemaloevidence2:... or nemaloevidence1:... token..."
+                                        AutomationProperties.Name="Portable evidence reference token" />
+                                    <Button Grid.Column="1" Content="Verify Token" Click="OnVerifyEvidenceClick" />
+                                </Grid>
+                                <TextBlock x:Name="EvidenceCheckOutput" FontSize="12" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
 

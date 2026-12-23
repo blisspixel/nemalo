@@ -189,6 +189,13 @@ func (m *model) showOverview(o homeOverview) {
 		} else {
 			fmt.Fprintf(&b, "Holdings   not read: %s\n", present.Error(o.holdingsErr))
 		}
+		if len(o.state.Journals) > 0 {
+			line, warn := homeJournalsLine(o.state.Journals)
+			b.WriteString(line + "\n")
+			if warn {
+				m.outcome = outcomeAttention
+			}
+		}
 	}
 	b.WriteString(m.scannerLine() + "\n")
 	jobsSummary := ""
@@ -269,6 +276,34 @@ func (m *model) homeEnter() tea.Cmd {
 		m.status = "Enter an existing folder, then F7 reviews initialization."
 	}
 	return cmd
+}
+
+func homeJournalsLine(journals []library.JournalUsage) (string, bool) {
+	schema := "schema v1"
+	maxPct := 0
+	var opsRem int64
+	var warnNames []string
+	for _, j := range journals {
+		if j.LimitBytes >= 64<<20 {
+			schema = "schema v2"
+		}
+		if j.Percent > maxPct {
+			maxPct = j.Percent
+		}
+		if j.Name == "operations.jsonl" && j.EstimatedRemaining > 0 {
+			opsRem = j.EstimatedRemaining
+		}
+		if j.Warning {
+			warnNames = append(warnNames, present.Line(j.Name))
+		}
+	}
+	if len(warnNames) > 0 {
+		return fmt.Sprintf("Journals   %s, max %d%% used; warning on %s (>= 90%%, Manage Ctrl+K compacts)", schema, maxPct, strings.Join(warnNames, ", ")), true
+	}
+	if opsRem > 0 {
+		return fmt.Sprintf("Journals   %s, max %d%% used, ~%d records remaining", schema, maxPct, opsRem), false
+	}
+	return fmt.Sprintf("Journals   %s, max %d%% used", schema, maxPct), false
 }
 
 // shortID shortens an identity for cards and lists: the first 12 characters

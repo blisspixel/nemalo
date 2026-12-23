@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.0
+
+- Updated direct Go dependencies in `go.mod` (`charm.land/cvt` to `v1.1.0` and
+  `github.com/charmbracelet/x/ansi` to `v0.12.2`).
+- Extended the local stdio JSON-RPC bridge (`nemalo-rpc/1`) with
+  `library.citation_export` (formatting `csl`, `bibtex`, `ris`, and `summary`
+  citations with optional `include_package` verification) and
+  `reading_list.open` (explicit preview-then-apply handoff for external
+  provider URLs or local verified copies), and expanded `nativecheck --rpc` from
+  16 to 33 live stdio JSON-RPC calls.
+- Added TUI `F2` package-verification toggle (`p`) and citation format cycling
+  (`f`: `summary` / `bibtex` / `ris`), Home `Journals` headroom/warning line,
+  and Status `Ctrl+K` lossless journal compaction preview and confirm workflow.
+- Brought all three native desktop UI shells (`apps/windows`, `apps/macos`, and
+  `apps/linux`) to feature parity with `v0.4.0` and `0.5.0` core capabilities:
+  `Lists & Notes` (external reading lists with preview-first `reading_list.open`
+  and exported reading-notes import/undo), multi-format package-verified
+  citations with EPUB Accessibility 1.1 display, `Journals` capacity and
+  preview/apply compaction to schema v2 (`library.compact`), `Evidence
+  Reference Check` (`evidence.check`), and explicit `write_outcome` display on
+  local intake preview and apply.
+- Synchronized package/plugin manifests and documentation on `0.5.0`.
+
 ## 0.4.0
 
 - Distinguished import write outcomes from filesystem durability capability via

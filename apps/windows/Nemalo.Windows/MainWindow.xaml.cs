@@ -53,6 +53,11 @@ public sealed partial class MainWindow : Window
     private string? _tocAssetId;
     private ContentNavigationResult? _tocNavigation;
     private IReadOnlyList<NavigationChoice> _navChoices = Array.Empty<NavigationChoice>();
+    private ReadingListEntryStatus? _selectedReadingListEntry;
+    private ReadingNoteBatchView? _selectedNotesBatch;
+    private string? _pendingNotesImportPlan;
+    private string? _pendingNotesImportInput;
+    private string? _pendingCompactPlan;
 
     public MainWindow()
     {
@@ -76,6 +81,9 @@ public sealed partial class MainWindow : Window
         Closed += OnWindowClosed;
 
         ApplyTheme();
+        var userDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "nemalo");
+        ReadingListPathBox.Text = Path.Combine(userDataDir, "reading-list.json");
+        NotesStorePathBox.Text = Path.Combine(userDataDir, "reading-notes.json");
         NavView.SelectedItem = NavView.MenuItems[0];
         _ = InitializeCoreAsync(allowNetwork: false);
     }
@@ -178,7 +186,21 @@ public sealed partial class MainWindow : Window
         try
         {
             var state = await _rpc.CallAsync<LibraryState>("library.status", new { library = _libraryPath });
-            LibraryStateSummary.Text = $"Status: {state.Status}  |  Library ID: {state.LibraryId ?? "none"}  |  Journal records: {state.JournalRecords}";
+            var jSummary = string.Empty;
+            if (state.Journals is { Count: > 0 })
+            {
+                var maxPct = state.Journals.Max(j => j.Percent);
+                var anyWarn = state.Journals.Any(j => j.Warning);
+                jSummary = anyWarn
+                    ? $"  |  Journals: max {maxPct}% (WARNING >= 90%)"
+                    : $"  |  Journals: max {maxPct}%";
+                JournalsList.ItemsSource = state.Journals;
+            }
+            else
+            {
+                JournalsList.ItemsSource = Array.Empty<JournalUsage>();
+            }
+            LibraryStateSummary.Text = $"Status: {state.Status}  |  Library ID: {state.LibraryId ?? "none"}  |  Journal records: {state.JournalRecords}{jSummary}";
 
             if (state.Status == "initialized")
             {
@@ -239,7 +261,13 @@ public sealed partial class MainWindow : Window
         LibraryPanel.Visibility = tag == "library" ? Visibility.Visible : Visibility.Collapsed;
         ReaderPanel.Visibility = tag == "reader" ? Visibility.Visible : Visibility.Collapsed;
         DiscoverPanel.Visibility = tag == "discover" ? Visibility.Visible : Visibility.Collapsed;
+        ListsPanel.Visibility = tag == "lists" ? Visibility.Visible : Visibility.Collapsed;
         HealthPanel.Visibility = tag == "health" ? Visibility.Visible : Visibility.Collapsed;
+        if (tag == "lists")
+        {
+            _ = RefreshReadingListAsync();
+            _ = RefreshNotesAsync();
+        }
     }
 
     private async void OnBrowseLibraryClick(object sender, RoutedEventArgs e)
@@ -458,6 +486,8 @@ public sealed partial class MainWindow : Window
             + (!string.IsNullOrWhiteSpace(_selectedHolding.Reason) ? $"\nReason: {_selectedHolding.Reason}" : string.Empty)
             + formatHint;
         DetailId.Text = $"Asset ID: {_selectedHolding.Id}";
+        DetailAccessibilityText.Visibility = Visibility.Collapsed;
+        DetailAccessibilityText.Text = string.Empty;
         ReadHoldingButton.Content = _selectedHolding.IsBuiltInReadable ? "Open in Reader" : "Open in Reader (EPUB/PDF only)";
         ReadHoldingButton.IsEnabled = _selectedHolding.IsBuiltInReadable;
         OpenExternalButton.IsEnabled = true;
@@ -841,18 +871,38 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
+        var includePackage = VerifyPackageCheckBox.IsChecked == true;
+        var format = (CitationFormatBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "csl";
         try
         {
-            var cite = await _rpc.CallAsync<CitationResult>("library.citation", new
+            var exported = await _rpc.CallAsync<CitationExportResult>("library.citation_export", new
             {
                 library = _libraryPath,
                 asset_id = assetId,
+                include_package = includePackage,
+                format,
             });
-            var json = JsonSerializer.Serialize(cite.CslJson ?? Array.Empty<CslItem>(), new JsonSerializerOptions { WriteIndented = true });
             var pkg = new DataPackage();
-            pkg.SetText(json);
+            pkg.SetText(exported.Text);
             Clipboard.SetContent(pkg);
-            ShowBanner("Copied CSL-JSON citation to clipboard.", InfoBarSeverity.Success);
+
+            var a11yNote = string.Empty;
+            if (exported.Result.Accessibility is { } a11y)
+            {
+                var parts = new List<string>();
+                if (a11y.ConformsTo is { Count: > 0 }) parts.Add("conforms_to: " + string.Join(", ", a11y.ConformsTo));
+                if (a11y.AccessModes is { Count: > 0 }) parts.Add("modes: " + string.Join(", ", a11y.AccessModes));
+                if (a11y.Features is { Count: > 0 }) parts.Add("features: " + string.Join(", ", a11y.Features));
+                if (parts.Count > 0) a11yNote = "Accessibility declarations: " + string.Join("  |  ", parts);
+            }
+            if (!string.IsNullOrWhiteSpace(exported.Result.PackageStatus) || !string.IsNullOrWhiteSpace(a11yNote))
+            {
+                DetailAccessibilityText.Text =
+                    (!string.IsNullOrWhiteSpace(exported.Result.PackageStatus) ? $"Package status: {exported.Result.PackageStatus}" : string.Empty) +
+                    (!string.IsNullOrWhiteSpace(a11yNote) ? $"\n{a11yNote}" : string.Empty);
+                DetailAccessibilityText.Visibility = Visibility.Visible;
+            }
+            ShowBanner($"Copied {exported.Format.ToUpperInvariant()} citation to clipboard.", InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
@@ -1569,7 +1619,7 @@ public sealed partial class MainWindow : Window
             _pendingImportSource = source;
             ApplyImportButton.IsEnabled = !string.IsNullOrWhiteSpace(res.Plan) && !res.AlreadyHeld;
             ImportPreviewText.Text =
-                $"Status: {res.Status ?? "unknown"}  |  Format: {res.Format ?? "unknown"}  |  Antivirus: {res.Antivirus ?? "not_run"}\n" +
+                $"Status: {res.Status ?? "unknown"}  |  Format: {res.Format ?? "unknown"}  |  Outcome: {res.WriteOutcome ?? "preview"}  |  Antivirus: {res.Antivirus ?? "not_run"}\n" +
                 $"Plan digest: {res.Plan ?? "none"}\n" +
                 (res.AlreadyHeld ? "Already held in this library." : "Review plan and press Apply Plan to import (original file is preserved).");
         }
@@ -1597,9 +1647,9 @@ public sealed partial class MainWindow : Window
             });
             ApplyImportButton.IsEnabled = false;
             _pendingImportPlan = null;
-            ImportPreviewText.Text = $"Imported asset {res.AssetId} ({res.Status}). Original source preserved.";
+            ImportPreviewText.Text = $"Imported asset {res.AssetId} ({res.Status}, write_outcome={res.WriteOutcome ?? "written"}). Original source preserved.";
             ShowBanner("Import applied cleanly.", InfoBarSeverity.Success);
-            await LoadHoldingsAsync();
+            await RefreshLibraryOverviewAsync();
         }
         catch (Exception ex)
         {
@@ -1829,6 +1879,344 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async Task RefreshReadingListAsync()
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(ReadingListPathBox.Text))
+        {
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<ReadingListStatusResult>("reading_list.status", new
+            {
+                path = ReadingListPathBox.Text.Trim(),
+                library = _libraryPath ?? string.Empty,
+            });
+            ReadingListListView.ItemsSource = res.Entries;
+            _selectedReadingListEntry = null;
+            PreviewOpenReadingListButton.IsEnabled = false;
+            ConfirmOpenReadingListButton.IsEnabled = false;
+            RemoveReadingListButton.IsEnabled = false;
+        }
+        catch (Exception ex)
+        {
+            ShowBanner($"Reading list error: {ex.Message}", InfoBarSeverity.Warning);
+        }
+    }
+
+    private async void OnRefreshReadingListClick(object sender, RoutedEventArgs e) => await RefreshReadingListAsync();
+
+    private async void OnAddReadingListClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null) return;
+        var listPath = ReadingListPathBox.Text?.Trim();
+        var title = ReadingListTitleBox.Text?.Trim();
+        var provider = (ReadingListProviderBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "libby";
+        var url = ReadingListUrlBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(listPath) || string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(url))
+        {
+            ShowBanner("Enter a reading list path, title, and provider HTTPS URL.", InfoBarSeverity.Warning);
+            return;
+        }
+        try
+        {
+            await _rpc.CallAsync<ReadingListChangeResult>("reading_list.add", new
+            {
+                path = listPath,
+                library = _libraryPath ?? string.Empty,
+                title,
+                provider,
+                url,
+            });
+            ReadingListTitleBox.Text = string.Empty;
+            ReadingListUrlBox.Text = string.Empty;
+            await RefreshReadingListAsync();
+            ShowBanner("Added entry to external reading list.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private void OnReadingListSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedReadingListEntry = ReadingListListView.SelectedItem as ReadingListEntryStatus;
+        var has = _selectedReadingListEntry is not null;
+        PreviewOpenReadingListButton.IsEnabled = has;
+        ConfirmOpenReadingListButton.IsEnabled = false;
+        RemoveReadingListButton.IsEnabled = has;
+        ReadingListOpenPreviewText.Text = string.Empty;
+    }
+
+    private async void OnPreviewOpenReadingListClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || _selectedReadingListEntry is null || string.IsNullOrWhiteSpace(ReadingListPathBox.Text)) return;
+        try
+        {
+            var res = await _rpc.CallAsync<ReadingListOpenResult>("reading_list.open", new
+            {
+                path = ReadingListPathBox.Text.Trim(),
+                library = _libraryPath ?? string.Empty,
+                id = _selectedReadingListEntry.Entry.Id,
+                apply = false,
+            });
+            ReadingListOpenPreviewText.Text = $"Preview target ({res.Entry.ActionState}): {res.Target ?? "none"}. Click Confirm Open to launch.";
+            ConfirmOpenReadingListButton.IsEnabled = true;
+        }
+        catch (Exception ex)
+        {
+            ReadingListOpenPreviewText.Text = $"Preview failed: {ex.Message}";
+            ConfirmOpenReadingListButton.IsEnabled = false;
+        }
+    }
+
+    private async void OnConfirmOpenReadingListClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || _selectedReadingListEntry is null || string.IsNullOrWhiteSpace(ReadingListPathBox.Text)) return;
+        try
+        {
+            var res = await _rpc.CallAsync<ReadingListOpenResult>("reading_list.open", new
+            {
+                path = ReadingListPathBox.Text.Trim(),
+                library = _libraryPath ?? string.Empty,
+                id = _selectedReadingListEntry.Entry.Id,
+                apply = true,
+            });
+            ConfirmOpenReadingListButton.IsEnabled = false;
+            ReadingListOpenPreviewText.Text = $"Opened via {res.Launched ?? "system launcher"}: {res.Target}";
+            ShowBanner($"Opened {_selectedReadingListEntry.Entry.Title}.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnRemoveReadingListClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || _selectedReadingListEntry is null || string.IsNullOrWhiteSpace(ReadingListPathBox.Text)) return;
+        try
+        {
+            await _rpc.CallAsync<ReadingListChangeResult>("reading_list.remove", new
+            {
+                path = ReadingListPathBox.Text.Trim(),
+                library = _libraryPath ?? string.Empty,
+                id = _selectedReadingListEntry.Entry.Id,
+            });
+            await RefreshReadingListAsync();
+            ShowBanner("Removed entry from reading list.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async Task RefreshNotesAsync()
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(NotesStorePathBox.Text)) return;
+        try
+        {
+            var res = await _rpc.CallAsync<NotesListResult>("notes.list", new
+            {
+                path = NotesStorePathBox.Text.Trim(),
+                library = _libraryPath ?? string.Empty,
+            });
+            NotesBatchesList.ItemsSource = res.Batches;
+            _selectedNotesBatch = null;
+            RemoveNotesBatchButton.IsEnabled = false;
+        }
+        catch (Exception ex)
+        {
+            ShowBanner($"Reading notes error: {ex.Message}", InfoBarSeverity.Warning);
+        }
+    }
+
+    private async void OnRefreshNotesClick(object sender, RoutedEventArgs e) => await RefreshNotesAsync();
+
+    private async void OnPickNotesFileClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new FileOpenPicker();
+            picker.FileTypeFilter.Add(".json");
+            picker.FileTypeFilter.Add("*");
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            var file = await picker.PickSingleFileAsync();
+            if (file is not null)
+            {
+                NotesInputPathBox.Text = file.Path;
+                _pendingNotesImportPlan = null;
+                _pendingNotesImportInput = null;
+                ApplyNotesImportButton.IsEnabled = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowBanner($"File picker unavailable: {ex.Message}", InfoBarSeverity.Warning);
+        }
+    }
+
+    private async void OnPreviewImportNotesClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null) return;
+        var input = NotesInputPathBox.Text?.Trim();
+        var output = NotesStorePathBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(input) || string.IsNullOrWhiteSpace(output))
+        {
+            ShowBanner("Choose an export input file and an external notes store path.", InfoBarSeverity.Warning);
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<NotesImportResult>("notes.import", new
+            {
+                input,
+                output,
+                library = _libraryPath ?? string.Empty,
+                apply = false,
+            });
+            _pendingNotesImportPlan = res.Plan;
+            _pendingNotesImportInput = input;
+            ApplyNotesImportButton.IsEnabled = !res.AlreadyRecorded && !string.IsNullOrWhiteSpace(res.Plan);
+            NotesPreviewText.Text =
+                $"Preview: {res.Batch.WorkTitle} ({res.Batch.SourceFormat}, {res.Batch.Entries?.Count ?? 0} notes)  |  Link: {res.Batch.LinkConfidence}\n" +
+                $"Plan: {res.Plan ?? "none"}";
+        }
+        catch (Exception ex)
+        {
+            NotesPreviewText.Text = $"Preview failed: {ex.Message}";
+            ApplyNotesImportButton.IsEnabled = false;
+        }
+    }
+
+    private async void OnApplyImportNotesClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_pendingNotesImportInput) || string.IsNullOrWhiteSpace(_pendingNotesImportPlan) || string.IsNullOrWhiteSpace(NotesStorePathBox.Text)) return;
+        try
+        {
+            var res = await _rpc.CallAsync<NotesImportResult>("notes.import", new
+            {
+                input = _pendingNotesImportInput,
+                output = NotesStorePathBox.Text.Trim(),
+                library = _libraryPath ?? string.Empty,
+                apply = true,
+                plan = _pendingNotesImportPlan,
+            });
+            ApplyNotesImportButton.IsEnabled = false;
+            _pendingNotesImportPlan = null;
+            NotesPreviewText.Text = $"Imported batch {res.Batch.BatchId} ({res.TotalBatches} batches total).";
+            await RefreshNotesAsync();
+            ShowBanner("Imported reading notes cleanly.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private void OnNotesBatchSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedNotesBatch = NotesBatchesList.SelectedItem as ReadingNoteBatchView;
+        RemoveNotesBatchButton.IsEnabled = _selectedNotesBatch is not null;
+    }
+
+    private async void OnRemoveNotesBatchClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || _selectedNotesBatch is null || string.IsNullOrWhiteSpace(NotesStorePathBox.Text)) return;
+        try
+        {
+            await _rpc.CallAsync<NotesRemoveResult>("notes.remove", new
+            {
+                path = NotesStorePathBox.Text.Trim(),
+                library = _libraryPath ?? string.Empty,
+                batch_id = _selectedNotesBatch.Batch.BatchId,
+            });
+            await RefreshNotesAsync();
+            ShowBanner("Removed notes batch (undo complete).", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnPreviewCompactClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath)) return;
+        try
+        {
+            var res = await _rpc.CallAsync<CompactResult>("library.compact", new
+            {
+                library = _libraryPath,
+                apply = false,
+            });
+            _pendingCompactPlan = res.Plan;
+            ApplyCompactButton.IsEnabled = !res.AlreadyCompacted && !string.IsNullOrWhiteSpace(res.Plan);
+            CompactPreviewText.Text = res.AlreadyCompacted
+                ? $"Already compacted on schema v{res.JournalSchemaAfter} ({res.HoldingsCount} holdings)."
+                : $"Preview: v{res.JournalSchemaBefore} -> v{res.JournalSchemaAfter}, {res.HoldingsCount} holdings, checkpoint seq {res.CheckpointSequence}. Plan {res.Plan}";
+        }
+        catch (Exception ex)
+        {
+            CompactPreviewText.Text = $"Preview failed: {ex.Message}";
+            ApplyCompactButton.IsEnabled = false;
+        }
+    }
+
+    private async void OnApplyCompactClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath) || string.IsNullOrWhiteSpace(_pendingCompactPlan)) return;
+        try
+        {
+            var res = await _rpc.CallAsync<CompactResult>("library.compact", new
+            {
+                library = _libraryPath,
+                apply = true,
+                plan = _pendingCompactPlan,
+            });
+            _pendingCompactPlan = null;
+            ApplyCompactButton.IsEnabled = false;
+            CompactPreviewText.Text = $"Compacted to schema v{res.JournalSchemaAfter} ({res.HoldingsCount} holdings, checkpoint seq {res.CheckpointSequence}).";
+            await RefreshLibraryOverviewAsync();
+            ShowBanner("Compacted library journals to schema v2.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void OnVerifyEvidenceClick(object sender, RoutedEventArgs e)
+    {
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath)) return;
+        var token = EvidenceTokenBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            ShowBanner("Paste an evidence token first.", InfoBarSeverity.Warning);
+            return;
+        }
+        try
+        {
+            var res = await _rpc.CallAsync<EvidenceCheckResult>("evidence.check", new
+            {
+                library = _libraryPath,
+                references = new[] { token },
+            });
+            if (res.Items.Count == 0)
+            {
+                EvidenceCheckOutput.Text = "No items returned.";
+                return;
+            }
+            EvidenceCheckOutput.Text = $"{res.Items[0].DisplaySummary}  |  ops seq {res.OperationsSequence} ({res.ByteStatus})";
+        }
+        catch (Exception ex)
+        {
+            EvidenceCheckOutput.Text = $"Evidence check failed: {ex.Message}";
+        }
+    }
+
     private void OnCycleThemeClick(object sender, RoutedEventArgs e) => CycleTheme();
 
     private void OnThemeShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -1883,7 +2271,8 @@ public sealed partial class MainWindow : Window
         foreach (var card in new[]
         {
             LibraryCard, DoctorCard, BookmarksCard, HoldingsCard, PassagesCard, DetailCard,
-            ReaderToolbarCard, FindBarCard, RsvpCard, LocalIntakeCard, NetworkDiscoverCard, CheckCard, DiagnosticsCard, JobsCard,
+            ReaderToolbarCard, FindBarCard, RsvpCard, LocalIntakeCard, NetworkDiscoverCard,
+            ReadingListCard, NotesCard, CheckCard, JournalsCard, EvidenceCard, DiagnosticsCard, JobsCard,
         })
         {
             if (card is not null)

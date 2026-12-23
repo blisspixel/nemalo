@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Nemalo.Core;
 using Xunit;
 
@@ -307,6 +308,111 @@ public sealed class RpcClientTests
             Assert.Equal("declared_metadata", cite.Status);
             Assert.NotNull(cite.CslJson);
             Assert.Contains(cite.CslJson, item => item.Title == "Windows Shell Fixture");
+
+            var citeBib = await client.CallAsync<CitationExportResult>("library.citation_export", new
+            {
+                library = libDir,
+                asset_id = applied.AssetId,
+                include_package = true,
+                format = "bibtex",
+            }, ct);
+            Assert.Equal("bibtex", citeBib.Format);
+            Assert.Contains("@misc{", citeBib.Text);
+            Assert.True(citeBib.Result.PackageVerified == true);
+
+            var libState = await client.CallAsync<LibraryState>("library.status", new { library = libDir }, ct);
+            Assert.NotNull(libState.Journals);
+            Assert.True(libState.Journals!.Count >= 2);
+            Assert.True(libState.OperationsSequence > 0);
+
+            using var evDoc = JsonDocument.Parse((await client.CallRawAsync("content.read", new
+            {
+                catalog = libDir,
+                asset_id = applied.AssetId,
+                representation = "epub-text/2",
+                unit = 0,
+                max_bytes = 64,
+                evidence = true,
+            }, ct)).GetRawText());
+            var token = evDoc.RootElement.GetProperty("evidence").GetProperty("reference").GetString()!;
+            Assert.StartsWith("nemaloevidence2:", token);
+
+            var evCheck = await client.CallAsync<EvidenceCheckResult>("evidence.check", new
+            {
+                library = libDir,
+                references = new[] { token },
+            }, ct);
+            Assert.Single(evCheck.Items);
+            Assert.Equal("current", evCheck.Items[0].Status);
+
+            var rlPath = Path.Combine(tempDir, "reading-list.json");
+            var rlAdd = await client.CallAsync<ReadingListChangeResult>("reading_list.add", new
+            {
+                path = rlPath,
+                library = libDir,
+                title = "External Libby Fixture",
+                provider = "libby",
+                url = "https://share.libbyapp.com/title/12345",
+            }, ct);
+            Assert.Equal(1, rlAdd.Total);
+
+            var rlOpenPreview = await client.CallAsync<ReadingListOpenResult>("reading_list.open", new
+            {
+                path = rlPath,
+                library = libDir,
+                id = rlAdd.Entry.Id,
+                apply = false,
+            }, ct);
+            Assert.False(rlOpenPreview.Applied);
+            Assert.Equal("https://share.libbyapp.com/title/12345", rlOpenPreview.Target);
+
+            var rlRemoved = await client.CallAsync<ReadingListChangeResult>("reading_list.remove", new
+            {
+                path = rlPath,
+                library = libDir,
+                id = rlAdd.Entry.Id,
+            }, ct);
+            Assert.Equal(0, rlRemoved.Total);
+
+            var notesInput = Path.Combine(tempDir, "koreader.json");
+            var notesStore = Path.Combine(tempDir, "reading-notes.json");
+            await File.WriteAllTextAsync(notesInput, """{"title":"Windows Notes","author":"Fixture","entries":[{"chapter":"Ch 1","text":"Highlighted phrase.","time":1700000000}]}""", ct);
+            var notesPreview = await client.CallAsync<NotesImportResult>("notes.import", new
+            {
+                input = notesInput,
+                output = notesStore,
+                library = libDir,
+                apply = false,
+            }, ct);
+            Assert.False(notesPreview.Applied);
+            Assert.False(string.IsNullOrWhiteSpace(notesPreview.Plan));
+            Assert.Equal("koreader_json", notesPreview.Batch.SourceFormat);
+
+            var notesApplied = await client.CallAsync<NotesImportResult>("notes.import", new
+            {
+                input = notesInput,
+                output = notesStore,
+                library = libDir,
+                apply = true,
+                plan = notesPreview.Plan,
+            }, ct);
+            Assert.True(notesApplied.Applied);
+            Assert.Equal(1, notesApplied.TotalBatches);
+
+            var notesRemoved = await client.CallAsync<NotesRemoveResult>("notes.remove", new
+            {
+                path = notesStore,
+                library = libDir,
+                batch_id = notesApplied.Batch.BatchId,
+            }, ct);
+            Assert.Equal(0, notesRemoved.TotalBatches);
+
+            var compactPreview = await client.CallAsync<CompactResult>("library.compact", new { library = libDir, apply = false }, ct);
+            Assert.False(compactPreview.Applied);
+            Assert.False(string.IsNullOrWhiteSpace(compactPreview.Plan));
+            var compactApplied = await client.CallAsync<CompactResult>("library.compact", new { library = libDir, apply = true, plan = compactPreview.Plan }, ct);
+            Assert.True(compactApplied.Applied);
+            Assert.Equal(2, compactApplied.JournalSchemaAfter);
 
             var exportDir = Path.Combine(tempDir, "exported");
             Directory.CreateDirectory(exportDir);
