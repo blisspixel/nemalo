@@ -234,12 +234,13 @@ configuration/init/retry/cancel/path-containment fixes
 [108](https://github.com/blisspixel/nemalo/issues/108),
 [112](https://github.com/blisspixel/nemalo/issues/112)), and replaces
 deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
-[`v0.3.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.3.0) is the
-newest published release (`b8f91e4438b6`, `go1.27.5`, `CGO_ENABLED=0`), with
+[`v0.4.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.4.0) is the
+newest published release (`00ab9dcd465e`, `go1.27.5`, `CGO_ENABLED=0`), with
 SLSA build provenance verified on all six published archives and `SHA256SUMS`
-([attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947));
-waves 27 through 38 are implemented in source and `v0.4.0` is prepared below.
-It succeeds
+([attestation 85712445](https://github.com/blisspixel/nemalo/attestations/85712445)),
+completing waves 27 through 42. It succeeds
+[`v0.3.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.3.0)
+(`b8f91e4438b6`, [attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947)),
 [`v0.2.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.2.0)
 (`9c28ab0e753d`, [attestation 81948589](https://github.com/blisspixel/nemalo/attestations/81948589)),
 which completed waves 10 through 21 and succeeded
@@ -831,8 +832,8 @@ session with the workspace check in `AGENTS.md`.
 
 Authoritative capability summary reconciled against source `0.4.0` on current
 `main`. The newest published release is
-[`v0.3.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.3.0)
-(`b8f91e4438b6`, [attestation 82291947](https://github.com/blisspixel/nemalo/attestations/82291947)):
+[`v0.4.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.4.0)
+(`00ab9dcd465e`, [attestation 85712445](https://github.com/blisspixel/nemalo/attestations/85712445)):
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
