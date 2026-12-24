@@ -138,6 +138,9 @@ JsonNode *nemalo_rpc_client_call(
     gsize line_len = 0;
     GError *read_err = NULL;
     char *resp_line = g_data_input_stream_read_line(client->reader, &line_len, NULL, &read_err);
+    if (!resp_line) {
+        client->closed = true;
+    }
     g_mutex_unlock(&client->mutex);
 
     if (!resp_line) {
@@ -166,19 +169,17 @@ JsonNode *nemalo_rpc_client_call(
 
     JsonObject *root_obj = json_node_get_object(root);
     bool id_ok = false;
+    bool id_is_null = false;
     if (json_object_has_member(root_obj, "id")) {
         JsonNode *id_node = json_object_get_member(root_obj, "id");
-        if (id_node && JSON_NODE_HOLDS_VALUE(id_node) && json_node_get_value_type(id_node) == G_TYPE_INT64) {
+        if (!id_node || JSON_NODE_HOLDS_NULL(id_node)) {
+            id_is_null = true;
+        } else if (JSON_NODE_HOLDS_VALUE(id_node) && json_node_get_value_type(id_node) == G_TYPE_INT64) {
             id_ok = (json_node_get_int(id_node) == req_id);
         }
     }
-    if (!id_ok) {
-        g_object_unref(parser);
-        g_set_error(error, NEMALO_RPC_ERROR, 6, "RPC response id mismatch for '%s'", method);
-        return NULL;
-    }
 
-    if (json_object_has_member(root_obj, "error")) {
+    if ((id_ok || id_is_null) && json_object_has_member(root_obj, "error")) {
         JsonNode *err_node = json_object_get_member(root_obj, "error");
         if (err_node && JSON_NODE_HOLDS_OBJECT(err_node)) {
             JsonObject *err_obj = json_node_get_object(err_node);
@@ -195,6 +196,12 @@ JsonNode *nemalo_rpc_client_call(
             g_object_unref(parser);
             return NULL;
         }
+    }
+
+    if (!id_ok) {
+        g_object_unref(parser);
+        g_set_error(error, NEMALO_RPC_ERROR, 6, "RPC response id mismatch for '%s'", method);
+        return NULL;
     }
 
     if (!json_object_has_member(root_obj, "result")) {

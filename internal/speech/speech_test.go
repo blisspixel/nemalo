@@ -80,11 +80,13 @@ func TestSanitizeTextAndInjectionIsolation(t *testing.T) {
 		path      string
 		rate      int
 		wantFlags []string
+		wantTrail string
 	}{
-		{"darwin", "say", "/usr/bin/say", 300, []string{"-r", "300", "-f", "-"}},
-		{"linux", "spd-say", "/usr/bin/spd-say", 290, []string{"-w", "-e", "-r", "50"}},
-		{"linux", "espeak-ng", "/usr/bin/espeak-ng", 900, []string{"-s", "450", "--stdin"}},
-		{"windows", "powershell.exe", `C:\powershell.exe`, 250, []string{"-NoProfile", "-NonInteractive", "-Command"}},
+		{"darwin", "say", "/usr/bin/say", 300, []string{"-r", "300", "-f", "-"}, ""},
+		{"linux", "spd-say", "/usr/bin/spd-say", 290, []string{"-w", "-e", "-r", "50"}, ""},
+		{"linux", "espeak-ng", "/usr/bin/espeak-ng", 900, []string{"-s", "450", "--stdin"}, "\n"},
+		{"linux", "espeak", "/usr/bin/espeak", 250, []string{"-s", "250", "--stdin"}, "\n"},
+		{"windows", "powershell.exe", `C:\powershell.exe`, 250, []string{"-NoProfile", "-NonInteractive", "-Command"}, ""},
 	} {
 		var gotExe string
 		var gotArgs []string
@@ -97,12 +99,12 @@ func TestSanitizeTextAndInjectionIsolation(t *testing.T) {
 				return nil
 			},
 		}
-		payload := "Chapter 1; $(calc.exe) -v badflag"
+		payload := "Chapter 1; $(calc.exe) -v badflag café"
 		if err := d.Speak(context.Background(), Request{Text: payload, Rate: tc.rate}); err != nil {
 			t.Fatalf("%s Speak error: %v", tc.goos, err)
 		}
-		if gotExe != tc.path || gotStdin != payload {
-			t.Fatalf("%s exe=%q stdin=%q", tc.goos, gotExe, gotStdin)
+		if gotExe != tc.path || gotStdin != payload+tc.wantTrail {
+			t.Fatalf("%s/%s exe=%q stdin=%q, want %q", tc.goos, tc.bin, gotExe, gotStdin, payload+tc.wantTrail)
 		}
 		if len(gotArgs) < len(tc.wantFlags) || !slices.Equal(gotArgs[:len(tc.wantFlags)], tc.wantFlags) {
 			t.Fatalf("%s args = %q, want prefix %q", tc.goos, gotArgs, tc.wantFlags)

@@ -158,9 +158,17 @@ func (m *model) busyLines(width int) []string {
 			lines = append(lines, "Phase: "+present.Words(phase))
 		}
 		if total > 0 {
-			lines = append(lines, progressBar(done, total, max(10, min(40, width-30)))+fmt.Sprintf("  %s of %s", byteSize(done), byteSize(total)))
+			label := fmt.Sprintf("  %s of %s", byteSize(done), byteSize(total))
+			if phase == "tracks" {
+				label = fmt.Sprintf("  %d of %d tracks", done, total)
+			}
+			lines = append(lines, progressBar(done, total, max(10, min(40, width-30)))+label)
 		} else if done > 0 {
-			lines = append(lines, byteSize(done)+" so far; the total is not known")
+			if phase == "tracks" {
+				lines = append(lines, fmt.Sprintf("%d tracks so far; the total is not known", done))
+			} else {
+				lines = append(lines, byteSize(done)+" so far; the total is not known")
+			}
 		}
 	}
 	if e := m.elapsed(); e != "" {

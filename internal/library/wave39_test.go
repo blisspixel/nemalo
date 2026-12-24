@@ -494,6 +494,66 @@ func TestWave39V2CapacityOver50000HoldingsAndV1Refusal(t *testing.T) {
 	t.Logf("Warm SHA-256-cached lockedManaged on 50,001 holdings took %v", elapsed)
 }
 
+func TestCompactV2AtOperationsLimitUsesCompactIntentReserve(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	book := writeEPUBParagraph(t, t.TempDir(), "Compact reserve book")
+	if _, err := Import(ctx, ImportRequest{Library: root, Source: book, Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	prev, err := CompactLibrary(ctx, CompactRequest{Library: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CompactLibrary(ctx, CompactRequest{Library: root, Apply: true, Plan: prev.Plan}); err != nil {
+		t.Fatal(err)
+	}
+	book2 := writeEPUBParagraph(t, t.TempDir(), "Compact reserve book two")
+	if _, err := Import(ctx, ImportRequest{Library: root, Source: book2, Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	opsPath := filepath.Join(root, ".nemalo", operationsName)
+	info, err := os.Stat(opsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := opsLimitV2
+	opsLimitV2 = int(info.Size()) + 16
+	t.Cleanup(func() { opsLimitV2 = orig })
+
+	prevFull, err := CompactLibrary(ctx, CompactRequest{Library: root})
+	if err != nil {
+		t.Fatalf("preview at v2 limit failed: %v", err)
+	}
+	// Simulate crash right after writing compact_intent beyond opsLimitV2.
+	stage := func(name string) error {
+		if name == "compact_intent" {
+			return errors.New("simulated crash after compact_intent")
+		}
+		return nil
+	}
+	if _, err := compactLibraryWithStage(ctx, CompactRequest{Library: root, Apply: true, Plan: prevFull.Plan}, stage); err == nil {
+		t.Fatal("expected staged crash after compact_intent")
+	}
+	if st, err := LibraryStatus(ctx, root); err != nil || st.Status != "initialized" {
+		t.Fatalf("LibraryStatus failed with pending compact_intent over opsLimitV2: %+v err=%v", st, err)
+	}
+	pRecover, err := CompactLibrary(ctx, CompactRequest{Library: root})
+	if err != nil || pRecover.AlreadyCompacted {
+		t.Fatalf("recovery preview failed: %+v err=%v", pRecover, err)
+	}
+	resumed, err := CompactLibrary(ctx, CompactRequest{Library: root, Apply: true, Plan: pRecover.Plan})
+	if err != nil || !resumed.Applied {
+		t.Fatalf("resumed compact failed: %+v err=%v", resumed, err)
+	}
+	if chk, err := CheckLibrary(ctx, root); err != nil || !chk.Healthy {
+		t.Fatalf("CheckLibrary after reserve compact failed: %+v err=%v", chk, err)
+	}
+}
+
 func BenchmarkLockedManaged_50kCached(b *testing.B) {
 	root, libID := buildSynthetic50kV2Library(b, 50000)
 	ctrl, _, err := openControl(root, false)

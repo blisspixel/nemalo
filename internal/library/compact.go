@@ -277,7 +277,7 @@ func compactLibraryWithStage(ctx context.Context, req CompactRequest, stage func
 			intent := checkpointOp
 			intent.OperationID = newStateID("operation")
 			intent.Event = "compact_intent"
-			if err = appendCanonical(ctx, ctrl, operationsName, opsLimitV2, intent); err != nil {
+			if err = appendCanonical(ctx, ctrl, operationsName, opsLimitV2+compactIntentReserve, intent); err != nil {
 				return result, err
 			}
 			if err = runStage(stage, "compact_intent"); err != nil {

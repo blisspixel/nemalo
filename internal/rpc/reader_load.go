@@ -100,12 +100,13 @@ func (s *Server) handleReaderLoad(ctx context.Context, raw json.RawMessage) (any
 	var err error
 	if p.Cursor != "" {
 		chunk, err = s.opts.Service.Content(ctx, content.Request{
-			SchemaVersion: 1,
-			Catalog:       cat,
-			Root:          root,
-			AssetID:       p.AssetID,
-			Cursor:        p.Cursor,
-			MaxBytes:      maxBytes,
+			SchemaVersion:    1,
+			Catalog:          cat,
+			Root:             root,
+			AssetID:          p.AssetID,
+			Cursor:           p.Cursor,
+			MaxBytes:         maxBytes,
+			MaxBytesExplicit: p.MaxBytes > 0,
 		})
 		if err != nil {
 			return nil, opErr(err)

@@ -507,6 +507,12 @@ static void detect_speech_engine(NemaloAppState *st) {
     if (espeak) {
         st->speech_engine_bin = espeak;
         st->speech_use_espeak = true;
+        return;
+    }
+    char *espeak_legacy = g_find_program_in_path("espeak");
+    if (espeak_legacy) {
+        st->speech_engine_bin = espeak_legacy;
+        st->speech_use_espeak = true;
     }
 }
 
@@ -846,13 +852,13 @@ static void start_core(NemaloAppState *st, bool allow_network) {
     g_clear_pointer(&st->toc_asset_id, g_free);
     g_clear_pointer(&st->toc_nav_node, json_node_unref);
     g_clear_pointer(&st->rpc, nemalo_rpc_client_free);
-    st->network_allowed = allow_network;
-    apply_theme(st);
 
     if (!st->core_binary_path) {
         st->core_binary_path = nemalo_locate_core_binary(NULL, NULL);
     }
     if (!st->core_binary_path) {
+        st->network_allowed = false;
+        apply_theme(st);
         gtk_label_set_text(st->core_status_label, "nemalo binary not found (set NEMALO_CORE_BIN or place on PATH)");
         show_banner(st, "Nemalo core binary not found. Place nemalo on PATH or set NEMALO_CORE_BIN.");
         return;
@@ -861,6 +867,8 @@ static void start_core(NemaloAppState *st, bool allow_network) {
     GError *err = NULL;
     st->rpc = nemalo_rpc_client_start(st->core_binary_path, st->library_path, allow_network, st->theme_mode, &err);
     if (!st->rpc) {
+        st->network_allowed = false;
+        apply_theme(st);
         gtk_label_set_text(st->core_status_label, "Core failed to start");
         show_banner(st, err ? err->message : "Unable to start Nemalo core");
         g_clear_error(&err);
@@ -868,10 +876,20 @@ static void start_core(NemaloAppState *st, bool allow_network) {
     }
 
     JsonNode *hello = nemalo_rpc_client_call(st->rpc, "system.hello", NULL, NULL, &err);
-    if (hello) {
+    if (!hello) {
+        g_clear_pointer(&st->rpc, nemalo_rpc_client_free);
+        st->network_allowed = false;
+        apply_theme(st);
+        gtk_label_set_text(st->core_status_label, "Core handshake failed");
+        show_banner(st, err ? err->message : "Nemalo core exited before responding to system.hello");
+        g_clear_error(&err);
+        return;
+    }
+    {
         JsonObject *hobj = json_node_get_object(hello);
         const char *proto = get_string_member_safe(hobj, "protocol");
-        JsonObject *rel = json_object_get_object_member(hobj, "release");
+        JsonNode *rel_node = json_object_has_member(hobj, "release") ? json_object_get_member(hobj, "release") : NULL;
+        JsonObject *rel = (rel_node && JSON_NODE_HOLDS_OBJECT(rel_node)) ? json_node_get_object(rel_node) : NULL;
         const char *ver = rel ? get_string_member_safe(rel, "version") : "unknown";
         char *status = g_strdup_printf("Core %s (%s)", ver ? ver : "", proto ? proto : "");
         gtk_label_set_text(st->core_status_label, status);
@@ -885,9 +903,9 @@ static void start_core(NemaloAppState *st, bool allow_network) {
             }
         }
         json_node_unref(hello);
-    } else {
-        g_clear_error(&err);
     }
+    st->network_allowed = allow_network;
+    apply_theme(st);
 
     JsonNode *theme_res = nemalo_rpc_client_call(st->rpc, "theme.spec", NULL, NULL, &err);
     if (theme_res) {
@@ -1082,7 +1100,8 @@ static void render_reader(NemaloAppState *st) {
             const NemaloReaderToken *t = &chunk->tokens[i];
             if (t->kind && strcmp(t->kind, "break") == 0) {
                 if (!at_para_start) {
-                    gtk_text_buffer_insert_with_tags(buf, &iter, "\n\n", 2, base_tag, NULL);
+                    const char *nl = t->soft ? "\n" : "\n\n";
+                    gtk_text_buffer_insert_with_tags(buf, &iter, nl, t->soft ? 1 : 2, base_tag, NULL);
                     at_para_start = true;
                 }
                 continue;
@@ -1203,25 +1222,31 @@ static void on_speech_finished(GObject *source, GAsyncResult *res, gpointer user
     NemaloAppState *st = (NemaloAppState *)user_data;
     GError *err = NULL;
     gboolean ok = g_subprocess_wait_check_finish(G_SUBPROCESS(source), res, &err);
-    g_clear_error(&err);
 
     if (st->destroyed) {
+        g_clear_error(&err);
         app_state_unref(st);
         return;
     }
     if (st->speech_proc != G_SUBPROCESS(source)) {
         /* Stale completion from a previously canceled utterance: ignore. */
+        g_clear_error(&err);
         app_state_unref(st);
         return;
     }
     g_clear_object(&st->speech_proc);
 
     if (!ok || !st->reader_state.is_playing || st->reader_state.mode != NEMALO_MODE_READ_ALOUD) {
+        if (!ok && !(err && g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED))) {
+            show_banner(st, err ? err->message : "Offline speech engine exited with an error");
+        }
+        g_clear_error(&err);
         nemalo_reader_state_pause(&st->reader_state);
         render_reader(st);
         app_state_unref(st);
         return;
     }
+    g_clear_error(&err);
     if (nemalo_reader_state_next_sentence(&st->reader_state)) {
         render_reader(st);
         start_next_read_aloud_utterance(st);
@@ -1358,9 +1383,26 @@ static bool open_reader_chunk(
 
     NemaloReaderChunk *chunk = nemalo_reader_chunk_from_json(json_node_get_object(res));
     json_node_unref(res);
+    const char *prev_asset = (st->reader_state.chunk && st->reader_state.chunk->asset_id) ? st->reader_state.chunk->asset_id : "";
+    const char *next_asset = chunk->asset_id ? chunk->asset_id : "";
+    if (prev_asset[0] != '\0' && strcmp(prev_asset, next_asset) != 0) {
+        if (st->locate_matches) {
+            g_ptr_array_set_size(st->locate_matches, 0);
+        }
+        st->locate_idx = -1;
+        if (st->find_status_label) {
+            gtk_label_set_text(st->find_status_label, "");
+        }
+        if (st->prev_match_button) {
+            gtk_widget_set_sensitive(GTK_WIDGET(st->prev_match_button), FALSE);
+        }
+        if (st->next_match_button) {
+            gtk_widget_set_sensitive(GTK_WIDGET(st->next_match_button), FALSE);
+        }
+    }
     st->rendered_chunk = NULL;
     nemalo_reader_state_load(&st->reader_state, chunk);
-    if (offset > 0) {
+    if (chunk->unit == unit && offset > 0) {
         nemalo_reader_state_jump_to_offset(&st->reader_state, unit, offset);
         st->pending_scroll_to_active = true;
     } else {
@@ -1395,7 +1437,7 @@ static bool open_reader_chunk(
         : NULL;
     g_clear_pointer(&st->nav_choices, g_ptr_array_unref);
     st->nav_choices = nemalo_nav_choices_build(chunk, nav_obj);
-    int active_offset = offset > 0 ? offset : chunk->offset;
+    int active_offset = (chunk->unit == unit && offset > 0) ? offset : chunk->offset;
     guint active_idx = nemalo_nav_choices_find_active(st->nav_choices, chunk->unit, active_offset);
 
     st->suppress_unit_signal = true;
@@ -2074,7 +2116,7 @@ static void on_next_chapter(GtkButton *btn, gpointer user_data) {
     NemaloAppState *st = (NemaloAppState *)user_data;
     if (!st->reader_state.chunk || !st->nav_choices) return;
     guint sel = gtk_drop_down_get_selected(st->unit_dropdown);
-    if (sel + 1 < st->nav_choices->len) {
+    if (sel != GTK_INVALID_LIST_POSITION && sel + 1 < st->nav_choices->len) {
         const NemaloNavChoice *target = (const NemaloNavChoice *)g_ptr_array_index(st->nav_choices, sel + 1);
         int unit_index = target->unit;
         int target_offset = target->offset;
@@ -4485,6 +4527,7 @@ GtkWidget *nemalo_window_new(AdwApplication *app) {
     GtkWidget *content_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_add_css_class(content_box, "nemalo-surface");
     st->banner = ADW_BANNER(adw_banner_new(""));
+    adw_banner_set_use_markup(st->banner, FALSE);
     adw_banner_set_revealed(st->banner, FALSE);
     gtk_box_append(GTK_BOX(content_box), GTK_WIDGET(st->banner));
 

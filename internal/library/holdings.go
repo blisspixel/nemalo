@@ -331,7 +331,11 @@ func validateAndParseManagedLimits(root *os.Root, libraryID string, opsMax, hold
 	if err != nil {
 		return nil, nil, 0, 0, err
 	}
-	ops, err := readOptional(root, operationsName, opsMax)
+	readOpsMax := opsMax
+	if opsMax >= opsLimitV2 {
+		readOpsMax = opsMax + compactIntentReserve
+	}
+	ops, err := readOptional(root, operationsName, readOpsMax)
 	if err != nil {
 		return nil, nil, 0, 0, err
 	}
@@ -364,6 +368,9 @@ func validateAndParseManagedLimits(root *os.Root, libraryID string, opsMax, hold
 	events, lines, err := parseManagedJournalsMax(ops, holds, libraryID, maxJournalSchemaVersion)
 	if err != nil {
 		return nil, nil, 0, 0, err
+	}
+	if len(ops) > opsMax && !hasPendingCompact(events) {
+		return nil, nil, 0, 0, ErrStateReview
 	}
 	opsSeq := 0
 	if len(events) > 0 {

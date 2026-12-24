@@ -178,8 +178,11 @@ func parseCMap(data []byte) *toUnicode {
 		case "begincodespacerange":
 			for entries < maxCMapEntries && len(m.spaces) < maxCodespaces {
 				lo, ok1 := nextString(l)
+				if !ok1 {
+					break
+				}
 				hi, ok2 := nextString(l)
-				if !ok1 || !ok2 || len(lo) != len(hi) || len(lo) == 0 || len(lo) > 4 {
+				if !ok2 || len(lo) != len(hi) || len(lo) == 0 || len(lo) > 4 {
 					break
 				}
 				m.spaces = append(m.spaces, codespace{len(lo), be(lo), be(hi)})
@@ -188,8 +191,11 @@ func parseCMap(data []byte) *toUnicode {
 		case "beginbfchar":
 			for entries < maxCMapEntries {
 				src, ok1 := nextString(l)
+				if !ok1 {
+					break
+				}
 				dst, ok2 := nextString(l)
-				if !ok1 || !ok2 || len(src) == 0 || len(src) > 4 {
+				if !ok2 || len(src) == 0 || len(src) > 4 {
 					break
 				}
 				seq++
@@ -199,8 +205,11 @@ func parseCMap(data []byte) *toUnicode {
 		case "beginbfrange":
 			for entries < maxCMapEntries && len(m.ranges) < maxCMapRanges {
 				lo, ok1 := nextString(l)
+				if !ok1 {
+					break
+				}
 				hi, ok2 := nextString(l)
-				if !ok1 || !ok2 || len(lo) != len(hi) || len(lo) == 0 || len(lo) > 4 || be(hi) < be(lo) {
+				if !ok2 || len(lo) != len(hi) || len(lo) == 0 || len(lo) > 4 || be(hi) < be(lo) {
 					break
 				}
 				seq++
@@ -213,12 +222,17 @@ func parseCMap(data []byte) *toUnicode {
 				case tokString:
 					r.dst = units(t.text)
 				case tokArrayStart:
-					for len(r.list) <= int(r.hi-r.lo) && entries < maxCMapEntries {
+					for entries < maxCMapEntries {
 						item, err := l.next()
-						if err != nil || item.kind != tokString {
+						if err != nil || item.kind == tokEOF || item.kind == tokArrayEnd {
 							break
 						}
-						r.list = append(r.list, units(item.text))
+						if item.kind != tokString {
+							break
+						}
+						if len(r.list) <= int(r.hi-r.lo) {
+							r.list = append(r.list, units(item.text))
+						}
 						entries++
 					}
 				}
