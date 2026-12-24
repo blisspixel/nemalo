@@ -20,8 +20,11 @@ const journalName = "journal.jsonl"
 const lockName = "writer.lock"
 const maxJournalBytes = 64 << 10
 const maxJournalSchemaVersion = 2
-const opsLimitV2 = 64 << 20
+
+var opsLimitV2 = 64 << 20
+
 const holdsLimitV2 = 128 << 20
+const compactIntentReserve = 4096
 
 func managedLimitsFor(schemaVersion int) (opsMax, holdsMax int) {
 	if schemaVersion >= 2 {

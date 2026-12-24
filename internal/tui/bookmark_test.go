@@ -149,6 +149,26 @@ func TestBookmarksSaveOnlyWhenAskedAndRestoreExactly(t *testing.T) {
 	if m.pager == nil || m.pager.representation != "epub-text/2" || !strings.Contains(pagerWords(m), "OTHERWORD") {
 		t.Fatal(m.status, m.pager)
 	}
+
+	// Restoring a bookmark from a pager opened from Passages (secondary holds query)
+	// must reopen using the library directory, not the search query.
+	m.secondary.SetValue("OTHERWORD")
+	m.pager.catalog = root
+	m.pager.root = root
+	press(m, "'")
+	if m.pager == nil || m.pager.catalog != root || m.pager.root != root || !strings.Contains(pagerWords(m), "OTHERWORD") {
+		t.Fatalf("restore from Passages failed: status=%q pager=%+v", m.status, m.pager)
+	}
+
+	// In standalone read (pager.only), restoring when no bookmark exists keeps the pager open.
+	if _, err := library.DeleteBookmark(ctx, root, other.AssetID); err != nil {
+		t.Fatal(err)
+	}
+	m.pager.only = true
+	press(m, "'")
+	if m.pager == nil || !m.pager.only {
+		t.Fatalf("standalone pager closed on missing bookmark: status=%q pager=%+v", m.status, m.pager)
+	}
 }
 
 func pagerWords(m *model) string {

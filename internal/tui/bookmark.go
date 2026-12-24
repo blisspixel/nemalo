@@ -70,6 +70,11 @@ func (m *model) saveBookmark() tea.Cmd {
 	}
 }
 
+type bookmarkResumeResult struct {
+	dir    string
+	resume app.BookmarkResume
+}
+
 // restoreBookmark opens the saved location for the current asset. It does not
 // run when a book is merely selected or when the reader closes.
 func (m *model) restoreBookmark() tea.Cmd {
@@ -83,7 +88,6 @@ func (m *model) restoreBookmark() tea.Cmd {
 			m.bookmarkStatus("Bookmarks belong to an initialized library. Nothing was opened.")
 			return nil
 		}
-		_ = m.closePager()
 	} else if m.input.Value() == "" || m.input.Value() != m.secondary.Value() {
 		m.bookmarkStatus("Bookmarks belong to an initialized library. Use that directory as both catalog and root.")
 		return nil
@@ -101,7 +105,7 @@ func (m *model) restoreBookmark() tea.Cmd {
 	m.bookmarkStatus("Restoring the saved location. Nothing else is recorded.")
 	return func() tea.Msg {
 		data, err := service.ResumeBookmark(ctx, dir, asset)
-		return result{id: id, data: data, err: err}
+		return result{id: id, data: bookmarkResumeResult{dir: dir, resume: data}, err: err}
 	}
 }
 

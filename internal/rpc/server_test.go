@@ -340,6 +340,27 @@ func TestRPCBridgeEndToEndOfflineAndReaderLoad(t *testing.T) {
 		t.Fatalf("speech.speak: err=%v spoken=%+v", rpcErr, sp.spoken)
 	}
 
+	// Explicit max_bytes on reader.load with a cursor must override the cursor's previous chunk size.
+	smallRaw, rpcErr := callRPC(t, srv, "reader.load", map[string]any{"asset_id": assetID, "max_bytes": 16})
+	if rpcErr != nil {
+		t.Fatalf("reader.load small: %v", rpcErr)
+	}
+	var small ReaderLoadResult
+	if err := json.Unmarshal(smallRaw, &small); err != nil || small.Continuation == "" {
+		t.Fatalf("reader.load small decode/continuation: %s %v", smallRaw, err)
+	}
+	bigRaw, rpcErr := callRPC(t, srv, "reader.load", map[string]any{"asset_id": assetID, "cursor": small.Continuation, "max_bytes": 512})
+	if rpcErr != nil {
+		t.Fatalf("reader.load big with cursor: %v", rpcErr)
+	}
+	var big ReaderLoadResult
+	if err := json.Unmarshal(bigRaw, &big); err != nil {
+		t.Fatalf("reader.load big decode: %v", err)
+	}
+	if big.EndOffset-big.Offset <= 16 {
+		t.Fatalf("reader.load ignored explicit max_bytes=512 with cursor from max_bytes=16: offset=%d end=%d", big.Offset, big.EndOffset)
+	}
+
 	// Online search works when NetworkEnabled is true.
 	onlineSrv := New(Options{Service: svc, NetworkEnabled: true})
 	raw, rpcErr = callRPC(t, onlineSrv, "discovery.search", map[string]any{"source": "openlibrary", "query": "treatise"})

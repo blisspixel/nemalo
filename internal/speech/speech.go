@@ -125,7 +125,12 @@ func (d *Driver) Speak(ctx context.Context, req Request) error {
 	if d != nil && d.Run != nil {
 		runner = d.Run
 	}
-	if err := runner(ctx, st.Path, args, text); err != nil {
+	stdin := text
+	if st.Engine == "espeak-ng" || st.Engine == "espeak" {
+		// espeak-ng --stdin drops the final byte when input lacks a trailing newline.
+		stdin = text + "\n"
+	}
+	if err := runner(ctx, st.Path, args, stdin); err != nil {
 		// spd-say -w delegates playback to the speech-dispatcher daemon; killing
 		// the client alone leaves the daemon speaking, so issue a bounded stop.
 		if st.Engine == "spd-say" && ctx.Err() != nil {

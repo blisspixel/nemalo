@@ -363,6 +363,22 @@ static void test_in_memory_rpc_streams(void) {
     nemalo_rpc_client_free(client2);
     g_object_unref(in2);
     g_object_unref(out2);
+
+    // Server frame/parse errors with id: null must preserve the server error message.
+    const char *null_id_err = "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"request exceeds 2 MiB\"}}\n";
+    GInputStream *in3 = g_memory_input_stream_new_from_data(null_id_err, (gssize)strlen(null_id_err), NULL);
+    GOutputStream *out3 = g_memory_output_stream_new_resizable();
+    NemaloRpcClient *client3 = nemalo_rpc_client_new_streams(in3, out3);
+    rpc_code = 0;
+    JsonNode *null_res = nemalo_rpc_client_call(client3, "speech.status", NULL, &rpc_code, &err);
+    g_assert_null(null_res);
+    g_assert_cmpint(rpc_code, ==, -32700);
+    g_assert_nonnull(err);
+    g_assert_nonnull(strstr(err->message, "exceeds 2 MiB"));
+    g_clear_error(&err);
+    nemalo_rpc_client_free(client3);
+    g_object_unref(in3);
+    g_object_unref(out3);
 }
 
 static void test_core_locator(void) {
@@ -380,8 +396,23 @@ static void test_core_locator(void) {
     g_assert_true(g_str_has_suffix(found, "/nemalo"));
     g_free(found);
 
+    // Directories must never be returned as executable core binaries.
+    char *sub = g_build_filename(tmp, "dir_env", NULL);
+    g_assert_cmpint(g_mkdir_with_parents(sub, 0755), ==, 0);
+    char *dir_sibling = g_build_filename(sub, "nemalo", NULL);
+    g_assert_cmpint(g_mkdir_with_parents(dir_sibling, 0755), ==, 0);
+    char *bad_found = nemalo_locate_core_binary(sub, sub);
+    if (bad_found) {
+        g_assert_false(g_file_test(bad_found, G_FILE_TEST_IS_DIR));
+        g_free(bad_found);
+    }
+
+    g_rmdir(dir_sibling);
+    g_rmdir(sub);
     g_unlink(sibling);
     g_rmdir(tmp);
+    g_free(dir_sibling);
+    g_free(sub);
     g_free(sibling);
     g_free(tmp);
 }

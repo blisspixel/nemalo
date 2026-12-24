@@ -174,3 +174,18 @@ func TestMessageLogKeepsTheSession(t *testing.T) {
 		t.Fatal("log not bounded", len(m.messages))
 	}
 }
+
+func TestBusyLinesFormatsTrackProgressAsTracks(t *testing.T) {
+	m := newModel(context.Background(), app.Service{})
+	m.progress = &progressState{}
+	m.progress.set("tracks", 3, 20)
+	lines := strings.Join(m.busyLines(80), "\n")
+	if !strings.Contains(lines, "3 of 20 tracks") || strings.Contains(lines, "3 B of 20 B") {
+		t.Fatalf("unexpected track progress output:\n%s", lines)
+	}
+	m.progress.set("tracks", 5, 0)
+	linesUnknown := strings.Join(m.busyLines(80), "\n")
+	if !strings.Contains(linesUnknown, "5 tracks so far; the total is not known") {
+		t.Fatalf("unexpected unknown-total track progress output:\n%s", linesUnknown)
+	}
+}

@@ -433,6 +433,56 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.bookmarkStatus(fmt.Sprintf("Saved unit %d, offset %d. Closing does not save a bookmark.", value.Unit, value.Offset))
 			return m, nil
 		}
+		if raw, ok := msg.data.(bookmarkResumeResult); ok {
+			msg.data = raw.resume
+			dir := raw.dir
+			value := raw.resume
+			if value.Status == "restored" && value.Content != nil && value.Content.Locator != nil {
+				wasOnly := m.reader.only
+				if m.pager != nil {
+					wasOnly = m.pager.only
+					_ = m.closePager()
+				}
+				m.populate(nil)
+				m.setReport(present.BookmarkResume(value.Status, value.Detail, value.Bookmark, value.Content))
+				m.status = value.Detail
+				m.viewport.GotoTop()
+				m.remember(*value.Content)
+				loc := value.Content.Locator
+				switch value.Content.Representation {
+				case "epub-text/2", "pdf-text/1":
+					cmd := m.openPager(dir, dir, value.Bookmark.AssetID, value.Content.Representation, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false, reader.DefaultRate)
+					if m.pager != nil {
+						m.pager.only = wasOnly
+					}
+					m.resize()
+					return m, cmd
+				case "epub-nav/1":
+					if len(value.Content.Navigation) == 1 && len(value.Content.Navigation[0].Entries) == 1 && value.Bookmark.Cursor != "" {
+						entry := value.Content.Navigation[0].Entries[0]
+						cmd := m.openChapter(dir, dir, value.Bookmark.AssetID, value.Content.Navigation[0].Evidence, entry.Order, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false)
+						if m.pager != nil {
+							m.pager.only = wasOnly
+							m.pager.chapterCursor = value.Bookmark.Cursor
+							m.pager.representationID = loc.RepresentationID
+						}
+						m.resize()
+						return m, cmd
+					}
+				}
+				m.resize()
+				return m, nil
+			}
+			if m.pager != nil {
+				status := value.Detail
+				if msg.err != nil {
+					status = present.Error(msg.err)
+				}
+				m.bookmarkStatus(status)
+				m.resize()
+				return m, nil
+			}
+		}
 		if value, ok := msg.data.(app.BookmarkResume); ok {
 			m.populate(nil)
 			m.setReport(present.BookmarkResume(value.Status, value.Detail, value.Bookmark, value.Content))
