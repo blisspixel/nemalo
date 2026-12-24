@@ -721,6 +721,9 @@ func planCleanup(ctx context.Context, store, src *os.Root, lines []Holding) ([]C
 		if regular(path.Join(dir, "intent.json")) {
 			parts = append(parts, path.Join(dir, "intent.json"))
 		}
+		if regular(path.Join(dir, "transfer.json")) {
+			parts = append(parts, path.Join(dir, "transfer.json"))
+		}
 		packets[dir] = parts
 	}
 	inPacket := map[string]bool{}

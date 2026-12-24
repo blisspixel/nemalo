@@ -247,9 +247,10 @@ type rdfParsed struct {
 }
 
 type rdfFile struct {
-	about  string
-	extent string
-	media  []string
+	about          string
+	extent         string
+	repeatedExtent bool
+	media          []string
 }
 
 func parseGutenbergRDF(number string, body []byte) (rdfParsed, error) {
@@ -357,10 +358,12 @@ func parseGutenbergRDF(number string, body []byte) (rdfParsed, error) {
 				}
 			case "extent":
 				if current != nil && parent == "file" {
-					if current.extent != "" {
-						return parsed, errors.New("bibliographic record repeats a file extent")
+					if current.extent != "" || current.repeatedExtent {
+						current.repeatedExtent = true
+						current.extent = ""
+					} else {
+						current.extent = value
 					}
-					current.extent = value
 				}
 			case "file":
 				if current == nil {
@@ -415,8 +418,10 @@ func offerFromRDF(number string, file rdfFile) (OfferedFile, error) {
 	if len(file.media) > 0 {
 		offer.Format = file.media[0]
 	}
-	if extent, ok := positiveExtent(file.extent); ok {
-		offer.Bytes = &extent
+	if !file.repeatedExtent {
+		if extent, ok := positiveExtent(file.extent); ok {
+			offer.Bytes = &extent
+		}
 	}
 	if !listed {
 		offer.Findings = []string{"This file URL is not a Project Gutenberg ebook name for this text, so it is not acquired."}
@@ -433,11 +438,15 @@ func offerFromRDF(number string, file rdfFile) (OfferedFile, error) {
 			epubType = true
 		}
 	}
-	if !mapped || !epubType || offer.Bytes == nil {
+	if !mapped || !epubType || file.repeatedExtent || offer.Bytes == nil {
 		if mapped && !epubType {
 			offer.Findings = []string{"The record does not give this file the media type application/epub+zip, so it is not acquired."}
+		} else if mapped && file.repeatedExtent {
+			offer.Findings = []string{"This EPUB repeats a declared extent, so it is not acquired."}
 		} else if mapped && offer.Bytes == nil {
 			offer.Findings = []string{"This EPUB has no positive declared extent, so it is not acquired."}
+		} else if !mapped && file.repeatedExtent {
+			offer.Findings = []string{"This format is listed by the bibliographic record with conflicting declared extents and is not acquired."}
 		} else if strings.Contains(kind, "epub") {
 			offer.Findings = []string{"This EPUB name has no pinned cache object, so it is not acquired."}
 		}

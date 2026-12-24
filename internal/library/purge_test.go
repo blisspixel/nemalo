@@ -100,6 +100,48 @@ func TestPurgeRemovesOnlyHeldCopiesTheLibraryHolds(t *testing.T) {
 	}
 }
 
+func TestPurgePreservesPacketTransferRecord(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	book := mustRead(t, writeEPUBParagraph(t, t.TempDir(), "Purge keeps transfer"))
+	folder := t.TempDir()
+	writeTree(t, folder, map[string][]byte{
+		"packet/content.epub":  book,
+		"packet/receipt.json":  intakeReceipt(t, book),
+		"packet/intent.json":   []byte(`{"schema_version":1}`),
+		"packet/transfer.json": []byte(`{"schema_version":1,"status":200}`),
+	})
+	if _, err := Import(ctx, ImportRequest{Library: root, Source: filepath.Join(folder, "packet"), Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := Cleanup(ctx, CleanupRequest{Library: root, Folder: folder})
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied, err := Cleanup(ctx, CleanupRequest{Library: root, Folder: folder, Apply: plan.Digest})
+	if err != nil || applied.Moved != 1 {
+		t.Fatal(applied, err)
+	}
+	preview, err := Purge(ctx, PurgeRequest{Library: root, CleanupID: applied.CleanupID})
+	if err != nil || preview.Purge != 1 || preview.Keep != 3 {
+		t.Fatal(preview, err)
+	}
+	if got := purgeDispositions(preview); got["packet/transfer.json"] != "provenance_record" || got["packet/content.epub"] != "purge" {
+		t.Fatalf("unexpected purge dispositions: %v", got)
+	}
+	purged, err := Purge(ctx, PurgeRequest{Library: root, CleanupID: applied.CleanupID, Apply: preview.Digest})
+	if err != nil || purged.Purged != 1 {
+		t.Fatal(purged, err)
+	}
+	left := snapshotTree(t, filepath.Join(applied.HoldingArea, "files"))
+	if len(left) != 3 || left[filepath.Join(applied.HoldingArea, "files", "packet", "transfer.json")] == nil {
+		t.Fatalf("transfer.json was not preserved after purge: %v", left)
+	}
+}
+
 // A held copy whose library holding no longer verifies, or whose own bytes
 // changed, stays.
 func TestPurgeKeepsWhatTheLibraryCannotVouchFor(t *testing.T) {

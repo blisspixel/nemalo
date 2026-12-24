@@ -76,6 +76,46 @@ func TestGutenbergRecordFailsClosed(t *testing.T) {
 	}
 }
 
+func TestGutenbergRecordRepeatedExtents(t *testing.T) {
+	const number = "1342"
+	full := sampleRDF(number)
+	// Unrelated listed file with conflicting extents must not reject valid EPUBs.
+	unrelated := strings.Replace(full, "</pgterms:ebook>",
+		`<dcterms:hasFormat><pgterms:file rdf:about="https://www.gutenberg.org/ebooks/`+number+`.html.noimages"><dcterms:extent>759301</dcterms:extent><dcterms:extent>759190</dcterms:extent><dcterms:format><rdf:Description><rdf:value>text/html</rdf:value></rdf:Description></dcterms:format></pgterms:file></dcterms:hasFormat></pgterms:ebook>`, 1)
+	g := &Gutenberg{FileClient: rdfClient(t, unrelated, 200, nil)}
+	got, err := g.EvaluateFiles(context.Background(), "gutenberg:"+number)
+	if err != nil {
+		t.Fatalf("unrelated repeated extent rejected record: %v", err)
+	}
+	if len(got.Files) != 5 {
+		t.Fatalf("got %d files, want 5: %+v", len(got.Files), got.Files)
+	}
+	if got.Files[0].Access != GutenbergEPUBAccess || got.Files[0].Bytes == nil || *got.Files[0].Bytes != 561111 {
+		t.Fatalf("noimages EPUB affected: %+v", got.Files[0])
+	}
+	if got.Files[1].Access != GutenbergEPUBAccess || got.Files[1].Bytes == nil || *got.Files[1].Bytes != 2000 {
+		t.Fatalf("images EPUB affected: %+v", got.Files[1])
+	}
+	html := got.Files[4]
+	if html.Name != "1342.html.noimages" || html.Access != GutenbergListedAccess || html.DownloadURL != "" || html.Bytes != nil || !strings.Contains(html.Findings[0], "conflicting declared extents") {
+		t.Fatalf("unexpected listed html offer: %+v", html)
+	}
+
+	// Pinned EPUB with repeated extent fails closed for that EPUB only.
+	epubRepeat := strings.Replace(full, "<dcterms:extent>561111</dcterms:extent>", "<dcterms:extent>561111</dcterms:extent><dcterms:extent>561112</dcterms:extent>", 1)
+	g.FileClient = rdfClient(t, epubRepeat, 200, nil)
+	got2, err := g.EvaluateFiles(context.Background(), "gutenberg:"+number)
+	if err != nil {
+		t.Fatalf("EPUB repeated extent should fail closed per file: %v", err)
+	}
+	if got2.Files[0].Access != GutenbergListedAccess || got2.Files[0].DownloadURL != "" || got2.Files[0].Bytes != nil || !strings.Contains(got2.Files[0].Findings[0], "repeats a declared extent") {
+		t.Fatalf("repeated-extent EPUB was not refused: %+v", got2.Files[0])
+	}
+	if got2.Files[1].Access != GutenbergEPUBAccess || got2.Files[1].Bytes == nil || *got2.Files[1].Bytes != 2000 {
+		t.Fatalf("sibling EPUB affected: %+v", got2.Files[1])
+	}
+}
+
 func TestGutenbergMirrorMissDoesNotFallBack(t *testing.T) {
 	saved := recordPause
 	recordPause = func(int) time.Duration { return 0 }
