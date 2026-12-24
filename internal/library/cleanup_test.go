@@ -418,3 +418,48 @@ func TestCleanupKeepsReceiptlessPacketContent(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCleanupAndRestoreIncludePacketTransferRecord(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	book := mustRead(t, writeEPUBParagraph(t, t.TempDir(), "Packet with transfer"))
+	folder := t.TempDir()
+	writeTree(t, folder, map[string][]byte{
+		"packet/content.epub":  book,
+		"packet/receipt.json":  intakeReceipt(t, book),
+		"packet/intent.json":   []byte(`{"schema_version":1}`),
+		"packet/transfer.json": []byte(`{"schema_version":1,"status":200}`),
+	})
+	if _, err := Import(ctx, ImportRequest{Library: root, Source: filepath.Join(folder, "packet"), Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshotTree(t, folder)
+	plan, err := Cleanup(ctx, CleanupRequest{Library: root, Folder: folder})
+	if err != nil || plan.Move != 1 || plan.Keep != 0 {
+		t.Fatal(plan, err)
+	}
+	applied, err := Cleanup(ctx, CleanupRequest{Library: root, Folder: folder, Apply: plan.Digest})
+	if err != nil || !applied.Applied || applied.Moved != 1 {
+		t.Fatal(applied, err)
+	}
+	if left := snapshotTree(t, folder); len(left) != 0 {
+		t.Fatalf("stranded files left in source folder: %v", left)
+	}
+	if _, err := os.Stat(filepath.Join(folder, "packet")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("emptied packet folder kept")
+	}
+	if !bytes.Equal(mustRead(t, filepath.Join(applied.HoldingArea, "files", "packet", "transfer.json")), before[filepath.Join(folder, "packet", "transfer.json")]) {
+		t.Fatal("holding copy of transfer.json differs")
+	}
+	restored, err := Restore(ctx, RestoreRequest{Library: root, CleanupID: applied.CleanupID, Apply: true})
+	if err != nil || !restored.Applied || restored.Restore != 4 {
+		t.Fatal(restored, err)
+	}
+	after := snapshotTree(t, folder)
+	if len(after) != len(before) || !bytes.Equal(after[filepath.Join(folder, "packet", "transfer.json")], before[filepath.Join(folder, "packet", "transfer.json")]) {
+		t.Fatalf("transfer.json not restored properly: %d vs %d", len(after), len(before))
+	}
+}

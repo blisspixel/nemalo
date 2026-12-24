@@ -287,6 +287,44 @@ func TestIngestAccountsForEntriesBesidePackets(t *testing.T) {
 	}
 }
 
+func TestIngestAccountsForTransferRecordInPackets(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	completeBook := mustRead(t, writeEPUBParagraph(t, t.TempDir(), "Complete packet with transfer"))
+	partialBook := mustRead(t, writeEPUBParagraph(t, t.TempDir(), "Incomplete packet with transfer"))
+	folder := t.TempDir()
+	writeTree(t, folder, map[string][]byte{
+		"done/content.epub":    completeBook,
+		"done/receipt.json":    intakeReceipt(t, completeBook),
+		"done/intent.json":     []byte(`{"schema_version":1}`),
+		"done/transfer.json":   []byte(`{"schema_version":1,"status":200}`),
+		"broken/content.epub":  partialBook,
+		"broken/intent.json":   []byte(`{"schema_version":1}`),
+		"broken/transfer.json": []byte(`{"schema_version":1,"status":200}`),
+	})
+	r, err := Ingest(ctx, IngestRequest{Library: root, Folder: folder, Apply: true})
+	if err != nil {
+		t.Fatal(r, err)
+	}
+	bySource := map[string]IngestItem{}
+	for _, it := range r.Items {
+		bySource[it.Source] = it
+	}
+	if bySource["done/transfer.json"].Outcome != "packet_part" {
+		t.Fatalf("done/transfer.json: %+v", bySource["done/transfer.json"])
+	}
+	broken := bySource["broken/transfer.json"]
+	if broken.Outcome != "not_imported" || broken.Detail != "intake packet without a receipt; retained for review" {
+		t.Fatalf("broken/transfer.json: %+v", broken)
+	}
+	if r.Imported != 1 {
+		t.Fatalf("imported=%d, want 1", r.Imported)
+	}
+}
+
 // stagingWatch records the most archive staging directories present at once.
 type stagingWatch struct {
 	temp string

@@ -259,6 +259,9 @@ func planIngest(folder string, entries []inventory.Entry, result *IngestResult) 
 			if has(path.Join(dir, "intent.json")) {
 				parts[path.Join(dir, "intent.json")] = dir
 			}
+			if has(path.Join(dir, "transfer.json")) {
+				parts[path.Join(dir, "transfer.json")] = dir
+			}
 		}
 	}
 	// A packet with an intent and content but no receipt is an interrupted or
@@ -273,6 +276,9 @@ func planIngest(folder string, entries []inventory.Entry, result *IngestResult) 
 			if has(path.Join(dir, f)) {
 				incomplete[path.Join(dir, f)] = true
 				incomplete[e.Path] = true
+				if has(path.Join(dir, "transfer.json")) {
+					incomplete[path.Join(dir, "transfer.json")] = true
+				}
 			}
 		}
 	}
