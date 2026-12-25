@@ -212,7 +212,7 @@ func getTextV2WithCache(ctx context.Context, req Request, result Result, cache *
 	}
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		result.Status = "unsupported_extraction"
-		return result, errors.New("this asset is a PDF; request representation pdf-text/1")
+		return result, errors.New("this asset is a PDF; request representation pdf-text/1 or pdf-layout/1")
 	}
 	if !bytes.HasPrefix(data, []byte("PK\x03\x04")) {
 		result.Status = "unsupported_extraction"

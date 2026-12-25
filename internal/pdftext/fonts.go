@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/digitorus/pdf"
 )
 
 // A code that a font cannot map to Unicode is reported, never guessed.
@@ -328,15 +330,203 @@ func (m *toUnicode) lookup(code uint32, n int) (string, bool, int) {
 	return text, true, cost
 }
 
+const maxCIDWidthEntries = 8192
+
 // font is the mapping used to turn shown strings into text.
 type font struct {
-	name      string
-	kind      string // simple, composite, type3
-	cmap      *toUnicode
-	encoding  *[256]rune
-	ucs2      bool // a predefined UCS-2 or UTF-16 CMap: codes are UTF-16BE
-	codeBytes int
-	reason    string // why codes without a mapping are unmapped
+	name         string
+	kind         string // simple, composite, type3
+	cmap         *toUnicode
+	encoding     *[256]rune
+	ucs2         bool // a predefined UCS-2 or UTF-16 CMap: codes are UTF-16BE
+	codeBytes    int
+	reason       string // why codes without a mapping are unmapped
+	widths       [256]float64
+	missingWidth float64
+	cidDefaultW  float64
+	cidWidths    map[uint32]float64
+}
+
+func loadFontWidths(v pdf.Value, f *font) {
+	if v.Kind() != pdf.Dict || f == nil {
+		return
+	}
+	desc := v.Key("FontDescriptor")
+	if desc.Kind() == pdf.Dict {
+		mw := desc.Key("MissingWidth")
+		if mw.Kind() == pdf.Integer || mw.Kind() == pdf.Real {
+			w := mw.Float64()
+			if w > 0 && w <= 10000 {
+				f.missingWidth = w
+			}
+		}
+	}
+	if f.kind == "composite" {
+		df := v.Key("DescendantFonts")
+		if df.Kind() == pdf.Array && df.Len() > 0 {
+			cid := df.Index(0)
+			if cid.Kind() == pdf.Dict {
+				dw := cid.Key("DW")
+				if dw.Kind() == pdf.Integer || dw.Kind() == pdf.Real {
+					w := dw.Float64()
+					if w > 0 && w <= 10000 {
+						f.cidDefaultW = w
+					}
+				}
+				wArr := cid.Key("W")
+				if wArr.Kind() == pdf.Array && wArr.Len() > 0 {
+					f.cidWidths = map[uint32]float64{}
+					for i := 0; i < wArr.Len() && len(f.cidWidths) < maxCIDWidthEntries; {
+						startObj := wArr.Index(i)
+						if startObj.Kind() != pdf.Integer {
+							i++
+							continue
+						}
+						startCID := startObj.Int64()
+						if startCID < 0 || startCID > 0xFFFFFFFF || i+1 >= wArr.Len() {
+							break
+						}
+						nextObj := wArr.Index(i + 1)
+						switch nextObj.Kind() {
+						case pdf.Array:
+							for j := 0; j < nextObj.Len() && len(f.cidWidths) < maxCIDWidthEntries; j++ {
+								elem := nextObj.Index(j)
+								if (elem.Kind() == pdf.Integer || elem.Kind() == pdf.Real) && startCID+int64(j) <= 0xFFFFFFFF {
+									w := elem.Float64()
+									if w >= 0 && w <= 10000 {
+										f.cidWidths[uint32(startCID+int64(j))] = w
+									}
+								}
+							}
+							i += 2
+						case pdf.Integer:
+							if i+2 >= wArr.Len() {
+								i = wArr.Len()
+								continue
+							}
+							endCID := nextObj.Int64()
+							valObj := wArr.Index(i + 2)
+							if (valObj.Kind() == pdf.Integer || valObj.Kind() == pdf.Real) && endCID >= startCID && endCID <= 0xFFFFFFFF && endCID-startCID < 4096 {
+								w := valObj.Float64()
+								if w >= 0 && w <= 10000 {
+									for c := startCID; c <= endCID && len(f.cidWidths) < maxCIDWidthEntries; c++ {
+										f.cidWidths[uint32(c)] = w
+									}
+								}
+							}
+							i += 3
+						default:
+							i++
+						}
+					}
+				}
+			}
+		}
+		return
+	}
+	firstObj, lastObj, wArr := v.Key("FirstChar"), v.Key("LastChar"), v.Key("Widths")
+	if firstObj.Kind() != pdf.Integer || lastObj.Kind() != pdf.Integer || wArr.Kind() != pdf.Array {
+		return
+	}
+	first, last := firstObj.Int64(), lastObj.Int64()
+	if first < 0 || last < first || first > 255 {
+		return
+	}
+	limit := min(wArr.Len(), int(last-first+1), 256-int(first))
+	for j := 0; j < limit; j++ {
+		elem := wArr.Index(j)
+		if elem.Kind() == pdf.Integer || elem.Kind() == pdf.Real {
+			w := elem.Float64()
+			if w > 0 && w <= 10000 {
+				f.widths[int(first)+j] = w
+			}
+		}
+	}
+}
+
+func (f *font) defaultGlyphWidth(code uint32, n int) float64 {
+	if f == nil {
+		return 500
+	}
+	if f.kind == "composite" {
+		if f.cidWidths != nil {
+			if w, ok := f.cidWidths[code]; ok && w > 0 {
+				return w
+			}
+		}
+		if f.cidDefaultW > 0 {
+			return f.cidDefaultW
+		}
+		if f.missingWidth > 0 {
+			return f.missingWidth
+		}
+		return 500
+	}
+	if n == 1 && code < 256 && f.widths[code] > 0 {
+		return f.widths[code]
+	}
+	if f.missingWidth > 0 {
+		return f.missingWidth
+	}
+	if n == 1 && code == ' ' {
+		return 280
+	}
+	return 500
+}
+
+// effectiveSpaceWidth returns the width of a space character in text space.
+func (f *font) effectiveSpaceWidth(fontSize, charSpace, wordSpace, hScale float64) float64 {
+	w := 280.0
+	if f != nil && f.kind != "composite" && f.widths[' '] > 0 {
+		w = f.widths[' ']
+	} else if f != nil && f.kind == "composite" && f.cidWidths != nil && f.cidWidths[' '] > 0 {
+		w = f.cidWidths[' ']
+	}
+	scale := hScale / 100.0
+	if scale <= 0 {
+		scale = 1
+	}
+	res := ((w/1000.0)*fontSize + charSpace + wordSpace) * scale
+	if res < 0.2 {
+		return max(0.2, 0.28*fontSize*scale)
+	}
+	return res
+}
+
+// widthInTextSpace computes total horizontal text-space advance for s.
+func (f *font) widthInTextSpace(s string, fontSize, charSpace, wordSpace, hScale float64) float64 {
+	if f == nil || s == "" {
+		return 0
+	}
+	scale := hScale / 100.0
+	if scale <= 0 {
+		scale = 1
+	}
+	total := 0.0
+	if f.ucs2 {
+		for i := 0; i+1 < len(s); i += 2 {
+			code := uint32(s[i])<<8 | uint32(s[i+1])
+			w := f.defaultGlyphWidth(code, 2)
+			total += ((w/1000.0)*fontSize + charSpace) * scale
+		}
+		return total
+	}
+	for i := 0; i < len(s); {
+		n := max(1, f.codeBytes)
+		if f.cmap != nil {
+			n, _ = f.cmap.codeLength(s[i:], f.codeBytes)
+		}
+		n = max(1, min(n, len(s)-i))
+		code := be(s[i : i+n])
+		i += n
+		w := f.defaultGlyphWidth(code, n)
+		extra := 0.0
+		if n == 1 && code == ' ' {
+			extra = wordSpace
+		}
+		total += ((w/1000.0)*fontSize + charSpace + extra) * scale
+	}
+	return total
 }
 
 // decode returns the text of one shown string, the number of codes that could

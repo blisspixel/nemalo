@@ -46,13 +46,13 @@ func Content(r content.Result) string {
 	}
 	if len(r.Ranges) > 1 {
 		first, last := r.Ranges[0], r.Ranges[len(r.Ranges)-1]
-		if r.Representation == "pdf-text/1" {
+		if isPDFRep(r.Representation) {
 			fmt.Fprintf(&b, "Pages %d..%d (%d ranges, %d bytes, %s)\n", first.Unit, last.Unit, len(r.Ranges), len(r.Text), words(offsetUnit(&first)))
 		} else {
 			fmt.Fprintf(&b, "Units %d..%d (%d ranges, %d bytes, %s)\n", first.Unit, last.Unit, len(r.Ranges), len(r.Text), words(offsetUnit(&first)))
 		}
 	} else if r.Locator != nil {
-		if r.Representation == "pdf-text/1" {
+		if isPDFRep(r.Representation) {
 			fmt.Fprintf(&b, "Page index %d (zero-based) | printed label %s | bytes %d..%d (%s)\n", r.Locator.Unit, pageLabel(r.Locator.PageLabel), r.Locator.Start, r.Locator.End, words(offsetUnit(r.Locator)))
 		} else if r.Representation == content.MP4PacketRepresentation {
 			fmt.Fprintf(&b, "Unit %d | packets %d..%d (zero-based, half-open)\n", r.Locator.Unit, r.Locator.Start, r.Locator.End)
@@ -68,7 +68,7 @@ func Content(r content.Result) string {
 		b.WriteString("\n")
 		for _, m := range r.Matches {
 			where := fmt.Sprintf("unit %d", m.Unit)
-			if r.Representation == "pdf-text/1" {
+			if isPDFRep(r.Representation) {
 				where = fmt.Sprintf("page index %d, label %s", m.Unit, pageLabel(m.PageLabel))
 			}
 			fmt.Fprintf(&b, "  %s | bytes %d..%d | read with --cursor %s\n", where, m.Start, m.End, Line(m.Cursor))
@@ -238,8 +238,12 @@ func offsetUnit(l *content.Locator) string {
 	return l.OffsetUnit
 }
 
+func isPDFRep(rep string) bool {
+	return rep == "pdf-text/1" || rep == "pdf-layout/1"
+}
+
 func writeUnits(b *strings.Builder, r content.Result) {
-	if r.Representation == "pdf-text/1" {
+	if isPDFRep(r.Representation) {
 		fmt.Fprintf(b, "Pages: %d (index is zero-based and physical; label is the printed page label)\n", len(r.Units))
 		for _, u := range r.Units {
 			fmt.Fprintf(b, "  %4d  label %-10s  %-26s  %8d text bytes  %d gaps\n", u.Index, pageLabel(u.PageLabel), words(u.Extraction), u.TextBytes, u.KnownGaps)
