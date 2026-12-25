@@ -42,7 +42,12 @@ decision records in `docs/decisions/` remain authoritative.
   from it. `catalog fetch gutenberg` downloads that CSV. `evaluate --files` and
   `acquire gutenberg:NUMBER --file NAME` fetch one bibliographic record and one
   pinned EPUB from `gutenberg.pglaf.org` only (decision 0029), with no host
-  fallback and no Gutenberg MCP tool.
+  fallback and no Gutenberg MCP tool. OpenAlex single-work evaluation also
+  recognizes `oapen:` identifiers and offers deterministic `oa-N-<host>.pdf`
+  candidates on a fixed 32-host OA allowlist when `is_oa: true`, a recognized
+  open license, and an `https://` `pdf_url` are declared; direct `doi:` /
+  `openalex:` acquisition enforces redirect allowlists, non-PDF `Content-Type`
+  refusal, and `%PDF-` header checks (decision 0140).
 - arXiv (decision 0047): explicit `arxiv:IDvN` only, `export.arxiv.org` and
   `oaipmh.arxiv.org` only, one request every three seconds, no search or MCP
   tool, and a latest-version license never applies to an older version.
@@ -160,8 +165,20 @@ decision records in `docs/decisions/` remain authoritative.
   XMP/Info `/Author` declarations (never PDF file timestamps or audio ID3 tags)
   while keeping default exports journal-only (decisions 0132, 0135).
 - Default EPUB representation is `epub-text/2` (decision 0011); derive plain
-  text from the structured extractor, keep earlier representations selectable
-  and continuations valid, and allocate a new extractor ID when rules change.
+  text from the structured extractor, extract large XHTML members past 1,024
+  non-gap elements using 4,096 gap and 65,536 anchor caps while keeping
+  `representation_id` and `part:N` IDs stable (decision 0137), allow up to
+  16,384 parts per member in `epub-structure/1`, keep earlier representations
+  selectable and continuations valid, and allocate a new extractor ID when rules
+  change.
+- `content locate` defaults to exact byte-literal matching and supports opt-in
+  `--match normalized` (folding case, whitespace, quotes, dashes, soft hyphens,
+  and line-end hyphens while returning exact UTF-8 byte spans, `matched_text`,
+  and `applied_folds`, decision 0139).
+- Standing notice compaction (`--quiet` / `-q`, `NEMALO_QUIET`, `config.quiet`,
+  decision 0141) is stateless and matches only registered standing boilerplate
+  while always preserving findings, warnings, stale bindings, retractions,
+  errors, and any non-standing limitation prose.
 - Declared EPUB contents are `epub-nav/1` (decision 0026); do not add a heading
   level to `epub-structure/1` part kinds.
 - Terminal reader is `internal/reader` (layout, pacing, and utterance
@@ -171,8 +188,10 @@ decision records in `docs/decisions/` remain authoritative.
   source text before OS speech invocation. Explicit bookmarks are
   `.nemalo/bookmarks.jsonl` (decision 0027), written only by bookmark commands
   and never exposed via MCP.
-- PDF parsing is `internal/pdftext` (`pdf-text/1`, decision 0021): stay within
-  parser budgets and guards; unmapped codes are gaps, never guesses.
+- PDF parsing is `internal/pdftext` (`pdf-text/1`, decision 0021; position-grouped
+  `pdf-layout/1` and non-destructive `fragmented_lines` / `split_tokens` quality
+  gaps, decision 0138): stay within parser budgets and guards; unmapped codes
+  are gaps, never guesses.
 - MP3 frame indexing is `internal/audio` (`mpeg-audio/1`, decision 0015). M4B
   and M4A sample tables use `audio.ProbeMP4` (`mp4-audio/1`, decision 0039) and
   verified packet access (`mp4-audio/2`, decisions 0083, 0085).

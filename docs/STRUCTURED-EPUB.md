@@ -104,8 +104,15 @@ Original XML and resources remain additionally bound to the exact parent bytes.
 
 Existing 32 MiB parent, 2048-unit, 8 MiB total-text, 4..65536-byte chunk, 2048-byte
 cursor, 1 MiB result, and cooperative 15-second limits remain. Structured access
-adds 8 MiB per XHTML member/resource, depth 256, 1024 parts per unit, 16384 total
-parts, and 32 MiB encoded representation-hash input. An oversized descriptor result
+adds 8 MiB per XHTML member/resource, depth 256, 16384 parts per unit in
+`epub-structure/1`, 16384 total structured parts, and 32 MiB encoded
+representation-hash input; exceeding the `epub-structure/1` part budget names
+the unit, member path, and `--representation epub-text/2` fallback. Plain-text,
+navigation, and page-list extraction (`epub-text/2`, `epub-nav/1`, and
+`epub-page-list/1`) extract large XHTML members past 1,024 non-gap elements
+using per-member caps of 4,096 located gaps and 65,536 `#id` anchors without
+changing `representation_id` or `part:N` identifiers
+([decision 0137](decisions/0137-large-xhtml-member-part-windows-and-budgets.md)). An oversized descriptor result
 fails without returning partial text. References are checked against encoded size
 including JSON escaping and maximum continuation offset before issuance.
 

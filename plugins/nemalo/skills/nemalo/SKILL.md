@@ -90,12 +90,17 @@ described below. Read `nemalo_capabilities` before assuming network is available
   cursors, the source or extractor changed since the cursor was issued; start
   again from `content_units`. See the evidence section below for
   `stale_binding` causes on evidence references.
-- PDF holdings read with `representation` `pdf-text/1`: `unit` is the zero-based
-  physical page and `page_label` the printed label; cite both. Text is in
-  content-stream order, so columns may interleave, and gaps locate images,
-  unmapped characters, and scanned pages without a text layer. There is no OCR.
-- `content_locate` finds an exact quotation and returns its page or unit, byte
-  offsets, and a cursor; read the cursor back before quoting.
+- PDF holdings read with `representation` `pdf-text/1` (content-stream order)
+  or `pdf-layout/1` (position-grouped lines and paragraphs from glyph positions
+  and font widths): `unit` is the zero-based physical page and `page_label` the
+  printed label; cite both. Columns in multi-column layouts may still need
+  careful verification, and gaps locate images, unmapped characters, scanned
+  pages without a text layer (`no_text_layer`), and quality warnings
+  (`fragmented_lines`, `split_tokens`). There is no OCR.
+- `content_locate` defaults to exact matching on `epub-text/2`, `pdf-text/1`, or
+  `pdf-layout/1` and also supports `match: "normalized"` (returning exact
+  UTF-8 spans, `matched_text`, and `applied_folds`). Read the cursor back
+  before quoting.
 - `content_search` finds whole words across a library's EPUB documents and PDF
   pages. Pass `library` and `query`. Optional `format`, `status`, `language`,
   `holdings`, or `collection` narrow the selection; `holdings` and `collection`
@@ -221,6 +226,11 @@ so confirm the exact source and file first:
   withdrawal. No MCP tool writes these statements.
 - `nemalo acquire archive:ITEM --file NAME --output NEW_DIRECTORY`, or
   `--recording FORMAT` for every track of a declared audiobook recording
+
+When the user runs CLI commands repeatedly in scripts or agent sessions, they
+can pass `--quiet` (`-q`) or set `config.quiet` to compact unchanged standing
+boilerplate notices (`Envelope.notice_ids` with `--json`) while still preserving
+all findings, warnings, errors, and non-standing notices.
 
 Network catalog tools (`catalog_search`, `catalog_evaluate`) are on unless
 `nemalo_capabilities` reports `network` false. `catalog_evaluate` can read one

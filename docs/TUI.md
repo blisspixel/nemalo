@@ -408,13 +408,17 @@ Retrieval runs only on explicit open, with a 15-second deadline and cancellation
 and late-result guards. Missing or failed contents stay explicit.
 
 `/` finds exact, case-sensitive text across the book's supported extracted text,
-including text outside the current declared entry. Enter searches; Escape keeps
+including text outside the current declared entry. Press `Ctrl+N` while typing or
+`m` in results to toggle opt-in normalized matching across case, whitespace/line
+breaks, quotes, dashes, and soft or line-end hyphens
+([decision 0139](decisions/0139-normalized-content-locate.md)). Enter searches; Escape keeps
 the original passage paused. Query letters such as q and m remain text while
 editing; Ctrl+U clears, and Ctrl+C closes the reader. Input is one line, at most
 1000 UTF-8 bytes. Oversized, multiline, control or replacement-character input is
 refused without truncation. Format characters remain literal in the query and
-are displayed as visible escapes. Case, Unicode and extracted whitespace are not
-normalized; multiline quotations remain available through `content locate`.
+are displayed as visible escapes. Exact mode does not normalize case, Unicode or
+extracted whitespace; multiline quotations and explicit folds remain available
+through `content locate`.
 
 Results show at most 100 source text spans, with truncation and unsupported-content
 coverage explicit. Omitted material is not searched. Use j/k, arrows, paging or
@@ -496,14 +500,14 @@ proof the file is safe. See
 
 ## Application-view captures
 
-These application-view captures were refreshed on 2026-10-24 from the current Go
-TUI model at 116 columns and 36 rows, in its supported no-color mode. The Holdings,
-Discovery, Jobs, Collections and Revisions views were refreshed on 2026-10-27 from
-the same inputs after the section and panel frame and the detail cards (decisions
-0101 and 0102), and the Home view was added; the reader, citation and evidence
-views are unchanged. Home reads the managed capture library with a real
-`doctor` scanner lookup; its displayed library path is a portable alias. Frames are
-rendered as fixed-width text to PNG; they are not OS window screenshots.
+These 12 application-view captures were refreshed on 2026-12-25 from the Go
+TUI model at 116 columns and 36 rows, in its supported no-color mode. Home now
+includes the per-journal headroom summary (`Journals schema v1, ...`) and Find
+input reflects the `Ctrl+N` normalized-match hint, while Jobs renders a clean
+torn-tail snapshot fixture. Home reads the managed capture library with a real
+`doctor`-shaped scanner status; all displayed library, catalog, collection, and
+intake paths are portable aliases. Frames are rendered as fixed-width text to
+1200x860 PNGs; they are not OS window screenshots.
 Holdings come from a fresh offline snapshot of validation copies of Montaigne's
 essays, A Vindication of the Rights of Woman and Pride and Prejudice. Five files
 resolve to three exact-byte assets; the repeated copies remain visible as locations.
