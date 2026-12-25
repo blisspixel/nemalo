@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.6.0
+
+- Large EPUB XHTML member headroom (`epub-text/2`, `epub-nav/1`, `epub-page-list/1`,
+  `epub-structure/1`, decision 0137, issue 163): separated non-gap structural
+  part accounting during plain-text, navigation, and page-list extraction so
+  large EPUB XHTML members with more than 1,024 elements extract cleanly with
+  per-member caps of 4,096 located gaps and 65,536 `#id` anchors while keeping
+  identical `representation_id`, `part:N` gap IDs, and anchor resolution; raised
+  the per-member `epub-structure/1` limit to 16,384 structured parts and added
+  unit/member/fallback notes on budget overflow.
+- Position-grouped `pdf-layout/1` representation and PDF extraction quality gaps
+  (decision 0138, issue 167): added `internal/pdftext.ExtractLayout`
+  (`nemalo.pdf.layout/1`) using bounded `/Widths`, `/DW`, `/W`, and
+  `/MissingWidth` font metrics, 2D affine text/CTM/Form matrices, `TJ` kerning,
+  line/word clustering, paragraph spacing, and NaN/Inf/negative font-size
+  guards wired across CLI, JSON, RPC, TUI, and MCP alongside non-destructive
+  `fragmented_lines` and `split_tokens` quality gaps across `pdf-text/1` and
+  `pdf-layout/1` while leaving `pdf-text/1` extracted text unchanged.
+- Opt-in normalized matching on `content locate` and TUI find (decision 0139,
+  issue 166): kept exact byte-literal `content locate` as the default while
+  adding `--match normalized` / `match: "normalized"` across CLI, JSON, RPC,
+  MCP, and TUI (`Ctrl+N` in find input and `m` in find results) to fold case,
+  whitespace/line breaks, typographic quotes, dashes, soft hyphens, and
+  line-end hyphens, returning exact original UTF-8 byte spans, `matched_text`,
+  and `applied_folds` (`FuzzNormalizedLocate`).
+- Direct open-access PDF evaluation and acquisition for `doi:` and `openalex:`
+  works (decision 0140, issue 164): extended `OpenAlex.Evaluate` to recognize
+  `oapen:` identifiers and offer deterministic `oa-N-<host>.pdf` candidates
+  with `access_status: "openalex_oa_pdf"` when `is_oa: true`, a recognized open
+  license, and a valid `https://` `pdf_url` on a curated exact-hostname OA host
+  allowlist are present, paired with safe bounded `OpenAlex.Download` redirect,
+  `Content-Type`, and `%PDF-` magic-header enforcement and `acquisition`
+  handling when sources omit declared byte counts.
+- Opt-in compact quiet output mode (decision 0141, issue 168): added
+  `--quiet` / `-q`, `NEMALO_QUIET`, and `config.quiet` backed by a stateless
+  exact-match standing-notice registry in `internal/present/notices.go` that
+  collapses repeated boilerplate disclaimers in text output to a single
+  `Notices:` pointer line (while preserving prose matches on the trailing
+  delivery footer) and records `Envelope.notice_ids` with sorted IDs in `--json`
+  while keeping findings, warnings, retractions, stale bindings, errors, and
+  any modified notices in full.
+- Desktop RPC line-reader hardening and TUI screenshot refresh: replaced
+  quadratic buffered-line re-scanning in Windows `RpcClient.ReadLineBoundedAsync`
+  with an `O(N)` chunk scanner plus multi-chunk and split-CRLF tests, refreshed
+  all 12 `116x36` no-color TUI captures under `docs/images/tui-*.png`, updated
+  version constants and manifests to `0.6.0`, and reconciled documentation.
+
 ## 0.5.2
 
 - Hardened EPUB, content extraction, PAR2, and archive boundaries: bounded

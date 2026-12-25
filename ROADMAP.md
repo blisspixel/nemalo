@@ -193,7 +193,7 @@ all of these.
 
 ## Current position and next steps
 
-As of 2026-12-25 (source `0.5.2`), stages 1 to 4 are accepted, stage 5 is complete except for
+As of 2026-12-25 (source `0.6.0`), stages 1 to 4 are accepted, stage 5 is complete except for
 person-run checks and the TUI design observations below, and stage 6 is in
 progress. Historically (2026-12-08), PR #115 merged into `main` (closing issues 95, 96, 97, 98, 100, 102,
 103, 104, 107, 109, 110, 111, and 113). Source `v0.1.0` now carries directory
@@ -686,6 +686,48 @@ CI and updated documentation before moving to the next:
     clients (16 MiB bounded reads, lifecycle cleanup, library-scoped resets,
     and input guards); hardened `fuzz.yml`, `ci.yml`, and
     `dependency-auto-merge.yml`; and reconciled docs.
+51. **Wave 59 (done in source: large EPUB XHTML members in `epub-text/2`, issue 163):**
+    Separated non-gap structural part accounting from gap/anchor budgets in
+    plain-text, navigation, and page-list extraction (4,096 gaps and 65,536
+    `#id` anchors per member) while keeping `epub-text/2` `representation_id`,
+    `part:N` IDs, and anchor resolution unchanged; raised `epub-structure/1`
+    per-member limit to 16,384 structured parts with actionable unit/fallback
+    diagnostics ([decision 0137](docs/decisions/0137-large-xhtml-member-part-windows-and-budgets.md)).
+52. **Wave 60 (done in source: `pdf-layout/1` representation and PDF quality gaps, issue 167):**
+    Added `internal/pdftext.ExtractLayout` (`nemalo.pdf.layout/1`) with
+    bounded font `/Widths`, `/DW`, `/W`, and `/MissingWidth`, 2D affine/Form
+    matrices, `TJ` kerning, word/line/paragraph grouping, quality gaps
+    (`fragmented_lines`, `split_tokens`) across `pdf-text/1` and `pdf-layout/1`,
+    and `FuzzExtractLayout`, wired across CLI, JSON, RPC, TUI, and MCP
+    ([decision 0138](docs/decisions/0138-pdf-layout-representation-and-quality-gaps.md)).
+53. **Wave 61 (done in source: opt-in normalized `content locate`, issue 166):**
+    Kept exact byte-literal `content locate` as default and added opt-in
+    `--match normalized` across CLI, JSON, RPC, MCP, and TUI (`Ctrl+N` / `m`)
+    folding case, whitespace/line breaks, quotes, dashes, soft hyphens, and
+    line-end hyphens while returning exact source UTF-8 spans,
+    `matched_text`, `applied_folds`, and `FuzzNormalizedLocate`
+    ([decision 0139](docs/decisions/0139-normalized-content-locate.md)).
+54. **Wave 62 (done in source: DOI and OpenAlex allowlisted OA PDF acquisition, issue 164):**
+    Extended `OpenAlex.Evaluate` to recognize `oapen:` identifiers and offer
+    deterministic `oa-N-<host>.pdf` PDFs when `is_oa: true`, a recognized open
+    license, and an allowlisted `https://` `pdf_url` are declared, with
+    redirect allowlist enforcement, non-PDF `Content-Type` refusal, `%PDF-`
+    magic-header verification, and undeclared-size budget handling
+    ([decision 0140](docs/decisions/0140-doi-and-openalex-open-access-acquisition.md)).
+55. **Wave 63 (done in source: opt-in `--quiet` compact notice mode, issue 168):**
+    Added `--quiet` / `-q`, `NEMALO_QUIET`, and `config.quiet` backed by a
+    stateless exact-match standing-notice registry replacing repeated
+    boilerplate notices with one `Notices:` line in text mode and
+    `Envelope.notice_ids` in `--json` while preserving findings, warnings,
+    retractions, errors, and non-standing notices
+    ([decision 0141](docs/decisions/0141-quiet-compact-output-mode.md)).
+56. **Wave 64-65 (in progress for `v0.6.0` release):**
+    Hardened non-finite PDF font metrics, preserved matching prose lines over
+    the trailing delivery footer in quiet text compaction, replaced quadratic
+    line re-scanning in Windows `RpcClient.ReadLineBoundedAsync` with an `O(N)`
+    reader, ran fuzz smoke passes, refreshed all 12 `116x36` no-color TUI
+    captures under `docs/images/tui-*.png`, bumped versions to `0.6.0`, and
+    reconciled documentation.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -877,8 +919,10 @@ is a free OpenAlex single-work lookup
 ([decision 0107](docs/decisions/0107-openalex-doi-resolution.md),
 [issue 74](https://github.com/blisspixel/nemalo/issues/74)). No Unpaywall
 adapter is planned: Unpaywall now serves the same OpenAlex data and would need
-the person's email with each request. A location reaches a file only through
-an explicit `pmc:` or `arxiv:` evaluation. The OAPEN Library adapter reads
+the person's email with each request. A location reaches a file through an explicit `pmc:`, `arxiv:`, or `oapen:`
+evaluation, or directly on fixed allowlisted OA hosts when OpenAlex declares
+`is_oa`, a recognized open license, and an HTTPS `pdf_url`
+([decision 0140](docs/decisions/0140-doi-and-openalex-open-access-acquisition.md)). The OAPEN Library adapter reads
 one `oapen:20.500.12657/N` item and can acquire one ORIGINAL bitstream, on
 `library.oapen.org` only
 ([decision 0109](docs/decisions/0109-oapen-library-handle.md),
@@ -895,7 +939,7 @@ session with the workspace check in `AGENTS.md`.
 
 ## Implementation status
 
-Authoritative capability summary reconciled against source `0.5.2` on current
+Authoritative capability summary reconciled against source `0.6.0` on current
 `main`. The newest published release is
 [`v0.5.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.1)
 (`8904ad31f01c`, [attestation 86626769](https://github.com/blisspixel/nemalo/attestations/86626769)):
@@ -903,9 +947,9 @@ Authoritative capability summary reconciled against source `0.5.2` on current
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
 | Core library, safety, and recovery (M1-M4) | Strict `config.json`, `doctor` (including offline speech and scanner signature freshness), OS locks, content-addressed holdings, per-journal `journals` headroom (`estimated_remaining`/`>= 90%` warnings), typed `journal_full` (`-32004`) refusal, lossless `library compact` to schema v2 (64 MiB ops, 128 MiB holdings, 50,000+ holdings) with `checkpoint`/`compact_intent` and SHA-256 parse cache (decision 0134), EPUB/PDF/MP3/M4B/M4A checked policies plus bounded `protected_loan_stub_acsm` loan-stub refusal, explicit `write_outcome` preview vs already-held import reporting, ClamAV/Defender scanning and quarantine, ZIP/RAR4/RAR5/7z and nested volume-set staging/proofs (`archive-tree/1..3`, `rar*-frames/1`, `rar*-set/1`, `zip-stream/1`, `zip-segments/1`), recoverable cleanup/restore/purge, read-only `library check --after` past 64 GiB, `inspect --par2` metadata inventory, opt-in read-only `--verify-par2` file verification | Optional PAR2 repair and multi-segment rotation past 128 MiB stay deferred (decision 0134) |
-| Discovery, evaluation, and acquisition (M5, M7, M8) | Open Library works + edition drill-down, Internet Archive items + whole recordings, local Project Gutenberg CSV + `gutenberg.pglaf.org` EPUBs, OpenAlex work search + DOI lookup, keyless LibriVox title search, keyless Europe PMC literature search, explicit arXiv versions, explicit PMC OA/CC PDF versions, PMC DOI/PMID and OAPEN DOI/ISBN holding normalization, explicit OAPEN Library handles, validator-bound download resume, declarative `collection status/diff/acquire` | OpenStax, LibreTexts, and DOAB file APIs stay unverified |
-| Content access, reading, and citations (M7-M9) | `epub-text/1..2`, `epub-structure/1`, `epub-source/1`, `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1`, `mp4-audio/1..2`, explicit `mp4-pcm/1 --decode`, `content locate`, single-pass multilingual NFC/grapheme `content search` and bounded 64 MiB LRU + single-flight `DerivationCache` (decision 0130), portable cited evidence (`nemaloevidence2:` plus legacy `nemaloevidence1:`, `stale_binding`, batch `library evidence-check` over 1-100 tokens, decision 0131), CSL-JSON, BibTeX, and RIS `library citation` exports with opt-in `--package` verified EPUB OPF/Accessibility 1.1 and PDF XMP/Info projection (decisions 0132, 0135), explicit bookmarks, local reading list and provider HTTPS handoffs (`nemalo reading-list`), exported Libby and KOReader JSON reading notes import with ISBN/DOI linking (`nemalo notes`, decision 0136), selective-color Light/Dark/System themes, Pages / Guided Highlight / ORP RSVP / offline Read Aloud | OCR and column reconstruction remain later Milestone 7 work |
-| Interfaces and native desktop shells (M6, Wave 15-26, Wave 32-46) | CLI, JSON, Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC; Home `Journals` headroom line; Read `F2` package toggle `p` and citation format cycle `f`; Status `Ctrl+K` compaction; read-only `Reading list` and `Notes` views), scoped stdio MCP (`nemalo mcp serve`, including `evidence_check`, `include_package` on `library_citation`, compact `content_read` guidance, `reading_list_status`, `notes_list`, `library_compact_preview`/`apply` under `--allow-write`, `librivox`/`europepmc` in `catalog_search`, durable jobs, and Agent Plugins manifests), local stdio JSON-RPC (`nemalo-rpc/1`, including `library.citation_export`, `evidence.check`, `include_package` on `library.citation`, `library.compact`, `CodeJournalFull = -32004`, `content.navigation`, `content.pages`, `library.ingest`, `library.rescan`, `reading_list.*` including `reading_list.open`, and `notes.*`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) with `Lists & Notes`, citation export, `Journals`/compaction, and `evidence.check` parity | Person-gated host observation of MCP `content_read` default (`153`) |
+| Discovery, evaluation, and acquisition (M5, M7, M8) | Open Library works + edition drill-down, Internet Archive items + whole recordings, local Project Gutenberg CSV + `gutenberg.pglaf.org` EPUBs, OpenAlex work search + DOI lookup + allowlisted `doi:`/`openalex:` OA PDF acquisition (decision 0140), keyless LibriVox title search, keyless Europe PMC literature search, explicit arXiv versions, explicit PMC OA/CC PDF versions, PMC DOI/PMID and OAPEN DOI/ISBN holding normalization, explicit OAPEN Library handles, validator-bound download resume, declarative `collection status/diff/acquire` | OpenStax, LibreTexts, and DOAB file APIs stay unverified |
+| Content access, reading, and citations (M7-M9) | `epub-text/1..2` (including large XHTML members past 1,024 elements, decision 0137), `epub-structure/1` (up to 16,384 parts per member), `epub-source/1`, `epub-nav/1`, `epub-page-list/1`, `pdf-text/1` + position-grouped `pdf-layout/1` + PDF extraction quality gaps (decision 0138), `mpeg-audio/1`, `mp4-audio/1..2`, explicit `mp4-pcm/1 --decode`, exact and opt-in `--match normalized` `content locate` (decision 0139), single-pass multilingual NFC/grapheme `content search` and bounded 64 MiB LRU + single-flight `DerivationCache` (decision 0130), portable cited evidence (`nemaloevidence2:` plus legacy `nemaloevidence1:`, `stale_binding`, batch `library evidence-check` over 1-100 tokens, decision 0131), CSL-JSON, BibTeX, and RIS `library citation` exports with opt-in `--package` verified EPUB OPF/Accessibility 1.1 and PDF XMP/Info projection (decisions 0132, 0135), explicit bookmarks, local reading list and provider HTTPS handoffs (`nemalo reading-list`), exported Libby and KOReader JSON reading notes import with ISBN/DOI linking (`nemalo notes`, decision 0136), selective-color Light/Dark/System themes, Pages / Guided Highlight / ORP RSVP / offline Read Aloud | OCR and multi-column reading order remain later Milestone 7 work |
+| Interfaces and native desktop shells (M6, Wave 15-26, Wave 32-64) | CLI, JSON, opt-in `--quiet` / `-q` compact notice mode + `notice_ids` (decision 0141), Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC; Home `Journals` headroom line; Read `F2` package toggle `p` and citation format cycle `f`; reader Find `Ctrl+N`/`m` normalized toggle; Status `Ctrl+K` compaction; read-only `Reading list` and `Notes` views), scoped stdio MCP (`nemalo mcp serve`, including `pdf-layout/1`, `match: "normalized"` on `content_locate`, `evidence_check`, `include_package` on `library_citation`, compact `content_read` guidance, `reading_list_status`, `notes_list`, `library_compact_preview`/`apply` under `--allow-write`, `librivox`/`europepmc` in `catalog_search`, durable jobs, and Agent Plugins manifests), local stdio JSON-RPC (`nemalo-rpc/1`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) | Person-gated host observation of MCP `content_read` default (`153`) |
 | Packaging, CI, and 1.0 gates | Six-architecture native CI (`linux/macos/windows` x `amd64/arm64`), 38 fuzz targets (`fuzz.yml`), `installed-tools.yml`, desktop CI (`desktop-windows`/`macos`/`linux`), CodeQL (5 languages), SLSA-attested `release.yml`, checksum-verifying `install.sh`/`install.ps1` and `nemalo update` | Person-gated TUI mouse/WezTerm observations (`65`/`70`/`72`), accessibility + macOS Claude Code checks (`62`), and 1.0 RC format freeze (`63`); topic watches and optional knowledge processing (`37`/`38`) stay post-1.0 |
 
 Historical collection-harness validation runs (104 curated resources, 216 assets)

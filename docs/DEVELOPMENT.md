@@ -120,9 +120,12 @@ keyless daily budget, with `--offset` a multiple of `--limit` within the first
 retraction, and a PMCID can be evaluated as `pmc:PMCID`
 ([decision 0106](decisions/0106-openalex-work-search.md)). `evaluate openalex:WORK`
 or `evaluate doi:DOI` reads one work free of that budget and lists its stated
-open access locations, opening none; a PMC or arXiv location names the `pmc:`
-or `arxiv:` identifier to evaluate next
-([decision 0107](decisions/0107-openalex-doi-resolution.md)).
+open access locations (`pmc:`, `arxiv:`, `oapen:`, plus direct `oa-N-<host>.pdf`
+candidates when `is_oa`, a recognized open license, and an allowlisted HTTPS
+`pdf_url` are declared); `acquire doi:DOI` and `acquire openalex:WORK` acquire
+those allowlisted OA PDFs after redirect, `Content-Type`, and `%PDF-` header
+checks ([decision 0107](decisions/0107-openalex-doi-resolution.md),
+[decision 0140](decisions/0140-doi-and-openalex-open-access-acquisition.md)).
 `evaluate oapen:20.500.12657/N` reads one OAPEN Library item from
 library.oapen.org and lists ORIGINAL bitstreams. `acquire` downloads one
 selected ORIGINAL file by its UUID. `N` is 1 to 10 digits. Other prefixes
@@ -689,10 +692,12 @@ nemalo collection acquire /path/to/books.json /path/to/library --output /path/to
 nemalo content read /path/to/library --root /path/to/library --asset sha256:HASH
 nemalo content read /path/to/library --root /path/to/library --asset sha256:HASH \
   --representation pdf-text/1 --unit 3
+nemalo content read /path/to/library --root /path/to/library --asset sha256:HASH \
+  --representation pdf-layout/1 --unit 3
 nemalo content locate /path/to/library --root /path/to/library --asset sha256:HASH \
-  --representation pdf-text/1 --text "exact quotation"
+  --representation pdf-layout/1 --text "normalized quotation" --match normalized
 nemalo content search --library /path/to/library --query "whole words"
-nemalo content search /path/to/library --query "whole words"
+nemalo content search /path/to/library --query "whole words" --quiet
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --guided --rate 250 --theme light
 nemalo read /path/to/library --root /path/to/library --asset sha256:HASH --speed --rate 300 --theme dark
@@ -702,7 +707,11 @@ nemalo rpc --transport stdio --no-network
 
 `content search` finds whole words across a library
 ([decision 0114](decisions/0114-library-passage-search.md)). It is not
-`content locate`. Locate is exact and case-sensitive in one asset. Search
+`content locate`. Locate is exact and case-sensitive by default in one asset,
+and supports `--match normalized` to fold case, whitespace/line breaks, quotes,
+dashes, soft hyphens, and line-end hyphens while returning exact source spans,
+`matched_text`, and `applied_folds`
+([decision 0139](decisions/0139-normalized-content-locate.md)). Search
 operates on NFC-normalized extended grapheme clusters using Unicode simple case
 fold (keeping combining marks attached to their base characters, enforcing
 whole-word boundaries on spaced scripts, and matching unspaced scripts at
@@ -739,10 +748,13 @@ by default and call this bridge without web wrappers or Python
 Windows WinUI 3 (`apps/windows`), macOS SwiftUI / AppKit (`apps/macos`), and
 Linux GTK4 / libadwaita (`apps/linux`).
 
-A PDF reads as `pdf-text/1`: one unit per physical page, with the printed page
-label separately, text in content-stream order, and located gaps; `check`
-records its page count and labels and keeps an unreadable page tree in review
-([decision 0021](decisions/0021-pdf-pages-and-text.md)).
+A PDF reads as `pdf-text/1` (content-stream order) or `pdf-layout/1`
+(position-grouped lines and paragraphs from glyph coordinates and font widths,
+[decision 0138](decisions/0138-pdf-layout-representation-and-quality-gaps.md)):
+one unit per physical page, with the printed page label separately and located
+gaps including non-destructive `fragmented_lines` and `split_tokens` quality
+gaps; `check` records its page count and labels and keeps an unreadable page
+tree in review ([decision 0021](decisions/0021-pdf-pages-and-text.md)).
 
 Import requires an initialized library. The source is an EPUB, PDF, MP3, M4B,
 or M4A file outside that library, or a completed intake directory with exactly
@@ -1337,7 +1349,10 @@ default, `light`, or `dark`) for selective-color terminal and desktop palettes
 ([decision 0122](decisions/0122-selective-color-themes-and-guided-reading.md)),
 and `network` (`true`, the default, or `false`) for MCP and RPC provider lookup
 ([decision 0111](decisions/0111-mcp-catalog-tools-by-default.md),
-[decision 0124](decisions/0124-local-stdio-rpc-bridge.md)). Both
+[decision 0124](decisions/0124-local-stdio-rpc-bridge.md)), and `quiet`
+(`false` by default) to compact repeated standing boilerplate notices in CLI
+text and `--json` outputs
+([decision 0141](decisions/0141-quiet-compact-output-mode.md)). Both
 library paths must be absolute and must not overlap. Unknown fields, multiple JSON
 values, nonregular files, and files over 64 KiB are rejected. `mcp serve` adds the
 configured library and review folders to its scopes, Gutenberg search and
@@ -1348,9 +1363,11 @@ explicit directory unless configured via `--library` or config). CLI `--library`
 resolves relative paths to absolute paths before loading config, and managed
 library directories imply `--root` for `content` and `read` commands.
 
-Precedence: file, then `NEMALO_LIBRARY`/`NEMALO_REVIEW`/`NEMALO_GUTENBERG_CATALOG`/`NEMALO_COVERS`/`NEMALO_THEME`
-(both `NEMALO_COVERS=on` and `NEMALO_COVERS=off` override `"covers"` in `config.json`),
-then command flags.
+Precedence: file, then `NEMALO_LIBRARY`/`NEMALO_REVIEW`/`NEMALO_GUTENBERG_CATALOG`/`NEMALO_COVERS`/`NEMALO_THEME`/`NEMALO_QUIET`
+(both `NEMALO_COVERS=on` and `NEMALO_COVERS=off` override `"covers"` in `config.json`,
+and `NEMALO_QUIET=1`/`true`/`0`/`false` overrides `"quiet"`),
+then command flags (including `--quiet` / `-q` or `--quiet=false` to restore
+full boilerplate notices).
 `--config FILE` overrides `NEMALO_CONFIG`, which overrides the default config path.
 An explicitly selected missing file is an error. Flags can precede/follow positional
 arguments; `--` ends option parsing. Flags for another command are rejected.

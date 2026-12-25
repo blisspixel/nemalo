@@ -28,17 +28,18 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
-const Version = "0.5.2"
+const Version = "0.6.0"
 
 type Envelope struct {
-	SchemaVersion int    `json:"schema_version"`
-	Command       string `json:"command"`
-	Action        string `json:"action,omitempty"`
-	Status        string `json:"status,omitempty"`
-	Data          any    `json:"data,omitempty"`
-	Error         string `json:"error,omitempty"`
-	ErrorCode     string `json:"error_code,omitempty"`
-	ErrorMessage  string `json:"error_message,omitempty"`
+	SchemaVersion int      `json:"schema_version"`
+	Command       string   `json:"command"`
+	Action        string   `json:"action,omitempty"`
+	Status        string   `json:"status,omitempty"`
+	Data          any      `json:"data,omitempty"`
+	NoticeIDs     []string `json:"notice_ids,omitempty"`
+	Error         string   `json:"error,omitempty"`
+	ErrorCode     string   `json:"error_code,omitempty"`
+	ErrorMessage  string   `json:"error_message,omitempty"`
 }
 
 func Run(ctx context.Context, args []string, out, errOut io.Writer) int {
@@ -269,12 +270,15 @@ func (rc *runCtx) loadConfig() (int, bool) {
 			libOverride = abs
 		}
 	}
-	c, err := config.Load(cfgFile, explicit, rc.env, config.Config{Library: libOverride, Review: rc.v.review, GutenbergCatalog: rc.v.catalogPath, Theme: rc.v.theme})
+	c, err := config.Load(cfgFile, explicit, rc.env, config.Config{Library: libOverride, Review: rc.v.review, GutenbergCatalog: rc.v.catalogPath, Theme: rc.v.theme, Quiet: rc.v.quiet})
 	if err != nil {
 		if rc.command != "doctor" && rc.command != "rpc" {
 			return rc.write(nil, err, 2), true
 		}
 		rc.configFault = err.Error()
+	}
+	if rc.visited("quiet") {
+		c.Quiet = rc.v.quiet
 	}
 	rc.cfg = c
 	if rc.service.Quarantine == "" && p.State != "" {
@@ -295,9 +299,24 @@ func (rc *runCtx) loadConfig() (int, bool) {
 
 func (rc *runCtx) visited(name string) bool { return visited(rc.flags, name) }
 
+func (rc *runCtx) isQuiet() bool {
+	if rc == nil {
+		return false
+	}
+	if rc.v != nil && rc.visited("quiet") {
+		return rc.v.quiet
+	}
+	return rc.cfg.Quiet
+}
+
 func (rc *runCtx) write(data any, err error, code int) int {
 	if rc.v != nil && rc.v.jsonMode {
-		e := Envelope{SchemaVersion: 1, Command: rc.command, Action: rc.action, Status: "ok", Data: data}
+		outData := data
+		var noticeIDs []string
+		if rc.isQuiet() && data != nil {
+			outData, noticeIDs = present.CompactJSONLimitations(data)
+		}
+		e := Envelope{SchemaVersion: 1, Command: rc.command, Action: rc.action, Status: "ok", Data: outData, NoticeIDs: noticeIDs}
 		if err != nil {
 			e.Status = "error"
 			e.Error = err.Error()
@@ -477,6 +496,13 @@ func parse(flags *flag.FlagSet, args []string) error {
 			positionals = append(positionals, a)
 			continue
 		}
+		if flags.Lookup("quiet") != nil {
+			if a == "-q" {
+				a = "--quiet"
+			} else if val, ok := strings.CutPrefix(a, "-q="); ok {
+				a = "--quiet=" + val
+			}
+		}
 		options = append(options, a)
 		name := strings.TrimLeft(strings.SplitN(a, "=", 2)[0], "-")
 		f := flags.Lookup(name)
@@ -543,15 +569,24 @@ func uninitializedHint(err error, directory string) string {
 }
 
 func (rc *runCtx) printData(data any) error {
+	quiet := rc.isQuiet()
 	switch value := data.(type) {
 	case acquisition.RecordingResult:
-		_, err := io.WriteString(rc.out, present.RecordingFor(value, rc.cfg.Library))
+		text := present.RecordingFor(value, rc.cfg.Library)
+		if quiet {
+			text = present.CompactTextNotices(text)
+		}
+		_, err := io.WriteString(rc.out, text)
 		return err
 	case app.PassageResult:
-		_, err := io.WriteString(rc.out, present.PassagesFor(value, rc.passageReq))
+		text := present.PassagesFor(value, rc.passageReq)
+		if quiet {
+			text = present.CompactTextNotices(text)
+		}
+		_, err := io.WriteString(rc.out, text)
 		return err
 	}
-	return printDataFor(rc.out, data, rc.v.contentRequest.Catalog, rc.v.contentRequest.Root)
+	return printDataText(rc.out, data, rc.v.contentRequest.Catalog, rc.v.contentRequest.Root, quiet)
 }
 
 func printData(out io.Writer, data any) error {
@@ -559,7 +594,14 @@ func printData(out io.Writer, data any) error {
 }
 
 func printDataFor(out io.Writer, data any, catalog, root string) error {
+	return printDataText(out, data, catalog, root, false)
+}
+
+func printDataText(out io.Writer, data any, catalog, root string, quiet bool) error {
 	if text, ok := formatTextData(data, catalog, root); ok {
+		if quiet {
+			text = present.CompactTextNotices(text)
+		}
 		_, err := io.WriteString(out, text)
 		return err
 	}

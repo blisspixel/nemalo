@@ -9,9 +9,13 @@ the remaining OCR, column, narrator, and M4B work moved to milestones 7 and 8. C
 frame index and decodable ranges (`mpeg-audio/1`, below), M4B and M4A files
 list their sample tables and chapters (`mp4-audio/1`) or return explicit original
 packet selections (`mp4-audio/2`), PDFs have pages,
-printed labels, text, and located gaps (`pdf-text/1`,
-[decision 0021](decisions/0021-pdf-pages-and-text.md)), exact quotations can be
-located in EPUB or PDF text (`content locate`), and held recordings
+printed labels, text, and located gaps in content-stream order (`pdf-text/1`,
+[decision 0021](decisions/0021-pdf-pages-and-text.md)) plus position-grouped
+lines and paragraphs (`pdf-layout/1`,
+[decision 0138](decisions/0138-pdf-layout-representation-and-quality-gaps.md)),
+exact or opt-in normalized quotations can be located in EPUB or PDF text
+(`content locate`,
+[decision 0139](decisions/0139-normalized-content-locate.md)), and held recordings
 have an ordered manifest across tracks (`recording-manifest/1`,
 [decision 0020](decisions/0020-recording-manifest.md)). There is no Kilo adapter. This work does not bypass production import/publication gates.
 
@@ -62,12 +66,16 @@ combining `--cross-units` with `--end-at break` for contiguous multi-unit reads:
 nemalo content read /path/library --root /path/library --asset sha256:HASH --json
 ```
 
-The terminal reader's `/` dialog adapts the same exact `content locate` operation.
+The terminal reader's `/` dialog adapts the same `content locate` operation
+(exact by default, with `Ctrl+N` / `m` toggling normalized mode).
 It searches the whole book's supported extracted text, not rendered layout or an
 inferred semantic passage, and opens a chosen result only through its returned
 source-bound cursor. Terminal input is one line; the CLI retains the full existing
-literal UTF-8 contract. Finding does not normalize case, Unicode or whitespace to
-manufacture a match. See the [terminal controls](TUI.md).
+literal UTF-8 contract and supports `--match normalized` to fold case,
+whitespace and line breaks, typographic quotes, dashes, soft hyphens, and
+line-end hyphens while still returning exact original UTF-8 byte spans,
+`matched_text`, and `applied_folds`
+([decision 0139](decisions/0139-normalized-content-locate.md)). See the [terminal controls](TUI.md).
 
 `content search` is a different operation
 ([decision 0114](decisions/0114-library-passage-search.md)). It searches
@@ -522,8 +530,12 @@ consumption remain unknown. See the
   or 47.4 hours at 48 kHz AAC-LC, binding before 2 GiB below 92.5 kbps).
 - Container: shared assessment parser, 2 MiB ZIP metadata-read budget, 10,000
   members, 32 MiB/member, 128 MiB declared expansion, CRC/length checks.
-- Extraction: at most 2048 units, 8 MiB total extracted text, UTF-8 XHTML with XML
-  structural checks, and bounded tokenizer buffers. No fallback conversion/OCR.
+- Extraction: at most 2048 units, 8 MiB total extracted text (`epub-text/2`,
+  `epub-nav/1`, and `epub-page-list/1` extract large XHTML members past 1,024
+  non-gap elements using 4,096 gap and 65,536 anchor caps per member,
+  [decision 0137](decisions/0137-large-xhtml-member-part-windows-and-budgets.md)),
+  UTF-8 XHTML with XML structural checks, and bounded tokenizer buffers. No
+  fallback conversion/OCR.
 - Response: 4-65,536 text bytes per request (default 4096), at most 1 MiB result
   JSON, cursors at most 2048 bytes, and bounded escaped diagnostics.
 - Work: cooperative cancellation and a 15-second service deadline, or five
@@ -570,8 +582,11 @@ It does not test caller-owned atomic acknowledgements or certify subjective expe
 
 Remaining work, without moving post-1.0 analysis ahead of library delivery:
 
-- PDF OCR, column reconstruction, and richer bibliographic provenance beyond
-  `pdf-text/1` and verified `--package` citation metadata remain later work.
+- PDF OCR, multi-column reading order, and richer bibliographic provenance
+  beyond `pdf-text/1`, `pdf-layout/1` (`nemalo.pdf.layout/1` with
+  `fragmented_lines` / `split_tokens` quality gaps,
+  [decision 0138](decisions/0138-pdf-layout-representation-and-quality-gaps.md)),
+  and verified `--package` citation metadata remain later work.
 - External MCP hosts beyond Claude Code on Windows
   ([decision 0014](decisions/0014-read-only-mcp-server.md)) and additional
   desktop/platform integrations remain to be tested. See

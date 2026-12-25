@@ -150,6 +150,30 @@ func TestNextAfterOAPENEvaluationNamesTheOriginalPDF(t *testing.T) {
 	}
 }
 
+func TestNextAfterOpenAlexDOIEvaluationGuidesAllowlistedAndManualOA(t *testing.T) {
+	e := discovery.Evaluation{
+		ID:         "doi:10.5281/zenodo.123456",
+		Source:     "openalex",
+		Access:     discovery.OpenAlexOAEvalAccess,
+		OpenAccess: &discovery.OpenAccess{Open: true, Locations: []discovery.OpenLocation{{Open: true, PDFURL: "https://zenodo.org/files/paper.pdf", License: "cc-by"}}},
+	}
+	got := NextAfterEvaluation(e, []acquisition.Alternative{{File: "oa-1-zenodo.org.pdf", Format: "pdf"}})
+	if got != "Next: nemalo acquire doi:10.5281/zenodo.123456 --file oa-1-zenodo.org.pdf --output NEW_DIRECTORY\n" {
+		t.Fatal(got)
+	}
+
+	manual := discovery.Evaluation{
+		ID:         "doi:10.1000/unlisted",
+		Source:     "openalex",
+		Access:     "discovery_only",
+		OpenAccess: &discovery.OpenAccess{Open: true, Locations: []discovery.OpenLocation{{Open: true, PDFURL: "https://repository.example.edu/paper.pdf", License: "cc-by"}}},
+	}
+	manualGot := NextAfterEvaluation(manual, nil)
+	if !strings.Contains(manualGot, "https://repository.example.edu/paper.pdf") || !strings.Contains(manualGot, "nemalo library import") {
+		t.Fatal(manualGot)
+	}
+}
+
 func TestSuggestedCommandsNeverExpandProviderNames(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX quoting")

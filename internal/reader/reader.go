@@ -103,7 +103,7 @@ type Doc struct {
 // end or a line break; any other line feed is source wrapping and reads as a
 // space, as XHTML whitespace does.
 func New(representation string, units []content.Unit) *Doc {
-	return &Doc{pdf: representation == "pdf-text/1", units: units, lastWord: -1}
+	return &Doc{pdf: representation == "pdf-text/1" || representation == "pdf-layout/1", units: units, lastWord: -1}
 }
 
 // StartAt requires the first delivered range to begin at p, so a range

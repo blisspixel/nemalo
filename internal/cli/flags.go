@@ -23,6 +23,7 @@ type flagSpec struct {
 // flagValues holds all parsed flag values for a single command invocation.
 type flagValues struct {
 	jsonMode         bool
+	quiet            bool
 	configFile       string
 	libraryDir       string
 	review           string
@@ -117,6 +118,7 @@ func newFlagValues(env func(string) string) *flagValues {
 // may override usage text when a flag has a command-specific meaning or range.
 var defaultFlagSpecs = map[string]flagSpec{
 	"json":                {name: "json", usage: "structured JSON output"},
+	"quiet":               {name: "quiet", usage: "omit repeated standing limitation and rights notices (-q)"},
 	"after":               {name: "after", arg: "sha256:HASH", usage: "resume read-only check after this holding asset ID"},
 	"config":              {name: "config", arg: "FILE", usage: "configuration file (default from platform path or NEMALO_CONFIG)"},
 	"library":             {name: "library", arg: "DIRECTORY", usage: "library directory (overrides NEMALO_LIBRARY and config.json)"},
@@ -155,6 +157,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"on-detection":        {name: "on-detection", arg: "ACTION", usage: "quarantine (default) or delete a detected download"},
 	"recording":           {name: "recording", arg: "FORMAT", usage: "declared recording format from evaluate to acquire whole"},
 	"text":                {name: "text", arg: "TEXT", usage: "exact text (1-1000 bytes) or bookmark note"},
+	"match":               {name: "match", arg: "MODE", usage: "locate matching mode: exact (default) or normalized"},
 	"plan":                {name: "plan", arg: "DIGEST", usage: "plan digest from the reviewed preview"},
 	"declaration":         {name: "declaration", arg: "FILE", usage: "explicit narration declaration JSON file"},
 	"retract":             {name: "retract", arg: "ID", usage: "narration declaration ID to withdraw"},
@@ -222,6 +225,8 @@ func bindCoreFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 	switch spec.name {
 	case "json":
 		fs.BoolVar(&v.jsonMode, "json", false, spec.usage)
+	case "quiet":
+		fs.BoolVar(&v.quiet, "quiet", false, spec.usage)
 	case "config":
 		fs.StringVar(&v.configFile, "config", v.configFile, spec.usage)
 	case "library":
@@ -356,6 +361,8 @@ func bindContentFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 		fs.StringVar(&v.contentRequest.Navigation, "navigation", "", spec.usage)
 	case "label":
 		fs.StringVar(&v.contentRequest.Label, "label", "", spec.usage)
+	case "match":
+		fs.StringVar(&v.contentRequest.MatchMode, "match", "", spec.usage)
 	case "evidence":
 		fs.BoolVar(&v.contentRequest.Evidence, "evidence", false, spec.usage)
 	case "evidence-reference":

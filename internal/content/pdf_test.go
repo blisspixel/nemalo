@@ -199,3 +199,64 @@ func TestMalformedAndHostilePDFsFailExplicitly(t *testing.T) {
 		}
 	}
 }
+
+func TestPDFLayoutRepresentationReadAndLocate(t *testing.T) {
+	ctx := context.Background()
+	streamBody := "BT /F1 12 Tf 72 720 Td (One) Tj ET\n" +
+		"BT /F1 12 Tf 102 720 Td (word) Tj ET\n" +
+		"BT /F1 12 Tf 134 720 Td (per) Tj ET\n" +
+		"BT /F1 12 Tf 158 720 Td (line) Tj ET\n" +
+		"BT /F1 12 Tf 186 720 Td (in) Tj ET\n" +
+		"BT /F1 12 Tf 204 720 Td (stream) Tj ET\n" +
+		"BT /F1 12 Tf 246 720 Td (order) Tj ET\n" +
+		"BT /F1 12 Tf 282 720 Td (here.) Tj ET\n"
+	objects := []string{
+		"<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /D /St 1 >>] >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 /Resources << /Font << /F1 4 0 R >> >> >>",
+		"<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(streamBody), streamBody),
+	}
+	var b bytes.Buffer
+	b.WriteString("%PDF-1.7\n")
+	offsets := make([]int, 0, len(objects))
+	for i, body := range objects {
+		offsets = append(offsets, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, body)
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(objects)+1)
+	for _, o := range offsets {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objects)+1, xref)
+
+	root, asset := importPDF(t, b.Bytes())
+	rawRes, err := Get(ctx, Request{SchemaVersion: 1, Catalog: root, Root: root, AssetID: asset, MaxBytes: 4096, Representation: "pdf-text/1"})
+	if err != nil || !strings.Contains(rawRes.Text, "One\nword\nper") || len(rawRes.Gaps) == 0 || rawRes.Gaps[0].Element != "fragmented_lines" {
+		t.Fatalf("expected fragmented_lines quality gap in pdf-text/1: %+v err=%v", rawRes, err)
+	}
+
+	layoutReq := Request{SchemaVersion: 1, Catalog: root, Root: root, AssetID: asset, MaxBytes: 4096, Representation: "pdf-layout/1"}
+	layoutRes, err := Get(ctx, layoutReq)
+	if err != nil || layoutRes.Text != "One word per line in stream order here." || len(layoutRes.Gaps) != 0 {
+		t.Fatalf("unexpected pdf-layout/1 read: %+v err=%v", layoutRes, err)
+	}
+
+	locReq := layoutReq
+	locReq.Find = "stream order"
+	locRes, err := Get(ctx, locReq)
+	if err != nil || locRes.Status != "matches_found" || len(locRes.Matches) != 1 {
+		t.Fatalf("pdf-layout/1 locate failed: %+v err=%v", locRes, err)
+	}
+	back, err := Get(ctx, Request{SchemaVersion: 1, Catalog: root, Root: root, AssetID: asset, MaxBytes: len("stream order"), Cursor: locRes.Matches[0].Cursor})
+	if err != nil || back.Text != "stream order" || back.Representation != "pdf-layout/1" {
+		t.Fatalf("pdf-layout/1 cursor read failed: %+v err=%v", back, err)
+	}
+
+	// Cross-representation continuation from pdf-layout/1 into pdf-text/1 is rejected.
+	wrong := Request{SchemaVersion: 1, Catalog: root, Root: root, AssetID: asset, MaxBytes: 8, Cursor: locRes.Matches[0].Cursor, Representation: "pdf-text/1"}
+	if wr, err := Get(ctx, wrong); err == nil || wr.Status != "stale_reference" {
+		t.Fatalf("expected stale_reference across pdf-layout/1 -> pdf-text/1, got %+v err=%v", wr, err)
+	}
+}

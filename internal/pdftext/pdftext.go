@@ -409,6 +409,10 @@ func (x *extractor) page(l leaf, p *Page) error {
 	}
 	if strings.TrimSpace(p.Text) == "" && p.Images > 0 {
 		p.Gaps = append(p.Gaps, Gap{Kind: "no_text_layer", Detail: "the page draws images and no extractable text; it may be scanned", Offset: 0})
+	} else {
+		for _, g := range assessPageQuality(p.Text, false) {
+			x.gap(p, g, 0)
+		}
 	}
 	if x.textBytes += len(p.Text); x.textBytes > x.limits.TextBytes {
 		return ErrBudget
@@ -823,6 +827,7 @@ func (x *extractor) font(resources pdf.Value, name string) *font {
 		}
 		f.encoding = &table
 	}
+	loadFontWidths(v, f)
 	x.fonts[key] = f
 	return f
 }

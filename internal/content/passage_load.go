@@ -159,7 +159,8 @@ func LoadPassageBook(ctx context.Context, req Request, opts PassageBookOptions) 
 		}, result, nil
 
 	case "pdf-text/1":
-		view, err := obtainPDFTextView(ctx, data, asset, opts.Cache)
+		spec, _ := pdfSpecFor("pdf-text/1")
+		view, err := obtainPDFTextView(ctx, spec, data, asset, opts.Cache)
 		if err != nil {
 			var de derivedError
 			if errors.As(err, &de) {

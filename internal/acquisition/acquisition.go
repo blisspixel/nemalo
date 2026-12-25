@@ -76,11 +76,15 @@ func (r Request) Validate() error {
 	arxivID := discovery.ValidArxivID(r.SourceID)
 	pmcID := discovery.ValidPMCID(r.SourceID)
 	oapenID := discovery.ValidOAPENID(r.SourceID)
-	if (!archiveID && !gutenbergID && !arxivID && !pmcID && !oapenID) || r.File == "." || !fs.ValidPath(r.File) || len(r.File) > 1000 || strings.ContainsAny(r.File, "\\:\x00\r\n") || r.Output == "" || r.MaxBytes < 1 || r.MaxBytes > DefaultMaxBytes(r.File) {
-		return errors.New("acquire requires archive:ITEM, gutenberg:NUMBER, arxiv:IDvN, pmc:PMCnumber.version, or oapen:20.500.12657/N, an exact source filename, a new output directory, and a byte budget of 1 through 268435456, or 2147483648 for an M4B or M4A")
+	openAlexID := discovery.ValidOpenAlexWork(r.SourceID) || discovery.ValidDOI(r.SourceID)
+	if (!archiveID && !gutenbergID && !arxivID && !pmcID && !oapenID && !openAlexID) || r.File == "." || !fs.ValidPath(r.File) || len(r.File) > 1000 || strings.ContainsAny(r.File, "\\:\x00\r\n") || r.Output == "" || r.MaxBytes < 1 || r.MaxBytes > DefaultMaxBytes(r.File) {
+		return errors.New("acquire requires archive:ITEM, gutenberg:NUMBER, arxiv:IDvN, pmc:PMCnumber.version, oapen:20.500.12657/N, doi:DOI, or openalex:WORK, an exact source filename, a new output directory, and a byte budget of 1 through 268435456, or 2147483648 for an M4B or M4A")
 	}
 	if (archiveID || oapenID) && format(r.File) == "" {
 		return errors.New("acquisition currently supports selected EPUB, PDF, MP3, M4B, and M4A files")
+	}
+	if openAlexID && format(r.File) != "pdf" {
+		return errors.New("DOI and OpenAlex acquisition currently supports selected open-access PDF files from evaluate")
 	}
 	if pmcID {
 		paper, version, _ := discovery.SplitPMCID(r.SourceID)
@@ -281,7 +285,11 @@ func acquireOnce(ctx context.Context, provider Provider, request Request) (resul
 		return result, err
 	}
 	// A download that would not fit is refused before any folder is made.
-	if err := safeio.EnsureSpace(parentPath, *file.Bytes); err != nil {
+	requiredSpace := int64(1 << 20)
+	if file.Bytes != nil && *file.Bytes > 0 {
+		requiredSpace = *file.Bytes
+	}
+	if err := safeio.EnsureSpace(parentPath, requiredSpace); err != nil {
 		return result, err
 	}
 	if parentMissing {
@@ -388,14 +396,15 @@ func transferPacket(ctx context.Context, started time.Time, provider Provider, p
 	if resp.StatusCode != http.StatusOK || resp.Uncompressed || (resp.Header.Get("Content-Encoding") != "" && resp.Header.Get("Content-Encoding") != "identity") {
 		return nil, result, fmt.Errorf("download requires an unencoded HTTP 200 response; received %d", resp.StatusCode)
 	}
-	expect := transfer.Expectation{Bytes: *file.Bytes, MD5: file.MD5, SHA1: file.SHA1}
-	if file.Access == discovery.GutenbergEPUBAccess {
+	var expect transfer.Expectation
+	switch {
+	case file.Access == discovery.GutenbergEPUBAccess:
 		// The bibliographic extent is not a checksum. Require a response length
 		// inside the budget and check the body against that length.
 		if resp.ContentLength < 1 || resp.ContentLength > request.MaxBytes {
 			return nil, result, errors.New("gutenberg download needs a Content-Length within the byte budget")
 		}
-		if resp.ContentLength > *file.Bytes {
+		if file.Bytes != nil && resp.ContentLength > *file.Bytes {
 			if err := safeio.EnsureSpace(abs, resp.ContentLength); err != nil {
 				return nil, result, err
 			}
@@ -408,11 +417,38 @@ func transferPacket(ctx context.Context, started time.Time, provider Provider, p
 			defer stopClose()
 		}
 		expect = transfer.Expectation{Bytes: resp.ContentLength}
-		if resp.ContentLength != *file.Bytes {
+		if file.Bytes != nil && resp.ContentLength != *file.Bytes {
 			result.SizeNote = fmt.Sprintf("The bibliographic record declared %d bytes. The response length was %d. The transfer checked the response length. The record has no checksum.", *file.Bytes, resp.ContentLength)
 		}
-	} else if resp.ContentLength > request.MaxBytes || (resp.ContentLength >= 0 && resp.ContentLength != *file.Bytes) {
-		return nil, result, errors.New("HTTP size differs from source metadata or exceeds budget")
+	case file.Access == discovery.OpenAlexOAAccess:
+		// OpenAlex locations declare no file size or checksum. Enforce
+		// Content-Length when given and bound chunked transfers by MaxBytes.
+		if resp.ContentLength > request.MaxBytes {
+			return nil, result, errors.New("open access download exceeds byte budget")
+		}
+		if resp.ContentLength > 0 {
+			if err := safeio.EnsureSpace(abs, resp.ContentLength); err != nil {
+				return nil, result, err
+			}
+			if resp.ContentLength < request.MaxBytes {
+				var fileCancel context.CancelFunc
+				ctx, fileCancel = context.WithDeadline(ctx, started.Add(transferBudget(resp.ContentLength)))
+				defer fileCancel()
+				stopClose := context.AfterFunc(ctx, func() { _ = resp.Body.Close() })
+				defer stopClose()
+			}
+			expect = transfer.Expectation{Bytes: resp.ContentLength}
+		} else {
+			expect = transfer.Expectation{Bytes: -1}
+		}
+	default:
+		if file.Bytes == nil {
+			return nil, result, errors.New("source metadata omitted required declared file size")
+		}
+		expect = transfer.Expectation{Bytes: *file.Bytes, MD5: file.MD5, SHA1: file.SHA1}
+		if resp.ContentLength > request.MaxBytes || (resp.ContentLength >= 0 && resp.ContentLength != *file.Bytes) {
+			return nil, result, errors.New("HTTP size differs from source metadata or exceeds budget")
+		}
 	}
 	// The response's validator is synced before the body, so an interrupted
 	// transfer can later resume only against the same bytes.
@@ -629,7 +665,11 @@ func alternativesFor(e discovery.Evaluation, selected discovery.OfferedFile, lim
 		if _, err := selectFile(e, Request{SourceID: e.ID, File: f.Name, MaxBytes: min(limit, DefaultMaxBytes(f.Name))}); err != nil {
 			continue
 		}
-		out = append(out, Alternative{File: f.Name, Format: contentFormat(f), Bytes: *f.Bytes})
+		var declaredBytes int64
+		if f.Bytes != nil {
+			declaredBytes = *f.Bytes
+		}
+		out = append(out, Alternative{File: f.Name, Format: contentFormat(f), Bytes: declaredBytes})
 	}
 	return out
 }
@@ -692,10 +732,18 @@ func selectFile(e discovery.Evaluation, request Request) (discovery.OfferedFile,
 		if !discovery.ValidOAPENOffer(f) || f.Bytes == nil || *f.Bytes > request.MaxBytes || contentFormat(f) == "" {
 			return f, errors.New("selected file needs an OAPEN ORIGINAL bitstream, a supported type, declared size within budget and MD5")
 		}
+	case e.Source == "openalex" && e.Access == discovery.OpenAlexOAEvalAccess:
+		if !discovery.ValidOpenAlexOAOffer(f) || (f.Bytes != nil && (*f.Bytes < 1 || *f.Bytes > request.MaxBytes)) {
+			return f, errors.New("selected file needs an open-access PDF candidate from an allowed host")
+		}
 	default:
 		return f, errors.New("source evaluation is incomplete, restricted, uncertain, or mismatched")
 	}
-	if err := (transfer.Expectation{Bytes: *f.Bytes, MD5: f.MD5, SHA1: f.SHA1}).Validate(request.MaxBytes); err != nil {
+	var declared int64 = -1
+	if f.Bytes != nil {
+		declared = *f.Bytes
+	}
+	if err := (transfer.Expectation{Bytes: declared, MD5: f.MD5, SHA1: f.SHA1}).Validate(request.MaxBytes); err != nil {
 		return f, err
 	}
 	return f, nil

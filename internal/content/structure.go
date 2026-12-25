@@ -15,6 +15,11 @@ import (
 
 const structuredExtractor = "nemalo.epub.structure/1"
 
+const (
+	maxGapsPerMember    = 4096
+	maxAnchorsPerMember = 65536
+)
+
 type Part struct {
 	ID              string   `json:"id"`
 	Kind            string   `json:"kind"`
@@ -75,9 +80,10 @@ type ResourceData struct {
 }
 
 type document struct {
-	unit  Unit
-	text  string
-	parts []Part
+	unit    Unit
+	text    string
+	parts   []Part
+	anchors map[string]int
 	// elements holds each part's source element local name, parallel to parts.
 	// It is deliberately not serialized, so structure/1 hashes are unchanged.
 	elements []string
@@ -86,8 +92,22 @@ type document struct {
 	breaks breakMarks
 	raw    []byte
 }
+
+func (d document) anchorOffset(id string) (int, bool) {
+	if off, ok := d.anchors[id]; ok {
+		return off, true
+	}
+	for _, p := range d.parts {
+		if p.ID == id {
+			return p.Start, true
+		}
+	}
+	return 0, false
+}
+
 type frame struct {
 	part                int
+	partID              string
 	language, direction string
 	skip                bool
 	// pre is set inside preformatted text, whose line feeds are lines.
@@ -140,6 +160,10 @@ func partKind(t xml.StartElement) string {
 }
 
 func extractDocument(ctx context.Context, data []byte, budget int) (document, error) {
+	return extractDocumentWithMode(ctx, data, budget, false)
+}
+
+func extractDocumentWithMode(ctx context.Context, data []byte, budget int, textOnly bool) (document, error) {
 	d := document{}
 	if !utf8.Valid(data) {
 		return d, errUnsupported
@@ -148,6 +172,7 @@ func extractDocument(ctx context.Context, data []byte, budget int) (document, er
 	var text strings.Builder
 	stack := []frame{}
 	ids := map[string]bool{}
+	partCount := 0
 	body, ended, rootSeen := false, false, false
 	appendText := func(s string) error {
 		if text.Len()+len(s) > budget {
@@ -293,29 +318,33 @@ func extractDocument(ctx context.Context, data []byte, budget int) (document, er
 					}
 				}
 				if kind != "" {
-					if len(d.parts) >= 1024 {
-						return d, fmt.Errorf("%w: more than 1024 parts in one XHTML member", errBudget)
+					if !textOnly && partCount >= maxStructuredParts {
+						return d, newBudgetError("parts", maxStructuredParts, int64(partCount+1))
 					}
-					id := attr(t, "id")
-					if len(id) > 253 {
+					rawID := attr(t, "id")
+					if len(rawID) > 253 {
 						return d, errBudget
 					}
-					if id != "" {
-						if ids[id] {
+					id := ""
+					if rawID != "" {
+						if ids[rawID] {
 							return d, errors.New("duplicate source element ID")
 						}
-						ids[id] = true
-						id = "id:" + id
+						if len(ids) >= maxAnchorsPerMember {
+							return d, newBudgetError("anchors", maxAnchorsPerMember, int64(len(ids)+1))
+						}
+						ids[rawID] = true
+						id = "id:" + rawID
 					} else {
-						id = fmt.Sprintf("part:%d", len(d.parts))
+						id = fmt.Sprintf("part:%d", partCount)
 					}
 					if !referenceFits(id, "", "") {
 						return d, errBudget
 					}
 					parent := ""
 					for i := len(stack) - 1; i >= 0; i-- {
-						if stack[i].part >= 0 {
-							parent = d.parts[stack[i].part].ID
+						if stack[i].partID != "" {
+							parent = stack[i].partID
 							break
 						}
 					}
@@ -335,9 +364,28 @@ func extractDocument(ctx context.Context, data []byte, budget int) (document, er
 					if (p.Link != nil && len(p.Link.Href) > 2048) || (p.Image != nil && (len(p.Image.Source) > 2048 || (p.Image.Alt != nil && len(*p.Image.Alt) > 4096))) {
 						return d, errBudget
 					}
-					f.part = len(d.parts)
-					d.parts = append(d.parts, p)
-					d.elements = append(d.elements, t.Name.Local)
+					partCount++
+					f.partID = id
+					if textOnly {
+						if rawID != "" {
+							if d.anchors == nil {
+								d.anchors = map[string]int{}
+							}
+							d.anchors[id] = p.Start
+						}
+						if gap != "" {
+							if len(d.parts) >= maxGapsPerMember {
+								return d, newBudgetError("gaps", maxGapsPerMember, int64(len(d.parts)+1))
+							}
+							f.part = len(d.parts)
+							d.parts = append(d.parts, p)
+							d.elements = append(d.elements, t.Name.Local)
+						}
+					} else {
+						f.part = len(d.parts)
+						d.parts = append(d.parts, p)
+						d.elements = append(d.elements, t.Name.Local)
+					}
 				}
 				f.skip = gap != ""
 			}

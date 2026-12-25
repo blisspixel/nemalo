@@ -866,6 +866,7 @@ func (s *Server) handleContentLocate(ctx context.Context, raw json.RawMessage) (
 		AssetID        string `json:"asset_id"`
 		Representation string `json:"representation"`
 		Text           string `json:"text"`
+		Match          string `json:"match"`
 	}
 	if err := decodeParams(raw, &p); err != nil {
 		return nil, err
@@ -893,6 +894,7 @@ func (s *Server) handleContentLocate(ctx context.Context, raw json.RawMessage) (
 		AssetID:        p.AssetID,
 		Representation: rep,
 		Find:           p.Text,
+		MatchMode:      p.Match,
 		MaxBytes:       4096,
 	})
 	if err != nil {

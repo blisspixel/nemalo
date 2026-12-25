@@ -212,7 +212,7 @@ func getTextV2WithCache(ctx context.Context, req Request, result Result, cache *
 	}
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		result.Status = "unsupported_extraction"
-		return result, errors.New("this asset is a PDF; request representation pdf-text/1")
+		return result, errors.New("this asset is a PDF; request representation pdf-text/1 or pdf-layout/1")
 	}
 	if !bytes.HasPrefix(data, []byte("PK\x03\x04")) {
 		result.Status = "unsupported_extraction"
@@ -291,7 +291,7 @@ func (v textV2View) approxBytes() int64 {
 			total += int64(len(v.gaps[i])) * 128
 		}
 		if i < len(v.documents) {
-			total += int64(len(v.documents[i].parts))*128 + int64(len(v.documents[i].breaks))*24
+			total += int64(len(v.documents[i].parts))*128 + int64(len(v.documents[i].breaks))*24 + int64(len(v.documents[i].anchors))*64
 		}
 	}
 	return total

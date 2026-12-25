@@ -65,9 +65,11 @@ type Request struct {
 	// Decode authorizes only explicit mp4-pcm/1 access for this invocation.
 	Decode    bool
 	PCMSample *int64
-	// Find locates every exact occurrence of this text in a text
-	// representation instead of reading a range.
+	// Find locates occurrences of this text in a text representation instead of
+	// reading a range.
 	Find string
+	// MatchMode selects exact (default, empty) or normalized matching for Find.
+	MatchMode string
 	// Navigation selects epub-nav/1 evidence when a book declares more than
 	// one: nav-doc or ncx. It is required for a read in that case.
 	Navigation string
@@ -128,8 +130,14 @@ func (r Request) Validate() error {
 	if err := validatePCMRequest(r); err != nil {
 		return err
 	}
-	if len(r.Find) > 1000 || !utf8.ValidString(r.Find) || (r.Find != "" && (r.Cursor != "" || r.UnitsOnly || r.Part != "" || r.Resource || (r.Representation != "epub-text/2" && r.Representation != "pdf-text/1" && r.Representation != ""))) {
-		return errors.New("find takes valid UTF-8 text of at most 1000 bytes and applies to epub-text/2 or pdf-text/1 without a cursor, units, or parts")
+	if len(r.Find) > 1000 || !utf8.ValidString(r.Find) || (r.Find != "" && (r.Cursor != "" || r.UnitsOnly || r.Part != "" || r.Resource || (r.Representation != "epub-text/2" && r.Representation != "pdf-text/1" && r.Representation != "pdf-layout/1" && r.Representation != ""))) {
+		return errors.New("find takes valid UTF-8 text of at most 1000 bytes and applies to epub-text/2, pdf-text/1, or pdf-layout/1 without a cursor, units, or parts")
+	}
+	if r.MatchMode != "" && r.MatchMode != "exact" && r.MatchMode != "normalized" {
+		return errors.New("match mode must be exact or normalized")
+	}
+	if r.MatchMode != "" && r.Find == "" {
+		return errors.New("match mode applies only to content locate")
 	}
 	if r.Cursor != "" && (r.Unit != 0 || r.Offset != 0 || r.UnitsOnly || r.Sample != 0) {
 		return errors.New("cursor cannot be combined with unit, offset, or units listing")
@@ -155,8 +163,8 @@ func (r Request) Validate() error {
 	if r.EndAt != "" && r.EndAt != "break" {
 		return errors.New("end-at must be break")
 	}
-	if r.CrossUnits && (r.UnitsOnly || r.Find != "" || r.Resource || r.Part != "" || r.Navigation != "" || r.Label != "" || (r.Representation != "" && r.Representation != "epub-text/2" && r.Representation != "epub-text/1" && r.Representation != "pdf-text/1")) {
-		return errors.New("cross-units applies only to epub-text/2, epub-text/1, or pdf-text/1 reads")
+	if r.CrossUnits && (r.UnitsOnly || r.Find != "" || r.Resource || r.Part != "" || r.Navigation != "" || r.Label != "" || (r.Representation != "" && r.Representation != "epub-text/2" && r.Representation != "epub-text/1" && r.Representation != "pdf-text/1" && r.Representation != "pdf-layout/1")) {
+		return errors.New("cross-units applies only to epub-text/2, epub-text/1, pdf-text/1, or pdf-layout/1 reads")
 	}
 	return nil
 }
@@ -261,6 +269,7 @@ type Result struct {
 	MP4        *audio.MP4       `json:"mp4,omitempty"`
 	MP4Packets *MP4PacketAccess `json:"mp4_packets,omitempty"`
 	MP4PCM     *DecodedMP4      `json:"mp4_pcm,omitempty"`
+	MatchMode  string           `json:"match_mode,omitempty"`
 	Matches    []Match          `json:"matches,omitempty"`
 	// Navigation is the source-declared table of contents for epub-nav/1.
 	// A read carries the one selected entry. Spine units stay in Units.
@@ -422,9 +431,9 @@ func GetWithOptions(ctx context.Context, req Request, opts Options) (result Resu
 		return getMP4Packets(ctx, req, result)
 	case PCMRepresentation:
 		return getPCM(ctx, req, result, opts.Decoder)
-	case "pdf-text/1":
+	case "pdf-text/1", "pdf-layout/1":
 		if req.Part != "" || req.Resource {
-			return result, errors.New("part/resource access is unavailable for pdf-text/1")
+			return result, fmt.Errorf("part/resource access is unavailable for %s", req.Representation)
 		}
 		return getPDFTextWithCache(ctx, req, result, opts.Cache)
 	case "epub-page-list/1":

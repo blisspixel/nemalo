@@ -38,16 +38,62 @@ func (v pdfTextView) approxBytes() int64 {
 	return total
 }
 
-func obtainPDFTextView(ctx context.Context, data []byte, asset library.Asset, cache *DerivationCache) (pdfTextView, error) {
+type pdfSpec struct {
+	representation string
+	extractor      string
+	cacheKind      string
+	extract        func(context.Context, []byte, pdftext.Limits) (pdftext.Document, error)
+	limitations    []string
+	unknown        string
+}
+
+func pdfSpecFor(rep string) (pdfSpec, bool) {
+	switch rep {
+	case "pdf-text/1":
+		return pdfSpec{
+			representation: "pdf-text/1",
+			extractor:      pdftext.Extractor,
+			cacheKind:      "pdf_text_v1",
+			extract:        pdftext.Extract,
+			limitations: []string{
+				"Text is in content-stream order. Reading order across columns, layout, and hyphenation are not reconstructed.",
+				"Unit index is the zero-based physical page index; page_label is the printed label the document declares, if any.",
+				"No OCR: a scanned page reports no_text_layer. Font codes without a Unicode mapping are located gaps, never guessed.",
+				"Rights and edition metadata are not established by a byte-identity catalog; unknown.",
+				"No antivirus scan, safety guarantee, reading history, or consumption acknowledgement.",
+			},
+			unknown: "Column reading order, layout, and text inside images are not established.",
+		}, true
+	case "pdf-layout/1":
+		return pdfSpec{
+			representation: "pdf-layout/1",
+			extractor:      pdftext.LayoutExtractor,
+			cacheKind:      "pdf_layout_v1",
+			extract:        pdftext.ExtractLayout,
+			limitations: []string{
+				"Text lines and paragraphs are grouped from glyph positions and widths; multi-column reading order and semantic layout are not verified.",
+				"Unit index is the zero-based physical page index; page_label is the printed label the document declares, if any.",
+				"No OCR: a scanned page reports no_text_layer. Font codes without a Unicode mapping are located gaps, never guessed.",
+				"Rights and edition metadata are not established by a byte-identity catalog; unknown.",
+				"No antivirus scan, safety guarantee, reading history, or consumption acknowledgement.",
+			},
+			unknown: "Semantic column order, table layout, and text inside images are not established.",
+		}, true
+	default:
+		return pdfSpec{}, false
+	}
+}
+
+func obtainPDFTextView(ctx context.Context, spec pdfSpec, data []byte, asset library.Asset, cache *DerivationCache) (pdfTextView, error) {
 	key := cacheKey{
-		kind:           "pdf_text_v1",
+		kind:           spec.cacheKind,
 		sha256:         asset.SHA256,
 		bytes:          asset.Bytes,
-		extractor:      pdftext.Extractor,
-		representation: "pdf-text/1",
+		extractor:      spec.extractor,
+		representation: spec.representation,
 	}
 	val, err := cache.getOrBuild(ctx, key, func(buildCtx context.Context) (any, int64, error) {
-		v, status, err := buildPDFTextView(buildCtx, data)
+		v, status, err := buildPDFTextView(buildCtx, spec, data)
 		if err != nil {
 			return nil, 0, derivedError{status: status, err: err}
 		}
@@ -59,11 +105,11 @@ func obtainPDFTextView(ctx context.Context, data []byte, asset library.Asset, ca
 	return val.(pdfTextView), nil
 }
 
-func buildPDFTextView(ctx context.Context, data []byte) (pdfTextView, string, error) {
+func buildPDFTextView(ctx context.Context, spec pdfSpec, data []byte) (pdfTextView, string, error) {
 	pdfExtractPassCount.Add(1)
 	var v pdfTextView
-	v.extractor = pdftext.Extractor
-	doc, err := pdftext.Extract(ctx, data, pdftext.Defaults())
+	v.extractor = spec.extractor
+	doc, err := spec.extract(ctx, data, pdftext.Defaults())
 	if err != nil {
 		status := "malformed_content"
 		switch {
@@ -98,7 +144,7 @@ func buildPDFTextView(ctx context.Context, data []byte) (pdfTextView, string, er
 		Units     []Unit
 		Texts     []string
 		Gaps      [][]Gap
-	}{pdftext.Extractor, units, texts, gaps})
+	}{spec.extractor, units, texts, gaps})
 	if err != nil {
 		return v, "malformed_content", err
 	}
@@ -108,18 +154,16 @@ func buildPDFTextView(ctx context.Context, data []byte) (pdfTextView, string, er
 	return v, "", nil
 }
 
-// getPDFTextWithCache serves pdf-text/1: one unit per physical page (zero-based index)
-// with its printed label, text in content-stream order, and located gaps for
-// images, unmapped font codes, pages without a text layer, and unread forms.
+// getPDFTextWithCache serves pdf-text/1 and pdf-layout/1: one unit per physical
+// page (zero-based index) with its printed label, extracted text, and located gaps.
 func getPDFTextWithCache(ctx context.Context, req Request, result Result, cache *DerivationCache) (Result, error) {
-	result.Extractor, result.Representation = pdftext.Extractor, "pdf-text/1"
-	result.Limitations = []string{
-		"Text is in content-stream order. Reading order across columns, layout, and hyphenation are not reconstructed.",
-		"Unit index is the zero-based physical page index; page_label is the printed label the document declares, if any.",
-		"No OCR: a scanned page reports no_text_layer. Font codes without a Unicode mapping are located gaps, never guessed.",
-		"Rights and edition metadata are not established by a byte-identity catalog; unknown.",
-		"No antivirus scan, safety guarantee, reading history, or consumption acknowledgement.",
+	spec, ok := pdfSpecFor(req.Representation)
+	if !ok {
+		result.Status = "unsupported_representation"
+		return result, errors.New("unsupported PDF representation")
 	}
+	result.Extractor, result.Representation = spec.extractor, spec.representation
+	result.Limitations = slices.Clone(spec.limitations)
 	var c cursor
 	var err error
 	if req.Cursor != "" {
@@ -127,7 +171,7 @@ func getPDFTextWithCache(ctx context.Context, req Request, result Result, cache 
 		if err != nil {
 			return result, err
 		}
-		if c.AssetID != req.AssetID || c.Extractor != pdftext.Extractor || c.Representation != "pdf-text/1" || c.Part != "" || c.Member != "" || c.MemberSHA256 != "" {
+		if c.AssetID != req.AssetID || c.Extractor != spec.extractor || c.Representation != spec.representation || c.Part != "" || c.Member != "" || c.MemberSHA256 != "" {
 			result.Status = "stale_reference"
 			return result, errors.New("continuation belongs to another asset, extractor, or representation")
 		}
@@ -138,7 +182,7 @@ func getPDFTextWithCache(ctx context.Context, req Request, result Result, cache 
 	if err != nil {
 		return result, err
 	}
-	view, err := obtainPDFTextView(ctx, data, asset, cache)
+	view, err := obtainPDFTextView(ctx, spec, data, asset, cache)
 	if err != nil {
 		var de derivedError
 		if errors.As(err, &de) {
@@ -172,7 +216,7 @@ func getPDFTextWithCache(ctx context.Context, req Request, result Result, cache 
 	var buf strings.Builder
 	var ranges []Locator
 	result.Gaps = []Gap{}
-	result.Coverage = &Coverage{Text: "complete_selected_range", KnownGaps: []string{}, ReferencedOutsideRange: []string{}, Unknown: []string{"Column reading order, layout, and text inside images are not established."}}
+	result.Coverage = &Coverage{Text: "complete_selected_range", KnownGaps: []string{}, ReferencedOutsideRange: []string{}, Unknown: []string{spec.unknown}}
 	lastUnit, lastEnd := req.Unit, req.Offset
 	uOff := req.Offset
 	for u := req.Unit; u < len(texts); u++ {
@@ -192,7 +236,7 @@ func getPDFTextWithCache(ctx context.Context, req Request, result Result, cache 
 			break
 		}
 		buf.WriteString(text[uOff:end])
-		ranges = append(ranges, Locator{SchemaVersion: 1, AssetID: req.AssetID, Extractor: pdftext.Extractor, RepresentationID: result.RepresentationID, Unit: u, Start: uOff, End: end, OffsetUnit: "utf8_bytes", PageLabel: units[u].PageLabel})
+		ranges = append(ranges, Locator{SchemaVersion: 1, AssetID: req.AssetID, Extractor: spec.extractor, RepresentationID: result.RepresentationID, Unit: u, Start: uOff, End: end, OffsetUnit: "utf8_bytes", PageLabel: units[u].PageLabel})
 		unitEnd := end == len(text)
 		// As for EPUB, a zero-width gap belongs to the range that starts at its
 		// offset, or to the last range of the page, so each is disclosed once.
@@ -228,53 +272,8 @@ func getPDFTextWithCache(ctx context.Context, req Request, result Result, cache 
 		if result.EndOfUnit {
 			nextUnit, nextOffset = lastUnit+1, 0
 		}
-		result.Continuation = encodeCursor(cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: pdftext.Extractor, RepresentationID: result.RepresentationID, Unit: nextUnit, Offset: nextOffset, Representation: "pdf-text/1", MaxBytes: req.MaxBytes, CrossUnits: req.CrossUnits, EndAt: req.EndAt})
+		result.Continuation = encodeCursor(cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: spec.extractor, RepresentationID: result.RepresentationID, Unit: nextUnit, Offset: nextOffset, Representation: spec.representation, MaxBytes: req.MaxBytes, CrossUnits: req.CrossUnits, EndAt: req.EndAt})
 	}
 	applyUnitsMode(&result, req.UnitsMode, req.Unit, lastUnit)
-	return finishStructured(ctx, result)
-}
-
-// Match is one exact occurrence of a requested text. Start and End are UTF-8
-// byte offsets in the unit text, the same offsets a read locator uses, and
-// Cursor reads from Start.
-type Match struct {
-	Unit      int    `json:"unit"`
-	Start     int    `json:"start"`
-	End       int    `json:"end"`
-	PageLabel string `json:"page_label,omitempty"`
-	Member    string `json:"member,omitempty"`
-	Cursor    string `json:"cursor"`
-}
-
-const maxMatches = 100
-
-// locate finds exact, case-sensitive occurrences of req.Find in the extracted
-// text, bound to the same representation ID as reads, so a quotation can be
-// cited by unit and offsets and read back exactly. Nothing is normalized.
-func locate(ctx context.Context, req Request, result Result, units []Unit, texts []string) (Result, error) {
-	result.Matches = []Match{}
-	result.Status = "no_matches"
-	for i, text := range texts {
-		for at := 0; at <= len(text); {
-			if err := ctx.Err(); err != nil {
-				result.Status = "cancelled"
-				return result, err
-			}
-			j := strings.Index(text[at:], req.Find)
-			if j < 0 {
-				break
-			}
-			start := at + j
-			if len(result.Matches) == maxMatches {
-				result.Status, result.Units = "matches_truncated", nil
-				return finishStructured(ctx, result)
-			}
-			result.Matches = append(result.Matches, Match{Unit: i, Start: start, End: start + len(req.Find), PageLabel: units[i].PageLabel, Member: units[i].Member,
-				Cursor: encodeCursor(cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: result.Extractor, RepresentationID: result.RepresentationID, Unit: i, Offset: start, Representation: result.Representation})})
-			result.Status = "matches_found"
-			at = start + max(1, len(req.Find))
-		}
-	}
-	result.Units = nil
 	return finishStructured(ctx, result)
 }

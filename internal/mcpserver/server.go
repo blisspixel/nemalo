@@ -318,7 +318,7 @@ func New(service app.Service, opts Options) (*mcp.Server, error) {
 			}
 			return service.Content(ctx, req)
 		})
-	add(&r, "content_locate", "Find exact, case-sensitive occurrences of a quotation in epub-text/2 or pdf-text/1 text. Each match gives its unit (the zero-based physical page for PDF, with the printed page label), byte offsets, and a cursor that reads it back.", false,
+	add(&r, "content_locate", "Find exact (default) or opt-in normalized (match=\"normalized\") occurrences of a quotation in epub-text/2, pdf-text/1, or pdf-layout/1 text. Each match gives its unit (zero-based physical page for PDF, with printed page label), exact source byte offsets, applied folds when normalized, and a cursor that reads it back.", false,
 		func(ctx context.Context, in locateInput) (content.Result, error) {
 			req, err := contentRequest(scopes, contentInput{Catalog: in.Catalog, Root: in.Root, Asset: in.Asset, Representation: in.Representation}, "read")
 			if err != nil {
@@ -328,6 +328,7 @@ func New(service app.Service, opts Options) (*mcp.Server, error) {
 				return content.Result{}, errors.New("text is required")
 			}
 			req.Find = in.Text
+			req.MatchMode = in.Match
 			if err := req.Validate(); err != nil {
 				return content.Result{}, err
 			}
@@ -644,8 +645,9 @@ type locateInput struct {
 	Catalog        string `json:"catalog" jsonschema:"catalog snapshot file, or the library directory for a managed holding"`
 	Root           string `json:"root" jsonschema:"explicit source root; for a managed holding, the same library directory"`
 	Asset          string `json:"asset" jsonschema:"exact asset ID, sha256: followed by 64 lowercase hex digits"`
-	Text           string `json:"text" jsonschema:"exact, case-sensitive text to find, 1-1000 bytes"`
-	Representation string `json:"representation,omitempty" jsonschema:"epub-text/2 (default) or pdf-text/1"`
+	Text           string `json:"text" jsonschema:"quotation text to find, 1-1000 bytes"`
+	Representation string `json:"representation,omitempty" jsonschema:"epub-text/2 (default), pdf-text/1, or pdf-layout/1"`
+	Match          string `json:"match,omitempty" jsonschema:"matching mode: exact (default) or normalized (folds case, whitespace/line breaks, quotes, dashes, soft/line-end hyphens)"`
 }
 
 type recordingsInput struct {
@@ -698,8 +700,8 @@ type contentInput struct {
 	Catalog           string `json:"catalog" jsonschema:"catalog snapshot file, or the library directory for a managed holding"`
 	Root              string `json:"root" jsonschema:"explicit source root; for a managed holding, the same library directory"`
 	Asset             string `json:"asset" jsonschema:"exact asset ID, sha256: followed by 64 lowercase hex digits"`
-	Representation    string `json:"representation,omitempty" jsonschema:"epub-text/2 (default), epub-text/1, epub-structure/1, epub-nav/1 for one declared contents entry, epub-page-list/1 from one declared page label, pdf-text/1 for PDF, mpeg-audio/1 for MP3, mp4-audio/1 for M4B and M4A (units only), or explicit mp4-audio/2 for original packets and untrusted initialization (verified private copy may need 2 GiB temporary disk and 4 GiB source reads); a cursor keeps its own"`
-	Unit              int    `json:"unit,omitempty" jsonschema:"zero-based reading-order unit, zero-based physical page index for pdf-text/1, or the declared entry order for epub-nav/1, 0-9999"`
+	Representation    string `json:"representation,omitempty" jsonschema:"epub-text/2 (default), epub-text/1, epub-structure/1, epub-nav/1 for one declared contents entry, epub-page-list/1 from one declared page label, pdf-text/1 or pdf-layout/1 for PDF, mpeg-audio/1 for MP3, mp4-audio/1 for M4B and M4A (units only), or explicit mp4-audio/2 for original packets and untrusted initialization (verified private copy may need 2 GiB temporary disk and 4 GiB source reads); a cursor keeps its own"`
+	Unit              int    `json:"unit,omitempty" jsonschema:"zero-based reading-order unit, zero-based physical page index for PDF, or the declared entry order for epub-nav/1, 0-9999"`
 	TextOffset        int    `json:"text_offset,omitempty" jsonschema:"zero-based UTF-8 byte offset inside the unit, or relative to a declared entry for epub-nav/1"`
 	Navigation        string `json:"navigation,omitempty" jsonschema:"nav-doc or ncx; required when reading epub-nav/1 and the book declares both"`
 	Label             string `json:"label,omitempty" jsonschema:"exact declared page label for an epub-page-list/1 read, such as iv; several markers with one label are listed as candidates"`

@@ -287,3 +287,17 @@ ORIGINAL file when write, network, and a jobs store are all on. Gutenberg,
 arXiv, and PMC stay on the CLI and TUI. See
 [decision 0109](decisions/0109-oapen-library-handle.md) and
 [decision 0113](decisions/0113-mcp-oapen-file.md).
+
+## DOI and OpenAlex open-access PDFs
+
+`evaluate doi:DOI` and `evaluate openalex:WORK` also recognize `oapen:` location
+identifiers alongside `pmc:` and `arxiv:`, and list `oa-N-<host>.pdf`
+(`access_status: "openalex_oa_pdf"`) when OpenAlex declares `is_oa: true`, a
+recognized open license (such as CC-BY or CC0), and an `https://` `pdf_url` on
+the fixed open-access repository/publisher allowlist. `acquire doi:DOI --file NAME --output DIR`
+and `acquire openalex:WORK --file NAME --output DIR` re-evaluate the work,
+enforce the host allowlist on redirects, reject non-PDF `Content-Type` replies,
+verify the leading `%PDF-` signature before writing intake bytes, enforce
+`--max-file-bytes` even when sources omit declared byte counts, and record
+open-license provenance in the intake receipt. Packets are not resumable. See
+[decision 0140](decisions/0140-doi-and-openalex-open-access-acquisition.md).

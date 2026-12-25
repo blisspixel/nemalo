@@ -21,7 +21,8 @@ telemetry.
   Archive, OpenAlex, LibriVox, Europe PMC, and a local Project Gutenberg
   catalog. Evaluate files, rights declarations, and editions before acquiring
   selected ebooks, explicit arXiv and PubMed Central paper versions, OAPEN
-  Library original files, or ordered audiobook recordings.
+  Library original files, allowlisted OpenAlex/DOI open-access PDFs, or
+  ordered audiobook recordings.
 - **Assessment and portable library management:** Inspect untrusted download
   folders, PAR2 sets (metadata plus opt-in read-only `--verify-par2`
   verification without auto-repair), and ZIP, RAR4/RAR5, and 7z archives.
@@ -37,13 +38,17 @@ telemetry.
   and opt-in exported reading notes (`nemalo notes`). Search held prose offline
   by whole words across spaced and unspaced scripts with zero index or reading
   record.
-- **Source-bound evidence and citations:** Retrieve bounded text, MP3 ranges,
-  original MP4 packets, and opt-in FFmpeg PCM slices over CLI, JSON, and scoped
-  MCP (`units: "selected"` / `"none"` for compact sequential reads), retaining
-  source identities, byte offsets, gaps, and unknown fields with portable
-  `nemaloevidence2:` references, batch `library evidence-check`, and CSL-JSON,
-  BibTeX, and RIS `library citation` exports (plus opt-in `--package` verified
-  EPUB Accessibility 1.1 / OPF and PDF XMP/Info bibliographic projection).
+- **Source-bound evidence and citations:** Retrieve bounded text (`epub-text/2`,
+  `pdf-text/1`, position-grouped `pdf-layout/1`), MP3 ranges, original MP4
+  packets, and opt-in FFmpeg PCM slices over CLI, JSON, and scoped MCP
+  (`units: "selected"` / `"none"` for compact sequential reads, exact or opt-in
+  `--match normalized` quotation locate), retaining source identities, byte
+  offsets, gaps, and unknown fields with portable `nemaloevidence2:`
+  references, batch `library evidence-check`, and CSL-JSON, BibTeX, and RIS
+  `library citation` exports (plus opt-in `--package` verified EPUB
+  Accessibility 1.1 / OPF and PDF XMP/Info bibliographic projection). Use
+  `--quiet` / `-q` or `config.quiet` to compact repeated boilerplate notices in
+  scripted sessions.
 - **Control state and scaling:** Check per-journal headroom (`journals`,
   `estimated_remaining`, and `>= 90%` warnings) in `library status` / `library
   check` before writes hit typed `journal_full` limits, and compact committed

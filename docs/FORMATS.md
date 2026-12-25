@@ -51,7 +51,7 @@ other entry in `.nemalo` is refused. Temporary names beginning `.nemalo-` or
 | Packet `content.<format>` | The downloaded bytes | none | hashed against the receipt |
 | `recording-intent.json`, `recording.json` | Whole-recording intent and result | 1 | other versions are retained, not imported |
 | Quarantine `<UTC>-<hash>/<name>.quarantined` | A detected download, never executed | none | not read by Nemalo |
-| `config.json` | `schema_version` (optional), `library`, `review`, `gutenberg_catalog`, `on_detection`, `covers`, `theme` (`system`, `light`, or `dark`), `network` (optional boolean) | 1 (absent means 1) | higher refused as possibly newer; unknown fields refused; written only by the user; absent `network` means MCP catalog tools are on, and an older Nemalo refuses a file that contains a newer optional field ([0111](decisions/0111-mcp-catalog-tools-by-default.md), [0122](decisions/0122-selective-color-themes-and-guided-reading.md)) |
+| `config.json` | `schema_version` (optional), `library`, `review`, `gutenberg_catalog`, `on_detection`, `covers`, `theme` (`system`, `light`, or `dark`), `network` (optional boolean), `quiet` (optional boolean) | 1 (absent means 1) | higher refused as possibly newer; unknown fields refused; written only by the user; absent `network` means MCP catalog tools are on, `quiet` compacts repeated boilerplate notices ([0141](decisions/0141-quiet-compact-output-mode.md)), and an older Nemalo refuses a file that contains a newer optional field ([0111](decisions/0111-mcp-catalog-tools-by-default.md), [0122](decisions/0122-selective-color-themes-and-guided-reading.md)) |
 | Catalog snapshot (user-named) | Byte identities of an explicit root | 1 | strict ([0004](decisions/0004-portable-library-snapshots.md)) |
 | Collection file (user-written) | Exact selections | 1 | strict ([0050](decisions/0050-collections.md)) |
 | Bookmark export | `kind` `nemalo-bookmarks/1` | 1 | unknown fields refused |
@@ -67,10 +67,12 @@ refusal, gates compatibility there.
 
 ## Envelopes
 
-- CLI `--json`: `{"schema_version":1,"command":...,"action":...,"status":"ok"|"error","data":...,"error":...,"error_code":...,"error_message":...}`.
-  `action`, `status`, `error_code`, and `error_message` are additive within
-  schema version 1; `error` retains the raw error string while `error_message`
-  carries the plain single-line sentence.
+- CLI `--json`: `{"schema_version":1,"command":...,"action":...,"status":"ok"|"error","data":...,"notice_ids":...,"error":...,"error_code":...,"error_message":...}`.
+  `action`, `status`, `notice_ids` (populated when `--quiet` / `-q` or `config.quiet`
+  compacts registered standing boilerplate from `limitations` arrays,
+  [0141](decisions/0141-quiet-compact-output-mode.md)), `error_code`, and
+  `error_message` are additive within schema version 1; `error` retains the raw
+  error string while `error_message` carries the plain single-line sentence.
 - CLI `error_code` values:
 
   | Code | Exit | Meaning |
@@ -120,7 +122,7 @@ refusal, gates compatibility there.
 
 | Kind | Identifiers |
 | --- | --- |
-| Representations and extractors | `epub-text/1` (`nemalo.epub.text/1`), `epub-text/2` default (`nemalo.epub.text/2`), `epub-structure/1` and `epub-source/1` (`nemalo.epub.structure/1`), `epub-nav/1`, `epub-page-list/1`, `pdf-text/1`, `mpeg-audio/1` (`nemalo.mpeg.frames/1`), `mp4-audio/1` (`nemalo.mp4.samples/2`), `mp4-audio/2` (`nemalo.mp4.packets/1`), `mp4-pcm/1` (`nemalo.ffmpeg.pcm/1`). See [content access](CONTENT-ACCESS.md). |
+| Representations and extractors | `epub-text/1` (`nemalo.epub.text/1`), `epub-text/2` default (`nemalo.epub.text/2`), `epub-structure/1` and `epub-source/1` (`nemalo.epub.structure/1`), `epub-nav/1`, `epub-page-list/1`, `pdf-text/1` (`nemalo.pdf.text/1`), `pdf-layout/1` (`nemalo.pdf.layout/1`), `mpeg-audio/1` (`nemalo.mpeg.frames/1`), `mp4-audio/1` (`nemalo.mp4.samples/2`), `mp4-audio/2` (`nemalo.mp4.packets/1`), `mp4-pcm/1` (`nemalo.ffmpeg.pcm/1`). See [content access](CONTENT-ACCESS.md). |
 | Continuations | Content cursor (base64url JSON, version 1; no `representation` means `epub-text/1`; optional `max_bytes`, `cross_units`, `end_at`), passage search cursor (base64url JSON, version 1, `content search`, [0114](decisions/0114-library-passage-search.md)), `mp4pcm1:` decoded-audio cursor, `nemaloevidence2:` (portable) and `nemaloevidence1:` evidence references |
 | Result schemas | `nemalo-evidence/1`, `nemalo-evidence-check/1`, `nemalo-citation/1` (additive `accessibility`), `nemalo-compact/1`, `holding-metadata/1`, `recording-manifest/1`, `recording-bytes/1`, `nemalo-job-snapshot/1`, `user_declaration/1`, `nemalo-reading-list-status/1`, `nemalo-reading-list-change/1`, `nemalo-reading-list-open/1`, `nemalo-notes-import/1`, `nemalo-notes-list/1`, `nemalo-notes-remove/1` |
 | Plan digests | `nemalo-import-plan/2`, `nemalo-compact-plan/1`, `nemalo-purge-plan/1` and `/2`, `nemalo-archive-leaves/1`, `narration-plan/1`, `collection-acquire/1`, `nemalo-notes-import-plan/1`; the cleanup plan digest has no tag and its construction is frozen, because manifests record it |

@@ -22,13 +22,21 @@ type BudgetDetail struct {
 
 type budgetError struct {
 	detail BudgetDetail
+	note   string
 }
 
 func newBudgetError(budget string, limit, observed int64) error {
 	return &budgetError{detail: BudgetDetail{Budget: budget, Limit: limit, Observed: observed}}
 }
 
+func newBudgetErrorWithNote(budget string, limit, observed int64, note string) error {
+	return &budgetError{detail: BudgetDetail{Budget: budget, Limit: limit, Observed: observed}, note: note}
+}
+
 func (e *budgetError) Error() string {
+	if e.note != "" {
+		return fmt.Sprintf("content retrieval budget exceeded: %s %d exceeds limit %d (%s)", e.detail.Budget, e.detail.Observed, e.detail.Limit, e.note)
+	}
 	return fmt.Sprintf("content retrieval budget exceeded: %s %d exceeds limit %d", e.detail.Budget, e.detail.Observed, e.detail.Limit)
 }
 

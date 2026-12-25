@@ -37,6 +37,9 @@ type Config struct {
 	// leave them on. False turns them off. --no-network and --allow-network
 	// override this field (decision 0111).
 	Network *bool `json:"network,omitempty"`
+	// Quiet omits repeated standing limitation and rights notices in CLI
+	// text and JSON output when true (decision 0141).
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 type Paths struct {
@@ -166,6 +169,13 @@ func Load(path string, explicit bool, env func(string) string, overrides Config)
 	if v := env("NEMALO_COVERS"); v != "" {
 		c.Covers = strings.ToLower(v)
 	}
+	if v := env("NEMALO_QUIET"); v != "" {
+		quiet, quietErr := parseConfigBool(v)
+		if quietErr != nil {
+			return c, configFault(path, "NEMALO_QUIET must be true or false")
+		}
+		c.Quiet = quiet
+	}
 	if overrides.Library != "" {
 		c.Library = overrides.Library
 	}
@@ -177,6 +187,9 @@ func Load(path string, explicit bool, env func(string) string, overrides Config)
 	}
 	if overrides.Theme != "" {
 		c.Theme = overrides.Theme
+	}
+	if overrides.Quiet {
+		c.Quiet = true
 	}
 	for _, value := range []string{c.Library, c.Review} {
 		if value != "" && !filepath.IsAbs(value) {
@@ -249,4 +262,15 @@ func jsonPosition(raw []byte, offset int64) (int, int) {
 func within(parent, child string) bool {
 	rel, err := filepath.Rel(parent, child)
 	return err == nil && filepath.IsLocal(rel)
+}
+
+func parseConfigBool(raw string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes", "on":
+		return true, nil
+	case "0", "false", "no", "off":
+		return false, nil
+	default:
+		return false, errors.New("invalid boolean")
+	}
 }

@@ -215,10 +215,10 @@ func TestStructuredAccessRestrictionsAndPartBudget(t *testing.T) {
 			t.Fatal(r, err)
 		}
 	}
-	q := fixture(t, []string{strings.Repeat("<p>x</p>", 1025)}, nil)
+	q := fixture(t, []string{strings.Repeat("<p>x</p>", maxStructuredParts+1)}, nil)
 	q.Representation = "epub-structure/1"
 	r, err := Get(context.Background(), q)
-	if err == nil || r.Status != "budget_exceeded" || r.Text != "" || r.Continuation != "" {
+	if err == nil || r.Status != "budget_exceeded" || r.Text != "" || r.Continuation != "" || !strings.Contains(err.Error(), "unit 0") || !strings.Contains(err.Error(), "unit0.xhtml") || !strings.Contains(err.Error(), "epub-text/2") {
 		t.Fatal(r, err)
 	}
 }

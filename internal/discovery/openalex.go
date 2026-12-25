@@ -25,6 +25,7 @@ var (
 	// 2026-10-28; both forms name the same accession.
 	openAlexPMC     = regexp.MustCompile(`^https://(?:www\.ncbi\.nlm\.nih\.gov/pmc|pmc\.ncbi\.nlm\.nih\.gov)/articles/(?:PMC)?([1-9][0-9]{0,9})/?$`)
 	openAlexArxiv   = regexp.MustCompile(`^(?:https?://arxiv\.org/(?:abs|pdf)/|https://doi\.org/10\.48550/(?i:arxiv)\.)(\S{1,64}?)(?:\.pdf)?$`)
+	openAlexOAPEN   = regexp.MustCompile(`^https://(?:library\.oapen\.org/handle/|hdl\.handle\.net/|doi\.org/)(20\.500\.12657/[0-9]{1,10})/?$`)
 	openAlexDOIName = regexp.MustCompile(`(?i)^10\.[0-9]{4,9}/[-._;()/:a-z0-9]{1,300}$`)
 )
 
@@ -32,10 +33,12 @@ var (
 const openAlexLocations = 100
 
 // OpenAlex searches scholarly works without a key, so every search is metered
-// against the keyless daily budget. Results are discovery metadata only.
+// against the keyless daily budget. Results are discovery metadata only unless
+// an open-access location states an open license and an allowlisted PDF URL.
 type OpenAlex struct {
 	*metadataClient
-	endpoint string
+	endpoint       string
+	downloadClient *http.Client
 }
 
 func NewOpenAlex() *OpenAlex {
@@ -285,6 +288,7 @@ func (p *OpenAlex) Evaluate(ctx context.Context, id string) (Evaluation, error) 
 	}
 	oa := &OpenAccess{Open: wire.OpenAccess.Open, Status: wire.OpenAccess.Status, Count: *wire.Count, Locations: []OpenLocation{}}
 	dropped := 0
+	seenPDFURL := map[string]bool{}
 	for _, l := range wire.Locations {
 		loc := OpenLocation{Open: l.Open, License: claim(l.License, 64), Version: claim(l.Version, 64)}
 		if l.Source != nil {
@@ -299,8 +303,29 @@ func (p *OpenAlex) Evaluate(ctx context.Context, id string) (Evaluation, error) 
 			loc.Identifier = locationIdentifier(loc.PDFURL)
 		}
 		oa.Locations = append(oa.Locations, loc)
+		if loc.Open && RecognizedOpenLicense(loc.License) && ValidOpenAlexOAURL(loc.PDFURL) && !seenPDFURL[loc.PDFURL] {
+			seenPDFURL[loc.PDFURL] = true
+			if name := oaOfferedFileName(len(e.Files)+1, loc.PDFURL); name != "" {
+				e.Files = append(e.Files, OfferedFile{
+					Name:             name,
+					Format:           "pdf",
+					CandidateKind:    "open_access_pdf",
+					Access:           OpenAlexOAAccess,
+					PrivateState:     "not_declared",
+					RestrictionState: "not_declared",
+					RightsStatus:     "license_" + strings.ToLower(strings.TrimSpace(loc.License)),
+					DRMStatus:        "not_assessed",
+					DownloadURL:      loc.PDFURL,
+					Findings:         []string{"OpenAlex declares open license " + loc.License + " for this copy; file size and checksum are not declared and are verified on transfer."},
+				})
+			}
+		}
 	}
 	e.OpenAccess = oa
+	if len(e.Files) > 0 {
+		e.Access = OpenAlexOAEvalAccess
+		e.Limitations[1] = "Locations are OpenAlex's claims. Allowlisted open-access PDFs with a recognized open license may be acquired directly or via an explicit pmc:, arxiv:, or oapen: identifier."
+	}
 	if dropped > 0 {
 		notes = append(notes, fmt.Sprintf("%d location URL(s) were not absolute http or https URLs and are not shown.", dropped))
 	}
@@ -332,14 +357,17 @@ func locationURL(raw string) string {
 	return raw
 }
 
-// locationIdentifier names the explicit pmc: or arxiv: identifier a location
-// URL states, or nothing.
+// locationIdentifier names the explicit pmc:, arxiv:, or oapen: identifier a
+// location URL states, or nothing.
 func locationIdentifier(raw string) string {
 	if m := openAlexPMC.FindStringSubmatch(raw); m != nil {
 		return "pmc:PMC" + m[1]
 	}
 	if m := openAlexArxiv.FindStringSubmatch(raw); m != nil && ValidArxivID("arxiv:"+m[1]) {
 		return "arxiv:" + m[1]
+	}
+	if m := openAlexOAPEN.FindStringSubmatch(raw); m != nil {
+		return "oapen:" + m[1]
 	}
 	return ""
 }

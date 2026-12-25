@@ -23,6 +23,7 @@ type readerFind struct {
 	input             textinput.Model
 	representation    string
 	query             string
+	normalized        bool
 	matches           []content.Match
 	selected, request int
 	unsupported       int
@@ -75,10 +76,10 @@ func (m *model) openFind() tea.Cmd {
 	input.SetStyles(textinput.Styles{Cursor: textinput.CursorStyle{Blink: false}})
 	input.SetWidth(max(1, m.pagerWidth()-4))
 	representation := "epub-text/2"
-	if p.representation == "pdf-text/1" {
-		representation = "pdf-text/1"
+	if p.representation == "pdf-text/1" || p.representation == "pdf-layout/1" {
+		representation = p.representation
 	}
-	p.finder = &readerFind{input: input, representation: representation, editing: true, request: m.nextSeq(), notice: "Exact and case sensitive, including extracted whitespace. One line, up to 1000 UTF-8 bytes."}
+	p.finder = &readerFind{input: input, representation: representation, editing: true, request: m.nextSeq(), notice: "Exact and case sensitive (Ctrl+N toggles normalized mode). One line, up to 1000 UTF-8 bytes."}
 	return tea.Batch(findInputCommand(p.session, p.finder.request, p.finder.input.Focus()), tea.ClearScreen)
 }
 
@@ -101,12 +102,20 @@ func (m *model) findInput(message tea.Msg) tea.Cmd {
 	insert := ""
 	switch msg := message.(type) {
 	case tea.KeyPressMsg:
-		switch msg.Code {
-		case tea.KeyEscape:
+		switch {
+		case msg.Code == tea.KeyEscape:
 			m.closeFind()
 			return tea.ClearScreen
-		case tea.KeyEnter:
+		case msg.Code == tea.KeyEnter:
 			return m.submitFind()
+		case msg.String() == "ctrl+n":
+			f.normalized = !f.normalized
+			if f.normalized {
+				f.notice = "Normalized mode: folds case, line breaks, quotes, dashes, and line-end hyphens. Enter searches."
+			} else {
+				f.notice = "Exact mode: case-sensitive literal source bytes. Enter searches."
+			}
+			return nil
 		}
 		insert = msg.Text
 	case tea.PasteMsg:
@@ -138,7 +147,11 @@ func (m *model) findInput(message tea.Msg) tea.Cmd {
 		f.notice = "Search accepts one line of at most 1000 UTF-8 bytes. The input was not inserted."
 		return nil
 	}
-	f.notice = "Exact and case sensitive, including extracted whitespace. Enter searches; Escape keeps the passage."
+	modeHint := "Exact and case sensitive (Ctrl+N for normalized)."
+	if f.normalized {
+		modeHint = "Normalized mode (Ctrl+N for exact)."
+	}
+	f.notice = modeHint + " Enter searches; Escape keeps the passage."
 	return findInputCommand(m.pager.session, f.request, cmd)
 }
 
@@ -160,7 +173,11 @@ func (m *model) submitFind() tea.Cmd {
 	ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
 	f.cancel = cancel
 	session, request, service := p.session, f.request, m.service
-	req := content.Request{SchemaVersion: 1, Catalog: p.catalog, Root: p.root, AssetID: p.asset, Representation: f.representation, Find: query, MaxBytes: 4096}
+	matchMode := ""
+	if f.normalized {
+		matchMode = "normalized"
+	}
+	req := content.Request{SchemaVersion: 1, Catalog: p.catalog, Root: p.root, AssetID: p.asset, Representation: f.representation, Find: query, MatchMode: matchMode, MaxBytes: 4096}
 	return func() tea.Msg {
 		defer cancel()
 		data, err := service.Content(ctx, req)
@@ -199,7 +216,11 @@ func (m *model) findResult(msg findResult) {
 	if len(f.matches) == 1 {
 		label = "match"
 	}
-	f.notice = fmt.Sprintf("%d exact %s in extracted text. Omitted content is not searched.", len(f.matches), label)
+	kind := "exact"
+	if f.normalized {
+		kind = "normalized"
+	}
+	f.notice = fmt.Sprintf("%d %s %s in extracted text. Omitted content is not searched.", len(f.matches), kind, label)
 	if truncated {
 		f.notice = "First 100 matches only; narrow the query. Omitted content is not searched."
 	}
@@ -228,6 +249,13 @@ func (m *model) findKey(key string) tea.Cmd {
 		f.matches = nil
 		f.notice = "Edit the exact query. Enter searches; Escape keeps the passage unchanged."
 		return tea.Batch(findInputCommand(p.session, f.request, f.input.Focus()), tea.ClearScreen)
+	case "m":
+		f.normalized = !f.normalized
+		if f.query != "" {
+			f.input.SetValue(f.query)
+			return m.submitFind()
+		}
+		return nil
 	case "j", "down":
 		f.selected = min(max(0, len(f.matches)-1), f.selected+1)
 	case "k", "up":
@@ -284,6 +312,9 @@ func (m *model) findCursor() *tea.Cursor {
 func (m *model) findBody(margin string) []string {
 	f := m.pager.finder
 	lines := []string{margin + "Find exact text in the whole book"}
+	if f.normalized {
+		lines = []string{margin + "Find normalized text in the whole book (m: exact)"}
+	}
 	if f.editing {
 		lines = append(lines, margin+"> "+f.shown().View())
 		return lines
@@ -299,7 +330,7 @@ func (m *model) findBody(margin string) []string {
 	for i := top; i < min(len(f.matches), top+body); i++ {
 		match := f.matches[i]
 		label := fmt.Sprintf("Unit %d, bytes %d..%d", match.Unit, match.Start, match.End)
-		if f.representation == "pdf-text/1" {
+		if f.representation == "pdf-text/1" || f.representation == "pdf-layout/1" {
 			label = fmt.Sprintf("Physical page %d; %s", match.Unit+1, label)
 			if match.PageLabel != "" {
 				label += "; declared label " + present.Line(match.PageLabel)
@@ -317,5 +348,5 @@ func (m *model) findBody(margin string) []string {
 }
 
 func findHelp() []string {
-	return []string{"Find keys", "j/k, Down/Up  choose a match", "Space, PageDown  next page of matches", "b, PageUp        previous page of matches", "g/Home, G/End    first or last match", "Enter           revalidate and open the exact source reference", "/               edit the query", "q, Escape       close the reader while help is shown", "?               return to matches"}
+	return []string{"Find keys", "j/k, Down/Up  choose a match", "Space, PageDown  next page of matches", "b, PageUp        previous page of matches", "g/Home, G/End    first or last match", "m / Ctrl+N       toggle exact or normalized matching", "Enter           revalidate and open the exact source reference", "/               edit the query", "q, Escape       close the reader while help is shown", "?               return to matches"}
 }

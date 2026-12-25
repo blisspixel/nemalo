@@ -118,7 +118,7 @@ func cmdCatalogFetch(rc *runCtx) int {
 
 func cmdAcquire(rc *runCtx) int {
 	if rc.flags.NArg() != 1 {
-		return rc.write(nil, errors.New("use acquire archive:ITEM, gutenberg:NUMBER, arxiv:IDvN, pmc:PMCnumber.version, or oapen:20.500.12657/N --file NAME --output NEW_DIRECTORY"), 2)
+		return rc.write(nil, errors.New("use acquire archive:ITEM, gutenberg:NUMBER, arxiv:IDvN, pmc:PMCnumber.version, oapen:20.500.12657/N, doi:DOI, or openalex:WORK --file NAME --output NEW_DIRECTORY"), 2)
 	}
 	detection := rc.cfg.OnDetection
 	if rc.visited("on-detection") {
