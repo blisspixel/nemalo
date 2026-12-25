@@ -246,10 +246,20 @@ func CompactTextNotices(rendered string) string {
 		return rendered
 	}
 	lines := strings.Split(trimmed, "\n")
+	lastDeliveryLine := -1
+	for i, line := range lines {
+		if line == "Delivery is not evidence of reading or understanding." {
+			lastDeliveryLine = i
+		}
+	}
 	kept := make([]string, 0, len(lines))
 	seen := map[string]bool{}
 	omitted := 0
-	for _, line := range lines {
+	for i, line := range lines {
+		if line == "Delivery is not evidence of reading or understanding." && i != lastDeliveryLine {
+			kept = append(kept, line)
+			continue
+		}
 		if id, ok := matchStandingNoticeLine(line); ok {
 			seen[id] = true
 			omitted++

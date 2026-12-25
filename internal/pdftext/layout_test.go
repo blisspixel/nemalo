@@ -3,6 +3,7 @@ package pdftext
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
@@ -124,5 +125,23 @@ func TestAssessPageQualityThresholds(t *testing.T) {
 	split := "t h e s e w o r d s a r e s p l i t u p i n t o l e t t e r s"
 	if gaps := assessPageQuality(split, false); len(gaps) != 1 || gaps[0].Kind != "split_tokens" || !strings.Contains(gaps[0].Detail, "pdf-layout/1") {
 		t.Fatalf("expected split_tokens gap, got %+v", gaps)
+	}
+}
+
+func TestFontMetricsGuardNonFiniteAndNegativeFontSize(t *testing.T) {
+	f := &font{kind: "simple", codeBytes: 1}
+	nan := math.NaN()
+	inf := math.Inf(1)
+	if w := f.effectiveSpaceWidth(nan, 0, 0, 100); !finite(w) || w <= 0 {
+		t.Fatalf("non-finite space width for NaN fontSize: %v", w)
+	}
+	if w := f.effectiveSpaceWidth(-12, 0, 0, 100); !finite(w) || w < 3.0 {
+		t.Fatalf("expected positive fallback space width for negative fontSize, got %v", w)
+	}
+	if adv := f.widthInTextSpace("hello", inf, 0, 0, 100); !finite(adv) || adv != 0 {
+		t.Fatalf("expected 0 advance on Inf input, got %v", adv)
+	}
+	if adv := f.widthInTextSpace("hello", 12, nan, 0, 100); !finite(adv) || adv != 0 {
+		t.Fatalf("expected 0 advance on NaN charSpace, got %v", adv)
 	}
 }

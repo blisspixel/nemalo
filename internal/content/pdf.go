@@ -38,10 +38,6 @@ func (v pdfTextView) approxBytes() int64 {
 	return total
 }
 
-func isPDFRepresentation(rep string) bool {
-	return rep == "pdf-text/1" || rep == "pdf-layout/1"
-}
-
 type pdfSpec struct {
 	representation string
 	extractor      string

@@ -2,6 +2,7 @@ package pdftext
 
 import (
 	"context"
+	"math"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -476,6 +477,9 @@ func (f *font) defaultGlyphWidth(code uint32, n int) float64 {
 
 // effectiveSpaceWidth returns the width of a space character in text space.
 func (f *font) effectiveSpaceWidth(fontSize, charSpace, wordSpace, hScale float64) float64 {
+	if !finite(fontSize) || !finite(charSpace) || !finite(wordSpace) || !finite(hScale) {
+		return 3.36
+	}
 	w := 280.0
 	if f != nil && f.kind != "composite" && f.widths[' '] > 0 {
 		w = f.widths[' ']
@@ -483,23 +487,27 @@ func (f *font) effectiveSpaceWidth(fontSize, charSpace, wordSpace, hScale float6
 		w = f.cidWidths[' ']
 	}
 	scale := hScale / 100.0
-	if scale <= 0 {
+	if !finite(scale) || scale <= 0 {
 		scale = 1
 	}
 	res := ((w/1000.0)*fontSize + charSpace + wordSpace) * scale
-	if res < 0.2 {
-		return max(0.2, 0.28*fontSize*scale)
+	if !finite(res) || res < 0.2 {
+		fallback := 0.28 * math.Abs(fontSize) * scale
+		if !finite(fallback) || fallback < 0.2 {
+			return 0.2
+		}
+		return fallback
 	}
 	return res
 }
 
 // widthInTextSpace computes total horizontal text-space advance for s.
 func (f *font) widthInTextSpace(s string, fontSize, charSpace, wordSpace, hScale float64) float64 {
-	if f == nil || s == "" {
+	if f == nil || s == "" || !finite(fontSize) || !finite(charSpace) || !finite(wordSpace) || !finite(hScale) {
 		return 0
 	}
 	scale := hScale / 100.0
-	if scale <= 0 {
+	if !finite(scale) || scale <= 0 {
 		scale = 1
 	}
 	total := 0.0
@@ -508,6 +516,9 @@ func (f *font) widthInTextSpace(s string, fontSize, charSpace, wordSpace, hScale
 			code := uint32(s[i])<<8 | uint32(s[i+1])
 			w := f.defaultGlyphWidth(code, 2)
 			total += ((w/1000.0)*fontSize + charSpace) * scale
+		}
+		if !finite(total) {
+			return 0
 		}
 		return total
 	}
@@ -525,6 +536,9 @@ func (f *font) widthInTextSpace(s string, fontSize, charSpace, wordSpace, hScale
 			extra = wordSpace
 		}
 		total += ((w/1000.0)*fontSize + charSpace + extra) * scale
+	}
+	if !finite(total) {
+		return 0
 	}
 	return total
 }

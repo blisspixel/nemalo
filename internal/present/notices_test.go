@@ -54,6 +54,26 @@ func TestCompactTextNoticesPreservesNonStandardAndFindings(t *testing.T) {
 	}
 }
 
+func TestCompactTextNoticesKeepsIdenticalBookProseLine(t *testing.T) {
+	rendered := strings.Join([]string{
+		"Unit 0 | bytes 0..56 (utf8 bytes)",
+		"",
+		"Delivery is not evidence of reading or understanding.",
+		"Delivery is not evidence of reading or understanding.",
+	}, "\n") + "\n"
+
+	got := CompactTextNotices(rendered)
+	want := strings.Join([]string{
+		"Unit 0 | bytes 0..56 (utf8 bytes)",
+		"",
+		"Delivery is not evidence of reading or understanding.",
+		"Notices: 1 standard notice(s) omitted (notice.content.delivery_not_evidence); omit --quiet for full text.",
+	}, "\n") + "\n"
+	if got != want {
+		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
+	}
+}
+
 func TestCompactTextNoticesNoMatchReturnsVerbatim(t *testing.T) {
 	in := "Nemalo version 0.6.0\nCustom note without standing notices.\n"
 	if got := CompactTextNotices(in); got != in {
@@ -63,10 +83,10 @@ func TestCompactTextNoticesNoMatchReturnsVerbatim(t *testing.T) {
 
 func TestCompactJSONLimitations(t *testing.T) {
 	type payload struct {
-		Status      string             `json:"status"`
-		Limitations []string           `json:"limitations"`
-		Findings    []string           `json:"findings"`
-		Evidence    *content.Evidence  `json:"evidence,omitempty"`
+		Status      string                `json:"status"`
+		Limitations []string              `json:"limitations"`
+		Findings    []string              `json:"findings"`
+		Evidence    *content.Evidence     `json:"evidence,omitempty"`
 		Import      *library.ImportResult `json:"import,omitempty"`
 	}
 	sample := payload{

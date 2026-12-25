@@ -173,8 +173,8 @@ func TestQuietModePreservesNonStandingNoticesAcrossEvaluateAndContent(t *testing
 			} `json:"holdings"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal([]byte(listOut), &listEnv); err != nil || len(listEnv.Data.Holdings) != 1 {
-		t.Fatalf("library list --json --quiet failed: %v %s", err, listOut)
+	if err := json.Unmarshal([]byte(listOut), &listEnv); err != nil || code != 0 || len(listEnv.Data.Holdings) != 1 {
+		t.Fatalf("library list --json --quiet failed: code=%d err=%v %s", code, err, listOut)
 	}
 	assetID := listEnv.Data.Holdings[0].ID
 
