@@ -529,7 +529,15 @@ consumption remain unknown. See the
   MP4 indexes at most 8,000,000 packets and chunks (about 51.6 hours at 44.1 kHz
   or 47.4 hours at 48 kHz AAC-LC, binding before 2 GiB below 92.5 kbps).
 - Container: shared assessment parser, 2 MiB ZIP metadata-read budget, 10,000
-  members, 32 MiB/member, 128 MiB declared expansion, CRC/length checks.
+  members, 32 MiB/member, 128 MiB declared expansion, CRC/length checks. While
+  `assessment` and `library import` keep EPUBs with missing-manifest spine
+  `itemref`s in `review` (`invalid_or_unsupported`), EPUB content readers
+  (`epub-text/2`, `epub-structure/1`, `epub-source/1`, `epub-nav/1`,
+  `epub-page-list/1`, `content cover`, and `content search`) tolerate dangling
+  spine entries, enforce all ZIP/manifest/active-content/encryption security
+  checks, report the skipped entry count verbatim in `limitations` (preserved by
+  `--quiet`), and mark `content search` coverage as `searched_with_gaps`
+  ([decision 0143](decisions/0143-tolerant-missing-manifest-spine-content-read.md)).
 - Extraction: at most 2048 units, 8 MiB total extracted text (`epub-text/2`,
   `epub-nav/1`, and `epub-page-list/1` extract large XHTML members past 1,024
   non-gap elements using 4,096 gap and 65,536 anchor caps per member,

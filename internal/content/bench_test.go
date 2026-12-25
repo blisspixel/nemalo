@@ -157,7 +157,7 @@ func BenchmarkStageViewTextV2_100(b *testing.B) {
 		b.Fatal(err)
 	}
 	for b.Loop() {
-		v, err := viewTextV2(docs)
+		v, err := viewTextV2(docs, 0)
 		if err != nil || len(v.units) != 100 {
 			b.Fatal(err)
 		}
@@ -172,7 +172,7 @@ func BenchmarkStageViewTextV2_400(b *testing.B) {
 		b.Fatal(err)
 	}
 	for b.Loop() {
-		v, err := viewTextV2(docs)
+		v, err := viewTextV2(docs, 0)
 		if err != nil || len(v.units) != 400 {
 			b.Fatal(err)
 		}

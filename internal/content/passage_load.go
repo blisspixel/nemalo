@@ -25,6 +25,7 @@ type PassageBook struct {
 	Representation   string
 	Extractor        string
 	RepresentationID string
+	SkippedSpine     int
 	Units            []PassageUnit
 }
 
@@ -131,6 +132,7 @@ func LoadPassageBook(ctx context.Context, req Request, opts PassageBookOptions) 
 		result.UnsupportedUnits = slices.Clone(view.unsupported)
 		result.RepresentationID = view.id
 		result.Units = slices.Clone(view.units)
+		result.Limitations = appendUniqueLimitation(result.Limitations, missingSpineLimitation(view.skippedSpine))
 		result.Status = "units_available"
 		// Enforce the same 1 MiB result budget as UnitsOnly requests.
 		encoded, encErr := json.Marshal(result)
@@ -155,6 +157,7 @@ func LoadPassageBook(ctx context.Context, req Request, opts PassageBookOptions) 
 			Representation:   "epub-text/2",
 			Extractor:        TextExtractorV2,
 			RepresentationID: view.id,
+			SkippedSpine:     view.skippedSpine,
 			Units:            units,
 		}, result, nil
 

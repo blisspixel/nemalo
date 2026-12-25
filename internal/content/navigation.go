@@ -100,7 +100,7 @@ func obtainNavView(ctx context.Context, data []byte, asset library.Asset, cache 
 		representation: "epub-nav/1",
 	}
 	val, err := cache.getOrBuild(ctx, key, func(buildCtx context.Context) (any, int64, error) {
-		nav, _, err := assessment.ReadEPUBNavigation(buildCtx, bytes.NewReader(data), int64(len(data)))
+		nav, _, skippedNav, err := assessment.ReadEPUBNavigationTolerant(buildCtx, bytes.NewReader(data), int64(len(data)))
 		if err != nil {
 			status := documentStatus(buildCtx, err)
 			if buildCtx.Err() != nil {
@@ -108,6 +108,7 @@ func obtainNavView(ctx context.Context, data []byte, asset library.Asset, cache 
 			}
 			return nil, 0, derivedError{status: status, err: err}
 		}
+		skippedSpine := max(skippedNav, textView.skippedSpine)
 		parsed, err := parseNavigation(buildCtx, nav, textView.documents)
 		if err != nil {
 			status := documentStatus(buildCtx, err)
@@ -117,12 +118,13 @@ func obtainNavView(ctx context.Context, data []byte, asset library.Asset, cache 
 			return nil, 0, derivedError{status: status, err: err}
 		}
 		encoded, err := json.Marshal(struct {
-			Extractor  string
-			Units      []Unit
-			Texts      []string
-			Gaps       [][]Gap
-			Navigation []NavDocument
-		}{NavExtractor, textView.units, textView.texts, textView.gaps, parsed})
+			Extractor    string
+			Units        []Unit
+			Texts        []string
+			Gaps         [][]Gap
+			Navigation   []NavDocument
+			SkippedSpine int `json:"SkippedSpine,omitempty"`
+		}{NavExtractor, textView.units, textView.texts, textView.gaps, parsed, skippedSpine})
 		if err != nil {
 			return nil, 0, derivedError{status: "malformed_content", err: err}
 		}
@@ -208,6 +210,7 @@ func getNavigationWithCache(ctx context.Context, req Request, result Result, cac
 	units, texts, gaps, documents := slices.Clone(nv.textView.units), nv.textView.texts, nv.textView.gaps, nv.textView.documents
 	result.RepresentationID = nv.id
 	result.Units = units
+	result.Limitations = appendUniqueLimitation(result.Limitations, missingSpineLimitation(nv.textView.skippedSpine))
 	if req.Cursor != "" && saved.RepresentationID != result.RepresentationID {
 		result.Status = "stale_reference"
 		return result, errors.New("continuation representation changed")

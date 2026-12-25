@@ -85,7 +85,7 @@ func obtainPageListView(ctx context.Context, data []byte, asset library.Asset, c
 		representation: "epub-page-list/1",
 	}
 	val, err := cache.getOrBuild(ctx, key, func(buildCtx context.Context) (any, int64, error) {
-		nav, _, err := assessment.ReadEPUBNavigation(buildCtx, bytes.NewReader(data), int64(len(data)))
+		nav, _, skippedNav, err := assessment.ReadEPUBNavigationTolerant(buildCtx, bytes.NewReader(data), int64(len(data)))
 		if err != nil {
 			status := documentStatus(buildCtx, err)
 			if buildCtx.Err() != nil {
@@ -93,6 +93,7 @@ func obtainPageListView(ctx context.Context, data []byte, asset library.Asset, c
 			}
 			return nil, 0, derivedError{status: status, err: err}
 		}
+		skippedSpine := max(skippedNav, view.skippedSpine)
 		lists, err := parsePageLists(buildCtx, nav, view.documents)
 		if err != nil {
 			status := documentStatus(buildCtx, err)
@@ -103,11 +104,12 @@ func obtainPageListView(ctx context.Context, data []byte, asset library.Asset, c
 		}
 		pagination := pageSource(nav, view.documents)
 		encoded, err := json.Marshal(struct {
-			Extractor  string
-			Text       string
-			PageLists  []PageList
-			Pagination Pagination
-		}{PageListExtractor, view.id, lists, pagination})
+			Extractor    string
+			Text         string
+			PageLists    []PageList
+			Pagination   Pagination
+			SkippedSpine int `json:"SkippedSpine,omitempty"`
+		}{PageListExtractor, view.id, lists, pagination, skippedSpine})
 		if err != nil {
 			return nil, 0, derivedError{status: "malformed_content", err: err}
 		}
@@ -196,6 +198,7 @@ func getPageListWithCache(ctx context.Context, req Request, result Result, cache
 		}
 	}
 	result.Units, result.UnsupportedUnits, result.Pagination = slices.Clone(view.units), slices.Clone(view.unsupported), &pagination
+	result.Limitations = appendUniqueLimitation(result.Limitations, missingSpineLimitation(view.skippedSpine))
 	if req.UnitsOnly {
 		result.Status, result.PageLists = "units_available", lists
 		if len(lists) == 0 {

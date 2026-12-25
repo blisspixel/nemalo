@@ -250,6 +250,8 @@ func (m *model) populate(data any) {
 			title := h.Path
 			if len(h.Titles) > 0 {
 				title = h.Titles[0]
+			} else if dt := h.DeclaredTitle(); dt != "" {
+				title = dt + " (declared by source)"
 			}
 			c := card{title: line(title), facts: nonEmpty(strings.ToUpper(words(h.Format)), list(h.Languages), fmt.Sprintf("%s (%d bytes)", byteSize(h.Bytes), h.Bytes)), chips: []chip{holdingChip(h.Status, h.Reason)}, identity: h.ID, caveat: "Recorded journal facts. Audit rechecks stored bytes."}
 			c.lists = append(c.lists, cardList{"Stored at", []string{line(h.Path)}})
@@ -268,6 +270,15 @@ func (m *model) populate(data any) {
 					source = joinParts(line(src.SourceID), line(src.SourceFile), source)
 				}
 				sources.values = append(sources.values, source)
+				if v := list(src.DeclaredTitles); v != "" {
+					sources.values = append(sources.values, "  declared title (source): "+v)
+				}
+				if v := list(src.DeclaredCreators); v != "" {
+					sources.values = append(sources.values, "  declared creator (source): "+v)
+				}
+				if v := list(src.DeclaredDates); v != "" {
+					sources.values = append(sources.values, "  declared date (source): "+v)
+				}
 				if src.Recording != nil && src.SourceID != "" {
 					sources.values = append(sources.values, fmt.Sprintf("  track %d of %d in %s (declared order)", src.Recording.Position, src.Recording.Tracks, line(src.Recording.Format)))
 					recording = firstOf(recording, src.SourceID)

@@ -231,6 +231,7 @@ func getTextV2WithCache(ctx context.Context, req Request, result Result, cache *
 	result.UnsupportedUnits = slices.Clone(view.unsupported)
 	result.RepresentationID = view.id
 	result.Units = slices.Clone(view.units)
+	result.Limitations = appendUniqueLimitation(result.Limitations, missingSpineLimitation(view.skippedSpine))
 	if req.Cursor != "" && c.RepresentationID != result.RepresentationID {
 		result.Status = "stale_reference"
 		return result, errors.New("continuation representation changed")
@@ -268,7 +269,7 @@ func obtainTextV2View(ctx context.Context, data []byte, asset library.Asset, cac
 
 func buildTextV2View(ctx context.Context, data []byte) (textV2View, string, error) {
 	epubExtractPassCount.Add(1)
-	documents, _, err := loadDocuments(ctx, Request{}, cursor{}, data, true)
+	documents, _, skippedSpine, err := loadDocuments(ctx, Request{}, cursor{}, data, true)
 	if err != nil {
 		status := documentStatus(ctx, err)
 		if ctx.Err() != nil {
@@ -276,7 +277,7 @@ func buildTextV2View(ctx context.Context, data []byte) (textV2View, string, erro
 		}
 		return textV2View{}, status, err
 	}
-	view, err := viewTextV2(documents)
+	view, err := viewTextV2(documents, skippedSpine)
 	if err != nil {
 		return textV2View{}, "budget_exceeded", err
 	}
@@ -313,7 +314,7 @@ func loadEPUBText(ctx context.Context, req Request, result *Result) ([]document,
 		result.Status = "unsupported_extraction"
 		return nil, nil, errUnsupported
 	}
-	documents, _, err := loadDocuments(ctx, req, cursor{}, data, true)
+	documents, _, _, err := loadDocuments(ctx, req, cursor{}, data, true)
 	if err != nil {
 		result.Status = documentStatus(ctx, err)
 		if ctx.Err() != nil {
@@ -327,16 +328,17 @@ func loadEPUBText(ctx context.Context, req Request, result *Result) ([]document,
 // textV2View is the epub-text/2 view of loaded documents. Its id is hashed
 // exactly as epub-text/2 representation identities always have been.
 type textV2View struct {
-	units       []Unit
-	texts       []string
-	gaps        [][]Gap
-	unsupported []int
-	documents   []document
-	id          string
+	units        []Unit
+	texts        []string
+	gaps         [][]Gap
+	unsupported  []int
+	documents    []document
+	id           string
+	skippedSpine int
 }
 
-func viewTextV2(documents []document) (textV2View, error) {
-	v := textV2View{units: []Unit{}, texts: []string{}, gaps: [][]Gap{}, documents: documents}
+func viewTextV2(documents []document, skippedSpine int) (textV2View, error) {
+	v := textV2View{units: []Unit{}, texts: []string{}, gaps: [][]Gap{}, documents: documents, skippedSpine: skippedSpine}
 	for _, d := range documents {
 		u := d.unit
 		// Parts belong to the structured representation; text/2 reports gaps.
@@ -354,11 +356,12 @@ func viewTextV2(documents []document) (textV2View, error) {
 		v.gaps = append(v.gaps, documentGaps(d))
 	}
 	encoded, err := json.Marshal(struct {
-		Extractor string
-		Units     []Unit
-		Texts     []string
-		Gaps      [][]Gap
-	}{TextExtractorV2, v.units, v.texts, v.gaps})
+		Extractor    string
+		Units        []Unit
+		Texts        []string
+		Gaps         [][]Gap
+		SkippedSpine int `json:"SkippedSpine,omitempty"`
+	}{TextExtractorV2, v.units, v.texts, v.gaps, v.skippedSpine})
 	if err != nil {
 		return v, err
 	}

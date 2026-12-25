@@ -61,6 +61,18 @@ type Holding struct {
 	Sources            []Source   `json:"sources"`
 }
 
+// DeclaredTitle returns the first source-declared title recorded from an
+// acquisition packet, or empty when none was declared. It is source provenance,
+// not metadata verified from the stored bytes.
+func (h Holding) DeclaredTitle() string {
+	for _, src := range h.Sources {
+		if len(src.DeclaredTitles) > 0 && src.DeclaredTitles[0] != "" {
+			return src.DeclaredTitles[0]
+		}
+	}
+	return ""
+}
+
 // Source records where a stored asset came from. Rights strings are declarations.
 type Source struct {
 	Kind             string   `json:"kind"`
@@ -68,6 +80,9 @@ type Source struct {
 	SourceID         string   `json:"source_id,omitempty"`
 	SourceFile       string   `json:"source_file,omitempty"`
 	DeclaredURL      string   `json:"declared_url,omitempty"`
+	DeclaredTitles   []string `json:"declared_titles,omitempty"`
+	DeclaredCreators []string `json:"declared_creators,omitempty"`
+	DeclaredDates    []string `json:"declared_dates,omitempty"`
 	DeclaredRights   []string `json:"declared_rights,omitempty"`
 	DeclaredLicenses []string `json:"declared_licenses,omitempty"`
 	// Recording places a track packet in a declared recording, as recorded by
@@ -676,7 +691,11 @@ func validHolding(h Holding, libraryID string) bool {
 		if source.DeclaredURL != "" && !(strings.HasPrefix(source.DeclaredURL, "https://") && validNote(source.DeclaredURL, 2000) && !strings.Contains(source.DeclaredURL, " ")) {
 			return false
 		}
-		if !validDeclaredList(source.DeclaredRights) || !validDeclaredList(source.DeclaredLicenses) {
+		if !validDeclaredList(source.DeclaredRights) || !validDeclaredList(source.DeclaredLicenses) ||
+			!validDeclaredList(source.DeclaredTitles) || !validDeclaredList(source.DeclaredCreators) || !validDeclaredList(source.DeclaredDates) {
+			return false
+		}
+		if (len(source.DeclaredTitles) > 0 || len(source.DeclaredCreators) > 0 || len(source.DeclaredDates) > 0) && source.Kind != "packet" {
 			return false
 		}
 		if source.Recording != nil && (source.Kind != "packet" || h.Format != "mp3" || !validRecording(source.Recording)) {

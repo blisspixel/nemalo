@@ -755,11 +755,22 @@ one unit per physical page, with the printed page label separately and located
 gaps including non-destructive `fragmented_lines` and `split_tokens` quality
 gaps; `check` records its page count and labels and keeps an unreadable page
 tree in review ([decision 0021](decisions/0021-pdf-pages-and-text.md)).
+For EPUBs whose OPF `<spine>` references a missing manifest item, `check` and
+`library import` keep the asset in `review` (`invalid_or_unsupported`), whereas
+content retrieval skips dangling `itemref` entries under full security checks
+and records the skipped count verbatim on limitations and `searched_with_gaps`
+coverage
+([decision 0143](decisions/0143-tolerant-missing-manifest-spine-content-read.md)).
 
 Import requires an initialized library. The source is an EPUB, PDF, MP3, M4B,
 or M4A file outside that library, or a completed intake directory with exactly
 one `content.epub`, `content.pdf`, `content.mp3`, `content.m4b`, or
-`content.m4a` and a matching `receipt.json`. Adobe `.acsm` protected-loan stubs
+`content.m4a` and a matching `receipt.json`. Intake packets also carry bounded
+source-declared `declared_titles`, `declared_creators`, and `declared_dates` into
+`holding.sources[]` (keeping verified `holding.titles` separate) so `library list --query`
+and TUI cards can search and label packet holdings by source metadata alongside
+`source_id`
+([decision 0142](decisions/0142-source-declared-holding-metadata.md)). Adobe `.acsm` protected-loan stubs
 are refused cleanly without changing holdings, journals, or bookmarks. A folder with no `receipt.json`
 is not a packet and nothing is imported. Without `--apply`, nothing is
 written: `write_outcome` reports `preview` and human text prints `Durability on apply:`

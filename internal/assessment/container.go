@@ -110,7 +110,7 @@ func Inspect(r io.ReaderAt, size int64, format string) (Checks, error) {
 }
 
 func InspectContext(ctx context.Context, r io.ReaderAt, size int64, format string) (Checks, error) {
-	return inspectContext(ctx, r, size, format, nil, nil, nil)
+	return inspectContext(ctx, r, size, format, nil, nil, nil, nil)
 }
 
 // EPUBDocument identifies an actual spine entry, not an inferred chapter. Data
@@ -135,7 +135,16 @@ type EPUBMember struct {
 // must not publish results before the whole operation succeeds. No resources
 // are fetched, rendered, executed, or extracted to disk.
 func VisitEPUB(ctx context.Context, r io.ReaderAt, size int64, visit func(EPUBDocument) error) (Checks, error) {
-	return inspectContext(ctx, r, size, "epub", visit, nil, nil)
+	return inspectContext(ctx, r, size, "epub", visit, nil, nil, nil)
+}
+
+// VisitEPUBTolerant runs the same ZIP, manifest, active-content, and budget
+// checks as VisitEPUB while skipping spine itemrefs that name no manifest item
+// and returning how many were skipped (decision 0143).
+func VisitEPUBTolerant(ctx context.Context, r io.ReaderAt, size int64, visit func(EPUBDocument) error) (Checks, int, error) {
+	var skipped int
+	c, err := inspectContext(ctx, r, size, "epub", visit, nil, nil, &skipped)
+	return c, skipped, err
 }
 
 // EPUBNavSource is one navigation document declared by the package. Bytes are
@@ -172,8 +181,18 @@ type EPUBPagination struct {
 // members. It does not fetch remote hrefs or run document scripts.
 func ReadEPUBNavigation(ctx context.Context, r io.ReaderAt, size int64) (EPUBNavigation, Checks, error) {
 	var nav EPUBNavigation
-	c, err := inspectContext(ctx, r, size, "epub", nil, nil, &nav)
+	c, err := inspectContext(ctx, r, size, "epub", nil, nil, &nav, nil)
 	return nav, c, err
+}
+
+// ReadEPUBNavigationTolerant validates the EPUB and returns declared NAV and
+// NCX members while skipping spine itemrefs that name no manifest item
+// (decision 0143).
+func ReadEPUBNavigationTolerant(ctx context.Context, r io.ReaderAt, size int64) (EPUBNavigation, Checks, int, error) {
+	var nav EPUBNavigation
+	var skipped int
+	c, err := inspectContext(ctx, r, size, "epub", nil, nil, &nav, &skipped)
+	return nav, c, skipped, err
 }
 
 type memberRequest struct {
@@ -194,14 +213,30 @@ func VisitEPUBResource(ctx context.Context, r io.ReaderAt, size int64, visit fun
 		return Checks{}, nil, ErrLimit
 	}
 	request := &memberRequest{name: name, limit: limit}
-	c, err := inspectContext(ctx, r, size, "epub", visit, request, nil)
+	c, err := inspectContext(ctx, r, size, "epub", visit, request, nil, nil)
 	if err != nil {
 		return c, nil, err
 	}
 	return c, request.data, err
 }
 
-func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format string, visit func(EPUBDocument) error, resource *memberRequest, nav *EPUBNavigation) (Checks, error) {
+// VisitEPUBResourceTolerant performs the same bounded container, manifest, and
+// resource validation as VisitEPUBResource while skipping spine itemrefs that
+// name no manifest item (decision 0143).
+func VisitEPUBResourceTolerant(ctx context.Context, r io.ReaderAt, size int64, visit func(EPUBDocument) error, name string, limit uint64) (Checks, []byte, int, error) {
+	if limit > 8<<20 {
+		return Checks{}, nil, 0, ErrLimit
+	}
+	request := &memberRequest{name: name, limit: limit}
+	var skipped int
+	c, err := inspectContext(ctx, r, size, "epub", visit, request, nil, &skipped)
+	if err != nil {
+		return c, nil, skipped, err
+	}
+	return c, request.data, skipped, err
+}
+
+func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format string, visit func(EPUBDocument) error, resource *memberRequest, nav *EPUBNavigation, skippedSpine *int) (Checks, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	r = contextAt{ctx, r}
@@ -357,7 +392,7 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 			return c, errors.New("ZIP signature missing")
 		}
 		c.Signature = "zip"
-		if err := inspectEPUB(ctx, r, size, &c, visit, resource, nav); err != nil {
+		if err := inspectEPUB(ctx, r, size, &c, visit, resource, nav, skippedSpine); err != nil {
 			return c, err
 		}
 	default:
@@ -366,7 +401,7 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 	return c, nil
 }
 
-func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visit func(EPUBDocument) error, resource *memberRequest, nav *EPUBNavigation) error {
+func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visit func(EPUBDocument) error, resource *memberRequest, nav *EPUBNavigation, skippedSpine *int) error {
 	// Bound directory parsing before zip.NewReader can allocate per-member state.
 	z, err := OpenZIP(ctx, r, size, 2<<20, 1<<30, 10000)
 	if err != nil {
@@ -566,9 +601,14 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 			declareCover(resource, entry.Path, coverID, pkg.Metas, documents, local)
 		}
 		seenSpine := map[string]bool{}
-		for index, spine := range pkg.Spine {
+		visitedIndex := 0
+		for _, spine := range pkg.Spine {
 			if !ids[spine.ID] {
-				return errors.New("EPUB spine references missing manifest item")
+				if skippedSpine == nil {
+					return errors.New("EPUB spine references missing manifest item")
+				}
+				*skippedSpine++
+				continue
 			}
 			if seenSpine[spine.ID] {
 				c.Warnings = append(c.Warnings, "repeated reading-order reference")
@@ -579,7 +619,8 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 			if visit != nil {
 				d := documents[spine.ID]
 				d.Members = members
-				d.Index, d.Linear = index, spine.Linear
+				d.Index, d.Linear = visitedIndex, spine.Linear
+				visitedIndex++
 				if d.Media == "application/xhtml+xml" || d.Media == "text/html" {
 					d.Data, err = readBounded(d.Path, 32<<20, &spineBytes)
 					if err != nil {

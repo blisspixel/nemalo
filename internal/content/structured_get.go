@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -113,7 +114,7 @@ func getStructured(ctx context.Context, req Request, result Result) (Result, err
 		result.Status = "unsupported_extraction"
 		return result, errUnsupported
 	}
-	documents, resource, err := loadDocuments(ctx, req, c, data, false)
+	documents, resource, skippedSpine, err := loadDocuments(ctx, req, c, data, false)
 	if err != nil {
 		result.Status = documentStatus(ctx, err)
 		if ctx.Err() != nil {
@@ -121,6 +122,7 @@ func getStructured(ctx context.Context, req Request, result Result) (Result, err
 		}
 		return result, err
 	}
+	result.Limitations = appendUniqueLimitation(result.Limitations, missingSpineLimitation(skippedSpine))
 	if err = resolveLinks(ctx, documents); err != nil {
 		result.Status = "cancelled"
 		return result, err
@@ -132,11 +134,12 @@ func getStructured(ctx context.Context, req Request, result Result) (Result, err
 		parts = append(parts, d.parts)
 	}
 	encoded, err := json.Marshal(struct {
-		Extractor string
-		Units     []Unit
-		Texts     []string
-		Parts     [][]Part
-	}{structuredExtractor, units, texts, parts})
+		Extractor    string
+		Units        []Unit
+		Texts        []string
+		Parts        [][]Part
+		SkippedSpine int `json:"SkippedSpine,omitempty"`
+	}{structuredExtractor, units, texts, parts, skippedSpine})
 	if err != nil {
 		return result, err
 	}
@@ -169,11 +172,31 @@ func getStructured(ctx context.Context, req Request, result Result) (Result, err
 
 var errAccessRestricted = errors.New("container access restrictions require review")
 
+func missingSpineLimitation(skipped int) string {
+	switch {
+	case skipped <= 0:
+		return ""
+	case skipped == 1:
+		return "1 spine entry had no manifest item and was skipped; reading order text may be incomplete."
+	default:
+		return fmt.Sprintf("%d spine entries had no manifest item and was skipped; reading order text may be incomplete.", skipped)
+	}
+}
+
+func appendUniqueLimitation(limitations []string, note string) []string {
+	if note == "" || slices.Contains(limitations, note) {
+		return limitations
+	}
+	return append(limitations, note)
+}
+
 // loadDocuments runs the shared structured extractor over every reading-order
 // document. Tolerant loading, used by epub-text/2, records an unsupported
 // document as an explicit empty unit; strict loading fails the whole source.
+// Spine itemrefs without a manifest item are skipped and counted so content
+// readers can surface incomplete text instead of blocking the whole EPUB.
 // Malformed XML, budgets, and container access restrictions fail either way.
-func loadDocuments(ctx context.Context, req Request, c cursor, data []byte, tolerant bool) ([]document, []byte, error) {
+func loadDocuments(ctx context.Context, req Request, c cursor, data []byte, tolerant bool) ([]document, []byte, int, error) {
 	documents := []document{}
 	totalText, totalParts := 0, 0
 	packagePath := ""
@@ -243,19 +266,24 @@ func loadDocuments(ctx context.Context, req Request, c cursor, data []byte, tole
 	}
 	var checks assessment.Checks
 	var resource []byte
+	var skippedSpine int
 	var err error
 	if req.Resource {
-		checks, resource, err = assessment.VisitEPUBResource(ctx, bytes.NewReader(data), int64(len(data)), visit, c.Member, 8<<20)
+		checks, resource, skippedSpine, err = assessment.VisitEPUBResourceTolerant(ctx, bytes.NewReader(data), int64(len(data)), visit, c.Member, 8<<20)
 	} else {
-		checks, err = assessment.VisitEPUB(ctx, bytes.NewReader(data), int64(len(data)), visit)
+		checks, skippedSpine, err = assessment.VisitEPUBTolerant(ctx, bytes.NewReader(data), int64(len(data)), visit)
 	}
 	if err == nil && len(checks.AccessRestrictions) > 0 {
 		err = errAccessRestricted
 	}
 	if err == nil && len(documents) == 0 {
-		err = errors.New("EPUB has no reading-order documents")
+		if skippedSpine > 0 {
+			err = fmt.Errorf("EPUB has no readable reading-order documents (%d spine entries reference missing manifest items)", skippedSpine)
+		} else {
+			err = errors.New("EPUB has no reading-order documents")
+		}
 	}
-	return documents, resource, err
+	return documents, resource, skippedSpine, err
 }
 
 // documentStatus maps a loader failure to its stable operation status.

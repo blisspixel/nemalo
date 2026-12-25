@@ -41,6 +41,20 @@
   delivery footer) and records `Envelope.notice_ids` with sorted IDs in `--json`
   while keeping findings, warnings, retractions, stale bindings, errors, and
   any modified notices in full.
+- Source-declared bibliographic metadata on packet holdings (decision 0142,
+  issue 170): preserved bounded, deduplicated `declared_titles`,
+  `declared_creators`, and `declared_dates` on packet `library.Source`
+  provenance while keeping verified container `Holding.Titles` separate; matched
+  declared fields alongside `source_id` in `library list --query` and rendered
+  ` (declared by source)` fallback titles in CLI and TUI listings.
+- Tolerant missing-manifest spine handling during EPUB content access (decision
+  0143, issue 171): kept `assessment.Inspect`, `check`, and `library import`
+  strict (`review` / `invalid_or_unsupported`), added `*Tolerant` visitors that
+  skip dangling `<spine><itemref>` entries lacking a manifest item while keeping
+  all ZIP/manifest/active-content/encryption security checks intact, surfaced
+  skipped-spine limitations verbatim across CLI/JSON (including `--quiet`) and
+  content representations, and marked `content search` coverage as
+  `searched_with_gaps`.
 - Desktop RPC line-reader hardening and TUI screenshot refresh: replaced
   quadratic buffered-line re-scanning in Windows `RpcClient.ReadLineBoundedAsync`
   with an `O(N)` chunk scanner plus multi-chunk and split-CRLF tests, refreshed

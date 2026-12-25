@@ -29,8 +29,12 @@ All operations use the same explicit root, catalog lookup, immutable parent byte
 SHA-256 verification, and canonical bounded assessment container parser. No network,
 writes, rendering, antivirus, automatic link traversal, or reading records occur.
 Remote static references remain unfetched gaps. Active/scripted/encrypted content
-and repeated spine references fail. This distinction does not remove assessment
-warnings or make static content safe.
+and repeated spine references fail; spine `itemref` entries whose `idref` names
+no manifest item are skipped with an explicit limitation on the result so valid
+reading-order units remain readable while flagging incomplete spine coverage
+([decision 0143](decisions/0143-tolerant-missing-manifest-spine-content-read.md)).
+This distinction does not remove assessment warnings or make static content
+safe.
 
 ## Parts and references
 
