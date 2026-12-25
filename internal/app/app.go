@@ -81,6 +81,13 @@ func (s Service) acquireProvider(id string) (acquisition.Provider, error) {
 		}
 		return p, nil
 	}
+	if discovery.ValidOpenAlexWork(id) || discovery.ValidDOI(id) {
+		p, ok := s.Providers["openalex"].(acquisition.Provider)
+		if !ok {
+			return nil, errors.New("OpenAlex/DOI acquisition is unavailable")
+		}
+		return p, nil
+	}
 	provider, ok := s.Providers["archive"].(acquisition.Provider)
 	if !ok {
 		return nil, errors.New("archive acquisition is unavailable")

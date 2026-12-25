@@ -174,7 +174,7 @@ func discoverySpecs() []cmdSpec {
 				"max-recording-bytes",
 				"resume", "no-scan", "on-detection", "config", "json",
 			),
-			notes: "Supports archive:ITEM, gutenberg:NUMBER, arxiv:IDvN, pmc:PMCnumber.N, and OAPEN:\nnemalo acquire oapen:20.500.12657/N --file NAME --output NEW_DIRECTORY\nIncomplete output is retained. arXiv, PMC, and OAPEN packets cannot be resumed.",
+			notes: "Supports archive:ITEM, gutenberg:NUMBER, arxiv:IDvN, pmc:PMCnumber.N, oapen:20.500.12657/N, doi:DOI, and openalex:WORK:\nnemalo acquire oapen:20.500.12657/N --file NAME --output NEW_DIRECTORY\nnemalo acquire doi:10.7717/peerj.4375 --file NAME --output NEW_DIRECTORY\nIncomplete output is retained. arXiv, PMC, OAPEN, and OpenAlex/DOI packets cannot be resumed.",
 		},
 		{
 			command: "collection", action: "diff", needsConfig: true, run: cmdCollectionDiff,

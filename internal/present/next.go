@@ -97,7 +97,16 @@ func NextAfterEvaluation(e discovery.Evaluation, eligible []acquisition.Alternat
 				return "Next: " + c + "\n"
 			}
 		}
-		return ""
+		if len(eligible) == 0 {
+			for _, l := range oa.Locations {
+				if l.Open && l.PDFURL != "" {
+					if safeURL := Line(l.PDFURL); safeURL != "" {
+						return "Open-access PDF URL (outside fixed acquisition hosts or license unverified): " + safeURL + "\nIf downloaded manually, inspect and import with: nemalo library import LIBRARY FILE --apply\n"
+					}
+				}
+			}
+			return ""
+		}
 	}
 	for _, want := range []string{"epub", "pdf", "m4b", "m4a"} {
 		for _, a := range eligible {
