@@ -819,3 +819,33 @@ func TestReadingListAndNotesReadOnlyMCPToolsAndScope(t *testing.T) {
 		}
 	}
 }
+
+func TestWave49MCPErrorEscapingAndLibraryCheckAfter(t *testing.T) {
+	// 1. errorResult escapes Unicode Cf bidi override chars.
+	res, _, err := errorResult(Envelope[string]{SchemaVersion: 1, Tool: "test", Error: "bad\u202ename"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	txt := res.Content[0].(*mcp.TextContent).Text
+	if strings.ContainsRune(txt, '\u202e') || !strings.Contains(txt, `\u202e`) {
+		t.Fatalf("expected Cf rune escaped in MCP errorResult, got %s", txt)
+	}
+
+	// 2. library_check accepts optional after cursor.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := library.Initialize(context.Background(), root); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := library.Import(context.Background(), library.ImportRequest{Library: root, Source: epub(t, t.TempDir(), `<p>Check after.</p>`), Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := connect(t, app.Service{Scanner: noScanner{t}}, Options{Scopes: []string{root}, Version: "test"})
+	chkRes, env := call(t, s, "library_check", map[string]any{"library": root, "after": imported.AssetID})
+	if chkRes.IsError || env["error"] != nil || env["data"].(map[string]any)["start_after"] != imported.AssetID {
+		t.Fatalf("library_check with after failed: %+v", env)
+	}
+}

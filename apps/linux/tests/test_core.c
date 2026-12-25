@@ -859,11 +859,35 @@ static void test_nav_choices_build_and_active_index(void) {
     nemalo_reader_chunk_free(chunk);
 }
 
+static void test_wave50_defensive_reader_and_rpc_guards(void) {
+    // Verify reader chunk parsing survives mismatched JSON field types and non-object elements.
+    JsonParser *parser = json_parser_new();
+    GError *err = NULL;
+    const char *bad_json = "{\"asset_id\":123,\"rate\":\"fast\",\"units\":[null,42,{\"index\":\"x\"}],\"tokens\":[null,{\"index\":0,\"kind\":\"word\",\"text\":\"ok\",\"dwell_ms\":\"bad\"}],\"utterances\":[null]}";
+    g_assert_true(json_parser_load_from_data(parser, bad_json, -1, &err));
+    g_assert_no_error(err);
+    NemaloReaderChunk *chunk = nemalo_reader_chunk_from_json(json_node_get_object(json_parser_get_root(parser)));
+    g_assert_nonnull(chunk);
+    g_assert_null(chunk->asset_id);
+    g_assert_cmpint(chunk->rate, ==, NEMALO_DEFAULT_RATE);
+    g_object_unref(parser);
+
+    // Zero rate_wpm must not divide by zero or yield Inf/NaN.
+    NemaloReaderState state;
+    nemalo_reader_state_init(&state);
+    nemalo_reader_state_load(&state, chunk);
+    state.rate_wpm = 0;
+    guint dwell = nemalo_reader_state_current_dwell_ms(&state);
+    g_assert_cmpuint(dwell, >=, 1);
+    nemalo_reader_state_clear(&state);
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/nemalo/theme/wcag_and_cycling", test_theme_wcag_and_cycling);
     g_test_add_func("/nemalo/reader/state_machine", test_reader_state_machine);
     g_test_add_func("/nemalo/reader/nav_choices", test_nav_choices_build_and_active_index);
+    g_test_add_func("/nemalo/reader/wave50_defensive_guards", test_wave50_defensive_reader_and_rpc_guards);
     g_test_add_func("/nemalo/prefs/round_trip", test_desktop_prefs_round_trip);
     g_test_add_func("/nemalo/rpc/in_memory_streams", test_in_memory_rpc_streams);
     g_test_add_func("/nemalo/core/locator", test_core_locator);

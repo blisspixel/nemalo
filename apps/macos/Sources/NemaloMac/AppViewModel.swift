@@ -152,6 +152,7 @@ final class AppViewModel: ObservableObject {
     private var pacingTask: Task<Void, Never>?
     private var speechTask: Task<Void, Never>?
     private var speechRunID: Int = 0
+    private var coreGeneration: Int = 0
     private var loadGeneration: Int = 0
     private var coverGeneration: Int = 0
     private var tocAssetID: String?
@@ -172,12 +173,11 @@ final class AppViewModel: ObservableObject {
         readingListPath = baseDir.appendingPathComponent("reading-list.json").path
         notesStorePath = baseDir.appendingPathComponent("reading-notes.json").path
 
-        speechEngine.onWordBoundary = { [weak self] range in
+        speechEngine.onWordBoundary = { [weak self] range, sanitizedText in
             Task { @MainActor in
-                guard let self, self.readerState.mode == .readAloud, self.readerState.isPlaying,
-                      let utt = self.readerState.currentUtterance else { return }
-                let ns = utt.text as NSString
-                if range.location != NSNotFound && range.location + range.length <= ns.length {
+                guard let self, self.readerState.mode == .readAloud, self.readerState.isPlaying else { return }
+                let ns = sanitizedText as NSString
+                if range.location != NSNotFound && range.location >= 0 && range.length >= 0 && range.location + range.length <= ns.length {
                     self.activeSpokenWord = ns.substring(with: range)
                 }
             }
@@ -225,6 +225,8 @@ final class AppViewModel: ObservableObject {
     }
 
     func startCore(allowNetwork: Bool) async {
+        coreGeneration += 1
+        let expectedCoreGen = coreGeneration
         stopPlayback()
         tocAssetID = nil
         tocNavigation = nil
@@ -232,12 +234,13 @@ final class AppViewModel: ObservableObject {
             rpc = nil
             await Task.detached { existing.close() }.value
         }
-        networkAllowed = allowNetwork
+        guard coreGeneration == expectedCoreGen else { return }
 
         if coreBinaryPath == nil {
             coreBinaryPath = CoreLocator.resolveBinary()
         }
         guard let binPath = coreBinaryPath else {
+            networkAllowed = false
             coreStatus = "nemalo binary not found (set NEMALO_CORE_BIN or place on PATH)"
             showBanner("Nemalo core binary not found. Place nemalo on PATH or set NEMALO_CORE_BIN.", isError: true)
             return
@@ -245,19 +248,29 @@ final class AppViewModel: ObservableObject {
 
         let lib = libraryPath.isEmpty ? nil : libraryPath
         let mode = themeMode
+        var startedClient: RpcClient?
         do {
             let client = try await Task.detached {
                 try RpcClient.start(binaryPath: binPath, libraryPath: lib, allowNetwork: allowNetwork, theme: mode)
             }.value
+            guard coreGeneration == expectedCoreGen else {
+                await Task.detached { client.close() }.value
+                return
+            }
+            startedClient = client
             rpc = client
 
             let hello: HelloResult = try await callRpc("system.hello")
+            guard coreGeneration == expectedCoreGen else { return }
             coreStatus = "Core \(hello.release.version) (\(hello.protocolName))"
+            networkAllowed = allowNetwork
 
-            let themeRes: ThemeResult = try await callRpc("theme.spec")
-            themeSpec = themeRes.spec
-            if themeMode == "system" && !themeRes.configuredMode.isEmpty {
-                themeMode = ThemePaletteResolver.normalizeMode(themeRes.configuredMode)
+            if let themeRes: ThemeResult = try? await callRpc("theme.spec") {
+                guard coreGeneration == expectedCoreGen else { return }
+                themeSpec = themeRes.spec
+                if themeMode == "system" && !themeRes.configuredMode.isEmpty {
+                    themeMode = ThemePaletteResolver.normalizeMode(themeRes.configuredMode)
+                }
             }
 
             if libraryPath.isEmpty, let configured = hello.configuredLibrary, !configured.isEmpty {
@@ -265,12 +278,20 @@ final class AppViewModel: ObservableObject {
             }
 
             await refreshDoctor()
+            guard coreGeneration == expectedCoreGen else { return }
             if !libraryPath.isEmpty {
                 await refreshLibraryOverview()
             }
         } catch {
-            coreStatus = "Core failed to start"
-            showBanner("Unable to start Nemalo core: \(error.localizedDescription)", isError: true)
+            if let dead = startedClient, rpc === dead {
+                rpc = nil
+                await Task.detached { dead.close() }.value
+            }
+            if coreGeneration == expectedCoreGen {
+                networkAllowed = false
+                coreStatus = "Core failed to start"
+                showBanner("Unable to start Nemalo core: \(error.localizedDescription)", isError: true)
+            }
         }
     }
 
@@ -363,8 +384,21 @@ final class AppViewModel: ObservableObject {
                 savePreferences()
                 await loadHoldings()
                 await refreshBookmarks()
+            } else {
+                holdings = []
+                selectedHolding = nil
+                coverImage = nil
+                citationPackageSummary = ""
+                bookmarksEnabled = false
+                bookmarks = []
             }
         } catch {
+            holdings = []
+            selectedHolding = nil
+            coverImage = nil
+            citationPackageSummary = ""
+            bookmarksEnabled = false
+            bookmarks = []
             libraryStateSummary = "Unable to inspect library: \(error.localizedDescription)"
         }
     }
@@ -471,6 +505,7 @@ final class AppViewModel: ObservableObject {
         let expectedGen = coverGeneration
         selectedHolding = holding
         coverImage = nil
+        citationPackageSummary = ""
         guard let holding, !libraryPath.isEmpty, holding.format.lowercased() == "epub" else { return }
         let lib = libraryPath
         Task {
@@ -526,8 +561,14 @@ final class AppViewModel: ObservableObject {
             if resumePlaybackAfter && selectedSection != .reader {
                 return false
             }
+            let previousAssetID = readerState.chunk?.assetID
             readerState.load(chunk)
-            if offset > 0 {
+            if previousAssetID != chunk.assetID {
+                locateMatches = []
+                locateIndex = -1
+                findStatusText = ""
+            }
+            if chunk.unit == unit && offset > 0 {
                 readerState.jumpToOffset(unit: unit, offset: offset)
                 scrollTrigger += 1
             }
@@ -552,7 +593,7 @@ final class AppViewModel: ObservableObject {
                 tocNavigation = nil
             }
             navChoices = NavigationChoice.buildList(units: chunk.units, navigation: tocNavigation)
-            let activeOffset = offset > 0 ? offset : chunk.offset
+            let activeOffset = (chunk.unit == unit && offset > 0) ? offset : chunk.offset
             selectedNavIndex = NavigationChoice.findActiveIndex(in: navChoices, unit: chunk.unit, offset: activeOffset)
 
             if !resumePlaybackAfter {
@@ -619,6 +660,8 @@ final class AppViewModel: ObservableObject {
                 findStatusText = "No exact matches"
             }
         } catch {
+            locateMatches = []
+            locateIndex = -1
             findStatusText = error.localizedDescription
         }
     }
@@ -1074,6 +1117,8 @@ final class AppViewModel: ObservableObject {
         do {
             let res: ReadingListStatusResult = try await callRpc("reading_list.status", params: ["path": p, "library": libraryPath])
             readingListEntries = res.entries ?? []
+            pendingOpenEntryID = nil
+            readingListOpenTarget = ""
         } catch {
             showBanner("Reading list error: \(error.localizedDescription)", isError: true)
         }
@@ -1145,6 +1190,10 @@ final class AppViewModel: ObservableObject {
         guard !p.isEmpty else { return }
         do {
             let _: ReadingListChangeResult = try await callRpc("reading_list.remove", params: ["path": p, "library": libraryPath, "id": id])
+            if pendingOpenEntryID == id {
+                pendingOpenEntryID = nil
+                readingListOpenTarget = ""
+            }
             await refreshReadingList()
             showBanner("Removed reading-list entry.", isError: false)
         } catch {

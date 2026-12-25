@@ -94,19 +94,22 @@ type PassageCoverage struct {
 }
 
 type passageCursor struct {
-	SchemaVersion int      `json:"schema_version"`
-	Digest        string   `json:"digest"`
-	Query         string   `json:"query"`
-	Format        string   `json:"format"`
-	Status        string   `json:"status"`
-	Language      string   `json:"language"`
-	Holdings      []string `json:"holdings"`
-	CollectionSHA string   `json:"collection_sha256"`
-	Asset         int      `json:"asset"`
-	Unit          int      `json:"unit"`
-	Gaps          bool     `json:"gaps"`
-	Open          bool     `json:"open"`
-	Matched       bool     `json:"matched"`
+	SchemaVersion  int      `json:"schema_version"`
+	Digest         string   `json:"digest"`
+	Query          string   `json:"query"`
+	Format         string   `json:"format"`
+	Status         string   `json:"status"`
+	Language       string   `json:"language"`
+	Holdings       []string `json:"holdings"`
+	CollectionSHA  string   `json:"collection_sha256"`
+	Asset          int      `json:"asset"`
+	Unit           int      `json:"unit"`
+	Gaps           bool     `json:"gaps"`
+	SawText        bool     `json:"saw_text,omitempty"`
+	SawTruncated   bool     `json:"saw_truncated,omitempty"`
+	SawUnsupported bool     `json:"saw_unsupported,omitempty"`
+	Open           bool     `json:"open"`
+	Matched        bool     `json:"matched"`
 }
 
 type passageSelection struct {
@@ -440,7 +443,9 @@ func (s Service) scanPassages(ctx context.Context, out PassageResult, sel passag
 			break
 		}
 		opened++
-		scanned, err := s.scanPassageHolding(ctx, sel.library, sel.libraryID, holding, representation, terms, limit-len(out.Hits), unit, start.Gaps && next == start.Asset)
+		sameAsset := next == start.Asset
+		scanned, err := s.scanPassageHolding(ctx, sel.library, sel.libraryID, holding, representation, terms, limit-len(out.Hits), unit,
+			start.Gaps && sameAsset, start.SawText && sameAsset, start.SawTruncated && sameAsset, start.SawUnsupported && sameAsset)
 		if err != nil {
 			out.Hits = append(out.Hits, scanned.hits...)
 			out.Status = "cancelled"
@@ -455,6 +460,9 @@ func (s Service) scanPassages(ctx context.Context, out PassageResult, sel passag
 			unit = scanned.nextUnit
 			paused = true
 			start.Gaps = scanned.gaps
+			start.SawText = scanned.sawText
+			start.SawTruncated = scanned.sawTruncated
+			start.SawUnsupported = scanned.sawUnsupported
 			break
 		}
 		out.Coverage = append(out.Coverage, scanned.coverage)
@@ -471,9 +479,6 @@ func (s Service) scanPassages(ctx context.Context, out PassageResult, sel passag
 		}
 	}
 	out.Deferred = len(sel.holdings) - next
-	if paused {
-		out.Deferred = len(sel.holdings) - next
-	}
 	finishedAll := !paused && next >= len(sel.holdings)
 	out.Complete = finishedAll && !open
 	switch {
@@ -490,11 +495,16 @@ func (s Service) scanPassages(ctx context.Context, out PassageResult, sel passag
 		token := passageCursor{
 			SchemaVersion: 1, Digest: digest, Query: out.Query, Format: sel.format, Status: sel.status,
 			Language: sel.language, Holdings: requested, CollectionSHA: sel.collectionSHA,
-			Asset: next, Unit: unit, Gaps: start.Gaps && paused, Open: open, Matched: matched,
+			Asset: next, Unit: unit, Gaps: start.Gaps && paused,
+			SawText: start.SawText && paused, SawTruncated: start.SawTruncated && paused, SawUnsupported: start.SawUnsupported && paused,
+			Open: open, Matched: matched,
 		}
 		if !paused {
 			token.Unit = 0
 			token.Gaps = false
+			token.SawText = false
+			token.SawTruncated = false
+			token.SawUnsupported = false
 		}
 		encoded, err := encodePassageCursor(token)
 		if err != nil {
@@ -530,14 +540,17 @@ func passageOpens(outcome string) bool {
 }
 
 type passageScan struct {
-	hits     []PassageHit
-	coverage PassageCoverage
-	finished bool
-	nextUnit int
-	gaps     bool
+	hits           []PassageHit
+	coverage       PassageCoverage
+	finished       bool
+	nextUnit       int
+	gaps           bool
+	sawText        bool
+	sawTruncated   bool
+	sawUnsupported bool
 }
 
-func (s Service) scanPassageHolding(ctx context.Context, libraryDir, libraryID string, holding library.Holding, representation string, terms []string, room, startUnit int, gapsIn bool) (passageScan, error) {
+func (s Service) scanPassageHolding(ctx context.Context, libraryDir, libraryID string, holding library.Holding, representation string, terms []string, room, startUnit int, gapsIn, sawTextIn, sawTruncatedIn, sawUnsupportedIn bool) (passageScan, error) {
 	scan := passageScan{hits: []PassageHit{}, coverage: PassageCoverage{AssetID: holding.ID, Format: holding.Format}}
 	asset := library.Asset{
 		ID:     holding.ID,
@@ -585,13 +598,16 @@ func (s Service) scanPassageHolding(ctx context.Context, libraryDir, libraryID s
 	if rep == "" {
 		rep = representation
 	}
-	sawText, sawNoText, sawGaps := false, false, gapsIn
-	sawTruncated, sawUnsupported := false, false
+	sawText, sawNoText, sawGaps := sawTextIn, false, gapsIn
+	sawTruncated, sawUnsupported := sawTruncatedIn, sawUnsupportedIn
 	examined := 0
 	for i := startUnit; i < len(book.Units); i++ {
 		if examined >= passageUnitLimit {
 			scan.nextUnit = i
 			scan.gaps = sawGaps || sawNoText
+			scan.sawText = sawText
+			scan.sawTruncated = sawTruncated
+			scan.sawUnsupported = sawUnsupported
 			return scan, nil
 		}
 		examined++

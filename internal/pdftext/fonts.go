@@ -230,7 +230,7 @@ func parseCMap(data []byte) *toUnicode {
 						if item.kind != tokString {
 							break
 						}
-						if len(r.list) <= int(r.hi-r.lo) {
+						if uint64(len(r.list)) <= uint64(r.hi-r.lo) {
 							r.list = append(r.list, units(item.text))
 						}
 						entries++
@@ -302,7 +302,7 @@ func (m *toUnicode) lookup(code uint32, n int) (string, bool, int) {
 		off := code - r.lo
 		switch {
 		case r.list != nil:
-			if int(off) >= len(r.list) {
+			if uint64(off) >= uint64(len(r.list)) {
 				return "", false, cost
 			}
 			u = r.list[off]
@@ -349,11 +349,25 @@ func (f *font) decode(ctx context.Context, s string, budget int) (string, int, i
 	case f.kind == "type3":
 		return "", len(s), 1, true
 	case f.ucs2:
+		if len(s)%2 != 0 {
+			missing++
+		}
 		u := units(s)
 		for _, r := range utf16.Decode(u) {
+			cost++
+			if cost > budget {
+				return "", 0, cost, false
+			}
+			if cost&4095 == 0 && ctx.Err() != nil {
+				return "", 0, cost, false
+			}
 			switch {
-			case r == 0xFFFD:
-				missing++
+			case r == 0xFFFD || r == 0x7F:
+				if r == 0x7F {
+					b.WriteByte(' ')
+				} else {
+					missing++
+				}
 			case r == '\t' || r == ' ':
 				b.WriteByte(' ')
 			case r >= 0x20:
@@ -362,7 +376,7 @@ func (f *font) decode(ctx context.Context, s string, budget int) (string, int, i
 				missing++
 			}
 		}
-		return b.String(), missing, len(u) + 1, len(u) <= budget
+		return b.String(), missing, cost + 1, cost <= budget
 	}
 	for i := 0; i < len(s); {
 		if cost > budget {

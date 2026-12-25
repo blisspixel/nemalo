@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "nemalo",
-  "version": "0.5.0",
-  "description": "Read a local Nemalo book and audiobook library through read-only MCP tools: holdings, audits, file checks, and bounded EPUB text and MP3 ranges with exact continuation.",
+  "version": "0.5.1",
+  "description": "Access a local Nemalo book, ebook, audiobook, and paper library through scoped MCP tools: holdings, audits, file checks, passage search, citations, evidence checks, reading lists, notes, compact bounded content reads, and optional preview-first imports and journal compaction.",
   "author": {
     "name": "blisspixel",
     "url": "https://github.com/blisspixel"

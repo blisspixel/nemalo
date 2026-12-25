@@ -798,9 +798,9 @@
                                         Grid.Column="1"
                                         SelectedIndex="0"
                                         AutomationProperties.Name="Reading list provider">
-                                        <ComboBoxItem Content="libby" />
-                                        <ComboBoxItem Content="palace" />
-                                        <ComboBoxItem Content="catalog" />
+                                        <ComboBoxItem Content="libby" Tag="libby" />
+                                        <ComboBoxItem Content="palace" Tag="palace" />
+                                        <ComboBoxItem Content="catalog" Tag="library_catalog" />
                                     </ComboBox>
                                     <TextBox
                                         x:Name="ReadingListUrlBox"

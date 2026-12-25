@@ -37,6 +37,9 @@ func (r *par2Run) add(file string, metadata *PAR2File, observations []par2Observ
 		switch o.checksum {
 		case "mismatched":
 			set.Mismatched++
+			if r.verify && o.kind == par2InputType {
+				addConflict(set, "unusable_ifsc_packet")
+			}
 		case "unchecked":
 			set.Unchecked++
 		case "matching":
@@ -103,6 +106,7 @@ func (r *par2Run) add(file string, metadata *PAR2File, observations []par2Observ
 				fileID, slicesList, err := parseIFSC(o.body)
 				if err != nil {
 					par2Problem(metadata, o.offset, err)
+					addConflict(set, "unusable_ifsc_packet")
 					continue
 				}
 				r.recordIFSC(set, fileID, slicesList)

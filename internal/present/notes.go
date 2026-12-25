@@ -39,7 +39,20 @@ func NotesImport(r library.NotesImportResult) string {
 	} else {
 		field(&b, "Durability on apply", words(r.Durability))
 		field(&b, "Plan", Line(r.Plan))
-		b.WriteString("Preview only. No notes file was written. Pass --apply --plan to record.\n")
+		if !r.ApplyRequested && r.Plan != "" {
+			args := []string{"nemalo", "notes", "import", "--input", r.Input, "--output", r.Output}
+			if r.Library != "" {
+				args = append(args, r.Library)
+			}
+			args = append(args, "--apply", "--plan", r.Plan)
+			if c := command(args...); c != "" {
+				fmt.Fprintf(&b, "Preview only. No notes file was written.\nNext: %s\n", c)
+			} else {
+				b.WriteString("Preview only. No notes file was written. Pass --apply --plan to record.\n")
+			}
+		} else {
+			b.WriteString("Preview only. No notes file was written. Pass --apply --plan to record.\n")
+		}
 	}
 	return b.String()
 }

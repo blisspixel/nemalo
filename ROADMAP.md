@@ -653,6 +653,15 @@ CI and updated documentation before moving to the next:
     Passed local checks, Windows builds/tests, 6-architecture CI + desktop CI
     + CodeQL + `installed-tools.yml` + `fuzz.yml`, and published attested
     `v0.5.0` (`dd7358f61242`, attestation `85878151`) with receipt validation.
+49. **0.5.1 hardening, desktop guards, CLI/TUI/present polish, and docs reconciliation (done in source):**
+    Hardened empty-library compaction, v2 metadata/list/job-scope limits,
+    paginated passage flags, content cache panic/deadline isolation, PDF CMap
+    and Form XObject handling, MP4 `esds`/offset guards, PAR2 IFSC verification,
+    RPC defaults/ID/validation checks, `launch` SSRF CIDRs, `safeio` space
+    overflow, notes/bookmark path validation, MCP escaping and `after` cursor,
+    and installer download/redirect/token checks; guarded Linux, macOS, and
+    Windows desktop shells and RPC clients; polished CLI, TUI, `present`, and
+    `NEMALO_COVERS` precedence; reconciled docs; and prepared `0.5.1`.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

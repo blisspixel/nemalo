@@ -1,7 +1,7 @@
 # Selected source acquisition
 
 Implemented in CLI, JSON, TUI, local desktop RPC (`nemalo rpc`, `apps/`), and
-the MCP `acquisition_start` job (with `--allow-write` and `--jobs-dir`, when
+the MCP `acquisition_start` job (with `--allow-write`, using `<state>/jobs`, when
 network is not disabled via `--no-network` or config `"network": false`) through
 `internal/app` and `internal/acquisition`. It acquires one selected file, or
 every track of one declared recording, into untrusted intake, and resumes an

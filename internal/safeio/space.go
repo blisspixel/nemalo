@@ -60,7 +60,7 @@ func EnsureSpaceIn(root *os.Root, need int64) error {
 }
 
 func enough(where string, free, need int64) error {
-	if free < 0 || free >= need+spareBytes {
+	if free < 0 || (free >= spareBytes && need <= free-spareBytes) {
 		return nil
 	}
 	return fmt.Errorf("%w in %s: this needs %s and %s more to keep in reserve, and %s are free", ErrNoSpace, where, size(need), size(spareBytes), size(free))

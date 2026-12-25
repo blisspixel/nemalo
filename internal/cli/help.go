@@ -23,10 +23,10 @@ Acquire   acquire ID --file NAME --output NEW_DIRECTORY,
 Check     inspect DIRECTORY, check FILE [--scan]
 Keep      library init, import, ingest, list, audit, check, cleanup,
           restore, purge, rescan, open, export, recordings, related,
-          narration, citation, snapshot, status
+          narration, citation, evidence-check, compact, snapshot, status
 Read      read [LIBRARY] --asset sha256:HASH,
           content units, navigation, pages, read, locate, search,
-          capabilities
+          source, resource, capabilities
           bookmark enable/disable/list/save/note/delete/export/import/resume
           reading-list add/status/open/remove; notes import/list/remove
 Tools     tui, doctor, mcp serve, rpc, jobs, version, update

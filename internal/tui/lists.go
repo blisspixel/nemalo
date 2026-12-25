@@ -203,7 +203,7 @@ func (m *model) hitAt(x, y int) (hit, bool) {
 // mouse handles clicks and the wheel in the panel layout. Plain mode, the
 // reader and reviews ignore it; every action stays on the keyboard.
 func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
-	if m.plain || m.pager != nil || m.readAux != nil || m.overlay != nil || m.reviewing() || m.filter != nil && m.filter.editing {
+	if m.plain || m.pager != nil || m.readAux != nil || m.overlay != nil || m.logOpen || m.reviewing() || m.filter != nil && m.filter.editing {
 		return nil
 	}
 	mouse := msg.Mouse()

@@ -620,4 +620,27 @@ public sealed class NavigationChoiceTests
         Assert.Equal("1. ch1.xhtml", fallback[0].DisplayLabel);
         Assert.Equal("2. ch2.xhtml", fallback[1].DisplayLabel);
     }
+
+    [Fact]
+    public async Task Wave50RpcClientHandlesNullIdErrorAndEofClosedState()
+    {
+        // id: null error response must surface RpcException rather than id mismatch.
+        using (var reader = new StringReader("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"bad request\"}}\n"))
+        using (var writer = new StringWriter())
+        {
+            var client = new RpcClient(reader, writer);
+            var ex = await Assert.ThrowsAsync<RpcException>(() => client.CallRawAsync("system.hello"));
+            Assert.Equal(-32600, ex.Code);
+            Assert.Equal("bad request", ex.Message);
+        }
+
+        // EOF on stdout marks client closed so subsequent calls throw ObjectDisposedException.
+        using (var reader = new StringReader(string.Empty))
+        using (var writer = new StringWriter())
+        {
+            var client = new RpcClient(reader, writer);
+            await Assert.ThrowsAsync<EndOfStreamException>(() => client.CallRawAsync("system.hello"));
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => client.CallRawAsync("system.hello"));
+        }
+    }
 }

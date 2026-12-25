@@ -28,7 +28,7 @@ func Content(r content.Result) string {
 	field(&b, "Representation", Line(r.Representation))
 	if e := r.Evidence; e != nil {
 		field(&b, "Evidence", Line(e.Schema)+" | "+words(e.Kind)+" | single returned range")
-		field(&b, "Library", Line(e.Metadata.LibraryID))
+		field(&b, "Library ID", Line(e.Metadata.LibraryID))
 		field(&b, "Metadata SHA-256", Line(e.MetadataSHA256))
 		field(&b, "Extractor", Line(e.Extractor))
 		field(&b, "Representation identity", Line(e.RepresentationID))

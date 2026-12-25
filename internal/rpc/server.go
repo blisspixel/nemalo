@@ -239,10 +239,17 @@ func (s *Server) dispatch(ctx context.Context, raw []byte) (response, bool) {
 			Error:   &Error{Code: CodeInvalidRequest, Message: "invalid JSON-RPC request object"},
 		}, false
 	}
-	notify := len(bytes.TrimSpace(req.ID)) == 0
+	trimmedID := bytes.TrimSpace(req.ID)
+	notify := len(trimmedID) == 0
 	id := req.ID
 	if notify {
 		id = json.RawMessage("null")
+	} else if !validRPCRequestID(trimmedID) {
+		return response{
+			JSONRPC: "2.0",
+			ID:      json.RawMessage("null"),
+			Error:   &Error{Code: CodeInvalidRequest, Message: "request id must be a string, number, or null"},
+		}, false
 	}
 	if req.JSONRPC != "2.0" || strings.TrimSpace(req.Method) == "" {
 		return response{
@@ -332,7 +339,26 @@ func (s *Server) defaultLibrary(explicit string) string {
 func (s *Server) releaseIdentity() buildinfo.Identity {
 	v := s.opts.Version
 	if v == "" {
-		v = "0.5.0"
+		v = "0.5.1"
 	}
 	return buildinfo.Current(v)
+}
+
+func validRPCRequestID(raw []byte) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	if bytes.Equal(raw, []byte("null")) {
+		return true
+	}
+	switch raw[0] {
+	case '"':
+		var s string
+		return json.Unmarshal(raw, &s) == nil
+	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+		var n json.Number
+		return json.Unmarshal(raw, &n) == nil && !strings.ContainsAny(string(raw), " \t\r\n")
+	default:
+		return false
+	}
 }

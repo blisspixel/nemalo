@@ -573,3 +573,130 @@ func BenchmarkLockedManaged_50kCached(b *testing.B) {
 		}
 	}
 }
+
+func TestWave48CompactEmptyLibraryDoesNotBrick(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	prev, err := CompactLibrary(ctx, CompactRequest{Library: root})
+	if err != nil || prev.HoldingsCount != 0 || prev.HoldingsBytesAfter != 0 {
+		t.Fatalf("empty preview failed: %+v err=%v", prev, err)
+	}
+	applied, err := CompactLibrary(ctx, CompactRequest{Library: root, Apply: true, Plan: prev.Plan})
+	if err != nil || !applied.Applied {
+		t.Fatalf("empty compact apply failed: %+v err=%v", applied, err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, ".nemalo", holdingsName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no 0-byte holdings.jsonl after empty compact, got err=%v", err)
+	}
+	if st, err := LibraryStatus(ctx, root); err != nil || st.Status != "initialized" {
+		t.Fatalf("LibraryStatus failed after empty compact: %+v err=%v", st, err)
+	}
+	if chk, err := CheckLibrary(ctx, root); err != nil || !chk.Healthy {
+		t.Fatalf("CheckLibrary failed after empty compact: %+v err=%v", chk, err)
+	}
+	if page, err := FindManagedFiltered(ctx, root, ManagedFilter{Format: "all", Status: "all", Limit: 10}); err != nil || page.Total != 0 {
+		t.Fatalf("FindManagedFiltered failed after empty compact: %+v err=%v", page, err)
+	}
+	if err := WithJobScope(ctx, root, func(scope JobScope) error {
+		if scope.Catalog != "observed" || len(scope.Holdings) != 0 {
+			return fmt.Errorf("unexpected scope: %+v", scope)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("WithJobScope failed after empty compact: %v", err)
+	}
+	prev2, err := CompactLibrary(ctx, CompactRequest{Library: root})
+	if err != nil || !prev2.AlreadyCompacted {
+		t.Fatalf("expected AlreadyCompacted on empty v2 library, got %+v err=%v", prev2, err)
+	}
+	if _, err := Import(ctx, ImportRequest{Library: root, Source: writeEPUBParagraph(t, t.TempDir(), "After Empty Compact"), Apply: true}); err != nil {
+		t.Fatalf("Import after empty compact failed: %v", err)
+	}
+}
+
+func TestWave48V2ReadListCitationEvidenceAndJobScopeReserve(t *testing.T) {
+	ctx := context.Background()
+	// Use a real synthetic v2 library exceeding v1's 8 MiB holdings cap.
+	bigRoot, _ := buildSynthetic50kV2Library(t, 42000)
+	holdsInfo, err := os.Stat(filepath.Join(bigRoot, ".nemalo", holdingsName))
+	if err != nil || holdsInfo.Size() <= maxHoldings {
+		t.Fatalf("expected holdings.jsonl > %d bytes, got info=%v err=%v", maxHoldings, holdsInfo, err)
+	}
+	page, err := FindManagedFiltered(ctx, bigRoot, ManagedFilter{Format: "all", Status: "all", Limit: 5})
+	if err != nil || page.Total != 42000 || len(page.Holdings) != 5 {
+		t.Fatalf("FindManagedFiltered failed above v1 holdings cap: total=%d len=%d err=%v", page.Total, len(page.Holdings), err)
+	}
+	sampleID := page.Holdings[0].ID
+	if err := WithHoldingMetadata(ctx, bigRoot, sampleID, func(meta HoldingMetadata) error {
+		if meta.AssetID != sampleID {
+			return fmt.Errorf("wrong asset id: %s", meta.AssetID)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("WithHoldingMetadata failed above v1 holdings cap: %v", err)
+	}
+	if err := InspectHoldingsMetadata(ctx, bigRoot, []string{sampleID}, func(_ string, _, _ int, views map[string]HoldingMetadata) error {
+		if _, ok := views[sampleID]; !ok {
+			return errors.New("missing holding metadata view")
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("InspectHoldingsMetadata failed above v1 holdings cap: %v", err)
+	}
+
+	// Verify WithJobScope honors compactIntentReserve on v2 libraries with pending compact_intent,
+	// and rejects oversized operations.jsonl without compact_intent.
+	root := t.TempDir()
+	if _, err := Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	imp, err := Import(ctx, ImportRequest{Library: root, Source: writeEPUBParagraph(t, t.TempDir(), "V2 Reserve Book"), Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev, err := CompactLibrary(ctx, CompactRequest{Library: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CompactLibrary(ctx, CompactRequest{Library: root, Apply: true, Plan: prev.Plan}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(ctx, ImportRequest{Library: root, Source: writeEPUBParagraph(t, t.TempDir(), "V2 Reserve Book Two"), Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	opsInfo, err := os.Stat(filepath.Join(root, ".nemalo", operationsName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	origV2 := opsLimitV2
+	t.Cleanup(func() { opsLimitV2 = origV2 })
+	opsLimitV2 = int(opsInfo.Size()) - 1
+	if err := WithJobScope(ctx, root, func(JobScope) error { return nil }); !errors.Is(err, ErrStateReview) {
+		t.Fatalf("expected ErrStateReview without compact_intent over opsLimitV2, got %v", err)
+	}
+	opsLimitV2 = int(opsInfo.Size()) + 16
+	pFull, err := CompactLibrary(ctx, CompactRequest{Library: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := compactLibraryWithStage(ctx, CompactRequest{Library: root, Apply: true, Plan: pFull.Plan}, func(name string) error {
+		if name == "compact_intent" {
+			return errors.New("stop after compact_intent")
+		}
+		return nil
+	}); err == nil {
+		t.Fatal("expected staged stop after compact_intent")
+	}
+	if err := WithJobScope(ctx, root, func(scope JobScope) error {
+		if scope.Catalog != "observed" || len(scope.Holdings) != 2 {
+			return fmt.Errorf("unexpected scope: %+v", scope)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("WithJobScope failed with pending compact_intent over opsLimitV2: %v", err)
+	}
+	_ = imp
+}

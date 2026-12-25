@@ -203,12 +203,17 @@ func (b NoteBatch) validate() error {
 	}
 	switch b.LinkConfidence {
 	case LinkConfidenceCorroborated:
-		if !validAssetID(b.AssetID) || b.MatchedIdentifier == "" || len(b.CandidateAssetIDs) != 0 {
-			return errors.New("corroborated notes batch requires asset_id and matched_identifier")
+		if !validAssetID(b.AssetID) || !validSingleLineText(b.MatchedIdentifier, 260) || len(b.CandidateAssetIDs) != 0 {
+			return errors.New("corroborated notes batch requires valid asset_id and matched_identifier")
 		}
 	case LinkConfidenceAmbiguous:
-		if b.AssetID != "" || b.MatchedIdentifier != "" || len(b.CandidateAssetIDs) < 2 {
-			return errors.New("ambiguous notes batch requires candidate_asset_ids without asset_id")
+		if b.AssetID != "" || b.MatchedIdentifier != "" || len(b.CandidateAssetIDs) < 2 || len(b.CandidateAssetIDs) > 128 {
+			return errors.New("ambiguous notes batch requires 2 to 128 candidate_asset_ids without asset_id")
+		}
+		for _, cid := range b.CandidateAssetIDs {
+			if !validAssetID(cid) {
+				return errors.New("ambiguous notes batch candidate_asset_id is invalid")
+			}
 		}
 	case LinkConfidenceUnmatched:
 		if b.AssetID != "" || b.MatchedIdentifier != "" || len(b.CandidateAssetIDs) != 0 {

@@ -178,9 +178,9 @@ transport/restart behavior still needs external integration evidence.
 | `content_capabilities`, `content_units`, `content_navigation`, `content_pages`, `content_read`, `content_locate`, `content_search`, `content_source`, `content_resource` | Implemented: bounded supported content with exact asset ID, locators, and opt-in evidence | Local read |
 | `content_decode_units`, `content_decode_read` | Implemented (only with `--allow-decode`): explicit `mp4-pcm/1` full-output-hash-bound decoded audio | Local read + installed FFmpeg |
 | `library_import_preview`, `library_import_apply`, `library_compact_preview`, `library_compact_apply` | Implemented (only with `--allow-write`): one file or packet import, or lossless schema v2 journal compaction, each bound to its preview digest (decisions 0034, 0134) | Library/state write; source and assets retained |
-| `acquisition_start` | Implemented (only with `--allow-write`, network enabled, and `--jobs-dir`): acquire one selected Archive or OAPEN asset into an untrusted intake packet as a durable job | Network read and intake/jobs write; never writes the library |
-| `library_rescan_start` | Implemented (only with `--allow-write` and `--jobs-dir`): batch scan review holdings as a durable job | Library/jobs write |
-| `job_list`, `job_get`, `job_cancel` | Implemented (with `--jobs-dir`): inspect, reconcile, or cancel a durable job | Jobs state read/reconcile or cancellation |
+| `acquisition_start` | Implemented (only with `--allow-write` and network enabled; uses `<state>/jobs`): acquire one selected Archive or OAPEN asset into an untrusted intake packet as a durable job | Network read and intake/jobs write; never writes the library |
+| `library_rescan_start` | Implemented (only with `--allow-write`; uses `<state>/jobs`): batch scan review holdings as a durable job | Library/jobs write |
+| `job_list`, `job_get`, `job_cancel` | Implemented (only with `--allow-write`; uses `<state>/jobs`): inspect, reconcile, or cancel a durable job | Jobs state read/reconcile or cancellation |
 | `intake_inspect`, `intake_apply`, `cleanup_preview`, `cleanup_apply` | Planned future MCP tools (currently CLI/TUI only) | Local staging/write or recoverable source cleanup |
 
 Return typed structured results, stable identifiers, per-provider failures,
@@ -218,7 +218,8 @@ running status is not proof of live work. See
 ## Permissions and untrusted content
 
 Local write and decoder tools are off by default and require explicit flags
-(`--allow-write`, `--allow-decode`, and `--jobs-dir` for durable jobs). Catalog
+(`--allow-write` and `--allow-decode`; `--allow-write` opens `<state>/jobs` for
+durable jobs). Catalog
 search and evaluation (`catalog_search`, `catalog_evaluate`) are registered by
 default unless `--no-network` or config `"network": false` is set
 ([decision 0111](decisions/0111-mcp-catalog-tools-by-default.md)). Enable import

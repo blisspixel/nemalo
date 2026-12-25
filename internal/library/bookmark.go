@@ -683,8 +683,12 @@ func writeBookmarkFile(directory, output string, state BookmarkState) error {
 	if err != nil {
 		return err
 	}
-	if safeio.Contains(filepath.Join(absLib, ".nemalo"), absOut) || safeio.HasElement(absOut, ".nemalo") {
-		return errors.New("bookmark export must be created outside .nemalo")
+	roots, err := libraryControlRoots(absLib)
+	if err != nil {
+		return err
+	}
+	if safeio.HasElement(absOut, ".nemalo") || pathInLibraryProtected(roots, absOut) {
+		return errors.New("bookmark export must be created outside .nemalo, assets, and cleanup")
 	}
 	parent, base := filepath.Dir(absOut), filepath.Base(absOut)
 	if base == "." || base == ".." || strings.Contains(base, "\x00") {
@@ -708,8 +712,8 @@ func writeBookmarkFile(directory, output string, state BookmarkState) error {
 	if err != nil {
 		return fmt.Errorf("bookmark export directory: %w", err)
 	}
-	if safeio.Contains(filepath.Join(absLib, ".nemalo"), resolvedParent) || safeio.HasElement(resolvedParent, ".nemalo") {
-		return errors.New("bookmark export must be created outside .nemalo")
+	if safeio.HasElement(resolvedParent, ".nemalo") || pathInLibraryProtected(roots, resolvedParent) {
+		return errors.New("bookmark export must be created outside .nemalo, assets, and cleanup")
 	}
 	after, statErr := safeio.Stat(resolvedParent)
 	opened, openErr := root.Stat(".")

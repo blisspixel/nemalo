@@ -9,8 +9,9 @@ public final class MacSpeechEngine: NSObject, AVSpeechSynthesizerDelegate, @unch
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Bool, Never>?
     private var activeUtterance: AVSpeechUtterance?
+    private var activeSanitizedText: String = ""
 
-    public var onWordBoundary: (@Sendable (NSRange) -> Void)?
+    public var onWordBoundary: (@Sendable (NSRange, String) -> Void)?
 
     public override init() {
         super.init()
@@ -55,8 +56,9 @@ public final class MacSpeechEngine: NSObject, AVSpeechSynthesizerDelegate, @unch
                 }
                 continuation = cont
                 activeUtterance = utterance
-                lock.unlock()
+                activeSanitizedText = sanitized
                 synthesizer.speak(utterance)
+                lock.unlock()
             }
         } onCancel: {
             self.stop()
@@ -75,9 +77,10 @@ public final class MacSpeechEngine: NSObject, AVSpeechSynthesizerDelegate, @unch
     ) {
         lock.lock()
         let matches = (activeUtterance === utterance)
+        let text = activeSanitizedText
         lock.unlock()
         if matches {
-            onWordBoundary?(characterRange)
+            onWordBoundary?(characterRange, text)
         }
     }
 
@@ -98,6 +101,7 @@ public final class MacSpeechEngine: NSObject, AVSpeechSynthesizerDelegate, @unch
         let cont = continuation
         continuation = nil
         activeUtterance = nil
+        activeSanitizedText = ""
         lock.unlock()
         cont?.resume(returning: finishedNormally)
     }

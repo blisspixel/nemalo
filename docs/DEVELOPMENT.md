@@ -82,8 +82,11 @@ compacts committed journals (deduplicating `holdings.jsonl`, upgrading
 `journal.jsonl` to schema version 2 with 64 MiB operations and 128 MiB holdings
 caps, and recording a SHA-256 checkpoint with `compact_intent` crash recovery)
 while preserving all stored assets and receipts ([decision 0134](decisions/0134-journal-compaction-and-v2-capacity.md)).
-These are read-only and offline; citation export opens no stored bodies, and
-evidence keeps each representation's existing retrieval and decoder boundaries.
+`library evidence-check` and `library citation` are read-only and offline;
+citation export opens no stored bodies without `--package`, and evidence keeps
+each representation's existing retrieval and decoder boundaries. `library compact`
+is read-only on preview and atomically updates control journals on
+`--apply --plan DIGEST`.
 TUI Read exposes citation metadata with F2 and evidence for its last successful
 bounded excerpt with F4. A separate report provides explicit F3 replay and Escape
 return without replacing ordinary navigation or bookmarks
@@ -243,7 +246,9 @@ one-word reading, and `Ctrl+\` cycles the sidebar and the side details
 ([decision 0110](decisions/0110-next-action-and-panes.md)).
 It opens on Home, an offline read-only overview of the configured library, and
 shows items as cards with typed status chips and a copyable short identity
-([decision 0102](decisions/0102-home-overview-and-detail-cards.md)). Lists align
+([decision 0102](decisions/0102-home-overview-and-detail-cards.md)). `Ctrl+T`
+cycles the session theme (`system`, `light`, `dark`) without editing
+`config.json`. Lists align
 their columns, filter the loaded page locally with `/`, continue past either end
 (network pages only on Enter) and accept the mouse outside plain mode
 ([decision 0103](decisions/0103-list-filter-paging-and-mouse.md)). Work reports
@@ -658,7 +663,8 @@ network filesystem coordination is not guaranteed. See the
 The TUI's State operation reads on Enter; F7 reviews initialization before a
 second Enter writes. Ctrl+N sets one source and F8 reviews import. That review
 does not scan. Ctrl+R reviews a rescan of the library; a second Enter scans and
-records the results.
+records the results. Ctrl+K previews lossless
+journal compaction to schema version 2; Enter applies that plan.
 
 ## Managed import
 
@@ -1341,7 +1347,8 @@ explicit directory unless configured via `--library` or config). CLI `--library`
 resolves relative paths to absolute paths before loading config, and managed
 library directories imply `--root` for `content` and `read` commands.
 
-Precedence: file, then `NEMALO_LIBRARY`/`NEMALO_REVIEW`/`NEMALO_GUTENBERG_CATALOG`/`NEMALO_COVERS`/`NEMALO_THEME`,
+Precedence: file, then `NEMALO_LIBRARY`/`NEMALO_REVIEW`/`NEMALO_GUTENBERG_CATALOG`/`NEMALO_COVERS`/`NEMALO_THEME`
+(both `NEMALO_COVERS=on` and `NEMALO_COVERS=off` override `"covers"` in `config.json`),
 then command flags.
 `--config FILE` overrides `NEMALO_CONFIG`, which overrides the default config path.
 An explicitly selected missing file is an error. Flags can precede/follow positional

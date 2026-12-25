@@ -423,7 +423,9 @@ func probeMP4Tables(ctx context.Context, r interface {
 		if e.size > 0 && e.offset < end {
 			m.Findings = appendOnce(m.Findings, MP4SamplesOverlap)
 		}
-		end = max(end, e.offset+e.size)
+		if e.offset >= 0 && e.size >= 0 && e.size <= math.MaxInt64-e.offset {
+			end = max(end, e.offset+e.size)
+		}
 	}
 	var media int64
 	for _, d := range m.MediaData {
@@ -842,18 +844,19 @@ func esds(body []byte, t *mp4Track) {
 		if len(b) < 2 || b[0] != want {
 			return nil
 		}
-		n, i := 0, 1
+		var n uint64
+		i := 1
 		for ; i < 5 && i < len(b); i++ {
-			n = n<<7 | int(b[i]&0x7f)
+			n = n<<7 | uint64(b[i]&0x7f)
 			if b[i]&0x80 == 0 {
 				i++
 				break
 			}
 		}
-		if n > len(b)-i {
+		if n > uint64(len(b)-i) {
 			return nil
 		}
-		return b[i : i+n]
+		return b[i : uint64(i)+n]
 	}
 	es := descriptor(0x03)
 	if len(es) < 3 {

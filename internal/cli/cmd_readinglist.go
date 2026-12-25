@@ -7,7 +7,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/library"
 )
 
-func (rc *runCtx) resolveOptionalFileAndLibrary(usage string) (file, lib string, ok bool) {
+func (rc *runCtx) resolveOptionalFileAndLibrary() (file, lib string, ok bool) {
 	switch rc.flags.NArg() {
 	case 2:
 		if rc.visited("library") {
@@ -51,7 +51,7 @@ func cmdReadingList(rc *runCtx) int {
 		}
 		return rc.write(data, nil, 0)
 	case "status":
-		listFile, lib, ok := rc.resolveOptionalFileAndLibrary("reading-list status")
+		listFile, lib, ok := rc.resolveOptionalFileAndLibrary()
 		if !ok {
 			return rc.write(nil, errors.New("use reading-list status LIST [LIBRARY]"), 2)
 		}
@@ -63,7 +63,7 @@ func cmdReadingList(rc *runCtx) int {
 		}
 		return rc.write(data, nil, 0)
 	case "open":
-		listFile, lib, ok := rc.resolveOptionalFileAndLibrary("reading-list open")
+		listFile, lib, ok := rc.resolveOptionalFileAndLibrary()
 		if !ok || rc.v.entryID == "" {
 			return rc.write(nil, errors.New("use reading-list open LIST [LIBRARY] --id ID [--app APPLICATION] [--apply]"), 2)
 		}

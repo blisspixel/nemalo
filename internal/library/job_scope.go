@@ -81,11 +81,15 @@ func WithJobScope(ctx context.Context, directory string, use func(JobScope) erro
 	if locked == nil {
 		defer func() { err = errors.Join(err, unlockState(lock)) }()
 		opsMax, holdsMax := managedLimitsFor(events[0].SchemaVersion)
+		opsReadMax := opsMax
+		if opsMax >= opsLimitV2 {
+			opsReadMax = opsMax + compactIntentReserve
+		}
 		data := map[string][]byte{}
 		for _, spec := range []struct {
 			name string
 			max  int
-		}{{operationsName, opsMax}, {holdingsName, holdsMax}, {narrationName, maxNarrationBytes}} {
+		}{{operationsName, opsReadMax}, {holdingsName, holdsMax}, {narrationName, maxNarrationBytes}} {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -100,9 +104,12 @@ func WithJobScope(ctx context.Context, directory string, use func(JobScope) erro
 				absent = append(absent, spec.name)
 			}
 		}
-		_, holds, err := parseManagedJournals(data[operationsName], data[holdingsName], view.LibraryID)
+		opsEvents, holds, err := parseManagedJournals(data[operationsName], data[holdingsName], view.LibraryID)
 		if err != nil {
 			return err
+		}
+		if len(data[operationsName]) > opsMax && !hasPendingCompact(opsEvents) {
+			return ErrStateReview
 		}
 		if _, err := parseNarrationJournal(data[narrationName], view.LibraryID); err != nil {
 			return err

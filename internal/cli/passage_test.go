@@ -73,7 +73,7 @@ func TestContentSearchFindsAPassageAndRejectsBadUse(t *testing.T) {
 	if code != 1 || !strings.Contains(plain.String(), "cancelled") || errOut.Len() == 0 {
 		t.Fatal(code, plain.String(), errOut.String())
 	}
-	if code, out, _ := run("help", "content"); code != 0 || !strings.Contains(out, "content search --library DIRECTORY --query TEXT") {
+	if code, out, _ := run("help", "content"); code != 0 || !strings.Contains(out, "content search [LIBRARY] --query TEXT") {
 		t.Fatal(code, out)
 	}
 }

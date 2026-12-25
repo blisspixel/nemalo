@@ -362,6 +362,7 @@ func GetWithOptions(ctx context.Context, req Request, opts Options) (result Resu
 			result.MP4PCM = nil
 			result.Navigation, result.RangeEnd = nil, nil
 			result.PageLists, result.Pagination, result.Page, result.PageEnd = nil, nil, nil, nil
+			result.Breaks, result.UnsupportedUnits = nil, nil
 			result.RangeStatus = ""
 			result.EndOfUnit, result.EndOfSource = false, false
 		}

@@ -108,7 +108,10 @@ func (m *model) nextCue() string {
 		return "Enter opens this."
 	case "search":
 		id := selectedID(m)
-		if strings.HasPrefix(id, "archive:") || strings.HasPrefix(id, "gutenberg:") || discovery.ValidOpenLibraryWork(id) || discovery.ValidOpenAlexWork(id) {
+		if strings.HasPrefix(id, "archive:") || strings.HasPrefix(id, "gutenberg:") || discovery.ValidOpenLibraryWork(id) || discovery.ValidOpenAlexWork(id) || discovery.ValidDOI(id) {
+			return lead + "e prepares Evaluate. It does not download."
+		}
+		if _, _, ok := discovery.SplitPMCID(id); ok {
 			return lead + "e prepares Evaluate. It does not download."
 		}
 		return "Enter shows this item. Nothing is downloaded."

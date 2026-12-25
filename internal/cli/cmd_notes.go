@@ -33,7 +33,7 @@ func cmdNotes(rc *runCtx) int {
 		}
 		return rc.write(data, nil, 0)
 	case "list":
-		notesFile, lib, ok := rc.resolveOptionalFileAndLibrary("notes list")
+		notesFile, lib, ok := rc.resolveOptionalFileAndLibrary()
 		if !ok {
 			return rc.write(nil, errors.New("use notes list NOTES_FILE [LIBRARY]"), 2)
 		}
@@ -50,7 +50,9 @@ func cmdNotes(rc *runCtx) int {
 		}
 		data, err := rc.service.RemoveNotesBatch(rc.ctx, rc.flags.Arg(0), rc.cfg.Library, rc.v.batchID)
 		if err != nil {
-			return rc.write(nil, err, 1)
+			code := rc.write(nil, err, 1)
+			rc.hint(uninitializedHint(err, rc.cfg.Library))
+			return code
 		}
 		return rc.write(data, nil, 0)
 	}

@@ -41,6 +41,7 @@ public final class RpcClient: @unchecked Sendable {
     private let stdoutHandle: FileHandle
     private let stderrHandle: FileHandle?
     private let lock = NSLock()
+    private let stderrDone = DispatchGroup()
     private var nextID: Int = 0
     private var readBuffer = Data()
     private var closed = false
@@ -127,18 +128,18 @@ public final class RpcClient: @unchecked Sendable {
             // If error payload is present, surface RpcError rather than a decode mismatch.
             if let errEnv = try? JSONDecoder().decode(RpcEnvelope<EmptyResult>.self, from: responseLine),
                let errObj = errEnv.error {
-                if errEnv.id != expectedID {
+                if errEnv.id != nil && errEnv.id != expectedID {
                     throw RpcClientError.malformedResponse("response id mismatch for '\(method)': expected \(expectedID)")
                 }
                 throw RpcError(code: errObj.code ?? -32001, message: errObj.message ?? "RPC error")
             }
             throw error
         }
+        if let errObj = env.error, env.id == nil || env.id == expectedID {
+            throw RpcError(code: errObj.code ?? -32001, message: errObj.message ?? "RPC error")
+        }
         guard env.id == expectedID else {
             throw RpcClientError.malformedResponse("response id mismatch for '\(method)': expected \(expectedID)")
-        }
-        if let errObj = env.error {
-            throw RpcError(code: errObj.code ?? -32001, message: errObj.message ?? "RPC error")
         }
         guard let result = env.result else {
             throw RpcClientError.malformedResponse("missing result and error fields")
@@ -160,14 +161,16 @@ public final class RpcClient: @unchecked Sendable {
             throw RpcClientError.malformedResponse("response was not a JSON object")
         }
 
-        guard let respID = obj["id"] as? Int, respID == expectedID else {
-            throw RpcClientError.malformedResponse("response id mismatch for '\(method)': expected \(expectedID)")
-        }
-
-        if let errObj = obj["error"] as? [String: Any] {
+        let idIsNull = obj["id"] is NSNull
+        let respID = obj["id"] as? Int
+        if (idIsNull || respID == expectedID), let errObj = obj["error"] as? [String: Any] {
             let code = errObj["code"] as? Int ?? -32001
             let message = errObj["message"] as? String ?? "RPC error"
             throw RpcError(code: code, message: message)
+        }
+
+        guard let respID = respID, respID == expectedID else {
+            throw RpcClientError.malformedResponse("response id mismatch for '\(method)': expected \(expectedID)")
         }
 
         guard let resultVal = obj["result"] else {
@@ -201,6 +204,7 @@ public final class RpcClient: @unchecked Sendable {
         try stdinHandle.write(contentsOf: lineData)
 
         guard let responseLine = try readLineLocked() else {
+            closed = true
             throw RpcClientError.closed
         }
         return (reqID, responseLine)
@@ -223,9 +227,16 @@ public final class RpcClient: @unchecked Sendable {
             }
             if proc.isRunning {
                 proc.terminate()
+                let termDeadline = Date().addingTimeInterval(0.5)
+                while proc.isRunning && Date() < termDeadline {
+                    Thread.sleep(forTimeInterval: 0.02)
+                }
             }
         }
         try? stdoutHandle.close()
+        if stderrHandle != nil {
+            _ = stderrDone.wait(timeout: .now() + 0.5)
+        }
         try? stderrHandle?.close()
     }
 
@@ -277,8 +288,12 @@ public final class RpcClient: @unchecked Sendable {
     }
 
     private func drainDiscarding(_ handle: FileHandle) {
-        let fd = handle.fileDescriptor
+        stderrDone.enter()
+        let group = stderrDone
         Thread.detachNewThread {
+            defer { group.leave() }
+            let fd = handle.fileDescriptor
+            _ = handle
             var buffer = [UInt8](repeating: 0, count: 4096)
             while true {
                 let n = Darwin.read(fd, &buffer, buffer.count)

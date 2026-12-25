@@ -613,6 +613,42 @@ final class NemaloCoreTests: XCTestCase {
         }
         return crc ^ 0xFFFFFFFF
     }
+
+    func testWave50CoreLocatorRejectsDirectoriesAndReaderSoftBreaksAndBounds() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nemalo-dir-bin-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        XCTAssertNil(CoreLocator.resolveBinary(explicitEnv: dir.path, bundleDir: dir.path, pathEnv: ""))
+
+        let chunk = ReaderLoadResult(
+            assetID: "sha256:" + String(repeating: "0", count: 64),
+            representation: "epub-text/2",
+            representationID: nil,
+            unit: 0,
+            unitLabel: "Ch 1",
+            offset: 0,
+            endOffset: 20,
+            continuation: nil,
+            endOfUnit: true,
+            rate: 250,
+            text: "line1\nline2",
+            units: [],
+            tokens: [
+                ReaderToken(index: 0, kind: "word", text: "line1", before: "li", focus: "n", after: "e1", unit: 0, offset: 0, pause: nil, dwellMs: 240, join: false, soft: false),
+                ReaderToken(index: 1, kind: "break", text: "\n", before: nil, focus: nil, after: nil, unit: 0, offset: 5, pause: nil, dwellMs: 240, join: false, soft: true),
+                ReaderToken(index: 2, kind: "word", text: "line2", before: "li", focus: "n", after: "e2", unit: 0, offset: 6, pause: nil, dwellMs: 240, join: false, soft: false),
+            ],
+            utterances: [
+                ReaderUtterance(startIndex: 99, endIndex: 100, startUnit: 0, startOffset: 0, endUnit: 0, endOffset: 1, kind: "sentence", text: "oob")
+            ]
+        )
+        var state = ReaderSessionState()
+        state.load(chunk)
+        XCTAssertEqual(state.paragraphRanges().count, 1)
+        XCTAssertEqual(state.totalParagraphs, 1)
+        XCTAssertFalse(state.nextSentence())
+        XCTAssertEqual(state.tokenIndex, 0)
+    }
 }
 
 private extension Data {

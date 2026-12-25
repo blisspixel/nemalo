@@ -126,6 +126,9 @@ func cmdAcquire(rc *runCtx) int {
 	}
 	fileLimit := rc.visited("max-file-bytes")
 	recordingLimit := rc.visited("max-recording-bytes")
+	if rc.v.resume && rc.v.sourceFile == "" && rc.v.recordingFormat == "" && !recordingLimit {
+		return rc.write(nil, errors.New("--resume requires --file NAME or --recording FORMAT"), 2)
+	}
 	if rc.v.recordingFormat != "" || recordingLimit || (rc.v.resume && rc.v.sourceFile == "") {
 		if rc.v.recordingFormat == "" || rc.v.sourceFile != "" || fileLimit {
 			return rc.write(nil, errors.New("use acquire archive:ITEM --recording FORMAT --output DIRECTORY [--resume] [--max-recording-bytes N], without --file or --max-file-bytes"), 2)

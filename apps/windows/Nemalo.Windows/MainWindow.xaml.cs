@@ -32,6 +32,8 @@ public sealed partial class MainWindow : Window
     private string? _coreBinaryPath;
     private string? _libraryPath;
     private bool _networkAllowed;
+    private bool _suppressNetworkEvent;
+    private int _coreGeneration;
     private bool _focusMode;
     private bool _suppressUnitEvent;
     private bool _loadingChunk;
@@ -72,8 +74,8 @@ public sealed partial class MainWindow : Window
         }
         ProseTextBlock.FontSize = _prefs.FontSize;
         ProseTextBlock.LineHeight = _prefs.FontSize * 1.65;
-        MeasurePicker.SelectedIndex = _prefs.MeasureIndex;
         _readerState.AdjustRate(_prefs.RateWpm - ReaderSessionState.DefaultRate);
+        MeasurePicker.SelectedIndex = _prefs.MeasureIndex;
 
         _pacingTimer.Tick += OnPacingTick;
         _speechEngine.WordBoundaryReached += OnSpeechWordBoundary;
@@ -101,37 +103,63 @@ public sealed partial class MainWindow : Window
 
     private async Task InitializeCoreAsync(bool allowNetwork)
     {
+        var expectedCoreGen = ++_coreGeneration;
         StopPlayback();
         _tocAssetId = null;
         _tocNavigation = null;
         if (_rpc is not null)
         {
-            await _rpc.DisposeAsync();
+            var old = _rpc;
             _rpc = null;
+            await old.DisposeAsync();
         }
-
-        _networkAllowed = allowNetwork;
-        UpdateNetworkBadge();
+        if (expectedCoreGen != _coreGeneration)
+        {
+            return;
+        }
 
         _coreBinaryPath ??= CoreLocator.ResolveBinary();
         if (string.IsNullOrWhiteSpace(_coreBinaryPath))
         {
+            _networkAllowed = false;
+            SyncNetworkToggle();
+            UpdateNetworkBadge();
             CoreStatusText.Text = "nemalo.exe not found (set NEMALO_CORE_BIN or place next to app)";
             ShowBanner("Nemalo core binary not found. Place nemalo.exe beside Nemalo.Windows.exe or set NEMALO_CORE_BIN.", InfoBarSeverity.Warning);
             return;
         }
 
+        RpcClient? started = null;
         try
         {
-            _rpc = RpcClient.Start(_coreBinaryPath, _libraryPath, allowNetwork, _themeMode);
-            var hello = await _rpc.CallAsync<HelloResult>("system.hello");
-            CoreStatusText.Text = $"Core {hello.Release.Version} ({hello.Protocol})";
-
-            var themeRes = await _rpc.CallAsync<ThemeResult>("theme.spec");
-            _themeSpec = themeRes.Spec;
-            if (_themeMode == "system" && !string.IsNullOrWhiteSpace(themeRes.ConfiguredMode))
+            started = RpcClient.Start(_coreBinaryPath, _libraryPath, allowNetwork, _themeMode);
+            _rpc = started;
+            var hello = await started.CallAsync<HelloResult>("system.hello");
+            if (expectedCoreGen != _coreGeneration)
             {
-                _themeMode = ThemePaletteResolver.NormalizeMode(themeRes.ConfiguredMode);
+                return;
+            }
+            CoreStatusText.Text = $"Core {hello.Release.Version} ({hello.Protocol})";
+            _networkAllowed = allowNetwork;
+            SyncNetworkToggle();
+            UpdateNetworkBadge();
+
+            try
+            {
+                var themeRes = await started.CallAsync<ThemeResult>("theme.spec");
+                if (expectedCoreGen != _coreGeneration)
+                {
+                    return;
+                }
+                _themeSpec = themeRes.Spec;
+                if (_themeMode == "system" && !string.IsNullOrWhiteSpace(themeRes.ConfiguredMode))
+                {
+                    _themeMode = ThemePaletteResolver.NormalizeMode(themeRes.ConfiguredMode);
+                }
+            }
+            catch
+            {
+                // Keep default palette when optional theme.spec query fails.
             }
             ApplyTheme();
 
@@ -142,6 +170,10 @@ public sealed partial class MainWindow : Window
             }
 
             await RefreshDoctorAsync();
+            if (expectedCoreGen != _coreGeneration)
+            {
+                return;
+            }
             if (!string.IsNullOrWhiteSpace(_libraryPath))
             {
                 await RefreshLibraryOverviewAsync();
@@ -149,9 +181,27 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            CoreStatusText.Text = "Core failed to start";
-            ShowBanner($"Unable to start Nemalo core: {ex.Message}", InfoBarSeverity.Error);
+            if (started is not null && ReferenceEquals(_rpc, started))
+            {
+                _rpc = null;
+                await started.DisposeAsync();
+            }
+            if (expectedCoreGen == _coreGeneration)
+            {
+                _networkAllowed = false;
+                SyncNetworkToggle();
+                UpdateNetworkBadge();
+                CoreStatusText.Text = "Core failed to start";
+                ShowBanner($"Unable to start Nemalo core: {ex.Message}", InfoBarSeverity.Error);
+            }
         }
+    }
+
+    private void SyncNetworkToggle()
+    {
+        _suppressNetworkEvent = true;
+        NetworkToggle.IsOn = _networkAllowed;
+        _suppressNetworkEvent = false;
     }
 
     private async Task RefreshDoctorAsync()
@@ -470,6 +520,8 @@ public sealed partial class MainWindow : Window
             DetailTitle.Text = "Select a holding";
             DetailMeta.Text = string.Empty;
             DetailId.Text = string.Empty;
+            DetailAccessibilityText.Visibility = Visibility.Collapsed;
+            DetailAccessibilityText.Text = string.Empty;
             ReadHoldingButton.Content = "Open in Reader";
             ReadHoldingButton.IsEnabled = false;
             OpenExternalButton.IsEnabled = false;
@@ -587,8 +639,17 @@ public sealed partial class MainWindow : Window
             {
                 return false;
             }
+            var previousAssetId = _readerState.Chunk?.AssetId;
             _readerState.Load(chunk);
-            if (offset > 0)
+            if (!string.Equals(previousAssetId, chunk.AssetId, StringComparison.Ordinal))
+            {
+                _locateMatches = Array.Empty<LocateMatch>();
+                _locateIndex = -1;
+                FindStatusText.Text = string.Empty;
+                PrevMatchButton.IsEnabled = false;
+                NextMatchButton.IsEnabled = false;
+            }
+            if (chunk.Unit == unit && offset > 0)
             {
                 _readerState.JumpToOffset(unit, offset);
                 _pendingScrollToActive = true;
@@ -634,7 +695,7 @@ public sealed partial class MainWindow : Window
             }
 
             _navChoices = NavigationChoice.BuildList(chunk.Units, _tocNavigation);
-            var activeOffset = offset > 0 ? offset : chunk.Offset;
+            var activeOffset = (chunk.Unit == unit && offset > 0) ? offset : chunk.Offset;
             var activeUnitIdx = NavigationChoice.FindActiveIndex(_navChoices, chunk.Unit, activeOffset);
             _suppressUnitEvent = true;
             UnitPicker.ItemsSource = _navChoices;
@@ -758,6 +819,10 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            _locateMatches = Array.Empty<LocateMatch>();
+            _locateIndex = -1;
+            PrevMatchButton.IsEnabled = false;
+            NextMatchButton.IsEnabled = false;
             FindStatusText.Text = ex.Message;
         }
     }
@@ -817,7 +882,9 @@ public sealed partial class MainWindow : Window
 
     private async void OnExportVerifiedClick(object sender, RoutedEventArgs e)
     {
-        if (_rpc is null || _selectedHolding is null || string.IsNullOrWhiteSpace(_libraryPath))
+        var holding = _selectedHolding;
+        var libraryPath = _libraryPath;
+        if (_rpc is null || holding is null || string.IsNullOrWhiteSpace(libraryPath))
         {
             return;
         }
@@ -834,7 +901,7 @@ public sealed partial class MainWindow : Window
             ShowBanner($"Folder picker unavailable: {ex.Message}", InfoBarSeverity.Warning);
             return;
         }
-        if (folder is null)
+        if (folder is null || _rpc is null)
         {
             return;
         }
@@ -842,8 +909,8 @@ public sealed partial class MainWindow : Window
         {
             var res = await _rpc.CallAsync<ExportResult>("library.export", new
             {
-                library = _libraryPath,
-                asset_id = _selectedHolding.Id,
+                library = libraryPath,
+                asset_id = holding.Id,
                 directory = folder.Path,
             });
             var digest = !string.IsNullOrWhiteSpace(res.Sha256) && res.Sha256.Length >= 12 ? res.Sha256[..12] : res.Sha256 ?? "verified";
@@ -1036,16 +1103,16 @@ public sealed partial class MainWindow : Window
     {
         _pacingTimer.Stop();
         _readerState.Pause();
+        var oldCts = _speechCts;
+        _speechCts = null;
         try
         {
-            _speechCts?.Cancel();
-            _speechCts?.Dispose();
+            oldCts?.Cancel();
         }
         catch
         {
-            // Ignore cancellation race.
+            // Ignore cancellation race; RunReadAloudLoopAsync disposes its own CTS.
         }
-        _speechCts = null;
         _speechEngine.Stop();
     }
 
@@ -1090,10 +1157,17 @@ public sealed partial class MainWindow : Window
 
     private async Task RunReadAloudLoopAsync()
     {
-        _speechCts?.Cancel();
-        _speechCts?.Dispose();
+        var prev = _speechCts;
         var cts = new CancellationTokenSource();
         _speechCts = cts;
+        try
+        {
+            prev?.Cancel();
+        }
+        catch
+        {
+            // Ignore cancellation race.
+        }
         var token = cts.Token;
 
         try
@@ -1118,22 +1192,33 @@ public sealed partial class MainWindow : Window
                     if (chunk is not null && !string.IsNullOrWhiteSpace(chunk.Continuation))
                     {
                         var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                        DispatcherQueue.TryEnqueue(async () =>
+                        var enqueued = DispatcherQueue.TryEnqueue(async () =>
                         {
-                            if (token.IsCancellationRequested || !ReferenceEquals(_speechCts, cts))
+                            try
+                            {
+                                if (token.IsCancellationRequested || !ReferenceEquals(_speechCts, cts))
+                                {
+                                    loaded.TrySetResult(false);
+                                    return;
+                                }
+                                var ok = await OpenReaderChunkAsync(
+                                    chunk.AssetId,
+                                    chunk.Unit,
+                                    chunk.EndOffset,
+                                    cursor: chunk.Continuation,
+                                    resumePlaybackAfter: true,
+                                    cancellationToken: token);
+                                loaded.TrySetResult(ok);
+                            }
+                            catch
                             {
                                 loaded.TrySetResult(false);
-                                return;
                             }
-                            var ok = await OpenReaderChunkAsync(
-                                chunk.AssetId,
-                                chunk.Unit,
-                                chunk.EndOffset,
-                                cursor: chunk.Continuation,
-                                resumePlaybackAfter: true,
-                                cancellationToken: token);
-                            loaded.TrySetResult(ok);
                         });
+                        if (!enqueued)
+                        {
+                            loaded.TrySetResult(false);
+                        }
                         if (await loaded.Task && _readerState.IsPlaying && !token.IsCancellationRequested)
                         {
                             continue;
@@ -1162,20 +1247,20 @@ public sealed partial class MainWindow : Window
                     RenderReader();
                 }
             });
+            cts.Dispose();
         }
     }
 
-    private void OnSpeechWordBoundary(int start, int length)
+    private void OnSpeechWordBoundary(int start, int length, string sanitizedText)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
             if (_readerState.Mode == ReaderMode.ReadAloud && _readerState.IsPlaying)
             {
-                var utt = _readerState.CurrentUtterance;
-                if (utt is not null && start >= 0 && start < utt.Text.Length)
+                if (!string.IsNullOrEmpty(sanitizedText) && start >= 0 && start < sanitizedText.Length)
                 {
-                    var len = Math.Min(length, utt.Text.Length - start);
-                    ReaderNoticeText.Text = $"Read Aloud (synthesized): \"{utt.Text.Substring(start, len)}\"";
+                    var len = Math.Min(length, sanitizedText.Length - start);
+                    ReaderNoticeText.Text = $"Read Aloud (synthesized): \"{sanitizedText.Substring(start, len)}\"";
                 }
             }
         });
@@ -1315,7 +1400,15 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        if (FocusManager.GetFocusedElement(RootGrid.XamlRoot) is TextBox)
+        var focused = FocusManager.GetFocusedElement(RootGrid.XamlRoot);
+        if (focused is TextBox or PasswordBox or RichEditBox or Button or ComboBox)
+        {
+            return;
+        }
+        var ctrlDown = (global::Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control) & global::Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        var altDown = (global::Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu) & global::Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        var shiftDown = (global::Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & global::Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+        if (ctrlDown || altDown || shiftDown)
         {
             return;
         }
@@ -1394,8 +1487,9 @@ public sealed partial class MainWindow : Window
 
         NextChunkButton.IsEnabled = !string.IsNullOrWhiteSpace(chunk.Continuation);
         var tok = _readerState.CurrentToken;
+        var shownTok = chunk.Tokens.Count == 0 ? 0 : Math.Min(_readerState.TokenIndex + 1, chunk.Tokens.Count);
         ReaderFooterText.Text =
-            $"{chunk.UnitLabel}  |  token {_readerState.TokenIndex + 1}/{Math.Max(1, chunk.Tokens.Count)}" +
+            $"{chunk.UnitLabel}  |  token {shownTok}/{chunk.Tokens.Count}" +
             (tok is not null ? $"  |  unit {tok.Unit + 1}, offset {tok.Offset}" : string.Empty);
 
         if (_readerState.Mode == ReaderMode.SpeedRsvp)
@@ -1521,6 +1615,14 @@ public sealed partial class MainWindow : Window
             var tok = chunk.Tokens[i];
             if (tok.Kind == "break")
             {
+                if (tok.Soft)
+                {
+                    if (para.Inlines.Count > 0)
+                    {
+                        para.Inlines.Add(new LineBreak());
+                    }
+                    continue;
+                }
                 if (para.Inlines.Count > 0)
                 {
                     ProseTextBlock.Blocks.Add(para);
@@ -1659,7 +1761,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnNetworkToggled(object sender, RoutedEventArgs e)
     {
-        if (_rpc is null)
+        if (_suppressNetworkEvent)
         {
             return;
         }
@@ -1911,7 +2013,8 @@ public sealed partial class MainWindow : Window
         if (_rpc is null) return;
         var listPath = ReadingListPathBox.Text?.Trim();
         var title = ReadingListTitleBox.Text?.Trim();
-        var provider = (ReadingListProviderBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "libby";
+        var providerItem = ReadingListProviderBox.SelectedItem as ComboBoxItem;
+        var provider = providerItem?.Tag?.ToString() ?? providerItem?.Content?.ToString() ?? "libby";
         var url = ReadingListUrlBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(listPath) || string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(url))
         {

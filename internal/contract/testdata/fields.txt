@@ -832,6 +832,9 @@ internal/app.passageCursor language string
 internal/app.passageCursor matched bool
 internal/app.passageCursor open bool
 internal/app.passageCursor query string
+internal/app.passageCursor saw_text bool ,omitempty
+internal/app.passageCursor saw_truncated bool ,omitempty
+internal/app.passageCursor saw_unsupported bool ,omitempty
 internal/app.passageCursor schema_version int
 internal/app.passageCursor status string
 internal/app.passageCursor unit int

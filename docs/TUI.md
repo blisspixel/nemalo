@@ -10,7 +10,7 @@ startup. Operations are steps grouped into sections named for what you come to d
 | Library | Holdings, Passages, Read |
 | Collections | Collections, Revisions, Reading list, Notes |
 | Check files | Inspect, Check, Scan, Snapshot, Audit |
-| Manage | Status (initialize, import, rescan, clean up, restore, purge) |
+| Manage | Status (initialize, import, rescan, compact, clean up, restore, purge) |
 | Jobs | Recorded jobs |
 
 Fill a step's fields and press Enter to run it. Results and form drafts remain
@@ -204,7 +204,7 @@ item's other files for a new, deliberate review. See
 | Ctrl+P in Status | With a cleanup ID in the source field, preview purging its held copies whose bytes the library holds and verifies; Enter removes exactly those. The library keeps its own copy |
 | t in Holdings results | Show the recording that holds the selected track: order, missing tracks, timing |
 | a in Evaluate results | Review acquiring every track of the recording that holds the selected MP3. An empty Intake field asks for a folder (Ctrl+N) and does not open that review |
-| r in Holdings results | Stage source access; explicit root still required |
+| r in Holdings or local Reading list results | Stage source access; managed holdings and local reading-list entries prefill that library directory as both catalog and root, while snapshot catalogs still require an explicit root |
 | o in managed Holdings results | Open a verified read-only copy in the default application |
 | Enter in Read results | Retrieve the selected source unit |
 | n / r / u in Read results | Next range / repeat last request / list units |

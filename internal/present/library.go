@@ -631,7 +631,15 @@ func Restore(r library.RestoreResult) string {
 	}
 	notes(&b, "Limitation", r.Limitations)
 	if !r.Applied {
-		b.WriteString("Preview only. Nothing was written. Apply with --apply.\n")
+		if r.Restore > 0 {
+			if c := command("nemalo", "library", "restore", r.Library, "--cleanup", r.CleanupID, "--apply"); c != "" {
+				fmt.Fprintf(&b, "Preview only. Nothing was written.\nNext: %s\n", c)
+			} else {
+				b.WriteString("Preview only. Nothing was written. Apply with --apply.\n")
+			}
+		} else {
+			b.WriteString("Preview only. Nothing was written. Apply with --apply.\n")
+		}
 	}
 	return b.String()
 }
@@ -715,7 +723,7 @@ func LibraryCheck(r library.LibraryCheck) string {
 	}
 	for _, i := range r.Issues {
 		if i.Path != "" {
-			fmt.Fprintf(&b, "Issue, %s: %s: %s\n", words(i.Kind), Line(i.Path), words(i.Detail))
+			fmt.Fprintf(&b, "Issue, %s: %s: %s\n", words(i.Kind), Exact(i.Path), words(i.Detail))
 		} else {
 			fmt.Fprintf(&b, "Issue, %s: %s\n", words(i.Kind), words(i.Detail))
 		}
@@ -813,11 +821,11 @@ func CollectionAcquire(r app.CollectionAcquireResult) string {
 	field(&b, "Collection", Line(r.Status.Name))
 	field(&b, "Collection file", Line(r.Status.Collection))
 	field(&b, "Collection SHA-256", Line(r.Status.SHA256))
-	field(&b, "Library", Line(r.Status.Library))
+	field(&b, "Library", Exact(r.Status.Library))
 	field(&b, "Library ID", Line(r.Status.LibraryID))
-	field(&b, "Intake", Line(r.Intake))
+	field(&b, "Intake", Exact(r.Intake))
 	field(&b, "Plan digest", Line(r.PlanDigest))
-	fmt.Fprintf(&b, "Items: %d | held %d | pending steps %d\n", len(r.Status.Items), r.Status.Held+r.Status.InReview, len(r.Steps))
+	fmt.Fprintf(&b, "Items: %d | held %d | in review %d | pending steps %d\n", len(r.Status.Items), r.Status.Held, r.Status.InReview, len(r.Steps))
 	for _, s := range r.Steps {
 		fmt.Fprintf(&b, "\n%s %s\n", words(s.Action), collectionItem(s.Item))
 		fmt.Fprintf(&b, "  Packet: %s\n", Line(s.Packet))
@@ -883,7 +891,21 @@ func NarrationChange(r library.NarrationResult) string {
 	if !r.Applied {
 		field(&b, "Plan", Line(r.Plan))
 		if !r.ApplyRequested {
-			b.WriteString("Preview only. No library files were written.\n")
+			if r.Plan != "" {
+				var c string
+				if r.Action == "retract" && r.Statement != nil && r.Statement.ID != "" {
+					c = command("nemalo", "library", "narration", r.Library, "--retract", r.Statement.ID, "--apply", "--plan", r.Plan)
+				} else {
+					c = command("nemalo", "library", "narration", r.Library, "--declaration", "FILE", "--apply", "--plan", r.Plan)
+				}
+				if c != "" {
+					fmt.Fprintf(&b, "Preview only. No library files were written.\nNext: %s\n", c)
+				} else {
+					b.WriteString("Preview only. No library files were written.\n")
+				}
+			} else {
+				b.WriteString("Preview only. No library files were written.\n")
+			}
 		}
 	}
 	notes(&b, "Limitation", r.Limitations)

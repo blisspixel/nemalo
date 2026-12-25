@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/blisspixel/nemalo/internal/library"
 )
@@ -222,6 +223,75 @@ func TestDerivationCacheCancelledWaiterAllowsFreshBuild(t *testing.T) {
 	close(release)
 	if err != nil || val != "fresh" {
 		t.Fatalf("caller 2 attached to cancelled inflight build: val=%v err=%v", val, err)
+	}
+}
+
+func TestDerivationCacheInitiatorDeadlineAndPanicRecovery(t *testing.T) {
+	c := NewDerivationCache(1 << 20)
+	key := cacheKey{kind: "test", sha256: "dead", bytes: 1, extractor: "v1", representation: "epub-text/2"}
+	started := make(chan struct{})
+	release := make(chan struct{})
+
+	ctxShort, cancelShort := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancelShort()
+	errShortCh := make(chan error, 1)
+	go func() {
+		_, err := c.getOrBuild(ctxShort, key, func(buildCtx context.Context) (any, int64, error) {
+			close(started)
+			<-release
+			if err := buildCtx.Err(); err != nil {
+				return nil, 0, err
+			}
+			return "ok", 2, nil
+		})
+		errShortCh <- err
+	}()
+	<-started
+
+	ctxLong, cancelLong := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelLong()
+	resLongCh := make(chan string, 1)
+	errLongCh := make(chan error, 1)
+	go func() {
+		v, err := c.getOrBuild(ctxLong, key, func(context.Context) (any, int64, error) {
+			return "should-not-run", 2, nil
+		})
+		if err == nil {
+			resLongCh <- v.(string)
+		}
+		errLongCh <- err
+	}()
+
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	if err := <-errShortCh; !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected DeadlineExceeded for short caller, got %v", err)
+	}
+	if err := <-errLongCh; err != nil {
+		t.Fatalf("long caller failed due to initiator deadline: %v", err)
+	}
+	if got := <-resLongCh; got != "ok" {
+		t.Fatalf("unexpected long caller result: %q", got)
+	}
+
+	panicKey := cacheKey{kind: "test", sha256: "panic", bytes: 1, extractor: "v1", representation: "epub-text/2"}
+	if _, err := c.getOrBuild(context.Background(), panicKey, func(context.Context) (any, int64, error) {
+		panic("boom")
+	}); err == nil {
+		t.Fatal("expected error when derivation builder panics")
+	}
+}
+
+func TestGetWithOptionsClearsBreaksAndUnsupportedUnitsOnError(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	req := fixture(t, []string{`<p>Alpha</p><p>Beta</p>`}, nil)
+	cancel()
+	got, err := GetWithOptions(ctx, req, Options{})
+	if err == nil {
+		t.Fatal("expected cancelled error")
+	}
+	if len(got.Breaks) != 0 || len(got.UnsupportedUnits) != 0 {
+		t.Fatalf("expected Breaks and UnsupportedUnits cleared on error, got breaks=%v unsupported=%v", got.Breaks, got.UnsupportedUnits)
 	}
 }
 

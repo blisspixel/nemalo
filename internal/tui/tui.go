@@ -484,37 +484,41 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if value, ok := msg.data.(app.BookmarkResume); ok {
-			m.populate(nil)
-			m.setReport(present.BookmarkResume(value.Status, value.Detail, value.Bookmark, value.Content))
-			m.status = value.Detail
-			m.viewport.GotoTop()
-			if value.Status == "restored" && value.Content != nil && value.Content.Locator != nil {
-				m.remember(*value.Content)
-				loc := value.Content.Locator
-				switch value.Content.Representation {
-				case "epub-text/2", "pdf-text/1":
-					cmd := m.openPager(m.input.Value(), m.secondary.Value(), value.Bookmark.AssetID, value.Content.Representation, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false, reader.DefaultRate)
-					if m.pager != nil {
-						m.pager.only = m.reader.only
-					}
-					m.resize()
-					return m, cmd
-				case "epub-nav/1":
-					if len(value.Content.Navigation) == 1 && len(value.Content.Navigation[0].Entries) == 1 && value.Bookmark.Cursor != "" {
-						entry := value.Content.Navigation[0].Entries[0]
-						cmd := m.openChapter(m.input.Value(), m.secondary.Value(), value.Bookmark.AssetID, value.Content.Navigation[0].Evidence, entry.Order, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false)
+			if msg.err != nil && value.Status == "" {
+				// Fall through to the standard error path below so msg.err is never hidden.
+			} else {
+				m.populate(nil)
+				m.setReport(present.BookmarkResume(value.Status, value.Detail, value.Bookmark, value.Content))
+				m.status = value.Detail
+				m.viewport.GotoTop()
+				if value.Status == "restored" && value.Content != nil && value.Content.Locator != nil {
+					m.remember(*value.Content)
+					loc := value.Content.Locator
+					switch value.Content.Representation {
+					case "epub-text/2", "pdf-text/1":
+						cmd := m.openPager(m.input.Value(), m.secondary.Value(), value.Bookmark.AssetID, value.Content.Representation, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false, reader.DefaultRate)
 						if m.pager != nil {
 							m.pager.only = m.reader.only
-							m.pager.chapterCursor = value.Bookmark.Cursor
-							m.pager.representationID = loc.RepresentationID
 						}
 						m.resize()
 						return m, cmd
+					case "epub-nav/1":
+						if len(value.Content.Navigation) == 1 && len(value.Content.Navigation[0].Entries) == 1 && value.Bookmark.Cursor != "" {
+							entry := value.Content.Navigation[0].Entries[0]
+							cmd := m.openChapter(m.input.Value(), m.secondary.Value(), value.Bookmark.AssetID, value.Content.Navigation[0].Evidence, entry.Order, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false)
+							if m.pager != nil {
+								m.pager.only = m.reader.only
+								m.pager.chapterCursor = value.Bookmark.Cursor
+								m.pager.representationID = loc.RepresentationID
+							}
+							m.resize()
+							return m, cmd
+						}
 					}
 				}
+				m.resize()
+				return m, nil
 			}
-			m.resize()
-			return m, nil
 		}
 		// Opening a copy leaves the holdings list and report in place.
 		if value, ok := msg.data.(library.ExportResult); ok {
@@ -963,6 +967,7 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, tea.Quit
 		case "esc":
+			wasActive := m.busy || m.cancel != nil
 			if m.cancel != nil {
 				m.cancel()
 				m.cancel = nil
@@ -970,7 +975,11 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.id++
 			m.collectionPending = nil
 			m.busy = false
-			m.status = "Cancelled. Any started download remains in its intake folder."
+			if wasActive {
+				m.status = "Cancelled. Any started download remains in its intake folder."
+			} else {
+				m.status = m.arrival()
+			}
 			m.resize()
 			if !m.resultsFocused {
 				return m, m.focusForm()

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -245,7 +246,7 @@ func (m *model) logKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "home", "g":
 		m.logTop = 0
 	case "end", "G":
-		m.logTop = max(0, len(m.messages)*4)
+		m.logTop = math.MaxInt
 	case "pgup":
 		m.logTop = max(0, m.logTop-10)
 	case "pgdown":
@@ -262,7 +263,7 @@ func (m *model) logKey(msg tea.KeyPressMsg) tea.Cmd {
 
 func (m *model) openLog() {
 	m.logOpen = true
-	m.logTop = max(0, len(m.messages)*2)
+	m.logTop = math.MaxInt
 	m.resize()
 }
 

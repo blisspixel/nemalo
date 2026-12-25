@@ -285,6 +285,23 @@ func TestWave41KOReaderNotesSingleAndDocumentsAndPrivacyAndRefusals(t *testing.T
 	if _, err := ImportNotes(ctx, NotesImportRequest{Input: koCtrl, Output: notesStore, Library: lib}); err == nil || strings.Contains(err.Error(), "PRIVATE_KO_SECRET") {
 		t.Fatalf("expected refusal without leaking private quote, got %v", err)
 	}
+
+	// 5. NoteBatch.validate rejects control/bidi MatchedIdentifier and invalid CandidateAssetIDs.
+	badCorr := NoteBatch{
+		BatchID: "notes:" + strings.Repeat("a", 32), SourceFormat: "koreader_json",
+		ImportedAt: "2026-12-20T00:00:00Z", WorkTitle: "Title",
+		LinkConfidence: LinkConfidenceCorroborated, AssetID: held.AssetID, MatchedIdentifier: "isbn:978\u202e0306406157",
+		Entries: []NoteEntry{{Kind: "bookmark"}},
+	}
+	if err := badCorr.validate(); err == nil {
+		t.Fatal("expected bidi MatchedIdentifier to be rejected")
+	}
+	badAmb := badCorr
+	badAmb.LinkConfidence, badAmb.AssetID, badAmb.MatchedIdentifier = LinkConfidenceAmbiguous, "", ""
+	badAmb.CandidateAssetIDs = []string{held.AssetID, "not-an-asset-id"}
+	if err := badAmb.validate(); err == nil {
+		t.Fatal("expected invalid CandidateAssetIDs entry to be rejected")
+	}
 }
 
 func FuzzParseReadingNotes(f *testing.F) {

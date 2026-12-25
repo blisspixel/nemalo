@@ -211,6 +211,28 @@ func TestPAR2VerifyRejectsSkippedSlicesConflictingIFSCAndUnsafeDeviceNames(t *te
 			t.Fatalf("valid filename rejected: %q", ok)
 		}
 	}
+
+	// 6. Corrupt checksum on IFSC packet must report not_verified + incomplete.
+	t.Run("mismatched ifsc checksum", func(t *testing.T) {
+		dir := t.TempDir()
+		ifsc := inventorytest.IFSCFor(7, 34, 2048, data)
+		// Flip one byte in the IFSC packet body (past 64-byte header) so packet MD5 mismatches.
+		ifsc[len(ifsc)-1] ^= 0xff
+		par2 := inventorytest.File(
+			inventorytest.Main(7, 2048, 1, 34),
+			inventorytest.DescriptionFor(7, 34, []byte("book.epub"), data),
+			ifsc,
+		)
+		writePAR2Files(t, dir, map[string][]byte{"badifsc.par2": par2, "book.epub": data})
+		r, err := Inspect(context.Background(), dir, l)
+		if err == nil || r.Complete || r.PAR2 == nil || r.PAR2.ProtectedData != "incomplete" {
+			t.Fatalf("mismatched IFSC must not verify: %+v err=%v", r.PAR2, err)
+		}
+		v := r.PAR2.Sets[0].Verifications[0]
+		if v.Status != "not_verified" || v.Detail != "unusable_ifsc_packet" {
+			t.Fatalf("unexpected verification result: %+v", v)
+		}
+	})
 }
 
 func FuzzSafePAR2DeclaredFilenameAndIFSC(f *testing.F) {

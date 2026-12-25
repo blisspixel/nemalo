@@ -91,7 +91,8 @@ func withManagedHolding(ctx context.Context, directory, assetID string, use func
 	if err != nil {
 		return errors.Join(ErrStateReview, err)
 	}
-	_, lines, _, _, err := validateAndParseManaged(store.root, initEvents[0].LibraryID)
+	opsMax, holdsMax := managedLimitsFor(initEvents[0].SchemaVersion)
+	_, lines, _, _, err := validateAndParseManagedLimits(store.root, initEvents[0].LibraryID, opsMax, holdsMax)
 	if err != nil {
 		return err
 	}
@@ -195,7 +196,8 @@ func InspectHoldingsMetadata(ctx context.Context, directory string, assetIDs []s
 		return errors.Join(ErrStateReview, err)
 	}
 	libraryID := initEvents[0].LibraryID
-	_, lines, opsSeq, narSeq, err := validateAndParseManaged(store.root, libraryID)
+	opsMax, holdsMax := managedLimitsFor(initEvents[0].SchemaVersion)
+	_, lines, opsSeq, narSeq, err := validateAndParseManagedLimits(store.root, libraryID, opsMax, holdsMax)
 	if err != nil {
 		return err
 	}

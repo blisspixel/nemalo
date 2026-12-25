@@ -678,3 +678,70 @@ func TestRPCReadingListAndNotesRoundTrip(t *testing.T) {
 		t.Fatalf("notes.remove: %s %v", raw, rpcErr)
 	}
 }
+
+func TestWave49RPCSecurityAndValidation(t *testing.T) {
+	ctx := context.Background()
+	libDir := t.TempDir()
+	if _, err := library.Initialize(ctx, libDir); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(Options{Service: app.Service{}, Config: config.Config{Library: libDir}, NetworkEnabled: false})
+
+	// 1. JSON-RPC 2.0 request id must be string, number, or null.
+	for _, bad := range []string{
+		`{"jsonrpc":"2.0","id":{},"method":"system.hello"}`,
+		`{"jsonrpc":"2.0","id":[1],"method":"system.hello"}`,
+		`{"jsonrpc":"2.0","id":true,"method":"system.hello"}`,
+	} {
+		resp, notify := srv.dispatch(ctx, []byte(bad))
+		if notify || resp.Error == nil || resp.Error.Code != CodeInvalidRequest {
+			t.Fatalf("expected CodeInvalidRequest for %s, got notify=%v resp=%+v", bad, notify, resp)
+		}
+	}
+
+	// 2. Default-library confinement applies to reading_list.add and notes.import when library is omitted.
+	inControl := filepath.Join(libDir, ".nemalo", "bad-list.json")
+	if _, rpcErr := callRPC(t, srv, "reading_list.add", map[string]any{
+		"path":     inControl,
+		"id":       "x1",
+		"title":    "Bad",
+		"provider": "libby",
+		"url":      "https://share.libbyapp.com/title/1",
+	}); rpcErr == nil {
+		t.Fatal("expected reading_list.add into default library .nemalo to fail")
+	}
+	inAssets := filepath.Join(libDir, "assets", "bad-list.json")
+	if _, rpcErr := callRPC(t, srv, "reading_list.add", map[string]any{
+		"path":     inAssets,
+		"id":       "x2",
+		"title":    "Bad",
+		"provider": "libby",
+		"url":      "https://share.libbyapp.com/title/2",
+	}); rpcErr == nil {
+		t.Fatal("expected reading_list.add into default library assets to fail")
+	}
+	if _, rpcErr := callRPC(t, srv, "notes.import", map[string]any{
+		"input":  filepath.Join(libDir, "missing.json"),
+		"output": filepath.Join(libDir, "assets", "bad-notes.json"),
+	}); rpcErr == nil {
+		t.Fatal("expected notes.import into default library assets to fail")
+	}
+
+	// 3. reader.load rejects negative max_bytes with CodeInvalidParams.
+	if _, rpcErr := callRPC(t, srv, "reader.load", map[string]any{
+		"asset_id":  "sha256:" + strings.Repeat("0", 64),
+		"max_bytes": -10,
+	}); rpcErr == nil || rpcErr.Code != CodeInvalidParams {
+		t.Fatalf("expected CodeInvalidParams for negative max_bytes, got %+v", rpcErr)
+	}
+
+	// 4. acquisition.start validates params before returning CodeNetworkDisabled.
+	if _, rpcErr := callRPC(t, srv, "acquisition.start", map[string]any{"bogus": 1}); rpcErr == nil || rpcErr.Code != CodeInvalidParams {
+		t.Fatalf("expected CodeInvalidParams for invalid acquisition.start params while offline, got %+v", rpcErr)
+	}
+
+	// 5. bookmarks.save rejects empty asset_id and cursor with CodeInvalidParams.
+	if _, rpcErr := callRPC(t, srv, "bookmarks.save", map[string]any{}); rpcErr == nil || rpcErr.Code != CodeInvalidParams {
+		t.Fatalf("expected CodeInvalidParams for empty bookmarks.save, got %+v", rpcErr)
+	}
+}

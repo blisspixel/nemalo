@@ -112,37 +112,135 @@ case "$arch" in
   *) err "unsupported architecture $arch" "releases provide amd64 and arm64" ;;
 esac
 
-# fetch downloads one URL to a new file. curl retries transient HTTP
-# errors and timeouts itself; a dropped connection is tried again up to
-# three times, each from an empty file, with a growing pause. A failure to
-# write the file is reported as that, since a retry cannot help, and an
-# empty response is a failure. It returns 22 for an HTTP error response.
+valid_version() {
+  case "$1" in
+    ''|*[!0-9A-Za-z.-]*) return 1 ;;
+  esac
+  awk -v v="$1" 'BEGIN { exit !(v ~ /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/) }'
+}
+
+valid_download_url() {
+  case "$1" in
+    https://github.com/*|https://objects.githubusercontent.com/*|https://release-assets.githubusercontent.com/*|https://github-releases.githubusercontent.com/*) ;;
+    *) return 1 ;;
+  esac
+  cr=$(printf '\r')
+  nl='
+'
+  case "$1" in
+    *' '*|*'	'*|*'#'*|*"$cr"*|*"$nl"*) return 1 ;;
+  esac
+  return 0
+}
+
+extract_http_code() {
+  awk '
+    {
+      line = tolower($0)
+      gsub(/\r/, "", line)
+      sub(/^[[:space:]]+/, "", line)
+      if (line ~ /^http\/[0-9.]+ [0-9][0-9][0-9]/) {
+        split(line, parts, " ")
+        code = parts[2]
+      }
+    }
+    END { print code }
+  ' "$1" 2>/dev/null || true
+}
+
+extract_redirect_location() {
+  awk '
+    {
+      line = $0
+      gsub(/\r/, "", line)
+      lower = tolower(line)
+      if (lower ~ /^location:[[:space:]]*/) {
+        sub(/^[^:]*:[[:space:]]*/, "", line)
+        loc = line
+      }
+    }
+    END { print loc }
+  ' "$1" 2>/dev/null || true
+}
+
+resolve_redirect_url() {
+  base_url=$1
+  loc=$2
+  case "$loc" in
+    https://*) printf '%s' "$loc" ;;
+    /*)
+      origin=$(printf '%s' "$base_url" | awk -F/ '{ print $1 "//" $3 }')
+      printf '%s%s' "$origin" "$loc"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+# fetch downloads one URL to a new file, capping size ($3, default 128 MiB) and
+# restricting every redirect hop to approved GitHub release hosts. It returns
+# 22 for an HTTP error response.
 fetch() {
+  url=$1
+  dest=$2
+  max_bytes=${3:-134217728}
   attempt=1
   while :; do
-    rm -f "$2"
+    current=$url
     status=0
-    if have curl; then
-      curl -fsSL --proto '=https' --tlsv1.2 --connect-timeout 20 --retry 3 --retry-delay 2 "$1" -o "$2" || status=$?
-      written=23
-      http=22
-    elif have wget; then
-      wget -q --https-only --timeout=20 --tries=3 -O "$2" "$1" || status=$?
-      written=3
-      http=8
-    else
-      err "curl or wget is required"
+    hop=0
+    while :; do
+      rm -f "$dest" "$dest.headers"
+      valid_download_url "$current" || err "download redirect outside approved GitHub release hosts" "check the network and retry"
+      http_code=""
+      if have curl; then
+        http_code=$(curl -sS --proto '=https' --tlsv1.2 --connect-timeout 20 --max-redirs 0 --max-filesize "$max_bytes" -D "$dest.headers" -o "$dest" -w '%{http_code}' "$current") || status=$?
+        written=23
+        if [ "$status" -eq 63 ]; then
+          rm -f "$dest" "$dest.headers"
+          err "download exceeded maximum allowed size ($max_bytes bytes)" "check the network and retry"
+        fi
+      elif have wget; then
+        wget -q -S --https-only --secure-protocol=TLSv1_2 --timeout=20 --tries=1 --max-redirect=0 -O "$dest" "$current" 2>"$dest.headers" || status=$?
+        written=3
+        http_code=$(extract_http_code "$dest.headers")
+      else
+        err "curl or wget is required"
+      fi
+      http_code=$(printf '%s' "$http_code" | tr -cd '0-9')
+      case "$http_code" in
+        301|302|303|307|308)
+          if [ "$hop" -ge 5 ]; then
+            rm -f "$dest" "$dest.headers"
+            err "too many download redirects" "check the network and retry"
+          fi
+          loc=$(extract_redirect_location "$dest.headers")
+          rm -f "$dest" "$dest.headers"
+          [ -n "$loc" ] || err "download redirect missing Location header" "check the network and retry"
+          current=$(resolve_redirect_url "$current" "$loc") || err "download redirect outside approved GitHub release hosts" "check the network and retry"
+          status=0
+          hop=$((hop + 1))
+          continue
+          ;;
+      esac
+      rm -f "$dest.headers"
+      break
+    done
+    if [ "$status" -eq "$written" ]; then
+      rm -f "$dest"
+      err "could not write $dest" "the folder for temporary files may be full; set TMPDIR to a folder with free space"
     fi
-    if [ "$status" -eq 0 ] && [ -s "$2" ]; then
+    if [ "$http_code" = "200" ] && [ -s "$dest" ]; then
+      got_bytes=$(wc -c < "$dest" | tr -cd '0-9')
+      if [ -z "$got_bytes" ] || [ "$got_bytes" -gt "$max_bytes" ]; then
+        rm -f "$dest"
+        err "download exceeded maximum allowed size ($max_bytes bytes)" "check the network and retry"
+      fi
       return 0
     fi
-    rm -f "$2"
-    if [ "$status" -eq "$written" ]; then
-      err "could not write $2" "the folder for temporary files may be full; set TMPDIR to a folder with free space"
-    fi
-    if [ "$status" -eq "$http" ]; then
-      return 22
-    fi
+    rm -f "$dest"
+    case "$http_code" in
+      4??) return 22 ;;
+    esac
     if [ "$attempt" -ge 3 ]; then
       return 1
     fi
@@ -179,6 +277,12 @@ api_fetch() {
     api_code=""
     if have curl; then
       if [ -n "${GITHUB_TOKEN:-}" ]; then
+        cr=$(printf '\r')
+        nl='
+'
+        case "$GITHUB_TOKEN" in
+          *"$cr"*|*"$nl"*) err "GITHUB_TOKEN must not contain line breaks" ;;
+        esac
         api_code=$(printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" |
           curl -sS --proto '=https' --tlsv1.2 --connect-timeout 20 \
             -D "$2.headers" -H @- -o "$2" -w '%{http_code}' "$1") || api_status=$?
@@ -187,19 +291,8 @@ api_fetch() {
           -D "$2.headers" -o "$2" -w '%{http_code}' "$1") || api_status=$?
       fi
     elif have wget; then
-      wget -S --https-only --timeout=20 --tries=1 -O "$2" "$1" 2>"$2.headers" || api_status=$?
-      api_code=$(awk '
-        {
-          line = tolower($0)
-          gsub(/\r/, "", line)
-          sub(/^[[:space:]]+/, "", line)
-          if (line ~ /^http\/[0-9.]+ [0-9][0-9][0-9]/) {
-            split(line, parts, " ")
-            code = parts[2]
-          }
-        }
-        END { print code }
-      ' "$2.headers" 2>/dev/null || true)
+      wget -S --https-only --secure-protocol=TLSv1_2 --timeout=20 --tries=1 -O "$2" "$1" 2>"$2.headers" || api_status=$?
+      api_code=$(extract_http_code "$2.headers")
     else
       err "curl or wget is required"
     fi
@@ -442,17 +535,16 @@ if [ -z "$VERSION" ]; then
   [ -n "$VERSION" ] || err "no published release found"
 fi
 VERSION=${VERSION#v}
-printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' ||
-  err "invalid version $VERSION"
+valid_version "$VERSION" || err "invalid version $VERSION"
 
 asset="nemalo_${VERSION}_${os}_${arch}.tar.gz"
 base="https://github.com/$REPO/releases/download/v$VERSION"
 echo "Installing Nemalo $VERSION ($os/$arch) into $DIR"
-fetch "$base/SHA256SUMS" "$work/SHA256SUMS" || {
+fetch "$base/SHA256SUMS" "$work/SHA256SUMS" 1048576 || {
   [ $? -eq 22 ] && err "release $VERSION was not found at $base" "check the version, or omit --version for the newest"
   err "could not download $base/SHA256SUMS" "check the network and retry"
 }
-fetch "$base/$asset" "$work/$asset" || {
+fetch "$base/$asset" "$work/$asset" 134217728 || {
   [ $? -eq 22 ] && err "release $VERSION has no archive $asset" "releases provide linux and darwin, amd64 and arm64"
   err "could not download $base/$asset" "check the network and retry"
 }

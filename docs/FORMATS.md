@@ -101,13 +101,15 @@ refusal, gates compatibility there.
   [0124](decisions/0124-local-stdio-rpc-bridge.md)): newline-delimited JSON-RPC
   2.0 frames over private stdin/stdout pipes (2 MiB maximum request line, zero
   TCP sockets). Standard error codes `-32700` (parse error), `-32600` (invalid
-  request), `-32601` (method not found), and `-32602` (invalid params), plus
-  Nemalo codes `-32001` (operation failed), `-32003` (network disabled), and
-  `-32004` (`journal_full`, control journal capacity reached).
+  request), `-32601` (method not found), `-32602` (invalid params), and `-32603`
+  (internal error), plus Nemalo codes `-32001` (operation failed), `-32003`
+  (network disabled), and `-32004` (`journal_full`, control journal capacity
+  reached).
 - `library.State` (`library status`) and `library.LibraryCheck` (`library check`)
   also include additive `journals` entries reporting `bytes`, `limit_bytes`,
-  `percent`, and `warning` (`true` at 90% or above capacity) for
-  `operations.jsonl`, `holdings.jsonl`, `narrations.jsonl`, and `bookmarks.jsonl`
+  `percent`, `warning` (`true` at 90% or above capacity), `estimated_remaining`,
+  and `assumed_record_bytes` for `operations.jsonl`, `holdings.jsonl`,
+  `narrations.jsonl`, and `bookmarks.jsonl`
   ([0133](decisions/0133-journal-headroom-and-typed-capacity-refusal.md)).
 - Result payloads inside `data` carry their own `schema_version` 1. `library.ImportResult` also includes additive `write_outcome` (`preview`, `not_completed`, `written`, `no_op_already_held`) alongside capability `durability`. Within a
   version their fields are only added; the field contract test in

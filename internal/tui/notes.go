@@ -450,6 +450,7 @@ func (m *model) notesBody(width int, margin string) (header string, body []strin
 		if f := n.top(); f != nil {
 			header = "Links in this note"
 		}
+		selStart, selEnd := 0, 0
 		for i, l := range n.links {
 			kind := "Link"
 			if l.noteref {
@@ -459,6 +460,7 @@ func (m *model) notesBody(width int, margin string) (header string, body []strin
 			marker := "  "
 			if i == n.selected {
 				marker = "> "
+				selStart = len(body)
 			}
 			for j, row := range wrapRows(line, width-2) {
 				if j > 0 {
@@ -466,12 +468,22 @@ func (m *model) notesBody(width int, margin string) (header string, body []strin
 				}
 				body = append(body, margin+marker+row)
 			}
+			if i == n.selected {
+				selEnd = len(body)
+			}
 		}
 		notice = n.notice
 		if notice == "" && len(n.links) > 0 {
 			notice = "Enter follows the selected link. Escape returns."
 		}
-		return header, body[:min(len(body), rows)], notice
+		start := 0
+		if rows > 0 && len(body) > rows {
+			if selEnd > rows {
+				start = min(selStart, len(body)-rows)
+			}
+		}
+		end := min(len(body), start+rows)
+		return header, body[start:end], notice
 	}
 	f := n.top()
 	header = "Link target: " + f.link.label
@@ -497,6 +509,30 @@ func (m *model) notesBody(width int, margin string) (header string, body []strin
 		notice = f.failure
 	}
 	return header, body[:min(len(body), rows)], notice
+}
+
+func notesHelp(listing bool) []string {
+	if listing {
+		return []string{
+			"Links in this passage",
+			"",
+			"Up/Down, j/k  move between links",
+			"Enter         follow the selected link or note",
+			"Esc           return to the text",
+			"?             return to the links",
+			"q             close the reader",
+		}
+	}
+	return []string{
+		"Note or link target",
+		"",
+		"Up/Down, j/k  scroll this note",
+		"PgUp/PgDn     page this note",
+		"f             list links inside this note",
+		"Esc           return to the previous view",
+		"?             return to this note",
+		"q             close the reader",
+	}
 }
 
 func (m *model) noteLine(f *noteFrame, line reader.Line) string {

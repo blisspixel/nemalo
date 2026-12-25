@@ -941,6 +941,9 @@ func (m *model) pagerView() string {
 		if p.finder != nil {
 			help = findHelp()
 		}
+		if p.notes.active() {
+			help = notesHelp(p.notes.listing)
+		}
 		for _, line := range help {
 			body = append(body, margin+line)
 		}
@@ -1011,6 +1014,9 @@ func (m *model) pagerView() string {
 		}
 		if p.finder != nil {
 			notice = "Press ? to return to matches. q or Escape closes the reader."
+		}
+		if p.notes.active() {
+			notice = "Press ? to return to links or note. q closes the reader."
 		}
 	}
 	if p.failure != "" && m.pagerAtEnd() && !p.help {

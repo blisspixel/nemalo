@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -341,19 +342,24 @@ func (x *extractor) pageTree(root pdf.Value) ([]leaf, error) {
 
 // stream decodes one stream within the per-stream and total budgets.
 func (x *extractor) stream(v pdf.Value) ([]byte, error) {
+	return x.streamMax(v, x.limits.StreamBytes)
+}
+
+func (x *extractor) streamMax(v pdf.Value, maxBytes int64) ([]byte, error) {
 	if v.Kind() != pdf.Stream {
 		return nil, errors.New("not a stream")
 	}
+	limit := min(x.limits.StreamBytes, maxBytes)
 	rc := v.Reader()
 	defer rc.Close()
-	data, err := io.ReadAll(io.LimitReader(rc, x.limits.StreamBytes+1))
+	data, err := io.ReadAll(io.LimitReader(rc, limit+1))
 	if err != nil {
 		if x.ctx.Err() != nil {
 			return nil, x.ctx.Err()
 		}
 		return nil, err
 	}
-	if int64(len(data)) > x.limits.StreamBytes {
+	if int64(len(data)) > limit {
 		return nil, ErrBudget
 	}
 	if x.streamed += int64(len(data)); x.streamed > x.limits.TotalStreamBytes {
@@ -712,10 +718,12 @@ func (x *extractor) draw(name string, resources pdf.Value, st *textState, depth 
 		}
 		active[ptr] = true
 		saved := st.font
+		savedStk := slices.Clone(st.fontStk)
 		if err := x.interpret(data, formResources, st, depth+1, active); err != nil {
 			x.limitErr = err
 		}
 		st.font = saved
+		st.fontStk = savedStk
 		delete(active, ptr)
 	default:
 		if name != "" {
@@ -740,7 +748,21 @@ func (x *extractor) font(resources pdf.Value, name string) *font {
 	}
 	subtype := v.Key("Subtype").Name()
 	if tu := v.Key("ToUnicode"); tu.Kind() == pdf.Stream {
-		if data, err := x.stream(tu); err == nil && len(data) <= maxCMapBytes {
+		data, err := x.streamMax(tu, maxCMapBytes)
+		if err != nil {
+			if x.ctx.Err() != nil {
+				x.limitErr = x.ctx.Err()
+				return f
+			}
+			if errors.Is(err, ErrBudget) {
+				if x.streamed > x.limits.TotalStreamBytes {
+					x.limitErr = ErrBudget
+					return f
+				}
+				// Single CMap exceeding maxCMapBytes is skipped without failing the PDF,
+				// matching prior behavior, unless total stream budget is exhausted.
+			}
+		} else {
 			f.cmap = parseCMap(data)
 		}
 	}
@@ -868,6 +890,10 @@ func pageLabels(tree pdf.Value, pages int) ([]string, bool, []string) {
 		first := s.dict.Key("St").Int64()
 		if s.dict.Key("St").Kind() != pdf.Integer || first < 1 {
 			first = 1
+		}
+		if end > s.index && first > math.MaxInt64-int64(end-s.index) {
+			findings = append(findings, "a page label start value exceeded int64 range and was omitted")
+			continue
 		}
 		for page := s.index; page < end; page++ {
 			labels[page] = prefix + numberLabel(style, first+int64(page-s.index))
