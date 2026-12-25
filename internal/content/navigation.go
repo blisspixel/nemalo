@@ -133,7 +133,6 @@ func obtainNavView(ctx context.Context, data []byte, asset library.Asset, cache 
 		}
 		hash := sha256.Sum256(encoded)
 		v := navView{
-			textView: textView,
 			parsed:   parsed,
 			coverage: navigationCoverage(parsed),
 			id:       "sha256:" + hex.EncodeToString(hash[:]),

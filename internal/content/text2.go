@@ -292,7 +292,23 @@ func (v textV2View) approxBytes() int64 {
 			total += int64(len(v.gaps[i])) * 128
 		}
 		if i < len(v.documents) {
-			total += int64(len(v.documents[i].parts))*128 + int64(len(v.documents[i].breaks))*24 + int64(len(v.documents[i].anchors))*64
+			d := v.documents[i]
+			total += int64(len(d.breaks)) * 24
+			for _, p := range d.parts {
+				total += int64(len(p.ID)+len(p.Parent)+len(p.Gap)) + 128
+				if p.Link != nil {
+					total += int64(len(p.Link.Href) + len(p.Link.Reference))
+				}
+				if p.Image != nil {
+					total += int64(len(p.Image.Source) + len(p.Image.Member))
+					if p.Image.Alt != nil {
+						total += int64(len(*p.Image.Alt))
+					}
+				}
+			}
+			for anchor := range d.anchors {
+				total += int64(len(anchor)) + 64
+			}
 		}
 	}
 	return total

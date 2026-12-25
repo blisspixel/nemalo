@@ -144,10 +144,11 @@ JsonNode *nemalo_rpc_client_call(
     gsize line_len = 0;
     bool line_too_long = false;
     bool embedded_nul = false;
+    gsize scanned = 0;
     while (true) {
         guint8 *nl = NULL;
-        if (client->read_buf->len > 0) {
-            nl = (guint8 *)memchr(client->read_buf->data, '\n', client->read_buf->len);
+        if (client->read_buf->len > scanned) {
+            nl = (guint8 *)memchr(client->read_buf->data + scanned, '\n', client->read_buf->len - scanned);
         }
         if (nl) {
             gsize idx = (gsize)(nl - client->read_buf->data);
@@ -174,6 +175,7 @@ JsonNode *nemalo_rpc_client_call(
             g_byte_array_remove_range(client->read_buf, 0, (guint)(idx + 1));
             break;
         }
+        scanned = client->read_buf->len;
         if (client->read_buf->len > max_resp_bytes) {
             client->closed = true;
             line_too_long = true;

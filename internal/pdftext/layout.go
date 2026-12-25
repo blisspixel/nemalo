@@ -71,11 +71,12 @@ type layoutGap struct {
 }
 
 type layoutCollector struct {
-	page    *Page
-	spans   []layoutSpan
-	gaps    []layoutGap
-	seq     int
-	lastSeq int
+	page      *Page
+	spans     []layoutSpan
+	gaps      []layoutGap
+	seq       int
+	lastSeq   int
+	textBytes int
 
 	gs    layoutGState
 	stack []layoutGState
@@ -164,7 +165,7 @@ func (x *extractor) pageLayout(l leaf, p *Page) error {
 	if err := x.interpretLayout(all, l.resources, lc, 0, map[pdf.Ptr]bool{}); err != nil {
 		return err
 	}
-	text, spanEnd, overBudget := assembleLayoutText(lc.spans, x.limits.PageTextBytes)
+	text, spanEnd, overBudget := assembleLayoutText(x.ctx, lc.spans, x.limits.PageTextBytes)
 	if overBudget || len(text) > x.limits.PageTextBytes {
 		return ErrBudget
 	}
@@ -414,9 +415,14 @@ func (x *extractor) showLayout(lc *layoutCollector, s string) {
 		return
 	}
 	budget := x.limits.Operators - x.operators
-	text, missing, cost, ok := lc.gs.font.decode(x.ctx, s, budget)
+	textBudget := min(x.limits.PageTextBytes-lc.textBytes, x.limits.TextBytes-(x.textBytes+lc.textBytes))
+	text, missing, cost, ok := lc.gs.font.decode(x.ctx, s, budget, textBudget)
 	if x.operators += cost; !ok {
 		x.limitErr = firstErr(x.ctx.Err(), ErrBudget)
+		return
+	}
+	if lc.textBytes += len(text); lc.textBytes > x.limits.PageTextBytes || x.textBytes+lc.textBytes > x.limits.TextBytes {
+		x.limitErr = ErrBudget
 		return
 	}
 	fs := lc.gs.fontSize
@@ -444,13 +450,16 @@ func (x *extractor) showLayout(lc *layoutCollector, s string) {
 	}
 	x0 := trm[4]
 	y := trm[5]
-	advPage := advText * horizFactor
+	advPage := math.Abs(advText) * horizFactor
 	spacePage := math.Abs(spaceText) * horizFactor
+	if !finite(effFS) || !finite(spacePage) {
+		return
+	}
 	if spacePage < 1 {
 		spacePage = 0.28 * effFS
 	}
 
-	if len(text) > 0 && finite(x0) && finite(y) && finite(advPage) {
+	if len(text) > 0 && finite(x0) && finite(y) && finite(advPage) && finite(x0+advPage) {
 		if len(lc.spans) >= maxLayoutSpans {
 			x.limitErr = ErrBudget
 			return
@@ -550,7 +559,7 @@ type layoutLine struct {
 	spans    []layoutSpan
 }
 
-func assembleLayoutText(spans []layoutSpan, pageLimit int) (string, map[int]int, bool) {
+func assembleLayoutText(ctx context.Context, spans []layoutSpan, pageLimit int) (string, map[int]int, bool) {
 	spanEnd := map[int]int{}
 	if len(spans) == 0 {
 		return "", spanEnd, false
@@ -569,13 +578,6 @@ func assembleLayoutText(spans []layoutSpan, pageLimit int) (string, map[int]int,
 
 	var lines []layoutLine
 	for _, sp := range sorted {
-		if strings.TrimSpace(sp.text) == "" && len(lines) > 0 {
-			// Skip empty whitespace-only spans that are not alone on a line.
-			tol := 0.45 * max(1.0, min(sp.fontSize, lines[len(lines)-1].fontSize))
-			if math.Abs(sp.y-lines[len(lines)-1].y) <= tol {
-				continue
-			}
-		}
 		if len(lines) == 0 {
 			lines = append(lines, layoutLine{y: sp.y, fontSize: sp.fontSize, spans: []layoutSpan{sp}})
 			continue
@@ -584,7 +586,7 @@ func assembleLayoutText(spans []layoutSpan, pageLimit int) (string, map[int]int,
 		tol := 0.45 * max(1.0, min(sp.fontSize, last.fontSize))
 		if math.Abs(sp.y-last.y) <= tol {
 			last.spans = append(last.spans, sp)
-			if sp.fontSize > last.fontSize {
+			if strings.TrimSpace(sp.text) != "" && sp.fontSize > last.fontSize {
 				last.fontSize = sp.fontSize
 			}
 		} else {
@@ -618,7 +620,16 @@ func assembleLayoutText(spans []layoutSpan, pageLimit int) (string, map[int]int,
 	}
 
 	var out strings.Builder
+	var lineBuf strings.Builder
+	type spanPos struct {
+		seq int
+		end int
+	}
+	var linePositions []spanPos
 	for li, line := range lines {
+		if ctx != nil && ctx.Err() != nil {
+			return "", spanEnd, true
+		}
 		if li > 0 {
 			drop := lines[li-1].y - line.y
 			fs := max(1.0, max(lines[li-1].fontSize, line.fontSize))
@@ -629,45 +640,47 @@ func assembleLayoutText(spans []layoutSpan, pageLimit int) (string, map[int]int,
 			}
 		}
 		lineStart := out.Len()
+		lineBuf.Reset()
+		linePositions = linePositions[:0]
 		var prev *layoutSpan
 		for si := range line.spans {
 			sp := &line.spans[si]
 			if strings.TrimSpace(sp.text) == "" {
-				spanEnd[sp.seq] = out.Len()
+				linePositions = append(linePositions, spanPos{seq: sp.seq, end: lineBuf.Len()})
 				continue
 			}
 			piece := sp.text
 			if prev != nil {
 				gap := sp.x0 - prev.x1
 				effSpace := max(1.0, min(prev.spaceWidth, sp.spaceWidth))
-				hasPrevSpace := out.Len() > lineStart && out.String()[out.Len()-1] == ' '
+				hasPrevSpace := lineBuf.Len() > 0 && lineBuf.String()[lineBuf.Len()-1] == ' '
 				hasCurLeadingSpace := len(piece) > 0 && piece[0] == ' '
 				if hasPrevSpace || hasCurLeadingSpace {
 					if hasPrevSpace && hasCurLeadingSpace {
 						piece = strings.TrimLeft(piece, " ")
 					}
 				} else if gap >= 0.40*effSpace {
-					out.WriteByte(' ')
+					lineBuf.WriteByte(' ')
 				}
 			} else {
 				piece = strings.TrimLeft(piece, " ")
 			}
 			// Collapse accidental multi-spaces inside a single broken span when joining.
 			piece = collapseMultiSpaces(piece)
-			if out.Len()+len(piece) > pageLimit {
+			if lineStart+lineBuf.Len()+len(piece) > pageLimit {
 				return "", spanEnd, true
 			}
-			out.WriteString(piece)
-			spanEnd[sp.seq] = out.Len()
+			lineBuf.WriteString(piece)
+			linePositions = append(linePositions, spanPos{seq: sp.seq, end: lineBuf.Len()})
 			prev = sp
 		}
-		// Trim trailing spaces on the line.
-		s := out.String()
-		trimmed := strings.TrimRight(s[lineStart:], " ")
-		if len(trimmed) < len(s)-lineStart {
-			out.Reset()
-			out.WriteString(s[:lineStart])
-			out.WriteString(trimmed)
+		trimmed := strings.TrimRight(lineBuf.String(), " ")
+		if lineStart+len(trimmed) > pageLimit {
+			return "", spanEnd, true
+		}
+		out.WriteString(trimmed)
+		for _, pos := range linePositions {
+			spanEnd[pos.seq] = lineStart + min(pos.end, len(trimmed))
 		}
 	}
 	res := strings.TrimRight(out.String(), " \n")

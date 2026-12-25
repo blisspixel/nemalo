@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/digitorus/pdf"
 )
@@ -201,8 +202,10 @@ func parseCMap(data []byte) *toUnicode {
 				if !ok2 || len(src) == 0 || len(src) > 4 {
 					break
 				}
-				seq++
-				m.singles[uint64(len(src))<<32|uint64(be(src))] = single{units(dst), seq}
+				if u := unitsBounded(dst); u != nil {
+					seq++
+					m.singles[uint64(len(src))<<32|uint64(be(src))] = single{u, seq}
+				}
 				entries++
 			}
 		case "beginbfrange":
@@ -223,7 +226,7 @@ func parseCMap(data []byte) *toUnicode {
 				}
 				switch t.kind {
 				case tokString:
-					r.dst = units(t.text)
+					r.dst = unitsBounded(t.text)
 				case tokArrayStart:
 					for entries < maxCMapEntries {
 						item, err := l.next()
@@ -234,12 +237,16 @@ func parseCMap(data []byte) *toUnicode {
 							break
 						}
 						if uint64(len(r.list)) <= uint64(r.hi-r.lo) {
-							r.list = append(r.list, units(item.text))
+							if u := unitsBounded(item.text); u != nil {
+								r.list = append(r.list, u)
+							}
 						}
 						entries++
 					}
 				}
-				m.ranges = append(m.ranges, r)
+				if len(r.dst) > 0 || len(r.list) > 0 {
+					m.ranges = append(m.ranges, r)
+				}
 				entries++
 			}
 		}
@@ -263,12 +270,24 @@ func be(s string) uint32 {
 	return v
 }
 
+const (
+	maxCMapDstUnits  = 64
+	maxWSubArrayScan = 16384
+)
+
 func units(s string) []uint16 {
 	out := make([]uint16, 0, len(s)/2)
 	for i := 0; i+1 < len(s); i += 2 {
 		out = append(out, uint16(s[i])<<8|uint16(s[i+1]))
 	}
 	return out
+}
+
+func unitsBounded(s string) []uint16 {
+	if len(s)/2 > maxCMapDstUnits {
+		return nil
+	}
+	return units(s)
 }
 
 // codeLength returns how many bytes the next code takes, using the codespace
@@ -324,6 +343,7 @@ func (m *toUnicode) lookup(code uint32, n int) (string, bool, int) {
 	if u == nil {
 		return "", false, cost
 	}
+	cost += len(u)
 	text := string(utf16.Decode(u))
 	if text == "" || strings.ContainsRune(text, 0xFFFD) {
 		return "", false, cost
@@ -390,7 +410,7 @@ func loadFontWidths(v pdf.Value, f *font) {
 						nextObj := wArr.Index(i + 1)
 						switch nextObj.Kind() {
 						case pdf.Array:
-							for j := 0; j < nextObj.Len() && len(f.cidWidths) < maxCIDWidthEntries; j++ {
+							for j := 0; j < nextObj.Len() && j < maxWSubArrayScan && len(f.cidWidths) < maxCIDWidthEntries; j++ {
 								elem := nextObj.Index(j)
 								if (elem.Kind() == pdf.Integer || elem.Kind() == pdf.Real) && startCID+int64(j) <= 0xFFFFFFFF {
 									w := elem.Float64()
@@ -451,7 +471,7 @@ func (f *font) defaultGlyphWidth(code uint32, n int) float64 {
 	}
 	if f.kind == "composite" {
 		if f.cidWidths != nil {
-			if w, ok := f.cidWidths[code]; ok && w > 0 {
+			if w, ok := f.cidWidths[code]; ok {
 				return w
 			}
 		}
@@ -545,8 +565,11 @@ func (f *font) widthInTextSpace(s string, fontSize, charSpace, wordSpace, hScale
 
 // decode returns the text of one shown string, the number of codes that could
 // not be mapped, and the work done. It stops with ok false when the work would
-// exceed budget or ctx is done.
-func (f *font) decode(ctx context.Context, s string, budget int) (string, int, int, bool) {
+// exceed budget, decoded UTF-8 bytes would exceed textBudget, or ctx is done.
+func (f *font) decode(ctx context.Context, s string, budget, textBudget int) (string, int, int, bool) {
+	if textBudget < 0 {
+		return "", 0, 1, false
+	}
 	var b strings.Builder
 	missing, cost := 0, 0
 	switch {
@@ -556,14 +579,30 @@ func (f *font) decode(ctx context.Context, s string, budget int) (string, int, i
 		if len(s)%2 != 0 {
 			missing++
 		}
-		u := units(s)
-		for _, r := range utf16.Decode(u) {
+		for i := 0; i+1 < len(s); i += 2 {
 			cost++
 			if cost > budget {
 				return "", 0, cost, false
 			}
 			if cost&4095 == 0 && ctx.Err() != nil {
 				return "", 0, cost, false
+			}
+			u1 := uint16(s[i])<<8 | uint16(s[i+1])
+			var r rune
+			if utf16.IsSurrogate(rune(u1)) && i+3 < len(s) {
+				u2 := uint16(s[i+2])<<8 | uint16(s[i+3])
+				dec := utf16.DecodeRune(rune(u1), rune(u2))
+				if dec != 0xFFFD {
+					r = dec
+					i += 2
+				} else {
+					r = 0xFFFD
+				}
+			} else {
+				r = rune(u1)
+				if utf16.IsSurrogate(r) {
+					r = 0xFFFD
+				}
 			}
 			switch {
 			case r == 0xFFFD || r == 0x7F:
@@ -578,6 +617,9 @@ func (f *font) decode(ctx context.Context, s string, budget int) (string, int, i
 				b.WriteRune(r)
 			default:
 				missing++
+			}
+			if b.Len() > textBudget {
+				return "", 0, cost, false
 			}
 		}
 		return b.String(), missing, cost + 1, cost <= budget
@@ -603,12 +645,18 @@ func (f *font) decode(ctx context.Context, s string, budget int) (string, int, i
 			text, ok, c := f.cmap.lookup(code, n)
 			cost += c
 			if ok {
+				if b.Len()+len(text) > textBudget {
+					return "", 0, cost, false
+				}
 				b.WriteString(clean(text))
 				continue
 			}
 		}
 		if f.encoding != nil && n == 1 {
 			if r := f.encoding[code]; r != unmapped {
+				if b.Len()+utf8.RuneLen(r) > textBudget {
+					return "", 0, cost, false
+				}
 				b.WriteRune(r)
 				continue
 			}

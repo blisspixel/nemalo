@@ -413,8 +413,6 @@ func transferPacket(ctx context.Context, started time.Time, provider Provider, p
 			var fileCancel context.CancelFunc
 			ctx, fileCancel = context.WithDeadline(ctx, started.Add(transferBudget(resp.ContentLength)))
 			defer fileCancel()
-			stopClose := context.AfterFunc(ctx, func() { _ = resp.Body.Close() })
-			defer stopClose()
 		}
 		expect = transfer.Expectation{Bytes: resp.ContentLength}
 		if file.Bytes != nil && resp.ContentLength != *file.Bytes {
@@ -434,11 +432,12 @@ func transferPacket(ctx context.Context, started time.Time, provider Provider, p
 				var fileCancel context.CancelFunc
 				ctx, fileCancel = context.WithDeadline(ctx, started.Add(transferBudget(resp.ContentLength)))
 				defer fileCancel()
-				stopClose := context.AfterFunc(ctx, func() { _ = resp.Body.Close() })
-				defer stopClose()
 			}
 			expect = transfer.Expectation{Bytes: resp.ContentLength}
 		} else {
+			if err := safeio.EnsureSpace(abs, request.MaxBytes); err != nil {
+				return nil, result, err
+			}
 			expect = transfer.Expectation{Bytes: -1}
 		}
 	default:
@@ -450,6 +449,8 @@ func transferPacket(ctx context.Context, started time.Time, provider Provider, p
 			return nil, result, errors.New("HTTP size differs from source metadata or exceeds budget")
 		}
 	}
+	stopClose := context.AfterFunc(ctx, func() { _ = resp.Body.Close() })
+	defer stopClose()
 	// The response's validator is synced before the body, so an interrupted
 	// transfer can later resume only against the same bytes.
 	record := responseRecord(resp, file)
@@ -457,7 +458,8 @@ func transferPacket(ctx context.Context, started time.Time, provider Provider, p
 		return nil, result, err
 	}
 	result.TransferRecorded = true
-	result.StrongValidator = record.StrongETag
+	_, canResume := provider.(RangeProvider)
+	result.StrongValidator = canResume && record.StrongETag
 	p.name = "content." + contentFormat(file)
 	p.f, err = root.OpenFile(p.name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {

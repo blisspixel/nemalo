@@ -15,8 +15,16 @@ func referenceFits(part, member, memberHash string) bool {
 
 func resolveLinks(ctx context.Context, docs []document) error {
 	members := map[string]int{}
+	partIndex := make([]map[string]struct{}, len(docs))
 	for i, d := range docs {
 		members[d.unit.Member] = i
+		idx := make(map[string]struct{}, len(d.parts))
+		for _, part := range d.parts {
+			if part.ID != "" {
+				idx[part.ID] = struct{}{}
+			}
+		}
+		partIndex[i] = idx
 	}
 	graph := map[string][]string{}
 	sources := map[*Link]string{}
@@ -47,13 +55,7 @@ func resolveLinks(ctx context.Context, docs []document) error {
 			link.Status = "resolved"
 			if fragment != "" {
 				link.TargetPart = "id:" + fragment
-				found := false
-				for _, part := range docs[target].parts {
-					if part.ID == link.TargetPart {
-						found = true
-					}
-				}
-				if !found {
+				if _, found := partIndex[target][link.TargetPart]; !found {
 					link.Status = "missing_fragment"
 					continue
 				}
@@ -144,6 +146,16 @@ func resolveLinks(ctx context.Context, docs []document) error {
 }
 
 func bindReferences(docs []document, assetID, representationID string) {
+	partStarts := make([]map[string]int, len(docs))
+	for unit, d := range docs {
+		idx := make(map[string]int, len(d.parts))
+		for _, target := range d.parts {
+			if target.ID != "" {
+				idx[target.ID] = target.Start
+			}
+		}
+		partStarts[unit] = idx
+	}
 	for unit, d := range docs {
 		for i := range d.parts {
 			p := &d.parts[i]
@@ -154,10 +166,8 @@ func bindReferences(docs []document, assetID, representationID string) {
 			p.SourceReference = encodeCursor(base)
 			if p.Link != nil && p.Link.Status == "resolved" {
 				base.Unit, base.Part, base.Offset, base.Representation = p.Link.TargetUnit, p.Link.TargetPart, 0, "epub-structure/1"
-				for _, target := range docs[base.Unit].parts {
-					if target.ID == base.Part {
-						base.Offset = target.Start
-					}
+				if start, ok := partStarts[base.Unit][base.Part]; ok {
+					base.Offset = start
 				}
 				p.Link.Reference = encodeCursor(base)
 			}

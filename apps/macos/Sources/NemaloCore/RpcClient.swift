@@ -253,8 +253,11 @@ public final class RpcClient: @unchecked Sendable {
     }
 
     private func readLineLocked() throws -> Data? {
+        var scanned = 0
         while true {
-            if let nlIndex = readBuffer.firstIndex(of: 0x0A) {
+            let searchStart = readBuffer.index(readBuffer.startIndex, offsetBy: scanned)
+            if searchStart < readBuffer.endIndex,
+               let nlIndex = readBuffer[searchStart..<readBuffer.endIndex].firstIndex(of: 0x0A) {
                 var line = readBuffer.subdata(in: readBuffer.startIndex..<nlIndex)
                 readBuffer.removeSubrange(readBuffer.startIndex...nlIndex)
                 if line.last == 0x0D {
@@ -266,6 +269,7 @@ public final class RpcClient: @unchecked Sendable {
                 }
                 return line
             }
+            scanned = readBuffer.count
             if readBuffer.count > Self.maxResponseBytes {
                 closed = true
                 throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
