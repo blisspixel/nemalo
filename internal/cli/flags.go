@@ -23,6 +23,7 @@ type flagSpec struct {
 // flagValues holds all parsed flag values for a single command invocation.
 type flagValues struct {
 	jsonMode         bool
+	quiet            bool
 	configFile       string
 	libraryDir       string
 	review           string
@@ -117,6 +118,7 @@ func newFlagValues(env func(string) string) *flagValues {
 // may override usage text when a flag has a command-specific meaning or range.
 var defaultFlagSpecs = map[string]flagSpec{
 	"json":                {name: "json", usage: "structured JSON output"},
+	"quiet":               {name: "quiet", usage: "omit repeated standing limitation and rights notices (-q)"},
 	"after":               {name: "after", arg: "sha256:HASH", usage: "resume read-only check after this holding asset ID"},
 	"config":              {name: "config", arg: "FILE", usage: "configuration file (default from platform path or NEMALO_CONFIG)"},
 	"library":             {name: "library", arg: "DIRECTORY", usage: "library directory (overrides NEMALO_LIBRARY and config.json)"},
@@ -223,6 +225,8 @@ func bindCoreFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 	switch spec.name {
 	case "json":
 		fs.BoolVar(&v.jsonMode, "json", false, spec.usage)
+	case "quiet":
+		fs.BoolVar(&v.quiet, "quiet", false, spec.usage)
 	case "config":
 		fs.StringVar(&v.configFile, "config", v.configFile, spec.usage)
 	case "library":

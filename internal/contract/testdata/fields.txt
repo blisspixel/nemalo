@@ -646,6 +646,7 @@ internal/app.Doctor configuration.gutenberg_catalog string ,omitempty
 internal/app.Doctor configuration.library string ,omitempty
 internal/app.Doctor configuration.network *bool ,omitempty
 internal/app.Doctor configuration.on_detection string ,omitempty
+internal/app.Doctor configuration.quiet bool ,omitempty
 internal/app.Doctor configuration.review string ,omitempty
 internal/app.Doctor configuration.schema_version int ,omitempty
 internal/app.Doctor configuration.theme string ,omitempty
@@ -952,6 +953,7 @@ internal/cli.Envelope data any ,omitempty
 internal/cli.Envelope error string ,omitempty
 internal/cli.Envelope error_code string ,omitempty
 internal/cli.Envelope error_message string ,omitempty
+internal/cli.Envelope notice_ids []string ,omitempty
 internal/cli.Envelope schema_version int
 internal/cli.Envelope status string ,omitempty
 internal/collection.Manifest resources []Resource
@@ -1056,6 +1058,7 @@ internal/config.Config gutenberg_catalog string ,omitempty
 internal/config.Config library string ,omitempty
 internal/config.Config network *bool ,omitempty
 internal/config.Config on_detection string ,omitempty
+internal/config.Config quiet bool ,omitempty
 internal/config.Config review string ,omitempty
 internal/config.Config schema_version int ,omitempty
 internal/config.Config theme string ,omitempty
