@@ -248,7 +248,7 @@ public sealed class RpcClient : IAsyncDisposable
 
     private async Task<string?> ReadLineBoundedAsync()
     {
-        while (true)
+        if (_leftover.Length > 0)
         {
             for (var i = 0; i < _leftover.Length; i++)
             {
@@ -265,11 +265,9 @@ public sealed class RpcClient : IAsyncDisposable
                     return line;
                 }
             }
-            if (_leftover.Length > MaxResponseChars)
-            {
-                Interlocked.Exchange(ref _streamClosed, 1);
-                throw new InvalidDataException("RPC response exceeded 16 MiB limit.");
-            }
+        }
+        while (true)
+        {
             var n = await _reader.ReadAsync(_readChunk.AsMemory(), CancellationToken.None).ConfigureAwait(false);
             if (n == 0)
             {
@@ -287,14 +285,30 @@ public sealed class RpcClient : IAsyncDisposable
                 }
                 return null;
             }
-            if (n > MaxResponseChars - _leftover.Length)
+            var nl = Array.IndexOf(_readChunk, '\n', 0, n);
+            if (nl >= 0)
             {
-                var nl = Array.IndexOf(_readChunk, '\n', 0, n);
-                if (nl < 0 || (nl > 0 && _readChunk[nl - 1] == '\r' ? nl - 1 : nl) > MaxResponseChars - _leftover.Length)
+                var hasCR = nl > 0 ? _readChunk[nl - 1] == '\r' : (_leftover.Length > 0 && _leftover[^1] == '\r');
+                var take = _leftover.Length + nl - (hasCR ? 1 : 0);
+                if (take > MaxResponseChars)
                 {
                     Interlocked.Exchange(ref _streamClosed, 1);
                     throw new InvalidDataException("RPC response exceeded 16 MiB limit.");
                 }
+                _leftover.Append(_readChunk, 0, nl);
+                var line = _leftover.ToString(0, take);
+                _leftover.Clear();
+                var rest = n - (nl + 1);
+                if (rest > 0)
+                {
+                    _leftover.Append(_readChunk, nl + 1, rest);
+                }
+                return line;
+            }
+            if (_leftover.Length + n > MaxResponseChars + 1 || (_leftover.Length + n == MaxResponseChars + 1 && _readChunk[n - 1] != '\r'))
+            {
+                Interlocked.Exchange(ref _streamClosed, 1);
+                throw new InvalidDataException("RPC response exceeded 16 MiB limit.");
             }
             _leftover.Append(_readChunk, 0, n);
         }

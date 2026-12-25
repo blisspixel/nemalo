@@ -693,4 +693,21 @@ public sealed class NavigationChoiceTests
         Assert.Contains("16 MiB", ex.Message, StringComparison.Ordinal);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => client.CallRawAsync("speech.status", cancellationToken: TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public async Task Wave64RpcClientHandlesMultiChunkAndSplitCRLF()
+    {
+        var filler = new string('x', 4080);
+        var line1 = $"{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"pad\":\"{filler}\"}}}}";
+        var padToBoundary = new string('y', 4096 - ((line1.Length + 1) % 4096) - 1);
+        var resp1 = $"{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"pad\":\"{filler}{padToBoundary}\"}}}}\r\n";
+        var resp2 = $"{{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{{\"big\":\"{new string('z', 9000)}\"}}}}\n";
+        using var reader = new StringReader(resp1 + resp2);
+        using var writer = new StringWriter();
+        await using var client = new RpcClient(reader, writer);
+        var r1 = await client.CallRawAsync("first", cancellationToken: TestContext.Current.CancellationToken);
+        var r2 = await client.CallRawAsync("second", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(filler.Length + padToBoundary.Length, r1.GetProperty("pad").GetString()!.Length);
+        Assert.Equal(9000, r2.GetProperty("big").GetString()!.Length);
+    }
 }
