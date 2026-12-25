@@ -35,14 +35,18 @@ telemetry.
   exact find, selective-color Light / Dark / System themes, Guided Page
   Highlight, ORP RSVP pacing, offline synthesized Read Aloud, explicit local
   bookmarks, external Libby/Palace reading-list handoffs (`nemalo reading-list`),
-  and opt-in exported reading notes (`nemalo notes`). Search held prose offline
+  and opt-in exported reading notes (`nemalo notes`). Tolerant EPUB content
+  reading continues past dangling OPF spine `itemref` entries lacking a manifest
+  item while explicitly reporting skipped entries as non-standing limits
+  (decision 0143). Search held prose offline
   by whole words across spaced and unspaced scripts with zero index or reading
   record.
 - **Source-bound evidence and citations:** Retrieve bounded text (`epub-text/2`,
   `pdf-text/1`, position-grouped `pdf-layout/1`), MP3 ranges, original MP4
   packets, and opt-in FFmpeg PCM slices over CLI, JSON, and scoped MCP
   (`units: "selected"` / `"none"` for compact sequential reads, exact or opt-in
-  `--match normalized` quotation locate), retaining source identities, byte
+  `--match normalized` quotation locate), retaining source identities, source-declared
+  packet titles/creators/dates (`library list --query`, decision 0142), byte
   offsets, gaps, and unknown fields with portable `nemaloevidence2:`
   references, batch `library evidence-check`, and CSL-JSON, BibTeX, and RIS
   `library citation` exports (plus opt-in `--package` verified EPUB

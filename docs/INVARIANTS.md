@@ -88,7 +88,10 @@ decision records in `docs/decisions/` remain authoritative.
   128 MiB holdings), writes SHA-256-bound `checkpoint` records with
   `compact_intent` recovery, refuses older v1 executables at `journal.jsonl`
   line 1, and accelerates warm reads via a SHA-256-keyed LRU parse cache
-  (decision 0134).
+  (decision 0134). Packet imports record bounded `declared_titles`,
+  `declared_creators`, and `declared_dates` on `Source` provenance without
+  mutating verified container `Holding.Titles`, allowing `library list --query`
+  and TUI cards to find and label source-declared metadata (decision 0142).
 - User narration statements live in `.nemalo/narrations.jsonl` (decision 0055):
   exact held recording selections and `recording-bytes/1` identities with one
   synced declaration or withdrawal fact. Keep user assertions, provider evidence
@@ -169,8 +172,11 @@ decision records in `docs/decisions/` remain authoritative.
   non-gap elements using 4,096 gap and 65,536 anchor caps while keeping
   `representation_id` and `part:N` IDs stable (decision 0137), allow up to
   16,384 parts per member in `epub-structure/1`, keep earlier representations
-  selectable and continuations valid, and allocate a new extractor ID when rules
-  change.
+  selectable and continuations valid, skip dangling spine `itemref` entries
+  lacking a manifest item during content reads only while enforcing all
+  container/XHTML/encryption checks and explicitly surfacing skipped-spine
+  limitations plus `searched_with_gaps` coverage (decision 0143), and allocate
+  a new extractor ID when rules change.
 - `content locate` defaults to exact byte-literal matching and supports opt-in
   `--match normalized` (folding case, whitespace, quotes, dashes, soft hyphens,
   and line-end hyphens while returning exact UTF-8 byte spans, `matched_text`,

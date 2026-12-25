@@ -27,7 +27,7 @@ is [decision 0096](decisions/0096-on-disk-compatibility-policy.md).
 | `.nemalo/writer.lock` | Empty file held with an OS lock by the one writer | none | must exist; never remove it to release a writer |
 | `.nemalo/journal.jsonl` | Two initialization records: library identity | 1 or 2 | strict ([0006](decisions/0006-library-control-state.md), [0134](decisions/0134-journal-compaction-and-v2-capacity.md)); version 2 unlocks 64 MiB operations and 128 MiB holdings caps |
 | `.nemalo/operations.jsonl` | Import/rescan intent/completed records, or v2 `checkpoint` and `compact_intent` | 1 or 2 | strict ([0009](decisions/0009-managed-epub-import.md), [0134](decisions/0134-journal-compaction-and-v2-capacity.md)) |
-| `.nemalo/holdings.jsonl` | Resolved holdings: hash, format, status, sources | 1 or 2 | strict |
+| `.nemalo/holdings.jsonl` | Resolved holdings: hash, format, status, verified container metadata, and packet sources (including additive `declared_titles`, `declared_creators`, `declared_dates`, [0142](decisions/0142-source-declared-holding-metadata.md)) | 1 or 2 | strict |
 | `.nemalo/cleanup.jsonl` | Cleanup, restore and purge records | 1 | strict ([0022](decisions/0022-recoverable-source-cleanup.md)) |
 | `.nemalo/bookmarks.jsonl` | Explicit bookmark events; exists only once enabled | 1 | strict ([0027](decisions/0027-explicit-local-bookmarks.md)) |
 | `.nemalo/narrations.jsonl` | User narration declarations and withdrawals | 1 | strict ([0055](decisions/0055-user-narration-declarations.md)) |

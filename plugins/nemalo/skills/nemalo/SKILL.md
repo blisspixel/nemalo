@@ -85,7 +85,8 @@ described below. Read `nemalo_capabilities` before assuming network is available
   `content_read` returns bounded text with a `continuation` cursor. Pass the
   cursor back exactly as returned to continue; never edit or construct one.
 - The default text representation locates each omitted image, table, or formula
-  as a gap. Mention gaps when they matter to the answer.
+  as a gap. Mention gaps (and any skipped missing-manifest spine limitation on
+  dangling EPUBs) when they matter to the answer.
 - `stale_reference` means a cursor or evidence reference no longer matches. For
   cursors, the source or extractor changed since the cursor was issued; start
   again from `content_units`. See the evidence section below for
