@@ -3303,6 +3303,9 @@ internal/release.Report changed bool
 internal/release.Report current string
 internal/release.Report modified bool ,omitempty
 internal/release.Report newer bool
+internal/release.Report owner_algorithm string ,omitempty
+internal/release.Report owner_key_id string ,omitempty
+internal/release.Report owner_verification string ,omitempty
 internal/release.Report path string ,omitempty
 internal/release.Report previous string ,omitempty
 internal/release.Report published string ,omitempty

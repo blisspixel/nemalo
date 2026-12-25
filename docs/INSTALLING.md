@@ -46,6 +46,11 @@ release is published and prints its page. `nemalo update --rollback` restores
 the previous file and prints the releases index.
 The downloaded file is not executed. `GITHUB_TOKEN` is sent only to
 `api.github.com`. See [decision 0115](decisions/0115-checksum-checked-self-update.md).
+Callers carrying an independently provisioned `nemalo-release-trust/1` bundle
+can pass `nemalo update --trust-bundle FILE` to require and verify a detached
+FIPS 204 ML-DSA owner signature (`<archive>.pqsig.json`) before replacing the
+executable
+([decision 0144](decisions/0144-post-quantum-release-verification-profile.md)).
 
 ## Build from source
 

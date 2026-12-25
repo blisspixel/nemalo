@@ -36,6 +36,13 @@ func Update(r release.Report) string {
 	field(&b, "Archive", Line(r.Archive))
 	field(&b, "Archive SHA-256", Line(r.ArchiveSHA256))
 	field(&b, "Binary SHA-256", Line(r.BinarySHA256))
+	if r.OwnerVerification != "" {
+		owner := words(r.OwnerVerification)
+		if r.OwnerAlgorithm != "" || r.OwnerKeyID != "" {
+			owner += fmt.Sprintf(" (%s, key %s)", Line(r.OwnerAlgorithm), Line(r.OwnerKeyID))
+		}
+		field(&b, "Owner verification", owner)
+	}
 	field(&b, "Release page", Line(releasePage(r)))
 	return b.String()
 }

@@ -70,7 +70,7 @@ func cmdVersion(rc *runCtx) int {
 }
 
 func cmdUpdate(rc *runCtx) int {
-	return runUpdate(rc.ctx, rc.env, rc.write, rc.v.updateCheck, rc.v.updateRollback, rc.v.updateVersion, rc.flags.NArg())
+	return runUpdate(rc.ctx, rc.env, rc.write, rc.v.updateCheck, rc.v.updateRollback, rc.v.updateVersion, rc.v.updateTrustBundle, rc.flags.NArg())
 }
 
 func cmdTUI(rc *runCtx) int {

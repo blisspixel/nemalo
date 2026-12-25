@@ -1410,7 +1410,12 @@ asks whether a newer published release exists, prints that page, and downloads
 nothing. `nemalo update` installs that release after
 the published SHA-256 matches, and keeps one previous executable.
 `nemalo update --rollback` restores it. The downloaded file is not executed
-([decision 0115](decisions/0115-checksum-checked-self-update.md)). Before
+([decision 0115](decisions/0115-checksum-checked-self-update.md)). Passing
+`--trust-bundle FILE` adds opt-in offline FIPS 204 ML-DSA owner-signature
+verification over `<archive>.pqsig.json` before replacing the executable while
+leaving default `nemalo update` behavior unchanged
+([decision 0144](decisions/0144-post-quantum-release-verification-profile.md)).
+Before
 0.1.0-alpha.12, `doctor` printed that JSON object by default.
 
 ## Omarchy

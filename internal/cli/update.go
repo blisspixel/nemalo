@@ -20,7 +20,7 @@ var newUpdateSource = func(token string) *release.Source {
 	return release.GitHub("nemalo", token)
 }
 
-func runUpdate(ctx context.Context, env func(string) string, write func(any, error, int) int, check, rollback bool, version string, narg int) int {
+func runUpdate(ctx context.Context, env func(string) string, write func(any, error, int) int, check, rollback bool, version, trustBundlePath string, narg int) int {
 	modes := 0
 	if check {
 		modes++
@@ -37,8 +37,19 @@ func runUpdate(ctx context.Context, env func(string) string, write func(any, err
 	if narg != 0 {
 		return write(nil, errors.New("update takes no arguments"), 2)
 	}
+	if trustBundlePath != "" && (check || rollback) {
+		return write(nil, release.UsageError{Message: "--trust-bundle cannot be combined with --check or --rollback"}, 2)
+	}
 	if version != "" && !release.Valid(version) {
 		return write(nil, release.UsageError{Message: "invalid release version"}, 2)
+	}
+	var trustBundle *release.TrustBundle
+	if trustBundlePath != "" {
+		loaded, err := release.LoadTrustBundleFile(trustBundlePath)
+		if err != nil {
+			return write(nil, err, 1)
+		}
+		trustBundle = &loaded
 	}
 	target, err := executablePath()
 	if err != nil {
@@ -56,13 +67,14 @@ func runUpdate(ctx context.Context, env func(string) string, write func(any, err
 		token = env("GITHUB_TOKEN")
 	}
 	report, err := newUpdateSource(token).Run(ctx, release.Request{
-		Current:  Version,
-		Running:  id.Line(),
-		Modified: id.Modified,
-		Target:   resolved,
-		Version:  version,
-		Check:    check,
-		Rollback: rollback,
+		Current:     Version,
+		Running:     id.Line(),
+		Modified:    id.Modified,
+		Target:      resolved,
+		Version:     version,
+		Check:       check,
+		Rollback:    rollback,
+		TrustBundle: trustBundle,
 	}, time.Now())
 	var usage release.UsageError
 	if errors.As(err, &usage) {
