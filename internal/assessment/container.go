@@ -602,6 +602,7 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 		}
 		seenSpine := map[string]bool{}
 		visitedIndex := 0
+		readableInPkg := 0
 		for _, spine := range pkg.Spine {
 			if !ids[spine.ID] {
 				if skippedSpine == nil {
@@ -610,6 +611,7 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 				*skippedSpine++
 				continue
 			}
+			readableInPkg++
 			if seenSpine[spine.ID] {
 				c.Warnings = append(c.Warnings, "repeated reading-order reference")
 				c.AccessRestrictions = append(c.AccessRestrictions, "repeated_reading_order")
@@ -635,6 +637,9 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 				c.EPUB.ReadingOrderDocuments++
 				c.EPUB.TextCharacters += n
 			}
+		}
+		if skippedSpine != nil && len(pkg.Spine) > 0 && readableInPkg == 0 {
+			return errors.New("EPUB spine references only missing manifest items")
 		}
 		if nav != nil {
 			if err := collectNavigation(files, entry.Path, data, documents, nav); err != nil {

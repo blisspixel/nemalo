@@ -115,7 +115,6 @@ func obtainPageListView(ctx context.Context, data []byte, asset library.Asset, c
 		}
 		hash := sha256.Sum256(encoded)
 		plv := pageListView{
-			textView:   view,
 			lists:      lists,
 			pagination: pagination,
 			id:         "sha256:" + hex.EncodeToString(hash[:]),

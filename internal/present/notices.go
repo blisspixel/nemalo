@@ -215,14 +215,16 @@ var protectedNoticePrefixes = []string{
 	"Error: ",
 }
 
-func matchStandingNoticeLine(line string) (string, bool) {
+func matchStandingNoticeLine(line string, allowUnprefixed bool) (string, bool) {
 	for _, protected := range protectedNoticePrefixes {
 		if strings.HasPrefix(line, protected) {
 			return "", false
 		}
 	}
-	if id, ok := noticeByDisplay[line]; ok {
-		return id, true
+	if allowUnprefixed {
+		if id, ok := noticeByDisplay[line]; ok {
+			return id, true
+		}
 	}
 	for _, prefix := range compactTextPrefixes {
 		if body, ok := strings.CutPrefix(line, prefix); ok {
@@ -260,7 +262,8 @@ func CompactTextNotices(rendered string) string {
 			kept = append(kept, line)
 			continue
 		}
-		if id, ok := matchStandingNoticeLine(line); ok {
+		allowUnprefixed := lastDeliveryLine < 0 || i == lastDeliveryLine
+		if id, ok := matchStandingNoticeLine(line, allowUnprefixed); ok {
 			seen[id] = true
 			omitted++
 			continue
@@ -309,6 +312,10 @@ func compactJSONNode(node any, seen map[string]bool) {
 	switch v := node.(type) {
 	case map[string]any:
 		for key, child := range v {
+			// Preserve recorded intent snapshots verbatim instead of compacting historical metadata.
+			if key == "intent" {
+				continue
+			}
 			if key == "limitations" {
 				if arr, ok := child.([]any); ok {
 					filtered := make([]any, 0, len(arr))

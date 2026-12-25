@@ -36,11 +36,11 @@ end
 func TestWave48PDFTextFixes(t *testing.T) {
 	// UCS-2 DEL handling, trailing odd byte, and budget check.
 	f := &font{kind: "composite", ucs2: true, codeBytes: 2}
-	text, missing, _, ok := f.decode(context.Background(), "\x00A\x00\x7f\x00", 10)
+	text, missing, _, ok := f.decode(context.Background(), "\x00A\x00\x7f\x00", 10, 1024)
 	if !ok || text != "A " || missing != 1 {
 		t.Fatalf("ucs2 decode = (%q, missing=%d, ok=%v), want (\"A \", 1, true)", text, missing, ok)
 	}
-	if _, _, _, ok := f.decode(context.Background(), "\x00A\x00B", 1); ok {
+	if _, _, _, ok := f.decode(context.Background(), "\x00A\x00B", 1, 1024); ok {
 		t.Fatal("expected budget exceeded on ucs2 decode")
 	}
 

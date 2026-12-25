@@ -674,7 +674,8 @@ func (x *extractor) show(st *textState, s string) {
 	// Code lookups count against the operator budget, and cancellation is
 	// checked while a long string decodes.
 	budget := x.limits.Operators - x.operators
-	text, missing, cost, ok := st.font.decode(x.ctx, s, budget)
+	textBudget := min(x.limits.PageTextBytes-len(st.out), x.limits.TextBytes-(x.textBytes+len(st.out)))
+	text, missing, cost, ok := st.font.decode(x.ctx, s, budget, textBudget)
 	if x.operators += cost; !ok {
 		x.limitErr = firstErr(x.ctx.Err(), ErrBudget)
 		return
@@ -1005,7 +1006,7 @@ func xrefBounded(data []byte, limit int64) bool {
 				if err2 != nil || count.kind != tokNumber {
 					break
 				}
-				if count.num < 0 || start.num < 0 || start.num+count.num > float64(limit) {
+				if !finite(count.num) || !finite(start.num) || count.num < 0 || start.num < 0 || start.num+count.num > float64(limit) {
 					return false
 				}
 				// Each entry is an offset, a generation, and n or f.
@@ -1025,13 +1026,13 @@ func xrefBounded(data []byte, limit int64) bool {
 			dict = readDict(l)
 			if index, ok := dict["Index"]; ok {
 				for i := 0; i+1 < len(index); i += 2 {
-					if index[i] < 0 || index[i+1] < 0 || index[i]+index[i+1] > float64(limit) {
+					if !finite(index[i]) || !finite(index[i+1]) || index[i] < 0 || index[i+1] < 0 || index[i]+index[i+1] > float64(limit) {
 						return false
 					}
 				}
 			}
 		}
-		if size, ok := dict["Size"]; ok && len(size) == 1 && size[0] > float64(limit) {
+		if size, ok := dict["Size"]; ok && len(size) == 1 && (!finite(size[0]) || size[0] > float64(limit)) {
 			return false
 		}
 		for _, key := range []string{"Prev", "XRefStm"} {
