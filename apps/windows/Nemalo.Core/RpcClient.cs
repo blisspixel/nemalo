@@ -112,29 +112,45 @@ public sealed class RpcClient : IAsyncDisposable
                 ? JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method }, JsonOptions)
                 : JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method, @params = parameters }, JsonOptions);
 
-            await _writer.WriteLineAsync(payload.AsMemory(), cancellationToken).ConfigureAwait(false);
-            await _writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await _writer.WriteLineAsync(payload.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            await _writer.FlushAsync(CancellationToken.None).ConfigureAwait(false);
 
-            var line = await _reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            var readTask = _reader.ReadLineAsync(CancellationToken.None).AsTask();
+            string? line;
+            if (cancellationToken.CanBeCanceled)
+            {
+                var completed = await Task.WhenAny(readTask, Task.Delay(Timeout.Infinite, cancellationToken)).ConfigureAwait(false);
+                if (!ReferenceEquals(completed, readTask))
+                {
+                    // Stream now has an unread reply in flight; close so no later call desynchronizes.
+                    Interlocked.Exchange(ref _disposed, 1);
+                    CloseWriterBestEffort();
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+            }
+            line = await readTask.ConfigureAwait(false);
             if (line is null)
             {
+                Interlocked.Exchange(ref _disposed, 1);
                 throw new EndOfStreamException($"Nemalo core closed stdout before replying to '{method}'.");
             }
 
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
-            if (!root.TryGetProperty("id", out var idElem) ||
-                idElem.ValueKind != JsonValueKind.Number ||
-                !idElem.TryGetInt32(out var respId) ||
-                respId != id)
+            var idIsNull = root.TryGetProperty("id", out var idElem) && idElem.ValueKind == JsonValueKind.Null;
+            var idOk = root.TryGetProperty("id", out idElem) &&
+                       idElem.ValueKind == JsonValueKind.Number &&
+                       idElem.TryGetInt32(out var respId) &&
+                       respId == id;
+            if ((idOk || idIsNull) && root.TryGetProperty("error", out var errElem) && errElem.ValueKind == JsonValueKind.Object)
+            {
+                var code = errElem.TryGetProperty("code", out var c) && c.TryGetInt32(out var ci) ? ci : -32001;
+                var msg = errElem.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? "RPC error" : "RPC error";
+                throw new RpcException(code, msg);
+            }
+            if (!idOk)
             {
                 throw new InvalidOperationException($"RPC response id mismatch for '{method}': expected {id}.");
-            }
-            if (root.TryGetProperty("error", out var errElem) && errElem.ValueKind == JsonValueKind.Object)
-            {
-                var code = errElem.TryGetProperty("code", out var c) ? c.GetInt32() : -32001;
-                var msg = errElem.TryGetProperty("message", out var m) ? m.GetString() ?? "RPC error" : "RPC error";
-                throw new RpcException(code, msg);
             }
             if (!root.TryGetProperty("result", out var resElem))
             {

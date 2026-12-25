@@ -661,9 +661,18 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 			return true, nil
 		}
 	case "r":
-		if m.mode == "holdings" && len(m.entries) > 0 {
+		if (m.mode == "holdings" || m.mode == "readinglist") && len(m.entries) > 0 {
+			selected := m.entries[m.selected]
+			if m.mode == "readinglist" && (!selected.managed || selected.identity == "") {
+				break
+			}
 			// Capture the selection first: switching modes clears the entries.
-			selected, catalog := m.entries[m.selected], m.submittedInput
+			catalog := m.submittedInput
+			assetID := selected.sourceID
+			if m.mode == "readinglist" {
+				catalog = m.submittedSecond
+				assetID = selected.identity
+			}
 			representation := "epub-structure/1"
 			if selected.audio {
 				representation = "mpeg-audio/1"
@@ -675,7 +684,7 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 				representation = "mp4-audio/1"
 			}
 			cmd := m.switchMode("read")
-			m.reader = readerState{asset: selected.sourceID, representation: representation}
+			m.reader = readerState{asset: assetID, representation: representation}
 			m.input.SetValue(catalog)
 			m.secondary.SetValue("")
 			m.status = "Enter a root, then Enter. F6, p for pages, s for words."
@@ -700,8 +709,14 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 		}
 	case "o":
 		// Open hands the reader a verified read-only copy, never the stored file.
-		if m.mode == "holdings" && len(m.entries) > 0 && m.entries[m.selected].managed {
+		if (m.mode == "holdings" || m.mode == "readinglist") && len(m.entries) > 0 && m.entries[m.selected].managed {
 			asset, libraryDir, service := m.entries[m.selected].sourceID, m.submittedInput, m.service
+			if m.mode == "readinglist" {
+				asset, libraryDir = m.entries[m.selected].identity, m.submittedSecond
+				if asset == "" || libraryDir == "" {
+					break
+				}
+			}
 			ctx, cancel := context.WithCancel(m.ctx)
 			m.cancel = cancel
 			m.id++

@@ -19,9 +19,10 @@ public sealed class WindowsSpeechEngine : IDisposable
     private MediaSource? _activeSource;
     private MediaPlaybackItem? _activeItem;
     private List<TimedMetadataTrack>? _activeTracks;
+    private string _activeSanitizedText = string.Empty;
     private bool _disposed;
 
-    public event Action<int, int>? WordBoundaryReached;
+    public event Action<int, int, string>? WordBoundaryReached;
 
     public WindowsSpeechEngine()
     {
@@ -77,21 +78,42 @@ public sealed class WindowsSpeechEngine : IDisposable
 
             lock (_gate)
             {
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                {
+                    DetachTracks(tracks);
+                    source.Dispose();
+                    return false;
+                }
                 _activeCompletion = tcs;
                 _activeSource = source;
                 _activeItem = item;
                 _activeTracks = tracks;
+                _activeSanitizedText = sanitized;
             }
 
             using var reg = cancellationToken.Register(Stop);
-            _player.Source = item;
-            _player.Play();
+            lock (_gate)
+            {
+                if (!ReferenceEquals(_activeCompletion, tcs) || _disposed || cancellationToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+                _player.Source = item;
+                _player.Play();
+            }
 
             return await tcs.Task.ConfigureAwait(false);
         }
         finally
         {
-            _speakGate.Release();
+            try
+            {
+                _speakGate.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Disposed while unwinding.
+            }
         }
     }
 
@@ -109,6 +131,7 @@ public sealed class WindowsSpeechEngine : IDisposable
             _activeItem = null;
             tracks = _activeTracks;
             _activeTracks = null;
+            _activeSanitizedText = string.Empty;
         }
 
         DetachTracks(tracks);
@@ -131,9 +154,18 @@ public sealed class WindowsSpeechEngine : IDisposable
     {
         if (args.Cue is SpeechCue cue && cue.StartPositionInInput.HasValue && cue.EndPositionInInput.HasValue)
         {
+            string text;
+            lock (_gate)
+            {
+                if (_activeTracks is null || !_activeTracks.Contains(sender))
+                {
+                    return;
+                }
+                text = _activeSanitizedText;
+            }
             var start = cue.StartPositionInInput.Value;
             var length = Math.Max(1, cue.EndPositionInInput.Value - start + 1);
-            WordBoundaryReached?.Invoke(start, length);
+            WordBoundaryReached?.Invoke(start, length, text);
         }
     }
 
@@ -161,6 +193,7 @@ public sealed class WindowsSpeechEngine : IDisposable
             _activeItem = null;
             tracks = _activeTracks;
             _activeTracks = null;
+            _activeSanitizedText = string.Empty;
         }
         DetachTracks(tracks);
         source?.Dispose();
@@ -237,6 +270,9 @@ public sealed class WindowsSpeechEngine : IDisposable
         _player.MediaFailed -= OnMediaFailed;
         _player.Dispose();
         _synthesizer.Dispose();
-        _speakGate.Dispose();
+        if (_speakGate.Wait(TimeSpan.FromMilliseconds(250)))
+        {
+            _speakGate.Dispose();
+        }
     }
 }

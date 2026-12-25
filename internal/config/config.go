@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 const maxConfigBytes = 64 << 10
@@ -161,6 +162,9 @@ func Load(path string, explicit bool, env func(string) string, overrides Config)
 	}
 	if v := env("NEMALO_THEME"); v != "" {
 		c.Theme = v
+	}
+	if v := env("NEMALO_COVERS"); v != "" {
+		c.Covers = strings.ToLower(v)
 	}
 	if overrides.Library != "" {
 		c.Library = overrides.Library

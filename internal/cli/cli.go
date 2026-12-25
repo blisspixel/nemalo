@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/blisspixel/nemalo/internal/acquisition"
@@ -27,7 +28,7 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
-const Version = "0.5.0"
+const Version = "0.5.1"
 
 type Envelope struct {
 	SchemaVersion int    `json:"schema_version"`
@@ -100,12 +101,12 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		return 0
 	}
 	if parseErr != nil {
-		if hasJSONFlag(rest) && (command == "read" || command == "tui") {
+		if hasJSONFlag(rest) && (command == "read" || command == "tui") && strings.Contains(strings.ToLower(parseErr.Error()), "json") {
 			v.jsonMode = true
 			if command == "read" {
 				return rc.write(nil, errors.New("read is interactive and has no --json"), 2)
 			}
-			return rc.write(nil, errors.New("tui takes no arguments and does not support --json"), 2)
+			return rc.write(nil, errors.New("tui takes no positional arguments and does not support --json"), 2)
 		}
 		if hasJSONFlag(rest) && command != "mcp" && command != "rpc" {
 			v.jsonMode = true
@@ -227,15 +228,28 @@ func editDistance(a, b string) int {
 }
 
 func hasJSONFlag(args []string) bool {
+	seen := false
 	for _, a := range args {
 		if a == "--" {
-			return false
+			break
 		}
-		if a == "--json" || a == "-json" || a == "--json=true" {
-			return true
+		if a == "--json" || a == "-json" {
+			seen = true
+			continue
+		}
+		if val, ok := strings.CutPrefix(a, "--json="); ok {
+			if b, err := strconv.ParseBool(val); err == nil {
+				seen = b
+			}
+			continue
+		}
+		if val, ok := strings.CutPrefix(a, "-json="); ok {
+			if b, err := strconv.ParseBool(val); err == nil {
+				seen = b
+			}
 		}
 	}
-	return false
+	return seen
 }
 
 func (rc *runCtx) loadConfig() (int, bool) {
@@ -332,9 +346,12 @@ func (rc *runCtx) guide(code int, antivirus string, scanRequested bool) int {
 
 // resolveSingleLibrary returns the positional library argument when supplied,
 // otherwise falls back to --library, NEMALO_LIBRARY, or config.json "library".
-func (rc *runCtx) resolveSingleLibrary(usage string) (string, bool) {
+func (rc *runCtx) resolveSingleLibrary() (string, bool) {
 	switch rc.flags.NArg() {
 	case 1:
+		if rc.visited("library") {
+			return "", false
+		}
 		return rc.flags.Arg(0), true
 	case 0:
 		if rc.cfg.Library != "" {
@@ -349,6 +366,9 @@ func (rc *runCtx) resolveSingleLibrary(usage string) (string, bool) {
 func (rc *runCtx) resolveLibraryPair() (string, string, bool) {
 	switch rc.flags.NArg() {
 	case 2:
+		if rc.visited("library") {
+			return "", "", false
+		}
 		return rc.flags.Arg(0), rc.flags.Arg(1), true
 	case 1:
 		if rc.cfg.Library != "" {
@@ -364,6 +384,9 @@ func (rc *runCtx) resolveLibraryPair() (string, string, bool) {
 func (rc *runCtx) resolveContentTarget() (catalog, root string, ok bool) {
 	switch rc.flags.NArg() {
 	case 1:
+		if rc.visited("library") {
+			return "", "", false
+		}
 		catalog = rc.flags.Arg(0)
 	case 0:
 		if rc.cfg.Library != "" {

@@ -320,12 +320,9 @@ func (c *parsedJournalLRU) put(entry parsedJournalEntry) {
 	}
 }
 
-// validateAndParseManaged reads and validates narrations.jsonl, operations.jsonl,
-// and holdings.jsonl using v1 caps, returning parsed records plus latest sequences.
-func validateAndParseManaged(root *os.Root, libraryID string) ([]operation, []Holding, int, int, error) {
-	return validateAndParseManagedLimits(root, libraryID, maxOperations, maxHoldings)
-}
-
+// validateAndParseManagedLimits reads and validates narrations.jsonl,
+// operations.jsonl, and holdings.jsonl using the supplied capacity limits,
+// returning parsed records plus latest sequences.
 func validateAndParseManagedLimits(root *os.Root, libraryID string, opsMax, holdsMax int) ([]operation, []Holding, int, int, error) {
 	narRaw, err := readNarrationRaw(root)
 	if err != nil {

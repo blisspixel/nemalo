@@ -207,7 +207,7 @@ func contentSpecs() []cmdSpec {
 	return []cmdSpec{
 		{
 			command: "content", action: "search", needsConfig: true, run: cmdContentSearch,
-			usage:   "nemalo content search --library DIRECTORY --query TEXT [options]",
+			usage:   "nemalo content search [LIBRARY] --query TEXT [options]",
 			summary: "Find whole words in EPUB documents and PDF pages offline without an index.",
 			notes:   "Accepts an optional positional LIBRARY in place of --library, or uses the configured library.",
 			flags: makeFlagSpecs(
@@ -282,7 +282,7 @@ func contentSpecs() []cmdSpec {
 		{command: "bookmark", action: "list", needsConfig: true, run: cmdBookmark, usage: "nemalo bookmark list [LIBRARY]", summary: "List saved explicit bookmarks.", flags: makeFlagSpecs("library", "config", "json")},
 		{
 			command: "bookmark", action: "save", needsConfig: true, run: cmdBookmark,
-			usage:   "nemalo bookmark save [LIBRARY] --asset sha256:HASH --cursor TOKEN",
+			usage:   "nemalo bookmark save [LIBRARY] --asset sha256:HASH (--cursor TOKEN | --representation ID --representation-id sha256:HASH --unit N --text-offset N)",
 			summary: "Save one explicit source location from a read cursor or explicit coordinates.",
 			flags:   makeFlagSpecs("asset", "cursor", "representation", "representation-id", "unit", "text-offset", "library", "config", "json"),
 		},
@@ -411,7 +411,7 @@ func toolSpecs() []cmdSpec {
 		},
 		{
 			command: "tui", needsConfig: true, run: cmdTUI,
-			usage:   "nemalo tui [--plain] [--theme MODE] [--library DIRECTORY] [--catalog FILE]",
+			usage:   "nemalo tui [--plain] [--theme MODE] [--library DIRECTORY] [--review DIRECTORY] [--catalog FILE] [--config FILE]",
 			summary: "Open the interactive terminal interface.",
 			flags:   makeFlagSpecs("plain", "theme", "library", "review", "catalog", "config"),
 		},

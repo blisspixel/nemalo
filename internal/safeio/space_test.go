@@ -2,6 +2,7 @@ package safeio
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,5 +55,8 @@ func TestEnsureSpaceInMeasuresAnOpenRoot(t *testing.T) {
 	}
 	if err := EnsureSpaceIn(root, free); !errors.Is(err, ErrNoSpace) {
 		t.Fatal("an open root was not measured", root.Name(), err)
+	}
+	if err := enough("overflow-test", 1024, math.MaxInt64); !errors.Is(err, ErrNoSpace) {
+		t.Fatalf("expected ErrNoSpace on overflowing need, got %v", err)
 	}
 }

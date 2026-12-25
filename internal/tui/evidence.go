@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -118,7 +119,18 @@ func (m *model) acceptReadAux(reply readAuxReply) {
 			screen.citationData = &cp
 			screen.report = renderCitationAuxReport(cp, screen.format)
 			if screen.includePackage {
-				screen.status = "Verified stored package declarations (byte_status remains not_revalidated). Press p to toggle package, f for format."
+				switch {
+				case cp.PackageVerified && cp.PackageStatus == "verified_epub_package":
+					screen.status = "Verified stored EPUB package declarations (byte_status remains not_revalidated). Press p to toggle package, f for format."
+				case cp.PackageVerified && cp.PackageStatus == "verified_pdf_package":
+					screen.status = "Verified stored PDF package declarations (byte_status remains not_revalidated). Press p to toggle package, f for format."
+				case cp.PackageVerified:
+					screen.status = fmt.Sprintf("Verified stored package declarations (%s). Press p to toggle package, f for format.", cp.PackageStatus)
+				case cp.PackageStatus != "":
+					screen.status = fmt.Sprintf("Package declarations not verified (%s). Press p to toggle package, f for format.", cp.PackageStatus)
+				default:
+					screen.status = "Package declarations not verified. Press p to toggle package, f for format."
+				}
 			} else {
 				screen.status = "Recorded declarations with unknown fields and limits. No fresh content, rights or safety check."
 			}
@@ -220,7 +232,11 @@ func (m *model) readAuxView() string {
 	}
 	footer := "PgUp/Dn scroll  Esc back  ^C quit"
 	if s.citation {
-		footer = "p package  f format  PgUp/Dn  Esc back  ^C quit"
+		if m.busy {
+			footer = "PgUp/Dn scroll  Esc back  ^C quit"
+		} else {
+			footer = "p package  f format  PgUp/Dn  Esc back  ^C quit"
+		}
 	} else if s.reference != "" && !m.busy {
 		footer = "F3/r replay  PgUp/Dn  Esc back  ^C quit"
 	}

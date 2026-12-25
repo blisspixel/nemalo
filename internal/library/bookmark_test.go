@@ -309,6 +309,12 @@ func TestBookmarkExportImport(t *testing.T) {
 	if _, err := ExportBookmarks(ctx, root, inside); err == nil {
 		t.Fatal("export into .nemalo succeeded")
 	}
+	if _, err := ExportBookmarks(ctx, root, filepath.Join(root, "assets", "out.json")); err == nil {
+		t.Fatal("export into assets/ succeeded")
+	}
+	if _, err := ExportBookmarks(ctx, root, filepath.Join(root, "cleanup", "out.json")); err == nil {
+		t.Fatal("export into cleanup/ succeeded")
+	}
 	dest := filepath.Join(t.TempDir(), "marks.json")
 	exported, err := ExportBookmarks(ctx, root, dest)
 	if err != nil || exported.Output != dest || len(exported.Bookmarks) != 2 {

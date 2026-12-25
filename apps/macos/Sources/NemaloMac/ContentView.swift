@@ -492,7 +492,8 @@ struct ContentView: View {
         guard let chunk = vm.readerState.chunk else {
             return "Open a holding from Library to start reading."
         }
-        var line = "\(chunk.unitLabel)  |  token \(vm.readerState.tokenIndex + 1)/\(max(1, chunk.tokens.count))"
+        let shownTok = chunk.tokens.isEmpty ? 0 : min(vm.readerState.tokenIndex + 1, chunk.tokens.count)
+        var line = "\(chunk.unitLabel)  |  token \(shownTok)/\(chunk.tokens.count)"
         if let tok = vm.readerState.currentToken {
             line += "  |  unit \(tok.unit + 1), offset \(tok.offset)"
         }
@@ -549,6 +550,13 @@ struct ContentView: View {
 
         for i in range {
             let tok = chunk.tokens[i]
+            if tok.kind == "break" {
+                if tok.soft == true {
+                    result.append(AttributedString("\n"))
+                    first = true
+                }
+                continue
+            }
             if !first && !(tok.join ?? false) {
                 result.append(AttributedString(" "))
             }
@@ -794,7 +802,7 @@ struct ContentView: View {
                             Picker("Provider", selection: $vm.readingListProvider) {
                                 Text("libby").tag("libby")
                                 Text("palace").tag("palace")
-                                Text("catalog").tag("catalog")
+                                Text("catalog").tag("library_catalog")
                             }
                             .labelsHidden()
                             .frame(width: 110)

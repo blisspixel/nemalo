@@ -32,11 +32,11 @@ type homeOverview struct {
 }
 
 var sectionUses = map[string]string{
-	"Discover":    "Find books in Open Library, Internet Archive or a local Gutenberg catalog",
+	"Discover":    "Find books and papers in Open Library, Archive, OpenAlex, LibriVox, Europe PMC or local Gutenberg",
 	"Library":     "Browse holdings, read, open a verified copy",
 	"Collections": "Resolve exact selections, compare revisions, reading lists and notes",
 	"Check files": "Inspect folders, check or scan files, snapshot and audit",
-	"Manage":      "Library status, initialize, import, rescan, clean up, restore, purge",
+	"Manage":      "Library status, initialize, import, rescan, compact, clean up, restore, purge",
 	"Jobs":        "Recorded jobs for one library, observed without changing them",
 }
 
@@ -74,7 +74,7 @@ func (m *model) configure(o Options) tea.Cmd {
 func (m *model) homeWelcome() {
 	m.populate(nil)
 	m.entries = []entry{
-		{title: "Find a public-domain book", summary: "Discover: search Open Library, Internet Archive or a Gutenberg catalog", detail: "Search a provider, evaluate an item, then review an acquisition into a new intake folder. Search uses the network only when you press Enter; a local Gutenberg catalog does not.\n", step: "search"},
+		{title: "Find a public-domain book", summary: "Discover: search Open Library, Archive, OpenAlex, LibriVox, Europe PMC or Gutenberg", detail: "Search a provider, evaluate an item, then review an acquisition into a new intake folder. Search uses the network only when you press Enter; a local Gutenberg catalog does not.\n", step: "search"},
 		{title: "Look at files I already have", summary: "Check files: inspect a folder or check one file, offline", detail: "Inspect lists a folder read-only; Check runs local health checks on one file. Nothing is moved, changed or uploaded.\n", step: "inspect"},
 		{title: "Set up a library folder", summary: "Manage: enter an existing folder, then F7 reviews initialization", detail: "Initialization writes only control files, after a review and its own Enter. Import, rescan and cleanup are separate reviews.\n", step: "state"},
 	}
@@ -269,6 +269,12 @@ func (m *model) homeEnter() tea.Cmd {
 	}
 	step := e.step
 	cmd := m.switchMode(step)
+	if dir != "" && (step == "holdings" || step == "jobs" || step == "state") && m.input.Value() != dir {
+		m.input.SetValue(dir)
+	}
+	if dir != "" && step == "collections" && m.secondary.Value() != dir {
+		m.secondary.SetValue(dir)
+	}
 	if step == "holdings" && dir != "" && m.input.Value() == dir && len(m.entries) == 0 && m.report == "" {
 		return tea.Batch(cmd, m.start(true))
 	}

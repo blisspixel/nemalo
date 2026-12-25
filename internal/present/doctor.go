@@ -25,6 +25,17 @@ func Doctor(d app.Doctor) string {
 	field(&b, "Review folder", Exact(d.Config.Review))
 	field(&b, "Gutenberg catalog", Exact(d.Config.GutenbergCatalog))
 	field(&b, "On detection", words(d.Config.OnDetection))
+	field(&b, "Theme", words(d.Config.Theme))
+	field(&b, "Covers", words(d.Config.Covers))
+	network := "default (on)"
+	if d.Config.Network != nil {
+		if *d.Config.Network {
+			network = "on"
+		} else {
+			network = "off"
+		}
+	}
+	field(&b, "Network", network)
 	var action []string
 	if d.ConfigFault != "" {
 		fmt.Fprintf(&b, "Config: %s\n", Line(d.ConfigFault))

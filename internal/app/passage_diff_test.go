@@ -53,6 +53,9 @@ func (s Service) legacyScanPassageHolding(ctx context.Context, libraryDir string
 		if examined >= passageUnitLimit {
 			scan.nextUnit = i
 			scan.gaps = sawGaps || sawNoText
+			scan.sawText = sawText
+			scan.sawTruncated = sawTruncated
+			scan.sawUnsupported = sawUnsupported
 			return scan, nil
 		}
 		examined++
@@ -196,8 +199,8 @@ func TestPassageDifferentialAgainstChunkedContent(t *testing.T) {
 			continue
 		}
 		terms := []string{"kelpwort"}
-		gotNew, errNew := sUncached.scanPassageHolding(ctx, sel.library, sel.libraryID, h, rep, terms, 10, 0, false)
-		gotCached, errCached := sCached.scanPassageHolding(ctx, sel.library, sel.libraryID, h, rep, terms, 10, 0, false)
+		gotNew, errNew := sUncached.scanPassageHolding(ctx, sel.library, sel.libraryID, h, rep, terms, 10, 0, false, false, false, false)
+		gotCached, errCached := sCached.scanPassageHolding(ctx, sel.library, sel.libraryID, h, rep, terms, 10, 0, false, false, false, false)
 		gotLegacy, errLegacy := sUncached.legacyScanPassageHolding(ctx, sel.library, h, rep, terms, 10, 0, false)
 		if !errors.Is(errNew, errLegacy) || !errors.Is(errCached, errLegacy) {
 			t.Fatalf("holding %s errors differ: new=%v cached=%v legacy=%v", h.ID, errNew, errCached, errLegacy)
@@ -221,7 +224,7 @@ func TestPassageDifferentialAgainstChunkedContent(t *testing.T) {
 			continue
 		}
 		for startUnit := 0; startUnit < 2; startUnit++ {
-			gotNew, _ := sUncached.scanPassageHolding(ctx, sel.library, sel.libraryID, h, rep, []string{"kelpwort"}, 10, startUnit, false)
+			gotNew, _ := sUncached.scanPassageHolding(ctx, sel.library, sel.libraryID, h, rep, []string{"kelpwort"}, 10, startUnit, false, false, false, false)
 			gotLegacy, _ := sUncached.legacyScanPassageHolding(ctx, sel.library, h, rep, []string{"kelpwort"}, 10, startUnit, false)
 			if !reflect.DeepEqual(gotNew, gotLegacy) {
 				t.Fatalf("holding %s startUnit=%d mismatch:\nnew=%+v\nlegacy=%+v", h.ID, startUnit, gotNew, gotLegacy)

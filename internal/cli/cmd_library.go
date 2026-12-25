@@ -13,7 +13,7 @@ import (
 )
 
 func cmdLibraryInitStatus(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library " + rc.action)
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok {
 		return rc.write(nil, errors.New("use library "+rc.action+" [DIRECTORY]"), 2)
 	}
@@ -64,13 +64,15 @@ func cmdLibraryIngest(rc *runCtx) int {
 		Library: lib, Folder: folder, Apply: rc.v.apply, Scan: rc.v.checkOptions.Scan,
 	})
 	if err != nil {
-		return rc.write(data, err, 1)
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	return rc.write(data, nil, 0)
 }
 
 func cmdLibraryList(rc *runCtx) int {
-	target, ok := rc.resolveSingleLibrary("library list")
+	target, ok := rc.resolveSingleLibrary()
 	if !ok {
 		return rc.write(nil, errors.New("use library list [CATALOG|LIBRARY]"), 2)
 	}
@@ -106,21 +108,25 @@ func cmdLibraryList(rc *runCtx) int {
 }
 
 func cmdLibraryAudit(rc *runCtx) int {
-	target, ok := rc.resolveSingleLibrary("library audit")
+	target, ok := rc.resolveSingleLibrary()
 	if !ok {
 		return rc.write(nil, errors.New("use library audit [CATALOG|LIBRARY] [--root DIRECTORY]"), 2)
 	}
+	snapshotFlags := rc.visited("root") || rc.visited("max-entries") || rc.visited("max-depth") || rc.visited("max-file-bytes") || rc.visited("max-total-bytes")
 	info, statErr := os.Lstat(target)
-	if statErr != nil {
+	missingDir := errors.Is(statErr, os.ErrNotExist) && !strings.HasSuffix(strings.ToLower(target), ".json") && !snapshotFlags
+	if statErr != nil && !missingDir {
 		return rc.write(nil, statErr, 1)
 	}
-	if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
-		if rc.visited("root") || rc.visited("max-entries") || rc.visited("max-depth") || rc.visited("max-file-bytes") || rc.visited("max-total-bytes") {
+	if missingDir || (statErr == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0) {
+		if snapshotFlags {
 			return rc.write(nil, errors.New("managed library audit accepts only the library directory"), 2)
 		}
 		managed, err := rc.service.AuditManaged(rc.ctx, target)
 		if err != nil {
-			return rc.write(managed, err, 1)
+			code := rc.write(managed, err, 1)
+			rc.hint(uninitializedHint(err, target))
+			return code
 		}
 		return rc.write(managed, nil, 0)
 	}
@@ -135,7 +141,7 @@ func cmdLibraryAudit(rc *runCtx) int {
 }
 
 func cmdLibraryCheck(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library check")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok {
 		return rc.write(nil, errors.New("use library check [LIBRARY] [--after sha256:HASH]"), 2)
 	}
@@ -160,7 +166,7 @@ func cmdLibrarySnapshot(rc *runCtx) int {
 }
 
 func cmdLibraryRecordings(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library recordings")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok {
 		return rc.write(nil, errors.New("use library recordings [LIBRARY] [--source archive:ITEM]"), 2)
 	}
@@ -170,13 +176,15 @@ func cmdLibraryRecordings(rc *runCtx) int {
 	}
 	data, err := rc.service.Recordings(rc.ctx, lib, filter)
 	if err != nil {
-		return rc.write(data, err, 1)
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	return rc.write(data, nil, 0)
 }
 
 func cmdLibraryNarration(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library narration")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok || (rc.v.narrationFile == "") == (rc.v.retractNarration == "") || rc.v.apply != (rc.v.planDigest != "") {
 		return rc.write(nil, errors.New("use library narration [LIBRARY] --declaration FILE or --retract ID to preview; then add --apply --plan DIGEST"), 2)
 	}
@@ -184,13 +192,15 @@ func cmdLibraryNarration(rc *runCtx) int {
 		Library: lib, File: rc.v.narrationFile, Retract: rc.v.retractNarration, Apply: rc.v.apply, Plan: rc.v.planDigest,
 	})
 	if err != nil {
-		return rc.write(data, err, 1)
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	return rc.write(data, nil, 0)
 }
 
 func cmdLibraryRelated(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library related")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok {
 		return rc.write(nil, errors.New("use library related [LIBRARY] [--asset sha256:HASH] [--limit 10] [--offset 0]"), 2)
 	}
@@ -198,13 +208,15 @@ func cmdLibraryRelated(rc *runCtx) int {
 		Directory: lib, Holding: rc.v.contentRequest.AssetID, Limit: rc.v.limit, Offset: rc.v.offset,
 	})
 	if err != nil {
-		return rc.write(data, err, 1)
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	return rc.write(data, nil, 0)
 }
 
 func cmdLibraryCitation(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library citation")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok || rc.v.contentRequest.AssetID == "" {
 		return rc.write(nil, errors.New("use library citation [LIBRARY] --asset sha256:HASH [--format csl|bibtex|ris] [--package] [--json]"), 2)
 	}
@@ -222,7 +234,9 @@ func cmdLibraryCitation(rc *runCtx) int {
 	}
 	data, err := rc.service.CitationWithOptions(rc.ctx, lib, rc.v.contentRequest.AssetID, app.CitationOptions{IncludePackage: rc.v.citePackage})
 	if err != nil {
-		return rc.write(data, err, 1)
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	if !rc.v.jsonMode {
 		switch citeFormat {
@@ -242,7 +256,7 @@ func cmdLibraryCitation(rc *runCtx) int {
 }
 
 func cmdLibraryEvidenceCheck(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library evidence-check")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok || len(rc.v.evidenceRefs) == 0 {
 		return rc.write(nil, errors.New("use library evidence-check [LIBRARY] --ref TOKEN [--ref TOKEN ...]"), 2)
 	}
@@ -259,7 +273,7 @@ func cmdLibraryEvidenceCheck(rc *runCtx) int {
 }
 
 func cmdLibraryCompact(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library compact")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok || rc.v.apply != (rc.v.planDigest != "") {
 		return rc.write(nil, errors.New("use library compact [LIBRARY] to preview, then add --apply --plan DIGEST"), 2)
 	}
@@ -278,13 +292,15 @@ func cmdLibraryCompact(rc *runCtx) int {
 
 func cmdLibraryCleanup(rc *runCtx) int {
 	if rc.v.stop {
-		lib, ok := rc.resolveSingleLibrary("library cleanup --stop")
+		lib, ok := rc.resolveSingleLibrary()
 		if !ok || rc.v.apply || rc.v.planDigest != "" {
 			return rc.write(nil, errors.New("use library cleanup [LIBRARY] --stop"), 2)
 		}
 		data, err := rc.service.Cleanup(rc.ctx, library.CleanupRequest{Library: lib, Folder: lib, Stop: true})
 		if err != nil {
-			return rc.write(data, err, 1)
+			code := rc.write(data, err, 1)
+			rc.hint(uninitializedHint(err, lib))
+			return code
 		}
 		return rc.write(data, nil, 0)
 	}
@@ -294,13 +310,15 @@ func cmdLibraryCleanup(rc *runCtx) int {
 	}
 	data, err := rc.service.Cleanup(rc.ctx, library.CleanupRequest{Library: lib, Folder: folder, Apply: rc.v.planDigest})
 	if err != nil {
-		return rc.write(data, err, 1)
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	return rc.write(data, nil, 0)
 }
 
 func cmdLibraryRestore(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library restore")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok || rc.v.cleanupID == "" {
 		return rc.write(nil, errors.New("use library restore [LIBRARY] --cleanup ID [--apply]"), 2)
 	}
@@ -308,13 +326,15 @@ func cmdLibraryRestore(rc *runCtx) int {
 		Library: lib, CleanupID: rc.v.cleanupID, Apply: rc.v.apply, Stop: rc.v.stop,
 	})
 	if err != nil {
-		return rc.write(data, err, 1)
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	return rc.write(data, nil, 0)
 }
 
 func cmdLibraryPurge(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library purge")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok || rc.v.cleanupID == "" || rc.v.apply != (rc.v.planDigest != "") || (rc.v.stop && rc.v.apply) {
 		return rc.write(nil, errors.New("use library purge [LIBRARY] --cleanup ID to preview, then add --apply --plan DIGEST; --stop closes a pending purge"), 2)
 	}
@@ -322,25 +342,29 @@ func cmdLibraryPurge(rc *runCtx) int {
 		Library: lib, CleanupID: rc.v.cleanupID, Apply: rc.v.planDigest, Stop: rc.v.stop,
 	})
 	if err != nil {
-		return rc.write(data, err, 1)
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	return rc.write(data, nil, 0)
 }
 
 func cmdLibraryRescan(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library rescan")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok {
 		return rc.write(nil, errors.New("use library rescan [LIBRARY] [--apply]"), 2)
 	}
 	data, err := rc.service.Rescan(rc.ctx, library.RescanRequest{Library: lib, Apply: rc.v.apply})
 	if err != nil {
-		return rc.write(data, err, 1)
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	return rc.write(data, nil, 0)
 }
 
 func cmdLibraryOpenExport(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("library " + rc.action)
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok || rc.v.contentRequest.AssetID == "" || (rc.action == "export" && rc.v.output == "") {
 		suffix := " [--app APPLICATION]"
 		if rc.action == "export" {
@@ -356,7 +380,9 @@ func cmdLibraryOpenExport(rc *runCtx) int {
 		data, err = rc.service.Export(rc.ctx, library.ExportRequest{Library: lib, AssetID: rc.v.contentRequest.AssetID, Directory: rc.v.output})
 	}
 	if err != nil {
-		return rc.write(data, err, 1)
+		code := rc.write(data, err, 1)
+		rc.hint(uninitializedHint(err, lib))
+		return code
 	}
 	return rc.write(data, nil, 0)
 }

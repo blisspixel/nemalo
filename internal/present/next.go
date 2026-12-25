@@ -78,10 +78,12 @@ func isPlaceholder(w string) bool {
 }
 
 // NextAfterEvaluation names the acquire command for the first eligible EPUB,
-// else the first eligible PDF, as acquire would accept it from this metadata.
-// A local Gutenberg catalog row lists no files, so it names the record
-// request. An OpenAlex work names the evaluation of its first open location
-// that states a pmc: or arxiv: identifier. It is "" when no file is eligible.
+// PDF, M4B, or M4A, or the first acquirable multi-track recording, as acquire
+// would accept it from this metadata. A single loose MP3 is not suggested as
+// a book path. A local Gutenberg catalog row lists no files, so it names the
+// record request. An OpenAlex work names the evaluation of its first open
+// location that states a pmc: or arxiv: identifier. It is "" when no file or
+// recording is eligible.
 func NextAfterEvaluation(e discovery.Evaluation, eligible []acquisition.Alternative) string {
 	if e.Source == "gutenberg" && e.Access == "local_catalog" && len(e.Files) == 0 {
 		if c := command("nemalo", "evaluate", e.ID, "--files"); c != "" {
@@ -97,7 +99,7 @@ func NextAfterEvaluation(e discovery.Evaluation, eligible []acquisition.Alternat
 		}
 		return ""
 	}
-	for _, want := range []string{"epub", "pdf"} {
+	for _, want := range []string{"epub", "pdf", "m4b", "m4a"} {
 		for _, a := range eligible {
 			if a.Format != want {
 				continue
@@ -105,6 +107,14 @@ func NextAfterEvaluation(e discovery.Evaluation, eligible []acquisition.Alternat
 			if c := command("nemalo", "acquire", e.ID, "--file", a.File, "--output", "NEW_DIRECTORY"); c != "" {
 				return "Next: " + c + "\n"
 			}
+		}
+	}
+	for _, rec := range e.Recordings {
+		if !rec.Acquirable || rec.Format == "" {
+			continue
+		}
+		if c := command("nemalo", "acquire", e.ID, "--recording", rec.Format, "--output", "NEW_DIRECTORY"); c != "" {
+			return "Next: " + c + "\n"
 		}
 	}
 	return ""

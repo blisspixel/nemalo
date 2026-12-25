@@ -563,6 +563,9 @@ func (s *Server) handleDiscoveryEvaluate(ctx context.Context, raw json.RawMessag
 	if !isLocalGutenberg && !s.opts.NetworkEnabled {
 		return nil, &Error{Code: CodeNetworkDisabled, Message: "network requests are disabled for this RPC session"}
 	}
+	if p.Files && p.Editions {
+		return nil, &Error{Code: CodeInvalidParams, Message: "files and editions cannot both be true"}
+	}
 	if p.Files {
 		res, err := s.opts.Service.EvaluateGutenbergFiles(ctx, p.ID)
 		if err != nil {
@@ -588,9 +591,6 @@ func (s *Server) handleDiscoveryEvaluate(ctx context.Context, raw json.RawMessag
 }
 
 func (s *Server) handleAcquisitionStart(ctx context.Context, raw json.RawMessage) (any, *Error) {
-	if !s.opts.NetworkEnabled {
-		return nil, &Error{Code: CodeNetworkDisabled, Message: "network requests are disabled for this RPC session"}
-	}
 	var p struct {
 		SourceID    string `json:"source_id"`
 		SourceFile  string `json:"source_file"`
@@ -602,6 +602,9 @@ func (s *Server) handleAcquisitionStart(ctx context.Context, raw json.RawMessage
 	}
 	if err := decodeParams(raw, &p); err != nil {
 		return nil, err
+	}
+	if !s.opts.NetworkEnabled {
+		return nil, &Error{Code: CodeNetworkDisabled, Message: "network requests are disabled for this RPC session"}
 	}
 	if p.SourceID == "" || p.SourceFile == "" || p.Output == "" {
 		return nil, &Error{Code: CodeInvalidParams, Message: "source_id, source_file, and output are required"}
@@ -1036,6 +1039,9 @@ func (s *Server) handleBookmarksSave(ctx context.Context, raw json.RawMessage) (
 	if lib == "" {
 		return nil, &Error{Code: CodeInvalidParams, Message: "library path is required"}
 	}
+	if strings.TrimSpace(p.AssetID) == "" && strings.TrimSpace(p.Cursor) == "" {
+		return nil, &Error{Code: CodeInvalidParams, Message: "asset_id or cursor is required"}
+	}
 	res, err := s.opts.Service.SaveBookmark(ctx, app.BookmarkSave{
 		Library:          lib,
 		AssetID:          p.AssetID,
@@ -1120,7 +1126,7 @@ func (s *Server) handleReadingListStatus(ctx context.Context, raw json.RawMessag
 	if strings.TrimSpace(p.Path) == "" {
 		return nil, &Error{Code: CodeInvalidParams, Message: "path is required"}
 	}
-	res, err := s.opts.Service.ReadingListStatus(ctx, p.Path, p.Library)
+	res, err := s.opts.Service.ReadingListStatus(ctx, p.Path, s.defaultLibrary(p.Library))
 	if err != nil {
 		return nil, opErr(err)
 	}
@@ -1149,7 +1155,7 @@ func (s *Server) handleReadingListAdd(ctx context.Context, raw json.RawMessage) 
 	}
 	res, err := s.opts.Service.ReadingListAdd(ctx, library.ReadingListAddRequest{
 		Path:       p.Path,
-		Library:    p.Library,
+		Library:    s.defaultLibrary(p.Library),
 		ID:         p.ID,
 		Title:      p.Title,
 		Authors:    p.Authors,
@@ -1178,7 +1184,7 @@ func (s *Server) handleReadingListRemove(ctx context.Context, raw json.RawMessag
 	if strings.TrimSpace(p.Path) == "" || strings.TrimSpace(p.ID) == "" {
 		return nil, &Error{Code: CodeInvalidParams, Message: "path and id are required"}
 	}
-	res, err := s.opts.Service.ReadingListRemove(ctx, p.Path, p.Library, p.ID)
+	res, err := s.opts.Service.ReadingListRemove(ctx, p.Path, s.defaultLibrary(p.Library), p.ID)
 	if err != nil {
 		return nil, opErr(err)
 	}
@@ -1229,7 +1235,7 @@ func (s *Server) handleNotesImport(ctx context.Context, raw json.RawMessage) (an
 	res, err := s.opts.Service.ImportNotes(ctx, library.NotesImportRequest{
 		Input:   p.Input,
 		Output:  p.Output,
-		Library: p.Library,
+		Library: s.defaultLibrary(p.Library),
 		Apply:   p.Apply,
 		Plan:    p.Plan,
 	})
@@ -1250,7 +1256,7 @@ func (s *Server) handleNotesList(ctx context.Context, raw json.RawMessage) (any,
 	if strings.TrimSpace(p.Path) == "" {
 		return nil, &Error{Code: CodeInvalidParams, Message: "path is required"}
 	}
-	res, err := s.opts.Service.ListNotes(ctx, p.Path, p.Library)
+	res, err := s.opts.Service.ListNotes(ctx, p.Path, s.defaultLibrary(p.Library))
 	if err != nil {
 		return nil, opErr(err)
 	}
@@ -1269,7 +1275,7 @@ func (s *Server) handleNotesRemove(ctx context.Context, raw json.RawMessage) (an
 	if strings.TrimSpace(p.Path) == "" || strings.TrimSpace(p.BatchID) == "" {
 		return nil, &Error{Code: CodeInvalidParams, Message: "path and batch_id are required"}
 	}
-	res, err := s.opts.Service.RemoveNotesBatch(ctx, p.Path, p.Library, p.BatchID)
+	res, err := s.opts.Service.RemoveNotesBatch(ctx, p.Path, s.defaultLibrary(p.Library), p.BatchID)
 	if err != nil {
 		return nil, opErr(err)
 	}
@@ -1335,7 +1341,7 @@ func (s *Server) handleLibraryCompact(ctx context.Context, raw json.RawMessage) 
 		Plan:    p.Plan,
 	})
 	if err != nil {
-		return res, opErr(err)
+		return nil, opErr(err)
 	}
 	return res, nil
 }

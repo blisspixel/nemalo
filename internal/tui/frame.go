@@ -655,7 +655,21 @@ func (m *model) homeLines(width, height int) []string {
 	summary := strings.Split(strings.TrimRight(hardWrap(m.report, width), "\n"), "\n")
 	room := height - len(summary) - 1
 	if room < 6 {
-		summary = summary[:max(0, min(len(summary), height-7))]
+		limit := max(0, min(len(summary), height-7))
+		var warnLine string
+		for _, ln := range summary[limit:] {
+			if strings.Contains(ln, "Journals") && (strings.Contains(ln, "WARNING") || strings.Contains(ln, "90%") || strings.Contains(ln, "Ctrl+K")) {
+				warnLine = ln
+				break
+			}
+		}
+		summary = append([]string{}, summary[:limit]...)
+		if warnLine != "" && len(summary) > 0 {
+			summary[len(summary)-1] = clip(warnLine, width)
+		}
+		if len(summary) > 0 {
+			summary = append(summary, clip("(F5 for full overview)", width))
+		}
 		room = height - len(summary) - 1
 	}
 	rows := m.resultRows(width, max(3, room))

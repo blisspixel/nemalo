@@ -87,7 +87,10 @@ func (s *Server) handleReaderLoad(ctx context.Context, raw json.RawMessage) (any
 	}
 	rate = reader.AdjustRate(rate, 0)
 	maxBytes := p.MaxBytes
-	if maxBytes <= 0 {
+	if maxBytes < 0 {
+		return nil, &Error{Code: CodeInvalidParams, Message: "max_bytes must be non-negative"}
+	}
+	if maxBytes == 0 {
 		maxBytes = 32768
 	}
 	if maxBytes > 65536 {
@@ -104,6 +107,7 @@ func (s *Server) handleReaderLoad(ctx context.Context, raw json.RawMessage) (any
 			Catalog:          cat,
 			Root:             root,
 			AssetID:          p.AssetID,
+			Representation:   p.Representation,
 			Cursor:           p.Cursor,
 			MaxBytes:         maxBytes,
 			MaxBytesExplicit: p.MaxBytes > 0,

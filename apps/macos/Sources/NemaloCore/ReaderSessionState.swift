@@ -41,12 +41,12 @@ public struct ReaderSessionState: Sendable {
         var count = 0
         var hasTokens = false
         for tok in chunk.tokens {
-            if tok.kind == "break" {
+            if tok.kind == "break" && tok.soft != true {
                 if hasTokens {
                     count += 1
                     hasTokens = false
                 }
-            } else {
+            } else if tok.kind != "break" {
                 hasTokens = true
             }
         }
@@ -60,12 +60,12 @@ public struct ReaderSessionState: Sendable {
         let limit = min(tokenIndex, chunk.tokens.count - 1)
         if limit < 0 { return 0 }
         for i in 0...limit {
-            if chunk.tokens[i].kind == "break" {
+            if chunk.tokens[i].kind == "break" && chunk.tokens[i].soft != true {
                 if hasTokens {
                     para += 1
                     hasTokens = false
                 }
-            } else {
+            } else if chunk.tokens[i].kind != "break" {
                 hasTokens = true
             }
         }
@@ -77,12 +77,12 @@ public struct ReaderSessionState: Sendable {
         var ranges: [Range<Int>] = []
         var start: Int? = nil
         for i in 0..<chunk.tokens.count {
-            if chunk.tokens[i].kind == "break" {
+            if chunk.tokens[i].kind == "break" && chunk.tokens[i].soft != true {
                 if let s = start {
                     ranges.append(s..<i)
                     start = nil
                 }
-            } else if start == nil {
+            } else if start == nil && chunk.tokens[i].kind != "break" {
                 start = i
             }
         }
@@ -194,18 +194,21 @@ public struct ReaderSessionState: Sendable {
     @discardableResult
     public mutating func previousSentence() -> Bool {
         guard let chunk = chunk, !chunk.utterances.isEmpty else { return false }
-        for u in chunk.utterances.reversed() where u.startIndex < tokenIndex {
+        for u in chunk.utterances.reversed() where u.startIndex < tokenIndex && u.startIndex >= 0 && u.startIndex < chunk.tokens.count {
             tokenIndex = u.startIndex
             return true
         }
-        tokenIndex = chunk.utterances[0].startIndex
+        let first = chunk.utterances[0].startIndex
+        if first >= 0 && first < chunk.tokens.count {
+            tokenIndex = first
+        }
         return false
     }
 
     @discardableResult
     public mutating func nextSentence() -> Bool {
         guard let chunk = chunk, !chunk.utterances.isEmpty else { return false }
-        for u in chunk.utterances where u.startIndex > tokenIndex {
+        for u in chunk.utterances where u.startIndex > tokenIndex && u.startIndex >= 0 && u.startIndex < chunk.tokens.count {
             tokenIndex = u.startIndex
             return true
         }

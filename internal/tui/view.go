@@ -155,7 +155,7 @@ func (m *model) contextLine() string {
 		return fmt.Sprintf("Offline | Bookmark only on m | Asset %s", present.Exact(m.reader.asset))
 	}
 	if m.mode == "state" {
-		return "Enter status | F10 jobs | F7 init | F8 import | F9 cleanup | Ctrl+P purge | Ctrl+R rescan"
+		return "Enter status | F10 jobs | F7 init | F8 import | F9 cleanup | Ctrl+K compact | Ctrl+P purge | Ctrl+R rescan"
 	}
 	if m.mode == "search" {
 		if m.source == "gutenberg" {
@@ -428,7 +428,7 @@ func (m *model) position() string {
 	} else if m.evidence {
 		position = fmt.Sprintf("Full evidence report | Scroll %.0f%%", m.viewport.ScrollPercent()*100)
 	}
-	if (m.mode == "search" || m.mode == "holdings") && m.total > 0 {
+	if (m.mode == "search" || m.mode == "holdings" || m.mode == "passages" || m.mode == "evaluate") && m.total > 0 {
 		position += fmt.Sprintf(" | %d matches, offset %d", m.total, m.offset)
 	}
 	if m.resultsFocused {
@@ -444,7 +444,7 @@ func (m *model) emptyHelp() string {
 	case "home":
 		return "Start here.\n\nEnter an existing library folder and press Enter for an offline overview: its status, holdings, scanner, saved bookmarks and recorded jobs. Nothing is written.\nScripts and agents: nemalo COMMAND --json, or nemalo mcp serve. See nemalo help."
 	case "search":
-		return "Find something worth keeping.\n\nEnter a title, author, or topic. F2 selects Open Library, Internet Archive, OpenAlex, or a local Project Gutenberg catalog.\nEnter searches that provider. Gutenberg reads the catalog file and does not contact gutenberg.org.\ne on a result prepares Evaluate. It does not download. d there reviews a download into a new folder.\nThe download is not in the library until Manage, F8, imports it."
+		return "Find something worth keeping.\n\nEnter a title, author, or topic. F2 selects Open Library, Internet Archive, OpenAlex, LibriVox, Europe PMC, or a local Project Gutenberg catalog.\nEnter searches that provider. Gutenberg reads the catalog file and does not contact gutenberg.org.\ne on a result prepares Evaluate. It does not download. d there reviews a download into a new folder.\nThe download is not in the library until Manage, F8, imports it."
 	case "scan":
 		return "Scan one file with the installed antivirus.\n\nRecommended for a file you did not produce. Windows uses Microsoft Defender; Linux and macOS use ClamAV.\nThe scanner's own cloud and sample-submission settings apply. Nothing is remediated.\nA missing, failed, or incomplete scan is not clean, and no detection is not proof of safety."
 	case "holdings":
@@ -454,7 +454,7 @@ func (m *model) emptyHelp() string {
 	case "evaluate":
 		return "Look before acquiring.\n\nEnter archive:ITEM, gutenberg:NUMBER, arxiv:ID, pmc:PMCnumber, oapen:20.500.12657/N, or an Open Library work or edition. Select a search result and press e.\nEnter retrieves metadata only. A Gutenberg catalog row lists no files.\nAn OAPEN handle reads one item from library.oapen.org and lists ORIGINAL files only.\nWith an intake folder, d on a Gutenberg catalog row requests one bibliographic record and then lists EPUB offers.\nF6 browses source files when the evaluation lists any.\nEnter a new intake folder with Ctrl+N; select a file and press d to review acquisition.\nDownloads remain untrusted; existing intake is never overwritten."
 	case "state":
-		return "Establish a library identity.\n\nEnter an existing folder, then Enter to read its control status.\nF7 reviews initialization before writing control metadata.\nCtrl+N sets one source. F8 reviews import and does not scan or delete it.\nCtrl+R reviews a scan of review holdings that lack scan evidence.\nF9 previews moving the source folder's held files to the library's recoverable holding area; with a cleanup ID as the source, it previews restoring that cleanup.\nCtrl+P previews purging that cleanup's held copies the library holds; Enter removes exactly those, and the library keeps its own copy."
+		return "Establish a library identity.\n\nEnter an existing folder, then Enter to read its control status.\nF7 reviews initialization before writing control metadata.\nCtrl+N sets one source. F8 reviews import and does not scan or delete it.\nCtrl+R reviews a scan of review holdings that lack scan evidence.\nCtrl+K previews lossless journal compaction to schema version 2.\nF9 previews moving the source folder's held files to the library's recoverable holding area; with a cleanup ID as the source, it previews restoring that cleanup.\nCtrl+P previews purging that cleanup's held copies the library holds; Enter removes exactly those, and the library keeps its own copy."
 	case "read":
 		return "Read from exact source bytes.\n\nSelect an asset in Holdings and press r. Enter its explicit root, then Enter lists units.\nF6 browses units; Enter retrieves text. n continues, r repeats, u lists units.\nc lists the book's declared contents. Enter reads one entry and stops at its declared end.\ng lists the EPUB's declared page labels, such as iv or 42; Enter reads from one. They are the book's own markers, not screen pages.\nF2 shows recorded citation metadata. F4 shows source-bound evidence for the last successful excerpt; F3 explicitly replays it in that report.\np opens the selection as pages sized to the terminal; s opens it one word at a time.\nm saves a bookmark in an initialized library. ' restores that bookmark.\nDelivery does not record reading progress, and closing does not save a bookmark.\nNotes and image resources are available through content CLI references."
 	case "collections":

@@ -25,7 +25,7 @@ func cmdContentSearch(rc *runCtx) int {
 	if rc.v.query == "" || rc.flags.NArg() > 1 || (rc.flags.NArg() == 1 && rc.visited("library")) {
 		return rc.write(nil, errors.New("use content search [LIBRARY] --query TEXT"), 2)
 	}
-	lib, ok := rc.resolveSingleLibrary("content search")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok || lib == "" {
 		return rc.write(nil, errors.New("content search needs [LIBRARY] or --library DIRECTORY (or configured library)"), 2)
 	}
@@ -197,7 +197,7 @@ func cmdRead(rc *runCtx) int {
 }
 
 func cmdBookmark(rc *runCtx) int {
-	lib, ok := rc.resolveSingleLibrary("bookmark " + rc.action)
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok {
 		return rc.write(nil, errors.New("use bookmark "+rc.action+" [LIBRARY]"), 2)
 	}

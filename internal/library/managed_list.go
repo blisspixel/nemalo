@@ -83,7 +83,8 @@ func FindManagedFiltered(ctx context.Context, directory string, f ManagedFilter)
 	if err != nil {
 		return p, errors.Join(ErrStateReview, err)
 	}
-	_, lines, _, _, err := validateAndParseManaged(control.root, initEvents[0].LibraryID)
+	opsMax, holdsMax := managedLimitsFor(initEvents[0].SchemaVersion)
+	_, lines, _, _, err := validateAndParseManagedLimits(control.root, initEvents[0].LibraryID, opsMax, holdsMax)
 	if err != nil {
 		return p, err
 	}

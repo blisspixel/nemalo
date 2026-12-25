@@ -284,8 +284,10 @@ func compactLibraryWithStage(ctx context.Context, req CompactRequest, stage func
 				return result, err
 			}
 		}
-		if err = atomicReplaceControlFile(ctx, parentRoot, ctrl, holdingsName, holdsAfterBytes); err != nil {
-			return result, err
+		if len(holdsAfterBytes) > 0 {
+			if err = atomicReplaceControlFile(ctx, parentRoot, ctrl, holdingsName, holdsAfterBytes); err != nil {
+				return result, err
+			}
 		}
 		if err = runStage(stage, "holdings"); err != nil {
 			return result, err
@@ -299,8 +301,10 @@ func compactLibraryWithStage(ctx context.Context, req CompactRequest, stage func
 		result.Applied = true
 		return result, nil
 	}
-	if err = atomicReplaceControlFile(ctx, parentRoot, ctrl, holdingsName, holdsAfterBytes); err != nil {
-		return result, err
+	if len(holdsAfterBytes) > 0 {
+		if err = atomicReplaceControlFile(ctx, parentRoot, ctrl, holdingsName, holdsAfterBytes); err != nil {
+			return result, err
+		}
 	}
 	if err = runStage(stage, "holdings"); err != nil {
 		return result, err

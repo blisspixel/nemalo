@@ -79,6 +79,10 @@ func (m *model) readingListEntries(r library.ReadingListStatusResult) []entry {
 			detail:   m.render(c),
 			sourceID: line(e.ID),
 			identity: line(e.AssetID),
+			managed:  item.ActionState == library.ReadingListActionReadOffline && e.AssetID != "",
+			pdf:      strings.EqualFold(item.HoldingFormat, "pdf"),
+			audio:    strings.EqualFold(item.HoldingFormat, "mp3"),
+			mp4:      strings.EqualFold(item.HoldingFormat, "m4b") || strings.EqualFold(item.HoldingFormat, "m4a"),
 		})
 	}
 	return out

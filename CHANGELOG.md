@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.5.1
+
+- Hardened core library v2, passage, content cache, PDF text, MP4, and PAR2
+  paths: avoided writing an empty `holdings.jsonl` during empty-library
+  compaction; applied schema-versioned v2 limits in `withManagedHolding`,
+  `InspectHoldingsMetadata`, and `FindManagedFiltered`; reserved
+  `compactIntentReserve` when reading `operations.jsonl` in `job_scope`;
+  carried `SawText`, `SawTruncated`, and `SawUnsupported` flags across
+  paginated `passageCursor` scans; prevented content cache background builders
+  from inheriting the first caller's deadline and recovered unexpected panics
+  cleanly; cleared `Breaks`/`UnsupportedUnits` on `content.Result` errors;
+  bounded PDF `ToUnicode` CMap reads, cloned font stacks across Form XObjects,
+  guarded 32-bit/64-bit overflows in CMap and `/PageLabels`, fixed UCS-2 DEL
+  and odd-byte handling, and added context/budget checks; used `uint64` for MP4
+  `esds` lengths and offset+size checks; and flagged `unusable_ifsc_packet`
+  during `--verify-par2`.
+- Hardened RPC, SSRF, `safeio`, library control paths, MCP, and installers:
+  applied `defaultLibrary` across `reading_list.*` and `notes.*` RPC handlers,
+  rejected `--files` with `--editions` on `discovery.evaluate`, validated
+  `acquisition.start` params before checking network state, required `asset_id`
+  or `cursor` on `bookmarks.save`, propagated `library.compact` errors via
+  `opErr`, validated `max_bytes >= 0` and forwarded `representation` with
+  `cursor` in `reader_load`, and rejected non-string/number/null JSON-RPC IDs;
+  added `192.88.99.0/24`, `2001::/23`, `2002::/16`, `3fff::/20`, and global
+  unicast IPv6 `2000::/3` checks in `internal/launch/url.go`; made
+  `safeio.space` free-space checks overflow-safe; validated
+  `MatchedIdentifier` and `CandidateAssetIDs` in reading notes; blocked
+  `assets/` and `cleanup/` inside `writeBookmarkFile`; escaped MCP
+  `errorResult` via `textsafe.MarshalJSON`, added `after` cursor support on
+  `library_check`, and updated MCP/plugin descriptions; and hardened
+  `scripts/install.sh` and `scripts/install.ps1` with strict version regexes,
+  approved redirect host loops, bounded downloads, TLS 1.2 enforcement on
+  `wget`, and CR/LF rejection on `GITHUB_TOKEN`.
+- Hardened Linux (`apps/linux`), macOS (`apps/macos`), and Windows
+  (`apps/windows`) native desktop shells and RPC clients: EOF/write-failure
+  closed-state tracking, bounded line/error-field parsing, `id: null` error
+  handling, speech-engine lifecycle and sanitized-text boundary slicing, soft
+  line break handling, focus/modifier guards, generation/network-toggle guards,
+  stale Find/detail/citation/library state clearing, break-only footer clamps,
+  and `library_catalog` provider tags.
+- Polished CLI, TUI, and presenter ergonomics: narrow `changed_source` error
+  classification using library plan sentinels, missing non-`.json` managed
+  `library audit` dispatch and `uninitializedHint` across managed actions,
+  explicit `--resume` target validation on `acquire`, `strconv.ParseBool` in
+  `hasJSONFlag`, consistent `--library` vs positional rejection, configured
+  `JobsDirectory` in `jobs list/get/cancel`, `present.Exact` in MCP scope
+  warnings, updated help/usage entries, `doctor` `Theme`/`Covers`/`Network`
+  output, `Library ID` deduplication in `content`, `Exact` paths and split
+  `held`/`in review` counts in `CollectionAcquire`, quoted runnable `Next:`
+  commands on `Restore`, `NarrationChange`, and `NotesImport`, whole audiobook
+  and `--recording` suggestions in `NextAfterEvaluation`, `NEMALO_COVERS` full
+  config precedence (`on`/`off`), TUI `BookmarkResume` error surfacing,
+  `Esc` cancel-message accuracy, `F2` package verification status branching,
+  `notes` overlay scrolling and help, `m.logOpen` mouse guard, `r`/`o` on local
+  `readinglist` entries, `DOI`/`PMCID` evaluation cues, `Home` directory
+  propagation and `Journals` warning retention, and `position()` pagination.
+- Reconciled documentation (`docs/AGENT-INTEGRATION.md`, `docs/ACQUISITION.md`,
+  `docs/DEVELOPMENT.md`, `docs/TUI.md`, `docs/FORMATS.md`, `docs/RESEARCH.md`,
+  `docs/CONTENT-ACCESS.md`, `ROADMAP.md`) and bumped `cli.Version`,
+  `internal/rpc` default, and plugin manifests to `0.5.1`.
+- Includes prior `main` updates from PR #159 and PR #160.
+
 ## 0.5.0
 
 - Updated direct Go dependencies in `go.mod` (`charm.land/cvt` to `v1.1.0` and

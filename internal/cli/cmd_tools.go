@@ -75,7 +75,7 @@ func cmdUpdate(rc *runCtx) int {
 
 func cmdTUI(rc *runCtx) int {
 	if rc.v.jsonMode || rc.flags.NArg() != 0 {
-		return rc.write(nil, errors.New("tui takes no arguments and does not support --json"), 2)
+		return rc.write(nil, errors.New("tui takes no positional arguments and does not support --json"), 2)
 	}
 	if !stdinTerminal() {
 		return rc.write(nil, errors.New("tui requires an interactive terminal"), 2)
@@ -101,7 +101,7 @@ func cmdJobsSnapshot(rc *runCtx) int {
 			return rc.write(nil, errors.New("--limit must be 1-100"), 2)
 		}
 	}
-	lib, ok := rc.resolveSingleLibrary("jobs snapshot")
+	lib, ok := rc.resolveSingleLibrary()
 	if !ok {
 		return rc.write(nil, errors.New("use jobs snapshot [LIBRARY] [--limit N]"), 2)
 	}
@@ -119,7 +119,11 @@ func cmdJobsStore(rc *runCtx) int {
 	if !(rc.action == "list" && rc.flags.NArg() == 0 || (rc.action == "get" || rc.action == "cancel") && rc.flags.NArg() == 1) {
 		return rc.write(nil, errors.New("use jobs snapshot [LIBRARY], jobs list, jobs get ID, or jobs cancel ID"), 2)
 	}
-	store, err := jobs.Open(filepath.Join(rc.cfgPaths.State, "jobs"), 1, 0)
+	jobsDir := rc.service.JobsDirectory
+	if jobsDir == "" {
+		jobsDir = filepath.Join(rc.cfgPaths.State, "jobs")
+	}
+	store, err := jobs.Open(jobsDir, 1, 0)
 	if err != nil {
 		return rc.write(nil, err, 1)
 	}
@@ -165,7 +169,7 @@ func cmdMCPServe(rc *runCtx) int {
 			continue
 		}
 		if info, err := os.Stat(configured); err != nil || !info.IsDir() {
-			_, _ = fmt.Fprintf(rc.errOut, "nemalo: configured folder %q is not an existing directory; not added to MCP scopes\n", configured)
+			_, _ = fmt.Fprintf(rc.errOut, "nemalo: configured folder %s is not an existing directory; not added to MCP scopes\n", present.Exact(configured))
 			continue
 		}
 		scopes = append(scopes, configured)

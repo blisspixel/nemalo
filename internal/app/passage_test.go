@@ -353,3 +353,56 @@ func tinyMP3() []byte {
 	copy(frame, []byte{0xFF, 0xFB, 0x90, 0x40})
 	return frame
 }
+
+func TestPassageSearchPreservesCoverageFlagsAcrossUnitPagination(t *testing.T) {
+	ctx := context.Background()
+	s := Service{}
+	oldUnit := passageUnitLimit
+	passageUnitLimit = 1
+	t.Cleanup(func() { passageUnitLimit = oldUnit })
+
+	// 1. Page 1 has a searchable text unit; page 2 is a scanned PDF page with no text layer.
+	// Final outcome must be searched_with_gaps, never no_text_layer.
+	root := t.TempDir()
+	if _, err := library.Initialize(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	mixedPDF := pdftest.Build(
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+		"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>",
+		"<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im1 7 0 R >> >> /Contents 8 0 R >>",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+		pdftest.Stream("", "BT /F1 12 Tf (firstpage word) Tj ET"),
+		pdftest.Stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", "\x00"),
+		pdftest.Stream("", "q 100 0 0 100 0 0 cm /Im1 Do Q"),
+	)
+	holdAppBook(t, ctx, root, "mixed.pdf", mixedPDF)
+	p1, err := s.SearchPassages(ctx, PassageRequest{Library: root, Query: "absentterm"})
+	if err != nil || p1.Continuation == "" {
+		t.Fatalf("page 1 failed: %+v err=%v", p1, err)
+	}
+	p2, err := s.SearchPassages(ctx, PassageRequest{Library: root, Query: "absentterm", Continuation: p1.Continuation})
+	if err != nil || len(p2.Coverage) != 1 || p2.Coverage[0].Outcome != "searched_with_gaps" || p2.Complete {
+		t.Fatalf("expected searched_with_gaps after pagination, got %+v err=%v", p2, err)
+	}
+
+	// 2. Page 1 exceeds passageTextCap (truncated); page 2 is ordinary text.
+	// Final outcome must be incomplete (unit_truncated), never searched/complete.
+	root2 := t.TempDir()
+	if _, err := library.Initialize(ctx, root2); err != nil {
+		t.Fatal(err)
+	}
+	oldCap := passageTextCap
+	passageTextCap = 10
+	t.Cleanup(func() { passageTextCap = oldCap })
+	holdAppBook(t, ctx, root2, "trunc.epub", epubWithDocuments("this unit exceeds ten bytes easily", "short"))
+	q1, err := s.SearchPassages(ctx, PassageRequest{Library: root2, Query: "absentterm"})
+	if err != nil || q1.Continuation == "" {
+		t.Fatalf("trunc page 1 failed: %+v err=%v", q1, err)
+	}
+	q2, err := s.SearchPassages(ctx, PassageRequest{Library: root2, Query: "absentterm", Continuation: q1.Continuation})
+	if err != nil || len(q2.Coverage) != 1 || q2.Coverage[0].Outcome != "incomplete" || q2.Coverage[0].Detail != "unit_truncated" || q2.Complete {
+		t.Fatalf("expected incomplete/unit_truncated after pagination, got %+v err=%v", q2, err)
+	}
+}

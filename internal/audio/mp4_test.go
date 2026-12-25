@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"math"
 	"runtime"
 	"slices"
 	"testing"
@@ -577,5 +578,27 @@ func TestMP4ConstSizeCheckpointsSeekAccurately(t *testing.T) {
 		if v := binary.BigEndian.Uint32(got.Data); int(v) != target {
 			t.Fatalf("packet %d payload = %d", target, v)
 		}
+	}
+}
+
+func TestWave48MP4OverflowGuards(t *testing.T) {
+	// 5-byte base-128 descriptor length exceeding signed 32-bit int must return safely.
+	var tr mp4Track
+	esds([]byte{0, 0, 0, 0, 0x03, 0x88, 0x80, 0x80, 0x80, 0x00}, &tr)
+	if tr.codec != "" {
+		t.Fatalf("expected unrecognized codec for overflowing esds length, got %q", tr.codec)
+	}
+	// Crafted co64 offset near math.MaxInt64 must flag MP4SamplesOutsideFile without overflowing end.
+	huge := rawMP4(16, func(uint32) []byte {
+		return trakOf(mdhd, hdlrSoun, box("minf", box("stbl",
+			box("stsd", zeros(4), u32(1), audioEntry(defaultSpec())),
+			box("stts", zeros(4), u32(1), u32(1), u32(1024)),
+			box("stsc", zeros(4), u32(1), u32(1), u32(1), u32(1)),
+			box("stsz", zeros(4), u32(20), u32(1)),
+			box("co64", zeros(4), u32(1), u64(uint64(math.MaxInt64-10))))))
+	})
+	m, err := ProbeMP4(context.Background(), bytes.NewReader(huge), int64(len(huge)))
+	if err != nil || !slices.Contains(m.Findings, MP4SamplesOutsideFile) {
+		t.Fatalf("expected MP4SamplesOutsideFile, got %+v err=%v", m.Findings, err)
 	}
 }

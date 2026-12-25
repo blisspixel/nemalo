@@ -127,21 +127,53 @@ JsonNode *nemalo_rpc_client_call(
     );
     g_string_free(line_out, TRUE);
     if (!write_ok) {
+        client->closed = true;
         g_mutex_unlock(&client->mutex);
         return NULL;
     }
     if (!g_output_stream_flush(client->writer, NULL, error)) {
+        client->closed = true;
         g_mutex_unlock(&client->mutex);
         return NULL;
     }
 
-    gsize line_len = 0;
+    const gsize max_resp_bytes = 16 * 1024 * 1024;
+    GByteArray *line_buf = g_byte_array_new();
     GError *read_err = NULL;
-    char *resp_line = g_data_input_stream_read_line(client->reader, &line_len, NULL, &read_err);
-    if (!resp_line) {
-        client->closed = true;
+    char *resp_line = NULL;
+    gsize line_len = 0;
+    gsize chunk_len = 0;
+    bool line_too_long = false;
+    while (true) {
+        char *part = g_data_input_stream_read_line(client->reader, &chunk_len, NULL, &read_err);
+        if (!part) {
+            if (line_buf->len > 0 && !read_err) {
+                resp_line = g_strndup((const char *)line_buf->data, line_buf->len);
+                line_len = line_buf->len;
+            }
+            client->closed = true;
+            break;
+        }
+        if (chunk_len > max_resp_bytes || line_buf->len > max_resp_bytes - chunk_len) {
+            g_free(part);
+            client->closed = true;
+            line_too_long = true;
+            break;
+        }
+        g_byte_array_append(line_buf, (const guint8 *)part, (guint)chunk_len);
+        g_free(part);
+        resp_line = g_strndup((const char *)line_buf->data, line_buf->len);
+        line_len = line_buf->len;
+        break;
     }
+    g_byte_array_free(line_buf, TRUE);
     g_mutex_unlock(&client->mutex);
+
+    if (line_too_long) {
+        g_clear_error(&read_err);
+        g_set_error(error, NEMALO_RPC_ERROR, 7, "RPC response exceeded 16 MiB limit for '%s'", method);
+        return NULL;
+    }
 
     if (!resp_line) {
         if (read_err) {
@@ -183,12 +215,21 @@ JsonNode *nemalo_rpc_client_call(
         JsonNode *err_node = json_object_get_member(root_obj, "error");
         if (err_node && JSON_NODE_HOLDS_OBJECT(err_node)) {
             JsonObject *err_obj = json_node_get_object(err_node);
-            int code = json_object_has_member(err_obj, "code")
-                ? (int)json_object_get_int_member(err_obj, "code")
-                : -32001;
-            const char *msg = json_object_has_member(err_obj, "message")
-                ? json_object_get_string_member(err_obj, "message")
-                : "RPC error";
+            int code = -32001;
+            if (json_object_has_member(err_obj, "code")) {
+                JsonNode *cn = json_object_get_member(err_obj, "code");
+                if (cn && JSON_NODE_HOLDS_VALUE(cn) && json_node_get_value_type(cn) == G_TYPE_INT64) {
+                    code = (int)json_node_get_int(cn);
+                }
+            }
+            const char *msg = "RPC error";
+            if (json_object_has_member(err_obj, "message")) {
+                JsonNode *mn = json_object_get_member(err_obj, "message");
+                if (mn && JSON_NODE_HOLDS_VALUE(mn) && json_node_get_value_type(mn) == G_TYPE_STRING) {
+                    const char *s = json_node_get_string(mn);
+                    if (s) msg = s;
+                }
+            }
             if (rpc_error_code_out) {
                 *rpc_error_code_out = code;
             }

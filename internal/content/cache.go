@@ -3,6 +3,7 @@ package content
 import (
 	"container/list"
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 )
@@ -143,9 +144,6 @@ func (c *DerivationCache) getOrBuild(ctx context.Context, key cacheKey, build fu
 	}
 
 	buildCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	if deadline, ok := ctx.Deadline(); ok {
-		buildCtx, cancel = context.WithDeadline(context.WithoutCancel(ctx), deadline)
-	}
 	call := &inflightCall{
 		done:    make(chan struct{}),
 		cancel:  cancel,
@@ -158,9 +156,8 @@ func (c *DerivationCache) getOrBuild(ctx context.Context, key cacheKey, build fu
 	go func() {
 		defer cancel()
 		defer func() {
-			if r := recover(); r != nil {
-				c.finishInflight(key, call, nil, 0, errBudget)
-				panic(r)
+			if recover() != nil {
+				c.finishInflight(key, call, nil, 0, errors.New("derivation failed unexpectedly"))
 			}
 		}()
 		val, size, err := build(buildCtx)

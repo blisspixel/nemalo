@@ -199,7 +199,10 @@ if (-not $Version) {
     # A GITHUB_TOKEN, when set, is sent only to api.github.com, to avoid the
     # unauthenticated rate limit on shared networks such as CI runners.
     $headers = @{}
-    if ($env:GITHUB_TOKEN) { $headers["Authorization"] = "Bearer $($env:GITHUB_TOKEN)" }
+    if ($env:GITHUB_TOKEN) {
+        if ($env:GITHUB_TOKEN -match '[\r\n]') { Fail "GITHUB_TOKEN must not contain line breaks" }
+        $headers["Authorization"] = "Bearer $($env:GITHUB_TOKEN)"
+    }
     # A list that names no release is asked for again, twice: the list API has
     # briefly answered with none while releases existed.
     $best = ""
@@ -281,7 +284,7 @@ if (-not $Version) {
     $Version = $best
 }
 $Version = $Version -replace '^v', ''
-if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') { Fail "invalid version $Version" }
+if ($Version -notmatch '\A[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?\z') { Fail "invalid version $Version" }
 
 $asset = "nemalo_${Version}_windows_${arch}.zip"
 $base = "https://github.com/$Repo/releases/download/v$Version"
@@ -314,7 +317,7 @@ function Get-RedirectLocation($Response, [string]$BaseUri) {
     return $null
 }
 
-function Save-Url([string]$Uri, [string]$Path, [string]$Missing) {
+function Save-Url([string]$Uri, [string]$Path, [string]$Missing, [long]$MaxBytes = 134217728) {
     for ($attempt = 1; ; $attempt++) {
         Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
         $problem = "the response was empty"
@@ -344,7 +347,15 @@ function Save-Url([string]$Uri, [string]$Path, [string]$Missing) {
                     $stream = $resp.GetResponseStream()
                     $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
                     try {
-                        $stream.CopyTo($fs)
+                        $buf = New-Object byte[] 65536
+                        [long]$total = 0
+                        while (($read = $stream.Read($buf, 0, $buf.Length)) -gt 0) {
+                            $total += $read
+                            if ($total -gt $MaxBytes) {
+                                Fail "download exceeded maximum allowed size ($MaxBytes bytes)" "check the network and retry"
+                            }
+                            $fs.Write($buf, 0, $read)
+                        }
                     } finally {
                         $fs.Close()
                         if ($stream) { $stream.Close() }
@@ -385,8 +396,8 @@ if (-not $work) { Fail "could not create a temporary folder" "set TEMP to a fold
 try {
     Write-Host "Installing Nemalo $Version (windows/$arch) into $Dir"
     $archive = Join-Path $work $asset
-    Save-Url "$base/SHA256SUMS" (Join-Path $work "SHA256SUMS") "release $Version was not found at $base"
-    Save-Url "$base/$asset" $archive "release $Version has no archive $asset"
+    Save-Url "$base/SHA256SUMS" (Join-Path $work "SHA256SUMS") "release $Version was not found at $base" 1048576
+    Save-Url "$base/$asset" $archive "release $Version has no archive $asset" 134217728
     $entries = @(Get-Content -LiteralPath (Join-Path $work "SHA256SUMS") | ForEach-Object {
         if ($_ -match '^(?<digest>[0-9A-Fa-f]{64}) [ *](?<file>\S+)$' -and $Matches.file -eq $asset) { $Matches.digest.ToLower() }
     })

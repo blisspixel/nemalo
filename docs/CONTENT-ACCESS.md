@@ -570,28 +570,13 @@ It does not test caller-owned atomic acknowledgements or certify subjective expe
 
 Remaining work, without moving post-1.0 analysis ahead of library delivery:
 
-- TUI unit browsing, bounded reading, repeat, and continuation expose this service.
-  MCP preserves its representation negotiation and failure facts.
-- Milestone 7: done for PDF access: `pdf-text/1` gives the zero-based physical
-  page index and the printed page label separately, text in content-stream order
-  with located gaps (images, unmapped font codes, pages without a text layer),
-  and `content locate` binds exact quotations to page, offsets, extractor, and
-  representation ([decision 0021](decisions/0021-pdf-pages-and-text.md)). OCR,
-  column reconstruction, and bibliographic provenance remain later work.
-- Milestone 8: done for MP3 recordings: ordered track hashes, declared versus
-  probed timing, bounded source ranges with preroll, explicit gaps, and
-  completeness ([decision 0020](decisions/0020-recording-manifest.md)), with
-  LibriVox narrators ([decision 0035](decisions/0035-librivox-readers.md)).
-  M4B and M4A list sample tables and chapters as `mp4-audio/1`
-  ([decision 0039](decisions/0039-mp4-audio-samples.md)); explicit `mp4-audio/2`
-  adds bounded original packets and sample-entry evidence. Explicit `mp4-pcm/1`
-  adds full-output-hash-bound decoded samples and small playable WAV ranges.
-  Stage 3 acceptance closed issue 60 with its
-  [receipt](https://github.com/blisspixel/nemalo/issues/60#issuecomment-6374231710).
-- External caller: Claude Code on Windows, through `nemalo mcp serve`, read,
-  switched works, and resumed from a continuation at the exact stopping byte
-  ([decision 0014](decisions/0014-read-only-mcp-server.md)). Other hosts and
-  platforms remain untested.
+- PDF OCR, column reconstruction, and richer bibliographic provenance beyond
+  `pdf-text/1` and verified `--package` citation metadata remain later work.
+- External MCP hosts beyond Claude Code on Windows
+  ([decision 0014](decisions/0014-read-only-mcp-server.md)) and additional
+  desktop/platform integrations remain to be tested. See
+  [VALIDATION.md](VALIDATION.md) for current verification receipts across CLI,
+  TUI, MCP, RPC, and native desktop shells.
 - External Kilo Rust adapter: named bounded tool with explicit roots; no arbitrary
   host shell or private-state mounts. Atomic idempotent acknowledgements, failed/
   truncated transport handling, crash/restart and independent work continuity belong

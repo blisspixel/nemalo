@@ -87,7 +87,7 @@ func coverProtocol(getenv func(string) string, plain, off, windows bool) (string
 	switch {
 	case plain:
 		return "", "plain layout"
-	case off || strings.EqualFold(getenv("NEMALO_COVERS"), "off"):
+	case (off && !strings.EqualFold(getenv("NEMALO_COVERS"), "on")) || strings.EqualFold(getenv("NEMALO_COVERS"), "off"):
 		return "", "covers are off"
 	case getenv("TMUX") != "" || getenv("STY") != "" || strings.HasPrefix(term, "screen") || strings.HasPrefix(term, "tmux"):
 		return "", "not drawn inside tmux or screen"

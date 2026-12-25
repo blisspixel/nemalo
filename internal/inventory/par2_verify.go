@@ -147,6 +147,7 @@ func (r *par2Run) verifyProtectedFiles(ctx context.Context, root *os.Root, entri
 		hasConflictingMain := len(set.Mains) != 1 || containsString(set.Conflicts, "conflicting_main_packets")
 		hasConflictingDesc := containsString(set.Conflicts, "conflicting_file_descriptions")
 		hasConflictingIFSC := containsString(set.Conflicts, "conflicting_ifsc_packets")
+		hasUnusableIFSC := containsString(set.Conflicts, "unusable_ifsc_packet")
 		sliceBytes := uint64(0)
 		if len(set.Mains) == 1 {
 			sliceBytes = set.Mains[0].SliceBytes
@@ -164,10 +165,13 @@ func (r *par2Run) verifyProtectedFiles(ctx context.Context, root *os.Root, entri
 				anyIncomplete = true
 				continue
 			}
-			if hasConflictingMain || hasConflictingDesc || hasConflictingIFSC {
+			if hasConflictingMain || hasConflictingDesc || hasConflictingIFSC || hasUnusableIFSC {
 				detail := "conflicting_or_missing_set_metadata"
-				if hasConflictingIFSC && !hasConflictingMain && !hasConflictingDesc {
+				switch {
+				case hasConflictingIFSC && !hasConflictingMain && !hasConflictingDesc:
 					detail = "conflicting_ifsc_packets"
+				case hasUnusableIFSC && !hasConflictingMain && !hasConflictingDesc:
+					detail = "unusable_ifsc_packet"
 				}
 				set.Verifications = append(set.Verifications, PAR2FileVerification{
 					FileID:        desc.FileID,

@@ -307,7 +307,7 @@ static gint64 get_int_member_safe(JsonObject *obj, const char *name, gint64 fall
         return fallback;
     }
     JsonNode *n = json_object_get_member(obj, name);
-    if (!n || !JSON_NODE_HOLDS_VALUE(n)) {
+    if (!n || !JSON_NODE_HOLDS_VALUE(n) || json_node_get_value_type(n) != G_TYPE_INT64) {
         return fallback;
     }
     return json_node_get_int(n);
@@ -318,10 +318,32 @@ static bool get_bool_member_safe(JsonObject *obj, const char *name) {
         return false;
     }
     JsonNode *n = json_object_get_member(obj, name);
-    if (!n || !JSON_NODE_HOLDS_VALUE(n)) {
+    if (!n || !JSON_NODE_HOLDS_VALUE(n) || json_node_get_value_type(n) != G_TYPE_BOOLEAN) {
         return false;
     }
     return json_node_get_boolean(n);
+}
+
+static JsonObject *get_array_object_safe(JsonArray *arr, guint idx) {
+    if (!arr || idx >= json_array_get_length(arr)) {
+        return NULL;
+    }
+    JsonNode *n = json_array_get_element(arr, idx);
+    if (!n || !JSON_NODE_HOLDS_OBJECT(n)) {
+        return NULL;
+    }
+    return json_node_get_object(n);
+}
+
+static const char *get_array_string_safe(JsonArray *arr, guint idx) {
+    if (!arr || idx >= json_array_get_length(arr)) {
+        return NULL;
+    }
+    JsonNode *n = json_array_get_element(arr, idx);
+    if (!n || !JSON_NODE_HOLDS_VALUE(n) || json_node_get_value_type(n) != G_TYPE_STRING) {
+        return NULL;
+    }
+    return json_node_get_string(n);
 }
 
 static JsonObject *get_object_member_safe(JsonObject *obj, const char *name) {
@@ -337,9 +359,16 @@ static JsonObject *get_object_member_safe(JsonObject *obj, const char *name) {
 
 static void parse_palette_field(char *dst, size_t dst_size, JsonObject *obj, const char *name) {
     const char *v = get_string_member_safe(obj, name);
-    if (v && v[0] != '\0') {
-        g_strlcpy(dst, v, dst_size);
+    if (!v || v[0] == '\0') {
+        return;
     }
+    if (strcmp(name, "name") != 0) {
+        uint8_t r = 0, g = 0, b = 0;
+        if (!nemalo_theme_parse_hex(v, &r, &g, &b)) {
+            return;
+        }
+    }
+    g_strlcpy(dst, v, dst_size);
 }
 
 static void parse_palette_object(NemaloPalette *pal, JsonObject *obj) {
@@ -531,7 +560,7 @@ static void refresh_bookmarks(NemaloAppState *st) {
     }
 
     JsonObject *obj = json_node_get_object(res);
-    bool enabled = json_object_has_member(obj, "enabled") && json_object_get_boolean_member(obj, "enabled");
+    bool enabled = get_bool_member_safe(obj, "enabled");
     gtk_button_set_label(st->enable_bookmarks_button, enabled ? "Bookmarks Enabled" : "Enable Bookmarks");
     gtk_widget_set_sensitive(GTK_WIDGET(st->enable_bookmarks_button), !enabled);
 
@@ -545,10 +574,11 @@ static void refresh_bookmarks(NemaloAppState *st) {
     if (arr) {
         guint len = json_array_get_length(arr);
         for (guint i = 0; i < len; i++) {
-            JsonObject *bm = json_array_get_object_element(arr, i);
+            JsonObject *bm = get_array_object_safe(arr, i);
+            if (!bm) continue;
             const char *aid = get_string_member_safe(bm, "asset_id");
-            int unit = (int)json_object_get_int_member(bm, "unit");
-            int offset = (int)json_object_get_int_member(bm, "offset");
+            int unit = (int)get_int_member_safe(bm, "unit", 0);
+            int offset = (int)get_int_member_safe(bm, "offset", 0);
             const char *cursor = get_string_member_safe(bm, "cursor");
             const char *note = get_string_member_safe(bm, "note");
 
@@ -621,7 +651,8 @@ static void load_holdings(NemaloAppState *st) {
     if (arr) {
         guint len = json_array_get_length(arr);
         for (guint i = 0; i < len; i++) {
-            JsonObject *h = json_array_get_object_element(arr, i);
+            JsonObject *h = get_array_object_safe(arr, i);
+            if (!h) continue;
             HoldingItem *item = g_new0(HoldingItem, 1);
             const char *hid = get_string_member_safe(h, "id");
             const char *hfmt = get_string_member_safe(h, "format");
@@ -630,12 +661,12 @@ static void load_holdings(NemaloAppState *st) {
             const char *status = get_string_member_safe(h, "status");
             const char *reason = get_string_member_safe(h, "reason");
             item->reason = reason ? g_strdup(reason) : NULL;
-            gint64 bytes = json_object_get_int_member(h, "bytes");
+            gint64 bytes = get_int_member_safe(h, "bytes", 0);
 
             const char *title = NULL;
             JsonArray *tarr = get_array_member_safe(h, "titles");
             if (tarr && json_array_get_length(tarr) > 0) {
-                title = json_array_get_string_element(tarr, 0);
+                title = get_array_string_safe(tarr, 0);
             }
             item->title = (title && title[0] != '\0') ? g_strdup(title) : g_strdup(item->id);
             char *upper_fmt = g_ascii_strup(item->format, -1);
@@ -699,7 +730,8 @@ static void refresh_library_overview(NemaloAppState *st) {
     if (journals) {
         guint len = json_array_get_length(journals);
         for (guint i = 0; i < len; i++) {
-            JsonObject *j = json_array_get_object_element(journals, i);
+            JsonObject *j = get_array_object_safe(journals, i);
+            if (!j) continue;
             const char *name = get_string_member_safe(j, "name");
             gint64 bytes = get_int_member_safe(j, "bytes", 0);
             gint64 limit = get_int_member_safe(j, "limit_bytes", 0);
@@ -771,9 +803,10 @@ static void refresh_doctor(NemaloAppState *st) {
     if (arr) {
         guint len = json_array_get_length(arr);
         for (guint i = 0; i < len; i++) {
-            JsonObject *c = json_array_get_object_element(arr, i);
-            gboolean avail = json_object_get_boolean_member(c, "available");
-            gboolean is_rec = json_object_has_member(c, "recommended") && json_object_get_boolean_member(c, "recommended");
+            JsonObject *c = get_array_object_safe(arr, i);
+            if (!c) continue;
+            gboolean avail = get_bool_member_safe(c, "available");
+            gboolean is_rec = get_bool_member_safe(c, "recommended");
             const char *cname = get_string_member_safe(c, "name");
             const char *cuse = get_string_member_safe(c, "use");
             if (avail && cname) {
@@ -820,8 +853,11 @@ static void refresh_doctor(NemaloAppState *st) {
             if (sver && sver[0] != '\0') {
                 g_string_append_printf(sig_line, "  |  version %s", sver);
             }
-            if (json_object_has_member(sig_obj, "age_days") && !json_object_get_null_member(sig_obj, "age_days")) {
-                g_string_append_printf(sig_line, "  |  age %" G_GINT64_FORMAT "d", json_object_get_int_member(sig_obj, "age_days"));
+            if (json_object_has_member(sig_obj, "age_days")) {
+                JsonNode *age_node = json_object_get_member(sig_obj, "age_days");
+                if (age_node && JSON_NODE_HOLDS_VALUE(age_node) && json_node_get_value_type(age_node) == G_TYPE_INT64) {
+                    g_string_append_printf(sig_line, "  |  age %" G_GINT64_FORMAT "d", json_node_get_int(age_node));
+                }
             }
             if (sadv && sadv[0] != '\0') {
                 g_string_append_printf(sig_line, "  |  %s", sadv);
@@ -839,12 +875,22 @@ static void refresh_doctor(NemaloAppState *st) {
     json_node_unref(res);
 
     if (st->speech_engine_bin) {
-        char *sp = g_strdup_printf("Read Aloud: Offline (%s)", st->speech_use_espeak ? "espeak-ng" : "spd-say");
+        char *sp_name = g_path_get_basename(st->speech_engine_bin);
+        char *sp = g_strdup_printf("Read Aloud: Offline (%s)", sp_name ? sp_name : "speech");
         gtk_label_set_text(st->speech_badge, sp);
         g_free(sp);
+        g_free(sp_name);
     } else {
         gtk_label_set_text(st->speech_badge, "Read Aloud: Install speech-dispatcher (spd-say) or espeak-ng");
     }
+}
+
+static void sync_network_switch(NemaloAppState *st) {
+    if (!st || !st->network_switch) return;
+    st->suppress_network_signal = true;
+    gtk_switch_set_active(st->network_switch, st->network_allowed ? TRUE : FALSE);
+    gtk_switch_set_state(st->network_switch, st->network_allowed ? TRUE : FALSE);
+    st->suppress_network_signal = false;
 }
 
 static void start_core(NemaloAppState *st, bool allow_network) {
@@ -858,6 +904,7 @@ static void start_core(NemaloAppState *st, bool allow_network) {
     }
     if (!st->core_binary_path) {
         st->network_allowed = false;
+        sync_network_switch(st);
         apply_theme(st);
         gtk_label_set_text(st->core_status_label, "nemalo binary not found (set NEMALO_CORE_BIN or place on PATH)");
         show_banner(st, "Nemalo core binary not found. Place nemalo on PATH or set NEMALO_CORE_BIN.");
@@ -868,6 +915,7 @@ static void start_core(NemaloAppState *st, bool allow_network) {
     st->rpc = nemalo_rpc_client_start(st->core_binary_path, st->library_path, allow_network, st->theme_mode, &err);
     if (!st->rpc) {
         st->network_allowed = false;
+        sync_network_switch(st);
         apply_theme(st);
         gtk_label_set_text(st->core_status_label, "Core failed to start");
         show_banner(st, err ? err->message : "Unable to start Nemalo core");
@@ -879,6 +927,7 @@ static void start_core(NemaloAppState *st, bool allow_network) {
     if (!hello) {
         g_clear_pointer(&st->rpc, nemalo_rpc_client_free);
         st->network_allowed = false;
+        sync_network_switch(st);
         apply_theme(st);
         gtk_label_set_text(st->core_status_label, "Core handshake failed");
         show_banner(st, err ? err->message : "Nemalo core exited before responding to system.hello");
@@ -905,6 +954,7 @@ static void start_core(NemaloAppState *st, bool allow_network) {
         json_node_unref(hello);
     }
     st->network_allowed = allow_network;
+    sync_network_switch(st);
     apply_theme(st);
 
     JsonNode *theme_res = nemalo_rpc_client_call(st->rpc, "theme.spec", NULL, NULL, &err);
@@ -993,11 +1043,14 @@ static void render_reader(NemaloAppState *st) {
 
     gtk_widget_set_sensitive(GTK_WIDGET(st->next_chunk_button), chunk->continuation && chunk->continuation[0] != '\0');
     const NemaloReaderToken *tok = nemalo_reader_state_current_token(&st->reader_state);
+    size_t shown_tok = chunk->token_count > 0
+        ? MIN(st->reader_state.token_index + 1, chunk->token_count)
+        : 0;
     char *footer = g_strdup_printf(
         "%s  |  token %zu/%zu  |  unit %d, offset %d",
         chunk->unit_label ? chunk->unit_label : "Section",
-        st->reader_state.token_index + 1,
-        chunk->token_count > 0 ? chunk->token_count : 1,
+        shown_tok,
+        chunk->token_count,
         tok ? tok->unit + 1 : chunk->unit + 1,
         tok ? tok->offset : chunk->offset
     );
@@ -1560,6 +1613,28 @@ static void on_open_or_init_library(GtkButton *btn, gpointer user_data) {
     }
     g_free(st->library_path);
     st->library_path = g_strdup(path);
+    /* Clear library-scoped UI state and pending plans before switching. */
+    stop_playback(st);
+    nemalo_reader_state_clear(&st->reader_state);
+    g_clear_pointer(&st->toc_asset_id, g_free);
+    g_clear_pointer(&st->toc_nav_node, json_node_unref);
+    g_ptr_array_set_size(st->locate_matches, 0);
+    st->locate_idx = -1;
+    gtk_list_box_remove_all(st->holdings_list);
+    g_ptr_array_set_size(st->holdings, 0);
+    st->selected_holding = NULL;
+    gtk_label_set_text(st->detail_title, "");
+    gtk_label_set_text(st->detail_meta, "");
+    gtk_label_set_text(st->detail_id, "");
+    gtk_label_set_text(st->detail_accessibility_label, "");
+    gtk_widget_set_visible(GTK_WIDGET(st->detail_accessibility_label), FALSE);
+    gtk_list_box_remove_all(st->bookmarks_list);
+    g_ptr_array_set_size(st->bookmark_targets, 0);
+    st->selected_bookmark_idx = -1;
+    g_clear_pointer(&st->pending_compact_plan, g_free);
+    if (st->apply_compact_button) gtk_widget_set_sensitive(GTK_WIDGET(st->apply_compact_button), FALSE);
+    g_clear_pointer(&st->pending_import_plan, g_free);
+    if (st->apply_import_button) gtk_widget_set_sensitive(GTK_WIDGET(st->apply_import_button), FALSE);
     save_preferences(st);
 
     JsonObject *params = json_object_new();
@@ -1652,8 +1727,8 @@ static void resume_bookmark_by_asset(NemaloAppState *st, const char *asset_id) {
     const char *aid = get_string_member_safe(bm, "asset_id");
     const char *rep = get_string_member_safe(bm, "representation");
     const char *cur = get_string_member_safe(bm, "cursor");
-    int unit = json_object_has_member(bm, "unit") ? (int)json_object_get_int_member(bm, "unit") : 0;
-    int offset = json_object_has_member(bm, "offset") ? (int)json_object_get_int_member(bm, "offset") : 0;
+    int unit = (int)get_int_member_safe(bm, "unit", 0);
+    int offset = (int)get_int_member_safe(bm, "offset", 0);
 
     char *aid_dup = g_strdup(aid ? aid : asset_id);
     char *rep_dup = rep ? g_strdup(rep) : NULL;
@@ -1750,12 +1825,13 @@ static void on_search_passages(GtkButton *btn, gpointer user_data) {
     g_free(hdr);
 
     for (guint i = 0; i < count; i++) {
-        JsonObject *hit = json_array_get_object_element(hits, i);
+        JsonObject *hit = get_array_object_safe(hits, i);
+        if (!hit) continue;
         const char *aid = get_string_member_safe(hit, "asset_id");
         const char *title = get_string_member_safe(hit, "title");
         const char *fmt = get_string_member_safe(hit, "format");
-        int unit = (int)json_object_get_int_member(hit, "unit");
-        int start = (int)json_object_get_int_member(hit, "start");
+        int unit = (int)get_int_member_safe(hit, "unit", 0);
+        int start = (int)get_int_member_safe(hit, "start", 0);
         const char *excerpt = get_string_member_safe(hit, "excerpt");
         const char *cursor = get_string_member_safe(hit, "cursor");
 
@@ -1809,6 +1885,9 @@ static void on_holding_selected(GtkListBox *box, GtkListBoxRow *row, gpointer us
 
     if (!row) {
         st->selected_holding = NULL;
+        gtk_label_set_text(st->detail_title, "");
+        gtk_label_set_text(st->detail_meta, "");
+        gtk_label_set_text(st->detail_id, "");
         gtk_label_set_text(st->detail_accessibility_label, "");
         gtk_widget_set_visible(GTK_WIDGET(st->detail_accessibility_label), FALSE);
         gtk_button_set_label(st->read_holding_button, "Open in Reader");
@@ -1908,31 +1987,44 @@ static void on_open_external(GtkButton *btn, gpointer user_data) {
     json_node_unref(res);
 }
 
+typedef struct {
+    NemaloAppState *st;
+    char *asset_id;
+} ExportDialogCtx;
+
+static void export_dialog_ctx_free(ExportDialogCtx *ctx) {
+    if (!ctx) return;
+    if (ctx->st) app_state_unref(ctx->st);
+    g_free(ctx->asset_id);
+    g_free(ctx);
+}
+
 static void on_export_folder_picked(GObject *source, GAsyncResult *res, gpointer user_data) {
-    NemaloAppState *st = (NemaloAppState *)user_data;
+    ExportDialogCtx *ctx = (ExportDialogCtx *)user_data;
+    NemaloAppState *st = ctx->st;
     GError *err = NULL;
     GFile *folder = gtk_file_dialog_select_folder_finish(GTK_FILE_DIALOG(source), res, &err);
     if (!folder) {
         g_clear_error(&err);
-        app_state_unref(st);
+        export_dialog_ctx_free(ctx);
         return;
     }
     if (st->destroyed) {
         g_object_unref(folder);
-        app_state_unref(st);
+        export_dialog_ctx_free(ctx);
         return;
     }
     char *dir_path = g_file_get_path(folder);
     g_object_unref(folder);
-    if (!dir_path || !st->rpc || !st->library_path || !st->selected_holding) {
+    if (!dir_path || !st->rpc || !st->library_path || !ctx->asset_id) {
         g_free(dir_path);
-        app_state_unref(st);
+        export_dialog_ctx_free(ctx);
         return;
     }
 
     JsonObject *params = json_object_new();
     json_object_set_string_member(params, "library", st->library_path);
-    json_object_set_string_member(params, "asset_id", st->selected_holding->id);
+    json_object_set_string_member(params, "asset_id", ctx->asset_id);
     json_object_set_string_member(params, "directory", dir_path);
     g_free(dir_path);
 
@@ -1941,14 +2033,14 @@ static void on_export_folder_picked(GObject *source, GAsyncResult *res, gpointer
     if (!rpc_res) {
         show_banner(st, err ? err->message : "Unable to export verified copy");
         g_clear_error(&err);
-        app_state_unref(st);
+        export_dialog_ctx_free(ctx);
         return;
     }
 
     JsonObject *obj = json_node_get_object(rpc_res);
     const char *path = get_string_member_safe(obj, "path");
     const char *sha = get_string_member_safe(obj, "sha256");
-    gint64 bytes = json_object_get_int_member(obj, "bytes");
+    gint64 bytes = get_int_member_safe(obj, "bytes", 0);
     char *digest = (sha && sha[0] != '\0') ? g_strndup(sha, 12) : g_strdup("verified");
     char *msg = g_strdup_printf(
         "Exported verified copy (%" G_GINT64_FORMAT " bytes, sha256 %s...): %s",
@@ -1958,21 +2050,28 @@ static void on_export_folder_picked(GObject *source, GAsyncResult *res, gpointer
     g_free(msg);
     g_free(digest);
     json_node_unref(rpc_res);
-    app_state_unref(st);
+    export_dialog_ctx_free(ctx);
 }
 
 static void on_export_verified(GtkButton *btn, gpointer user_data) {
     (void)btn;
     NemaloAppState *st = (NemaloAppState *)user_data;
     if (!st->rpc || !st->library_path || !st->selected_holding) return;
+    ExportDialogCtx *ctx = g_new0(ExportDialogCtx, 1);
+    ctx->st = app_state_ref(st);
+    ctx->asset_id = g_strdup(st->selected_holding->id);
     GtkFileDialog *dlg = gtk_file_dialog_new();
     gtk_file_dialog_set_title(dlg, "Choose Destination Folder for Verified Export");
-    gtk_file_dialog_select_folder(dlg, GTK_WINDOW(st->window), st->window_cancel, on_export_folder_picked, app_state_ref(st));
+    gtk_file_dialog_select_folder(dlg, GTK_WINDOW(st->window), st->window_cancel, on_export_folder_picked, ctx);
     g_object_unref(dlg);
 }
 
 static void copy_citation_for_asset(NemaloAppState *st, const char *aid) {
     if (!st->rpc || !st->library_path || !aid) return;
+    if (st->detail_accessibility_label) {
+        gtk_label_set_text(st->detail_accessibility_label, "");
+        gtk_widget_set_visible(GTK_WIDGET(st->detail_accessibility_label), FALSE);
+    }
 
     static const char *formats[] = {"csl", "bibtex", "ris", "summary"};
     guint fidx = st->citation_format_dropdown ? gtk_drop_down_get_selected(st->citation_format_dropdown) : 0;
@@ -2014,7 +2113,7 @@ static void copy_citation_for_asset(NemaloAppState *st, const char *aid) {
                 g_string_append(note, "Accessibility modes: ");
                 for (guint i = 0; i < json_array_get_length(modes); i++) {
                     if (i > 0) g_string_append(note, ", ");
-                    const char *m = json_array_get_string_element(modes, i);
+                    const char *m = get_array_string_safe(modes, i);
                     if (m) g_string_append(note, m);
                 }
             }
@@ -2075,6 +2174,7 @@ static void on_save_bookmark(GtkButton *btn, gpointer user_data) {
     json_node_unref(res);
 
     const char *note = gtk_editable_get_text(GTK_EDITABLE(st->bookmark_note_entry));
+    bool note_failed = false;
     if (note && note[0] != '\0') {
         JsonObject *np = json_object_new();
         json_object_set_string_member(np, "library", st->library_path);
@@ -2086,12 +2186,15 @@ static void on_save_bookmark(GtkButton *btn, gpointer user_data) {
             json_node_unref(nres);
             gtk_editable_set_text(GTK_EDITABLE(st->bookmark_note_entry), "");
         } else {
+            note_failed = true;
             g_clear_error(&err);
         }
     }
 
     refresh_bookmarks(st);
-    char *msg = g_strdup_printf("Saved explicit bookmark at %s (offset %d).", chunk->unit_label ? chunk->unit_label : "section", offset);
+    char *msg = note_failed
+        ? g_strdup_printf("Saved explicit bookmark at %s (offset %d), but note failed to save.", chunk->unit_label ? chunk->unit_label : "section", offset)
+        : g_strdup_printf("Saved explicit bookmark at %s (offset %d).", chunk->unit_label ? chunk->unit_label : "section", offset);
     show_banner(st, msg);
     g_free(msg);
 }
@@ -2186,6 +2289,10 @@ static void on_run_find_in_book(GtkButton *btn, gpointer user_data) {
     JsonNode *res = nemalo_rpc_client_call(st->rpc, "content.locate", params, NULL, &err);
     json_object_unref(params);
     if (!res) {
+        g_ptr_array_set_size(st->locate_matches, 0);
+        st->locate_idx = -1;
+        gtk_widget_set_sensitive(GTK_WIDGET(st->prev_match_button), FALSE);
+        gtk_widget_set_sensitive(GTK_WIDGET(st->next_match_button), FALSE);
         gtk_label_set_text(st->find_status_label, err ? err->message : "Locate failed");
         g_clear_error(&err);
         return;
@@ -2197,11 +2304,12 @@ static void on_run_find_in_book(GtkButton *btn, gpointer user_data) {
     if (matches) {
         guint len = json_array_get_length(matches);
         for (guint i = 0; i < len; i++) {
-            JsonObject *m = json_array_get_object_element(matches, i);
+            JsonObject *m = get_array_object_safe(matches, i);
+            if (!m) continue;
             JumpTarget *t = g_new0(JumpTarget, 1);
             t->asset_id = g_strdup(st->reader_state.chunk->asset_id);
-            t->unit = (int)json_object_get_int_member(m, "unit");
-            t->offset = (int)json_object_get_int_member(m, "start");
+            t->unit = (int)get_int_member_safe(m, "unit", 0);
+            t->offset = (int)get_int_member_safe(m, "start", 0);
             const char *cur = get_string_member_safe(m, "cursor");
             t->cursor = cur ? g_strdup(cur) : NULL;
             g_ptr_array_add(st->locate_matches, t);
@@ -2401,7 +2509,7 @@ static void on_preview_import(GtkButton *btn, gpointer user_data) {
     const char *av = get_string_member_safe(obj, "antivirus");
     const char *plan = get_string_member_safe(obj, "plan");
     const char *outcome = get_string_member_safe(obj, "write_outcome");
-    bool already = json_object_has_member(obj, "already_held") && json_object_get_boolean_member(obj, "already_held");
+    bool already = get_bool_member_safe(obj, "already_held");
 
     g_free(st->pending_import_plan);
     g_free(st->pending_import_source);
@@ -2463,6 +2571,35 @@ static void on_apply_import(GtkButton *btn, gpointer user_data) {
     refresh_library_overview(st);
 }
 
+static void on_import_source_changed(GtkEditable *editable, gpointer user_data) {
+    (void)editable;
+    NemaloAppState *st = (NemaloAppState *)user_data;
+    g_clear_pointer(&st->pending_import_plan, g_free);
+    g_clear_pointer(&st->pending_import_source, g_free);
+    if (st->apply_import_button) {
+        gtk_widget_set_sensitive(GTK_WIDGET(st->apply_import_button), FALSE);
+    }
+}
+
+static void on_reading_list_path_changed(GtkEditable *editable, gpointer user_data) {
+    (void)editable;
+    NemaloAppState *st = (NemaloAppState *)user_data;
+    g_clear_pointer(&st->pending_rl_open_id, g_free);
+    if (st->rl_confirm_open_btn) {
+        gtk_widget_set_sensitive(GTK_WIDGET(st->rl_confirm_open_btn), FALSE);
+    }
+}
+
+static void on_notes_input_changed(GtkEditable *editable, gpointer user_data) {
+    (void)editable;
+    NemaloAppState *st = (NemaloAppState *)user_data;
+    g_clear_pointer(&st->pending_notes_plan, g_free);
+    g_clear_pointer(&st->pending_notes_input, g_free);
+    if (st->notes_apply_import_btn) {
+        gtk_widget_set_sensitive(GTK_WIDGET(st->notes_apply_import_btn), FALSE);
+    }
+}
+
 static gboolean on_network_switch_set(GtkSwitch *sw, gboolean state, gpointer user_data) {
     (void)sw;
     NemaloAppState *st = (NemaloAppState *)user_data;
@@ -2510,7 +2647,8 @@ static void on_discover_search(GtkButton *btn, gpointer user_data) {
     if (arr) {
         guint len = json_array_get_length(arr);
         for (guint i = 0; i < len; i++) {
-            JsonObject *rec = json_array_get_object_element(arr, i);
+            JsonObject *rec = get_array_object_safe(arr, i);
+            if (!rec) continue;
             const char *title = get_string_member_safe(rec, "title");
             const char *id = get_string_member_safe(rec, "id");
             const char *acc = get_string_member_safe(rec, "access_type");
@@ -2587,12 +2725,12 @@ static void evaluate_source_id(NemaloAppState *st, const char *id) {
     const char *src = get_string_member_safe(obj, "source");
     const char *acc = get_string_member_safe(obj, "access_status");
     const char *lp = get_string_member_safe(obj, "landing_page");
-    gint64 ed_count = json_object_has_member(obj, "edition_count") ? json_object_get_int_member(obj, "edition_count") : 0;
+    gint64 ed_count = get_int_member_safe(obj, "edition_count", 0);
 
     const char *title = st->evaluated_source_id;
     JsonArray *titles = get_array_member_safe(obj, "titles");
     if (titles && json_array_get_length(titles) > 0) {
-        const char *t0 = json_array_get_string_element(titles, 0);
+        const char *t0 = get_array_string_safe(titles, 0);
         if (t0 && t0[0] != '\0') title = t0;
     }
 
@@ -2612,7 +2750,8 @@ static void evaluate_source_id(NemaloAppState *st, const char *id) {
     if (editions) {
         guint elen = json_array_get_length(editions);
         for (guint i = 0; i < elen; i++) {
-            JsonObject *ed = json_array_get_object_element(editions, i);
+            JsonObject *ed = get_array_object_safe(editions, i);
+            if (!ed) continue;
             const char *ed_id = get_string_member_safe(ed, "id");
             const char *ed_title = get_string_member_safe(ed, "title");
             const char *ed_arch = get_string_member_safe(ed, "archive_id");
@@ -2641,7 +2780,8 @@ static void evaluate_source_id(NemaloAppState *st, const char *id) {
     if (files) {
         guint len = json_array_get_length(files);
         for (guint i = 0; i < len; i++) {
-            JsonObject *f = json_array_get_object_element(files, i);
+            JsonObject *f = get_array_object_safe(files, i);
+            if (!f) continue;
             const char *fname = get_string_member_safe(f, "name");
             const char *ffmt = get_string_member_safe(f, "source_format");
             const char *facc = get_string_member_safe(f, "access_status");
@@ -2819,7 +2959,8 @@ static void refresh_reading_list(NemaloAppState *st) {
     if (entries) {
         guint len = json_array_get_length(entries);
         for (guint i = 0; i < len; i++) {
-            JsonObject *item = json_array_get_object_element(entries, i);
+            JsonObject *item = get_array_object_safe(entries, i);
+            if (!item) continue;
             JsonObject *entry = get_object_member_safe(item, "entry");
             const char *id = get_string_member_safe(entry, "id");
             const char *title = get_string_member_safe(entry, "title");
@@ -3082,7 +3223,8 @@ static void refresh_notes(NemaloAppState *st) {
     if (batches) {
         guint len = json_array_get_length(batches);
         for (guint i = 0; i < len; i++) {
-            JsonObject *view = json_array_get_object_element(batches, i);
+            JsonObject *view = get_array_object_safe(batches, i);
+            if (!view) continue;
             JsonObject *batch = get_object_member_safe(view, "batch");
             const char *bid = get_string_member_safe(batch, "batch_id");
             const char *title = get_string_member_safe(batch, "work_title");
@@ -3418,13 +3560,15 @@ static void on_verify_evidence(GtkButton *btn, gpointer user_data) {
     const char *aid = "";
     const char *stale = "";
     if (items && json_array_get_length(items) > 0) {
-        JsonObject *first = json_array_get_object_element(items, 0);
-        const char *st_str = get_string_member_safe(first, "status");
-        const char *aid_str = get_string_member_safe(first, "asset_id");
-        const char *stale_str = get_string_member_safe(first, "stale_binding");
-        if (st_str) item_status = st_str;
-        if (aid_str) aid = aid_str;
-        if (stale_str) stale = stale_str;
+        JsonObject *first = get_array_object_safe(items, 0);
+        if (first) {
+            const char *st_str = get_string_member_safe(first, "status");
+            const char *aid_str = get_string_member_safe(first, "asset_id");
+            const char *stale_str = get_string_member_safe(first, "stale_binding");
+            if (st_str) item_status = st_str;
+            if (aid_str) aid = aid_str;
+            if (stale_str) stale = stale_str;
+        }
     }
     char *msg = g_strdup_printf(
         "Item status: %s  |  Byte check: %s%s%s%s%s",
@@ -3462,11 +3606,11 @@ static void on_run_library_check(GtkButton *btn, gpointer user_data) {
     char *msg = g_strdup_printf(
         "Healthy: %s  |  Holdings: %" G_GINT64_FORMAT "  |  Verified: %" G_GINT64_FORMAT
         "  |  Unverified: %" G_GINT64_FORMAT "  |  Cleanups: %" G_GINT64_FORMAT,
-        json_object_get_boolean_member(obj, "healthy") ? "true" : "false",
-        json_object_get_int_member(obj, "holdings"),
-        json_object_get_int_member(obj, "verified"),
-        json_object_get_int_member(obj, "unverified"),
-        json_object_get_int_member(obj, "cleanups")
+        get_bool_member_safe(obj, "healthy") ? "true" : "false",
+        get_int_member_safe(obj, "holdings", 0),
+        get_int_member_safe(obj, "verified", 0),
+        get_int_member_safe(obj, "unverified", 0),
+        get_int_member_safe(obj, "cleanups", 0)
     );
     gtk_label_set_text(st->library_check_label, msg);
     g_free(msg);
@@ -3496,7 +3640,8 @@ static void on_refresh_jobs(GtkButton *btn, gpointer user_data) {
     if (arr) {
         guint len = json_array_get_length(arr);
         for (guint i = 0; i < len; i++) {
-            JsonObject *j = json_array_get_object_element(arr, i);
+            JsonObject *j = get_array_object_safe(arr, i);
+            if (!j) continue;
             const char *kind = get_string_member_safe(j, "kind");
             const char *rstat = get_string_member_safe(j, "recorded_status");
             const char *jint = get_string_member_safe(j, "journal_integrity");
@@ -3603,8 +3748,9 @@ static gboolean on_key_pressed(
     if (in_reader && st->reader_state.chunk && (mods & (GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK)) == 0) {
         GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(st->window));
         bool in_text_entry = (focus && (GTK_IS_EDITABLE(focus) || GTK_IS_TEXT(focus)));
+        bool on_interactive_control = (focus && (GTK_IS_BUTTON(focus) || GTK_IS_TOGGLE_BUTTON(focus) || GTK_IS_DROP_DOWN(focus)));
         if (!in_text_entry) {
-            if (keyval == GDK_KEY_space && st->reader_state.mode != NEMALO_MODE_PAGES) {
+            if (keyval == GDK_KEY_space && !on_interactive_control && st->reader_state.mode != NEMALO_MODE_PAGES) {
                 on_play_pause(NULL, st);
                 return TRUE;
             }
@@ -4104,6 +4250,7 @@ static GtkWidget *build_discover_page(NemaloAppState *st) {
     st->import_source_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->import_source_entry, "Select a local EPUB, PDF, MP3, M4B, M4A file or intake packet directory...");
     gtk_widget_set_hexpand(GTK_WIDGET(st->import_source_entry), TRUE);
+    g_signal_connect(st->import_source_entry, "changed", G_CALLBACK(on_import_source_changed), st);
     GtkWidget *pick_btn = gtk_button_new_with_label("Pick File...");
     g_signal_connect(pick_btn, "clicked", G_CALLBACK(on_pick_import_file), st);
     GtkWidget *prev_btn = gtk_button_new_with_label("Preview Plan");
@@ -4221,6 +4368,7 @@ static GtkWidget *build_lists_page(NemaloAppState *st) {
     st->reading_list_path_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->reading_list_path_entry, "External reading list JSON path...");
     gtk_widget_set_hexpand(GTK_WIDGET(st->reading_list_path_entry), TRUE);
+    g_signal_connect(st->reading_list_path_entry, "changed", G_CALLBACK(on_reading_list_path_changed), st);
     GtkWidget *rl_refresh_btn = gtk_button_new_with_label("Refresh List");
     g_signal_connect(rl_refresh_btn, "clicked", G_CALLBACK(on_reading_list_refresh), st);
     gtk_box_append(GTK_BOX(rl_path_row), GTK_WIDGET(st->reading_list_path_entry));
@@ -4294,6 +4442,7 @@ static GtkWidget *build_lists_page(NemaloAppState *st) {
     st->notes_input_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->notes_input_entry, "Exported Libby Reading Journey JSON, KOReader JSON, or portable JSON...");
     gtk_widget_set_hexpand(GTK_WIDGET(st->notes_input_entry), TRUE);
+    g_signal_connect(st->notes_input_entry, "changed", G_CALLBACK(on_notes_input_changed), st);
     GtkWidget *n_pick_btn = gtk_button_new_with_label("Pick File...");
     g_signal_connect(n_pick_btn, "clicked", G_CALLBACK(on_notes_pick_file), st);
     GtkWidget *n_prev_btn = gtk_button_new_with_label("Preview Import");

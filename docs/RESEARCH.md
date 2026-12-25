@@ -645,11 +645,9 @@ bounded designs implemented in Waves 39 through 41:
 
 ## Evidence still required
 
-No competitor runtime comparison, complete source audit, Go benchmark, or plugin-host
-test was performed. The implemented foundation has offline Go tests, native Windows
-race checks, live Open Library/Archive searches, Archive item evaluation, and Windows
-TUI search/inspection/evaluation/quit smokes. The provider increment is recorded in
-[decision 0005](decisions/0005-provider-search-and-evaluation.md). Native CI
-configuration covers Linux/macOS/Windows; actual run results are
-separate evidence. Neither foundation coverage nor the old prototype certifies
-the planned archive, scanner, recovery, or acquisition behavior.
+No competitor runtime comparison, complete third-party security audit, Go
+benchmark suite, or broad non-Claude MCP host matrix has been performed. Current
+verification results, hosted CI runs, CodeQL, installed-tool checks, fuzz runs,
+desktop shell suites, and release attestations are recorded in
+[VALIDATION.md](VALIDATION.md). Native CI configuration covers Linux, macOS, and
+Windows; actual run results are separate evidence.

@@ -11,7 +11,7 @@ static char *dup_str_member(JsonObject *obj, const char *name) {
         return NULL;
     }
     JsonNode *node = json_object_get_member(obj, name);
-    if (!node || JSON_NODE_HOLDS_NULL(node)) {
+    if (!node || !JSON_NODE_HOLDS_VALUE(node) || json_node_get_value_type(node) != G_TYPE_STRING) {
         return NULL;
     }
     const char *s = json_node_get_string(node);
@@ -23,7 +23,7 @@ static int64_t int_member(JsonObject *obj, const char *name, int64_t def) {
         return def;
     }
     JsonNode *node = json_object_get_member(obj, name);
-    if (!node || JSON_NODE_HOLDS_NULL(node)) {
+    if (!node || !JSON_NODE_HOLDS_VALUE(node) || json_node_get_value_type(node) != G_TYPE_INT64) {
         return def;
     }
     return json_node_get_int(node);
@@ -34,10 +34,21 @@ static bool bool_member(JsonObject *obj, const char *name, bool def) {
         return def;
     }
     JsonNode *node = json_object_get_member(obj, name);
-    if (!node || JSON_NODE_HOLDS_NULL(node)) {
+    if (!node || !JSON_NODE_HOLDS_VALUE(node) || json_node_get_value_type(node) != G_TYPE_BOOLEAN) {
         return def;
     }
     return json_node_get_boolean(node) ? true : false;
+}
+
+static JsonObject *array_object_safe(JsonArray *arr, guint idx) {
+    if (!arr || idx >= json_array_get_length(arr)) {
+        return NULL;
+    }
+    JsonNode *node = json_array_get_element(arr, idx);
+    if (!node || !JSON_NODE_HOLDS_OBJECT(node)) {
+        return NULL;
+    }
+    return json_node_get_object(node);
 }
 
 NemaloReaderChunk *nemalo_reader_chunk_from_json(JsonObject *obj) {
@@ -66,7 +77,8 @@ NemaloReaderChunk *nemalo_reader_chunk_from_json(JsonObject *obj) {
                 c->units = g_new0(NemaloContentUnit, len);
                 c->unit_count = len;
                 for (guint i = 0; i < len; i++) {
-                    JsonObject *u = json_array_get_object_element(arr, i);
+                    JsonObject *u = array_object_safe(arr, i);
+                    if (!u) continue;
                     c->units[i].index = (int)int_member(u, "index", (int64_t)i);
                     c->units[i].kind = dup_str_member(u, "kind");
                     c->units[i].member = dup_str_member(u, "member");
@@ -86,7 +98,8 @@ NemaloReaderChunk *nemalo_reader_chunk_from_json(JsonObject *obj) {
                 c->tokens = g_new0(NemaloReaderToken, len);
                 c->token_count = len;
                 for (guint i = 0; i < len; i++) {
-                    JsonObject *t = json_array_get_object_element(arr, i);
+                    JsonObject *t = array_object_safe(arr, i);
+                    if (!t) continue;
                     c->tokens[i].index = (int)int_member(t, "index", (int64_t)i);
                     c->tokens[i].kind = dup_str_member(t, "kind");
                     c->tokens[i].text = dup_str_member(t, "text");
@@ -113,7 +126,8 @@ NemaloReaderChunk *nemalo_reader_chunk_from_json(JsonObject *obj) {
                 c->utterances = g_new0(NemaloReaderUtterance, len);
                 c->utterance_count = len;
                 for (guint i = 0; i < len; i++) {
-                    JsonObject *u = json_array_get_object_element(arr, i);
+                    JsonObject *u = array_object_safe(arr, i);
+                    if (!u) continue;
                     c->utterances[i].start_index = (int)int_member(u, "start_index", 0);
                     c->utterances[i].end_index = (int)int_member(u, "end_index", 0);
                     c->utterances[i].start_unit = (int)int_member(u, "start_unit", 0);
@@ -275,7 +289,8 @@ guint nemalo_reader_state_current_dwell_ms(const NemaloReaderState *state) {
         return 240;
     }
     int loaded_rate = (state->chunk && state->chunk->rate > 0) ? state->chunk->rate : NEMALO_DEFAULT_RATE;
-    double ms = (double)tok->dwell_ms * (double)loaded_rate / (double)state->rate_wpm;
+    int rate = state->rate_wpm > 0 ? state->rate_wpm : NEMALO_DEFAULT_RATE;
+    double ms = (double)tok->dwell_ms * (double)loaded_rate / (double)rate;
     if (tok->kind && (strcmp(tok->kind, "heading") == 0 || strcmp(tok->kind, "gap") == 0)) {
         if (ms < 750.0) ms = 750.0;
     } else if (ms < 10.0) {
@@ -285,7 +300,9 @@ guint nemalo_reader_state_current_dwell_ms(const NemaloReaderState *state) {
         ms *= RAMP_FACTORS[state->ramp_step];
     }
     double rounded = floor(ms + 0.5);
-    return (guint)(rounded < 1.0 ? 1.0 : rounded);
+    if (rounded < 1.0) rounded = 1.0;
+    if (rounded > (double)G_MAXUINT) rounded = (double)G_MAXUINT;
+    return (guint)rounded;
 }
 
 bool nemalo_reader_state_advance_token(NemaloReaderState *state) {

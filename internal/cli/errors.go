@@ -80,7 +80,10 @@ func classifyError(err error, data any, exitCode int) string {
 	if strings.Contains(msg, "unsupported") || strings.Contains(msg, "acsm") || strings.Contains(msg, "protected loan") {
 		return "unsupported"
 	}
-	if strings.Contains(msg, "changed") || strings.Contains(msg, "plan") {
+	if errors.Is(err, library.ErrPlanChanged) || errors.Is(err, library.ErrNarrationPlanChanged) || errors.Is(err, library.ErrNotesPlanChanged) ||
+		strings.Contains(msg, "plan digest") || strings.Contains(msg, "plan does not match") ||
+		strings.Contains(msg, "changed since") || strings.Contains(msg, "changed during") ||
+		strings.Contains(msg, "plan changed") {
 		return "changed_source"
 	}
 	return "operation_failed"
