@@ -234,11 +234,15 @@ configuration/init/retry/cancel/path-containment fixes
 [108](https://github.com/blisspixel/nemalo/issues/108),
 [112](https://github.com/blisspixel/nemalo/issues/112)), and replaces
 deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
-[`v0.5.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.0) is the
-newest published release (`dd7358f61242`, `go1.27.5`, `CGO_ENABLED=0`), with
+[`v0.5.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.1) is the
+newest published release (`8904ad31f01c`, `go1.27.5`, `CGO_ENABLED=0`), with
 SLSA build provenance verified on all six published archives and `SHA256SUMS`
-([attestation 85878151](https://github.com/blisspixel/nemalo/attestations/85878151)),
-completing waves 43 through 48. It succeeds
+([attestation 86626769](https://github.com/blisspixel/nemalo/attestations/86626769)),
+completing item 49 below ([PR 161](https://github.com/blisspixel/nemalo/pull/161)).
+It succeeds
+[`v0.5.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.0)
+(`dd7358f61242`, [attestation 85878151](https://github.com/blisspixel/nemalo/attestations/85878151)),
+which completed waves 43 through 48 and succeeded
 [`v0.4.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.4.0)
 (`00ab9dcd465e`, [attestation 85712445](https://github.com/blisspixel/nemalo/attestations/85712445)),
 [`v0.3.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.3.0)
@@ -653,7 +657,7 @@ CI and updated documentation before moving to the next:
     Passed local checks, Windows builds/tests, 6-architecture CI + desktop CI
     + CodeQL + `installed-tools.yml` + `fuzz.yml`, and published attested
     `v0.5.0` (`dd7358f61242`, attestation `85878151`) with receipt validation.
-49. **0.5.1 hardening, desktop guards, CLI/TUI/present polish, and docs reconciliation (done in source):**
+49. **0.5.1 hardening, desktop guards, CLI/TUI/present polish, and docs reconciliation (done: verified and published attested `v0.5.1` release):**
     Hardened empty-library compaction, v2 metadata/list/job-scope limits,
     paginated passage flags, content cache panic/deadline isolation, PDF CMap
     and Form XObject handling, MP4 `esds`/offset guards, PAR2 IFSC verification,
@@ -661,7 +665,10 @@ CI and updated documentation before moving to the next:
     overflow, notes/bookmark path validation, MCP escaping and `after` cursor,
     and installer download/redirect/token checks; guarded Linux, macOS, and
     Windows desktop shells and RPC clients; polished CLI, TUI, `present`, and
-    `NEMALO_COVERS` precedence; reconciled docs; and prepared `0.5.1`.
+    `NEMALO_COVERS` precedence; reconciled docs; passed PR #161 (21/21), main
+    CI (15/15), CodeQL (5/5), `installed-tools.yml` (3/3), and `fuzz.yml`
+    (`targets=38 failed=0`); and published attested `v0.5.1` (`8904ad31f01c`,
+    [attestation 86626769](https://github.com/blisspixel/nemalo/attestations/86626769)).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -871,10 +878,10 @@ session with the workspace check in `AGENTS.md`.
 
 ## Implementation status
 
-Authoritative capability summary reconciled against source `0.5.0` on current
+Authoritative capability summary reconciled against source `0.5.1` on current
 `main`. The newest published release is
-[`v0.5.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.0)
-(`dd7358f61242`, [attestation 85878151](https://github.com/blisspixel/nemalo/attestations/85878151)):
+[`v0.5.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.1)
+(`8904ad31f01c`, [attestation 86626769](https://github.com/blisspixel/nemalo/attestations/86626769)):
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
