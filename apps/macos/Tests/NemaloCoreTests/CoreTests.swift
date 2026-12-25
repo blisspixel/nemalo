@@ -650,6 +650,55 @@ final class NemaloCoreTests: XCTestCase {
         XCTAssertFalse(state.nextSentence())
         XCTAssertEqual(state.tokenIndex, 0)
     }
+
+    func testWave56DwellClampAndOversizedRpcRefusal() throws {
+        let hugeChunk = ReaderLoadResult(
+            assetID: "sha256:" + String(repeating: "1", count: 64),
+            representation: "epub-text/2",
+            representationID: nil,
+            unit: 0,
+            unitLabel: "Ch 1",
+            offset: 0,
+            endOffset: 5,
+            continuation: nil,
+            endOfUnit: true,
+            rangeStatus: nil,
+            rate: 1000,
+            units: [],
+            text: "hi",
+            tokens: [
+                ReaderToken(index: 0, kind: "word", text: "hi", before: "h", focus: "i", after: "", unit: 0, offset: 0, pause: nil, dwellMs: 999_999, join: false, soft: false),
+            ],
+            utterances: []
+        )
+        var state = ReaderSessionState()
+        state.load(hugeChunk)
+        state.adjustRate(by: -900)
+        XCTAssertLessThanOrEqual(state.currentDwellSeconds(), 60.0)
+
+        let outPipe = Pipe()
+        let inPipe = Pipe()
+        let client = RpcClient(stdinHandle: inPipe.fileHandleForWriting, stdoutHandle: outPipe.fileHandleForReading)
+        defer { client.close() }
+        let writerQueue = DispatchQueue(label: "nemalo-wave56-oversize")
+        writerQueue.async {
+            let chunk = Data(repeating: 0x61, count: 64 * 1024)
+            var sent = 0
+            let target = (16 * 1024 * 1024) + 128
+            while sent < target {
+                let take = min(chunk.count, target - sent)
+                if (try? outPipe.fileHandleForWriting.write(contentsOf: chunk.prefix(take))) == nil {
+                    break
+                }
+                sent += take
+            }
+            try? outPipe.fileHandleForWriting.write(contentsOf: Data([0x0A]))
+            try? outPipe.fileHandleForWriting.close()
+        }
+        XCTAssertThrowsError(try client.call("speech.status", as: SpeechStatus.self)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("16 MiB"), "unexpected error: \(error)")
+        }
+    }
 }
 
 private extension Data {

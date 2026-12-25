@@ -139,18 +139,37 @@ func (r *par2Run) verifyProtectedFiles(ctx context.Context, root *os.Root, entri
 	for i := range r.report.Sets {
 		set := &r.report.Sets[i]
 		if len(set.Descriptions) == 0 {
+			if len(set.Mains) > 0 || len(set.Conflicts) > 0 || set.Mismatched > 0 {
+				anyIncomplete = true
+			}
 			continue
 		}
 		set.Verifications = make([]PAR2FileVerification, 0, len(set.Descriptions))
 
 		setDir, singleDir := uniquePAR2SetDir(set.Files)
 		hasConflictingMain := len(set.Mains) != 1 || containsString(set.Conflicts, "conflicting_main_packets")
-		hasConflictingDesc := containsString(set.Conflicts, "conflicting_file_descriptions")
+		hasConflictingDesc := containsString(set.Conflicts, "conflicting_file_descriptions") || containsString(set.Conflicts, "filename_declared_for_multiple_file_ids")
+		hasUnusableMeta := containsString(set.Conflicts, "unusable_metadata_packet")
 		hasConflictingIFSC := containsString(set.Conflicts, "conflicting_ifsc_packets")
 		hasUnusableIFSC := containsString(set.Conflicts, "unusable_ifsc_packet")
 		sliceBytes := uint64(0)
+		describedIDs := make(map[string]bool, len(set.Descriptions))
+		for _, desc := range set.Descriptions {
+			describedIDs[desc.FileID] = true
+		}
 		if len(set.Mains) == 1 {
 			sliceBytes = set.Mains[0].SliceBytes
+			for _, id := range set.Mains[0].FileIDs {
+				if !describedIDs[id] {
+					totalDeclared++
+					set.Verifications = append(set.Verifications, PAR2FileVerification{
+						FileID: id,
+						Status: "not_verified",
+						Detail: "missing_file_description",
+					})
+					anyIncomplete = true
+				}
+			}
 		}
 
 		for _, desc := range set.Descriptions {
@@ -165,9 +184,11 @@ func (r *par2Run) verifyProtectedFiles(ctx context.Context, root *os.Root, entri
 				anyIncomplete = true
 				continue
 			}
-			if hasConflictingMain || hasConflictingDesc || hasConflictingIFSC || hasUnusableIFSC {
+			if hasConflictingMain || hasConflictingDesc || hasUnusableMeta || hasConflictingIFSC || hasUnusableIFSC {
 				detail := "conflicting_or_missing_set_metadata"
 				switch {
+				case hasUnusableMeta && !hasConflictingMain && !hasConflictingDesc:
+					detail = "unusable_metadata_packet"
 				case hasConflictingIFSC && !hasConflictingMain && !hasConflictingDesc:
 					detail = "conflicting_ifsc_packets"
 				case hasUnusableIFSC && !hasConflictingMain && !hasConflictingDesc:
@@ -333,13 +354,26 @@ func verifyOneProtectedFile(ctx context.Context, root *os.Root, rel string, desc
 		curSliceCRC  = crc32.NewIEEE()
 		curSliceFill uint64
 		sliceIndex   int
+		readBytes    int64
 	)
-	finishSlice := func() {
+	finishSlice := func() error {
 		if !checkSlices {
-			return
+			return nil
 		}
 		if curSliceFill < sliceBytes {
-			padZeros(curSliceMD5, curSliceCRC, sliceBytes-curSliceFill)
+			pad := sliceBytes - curSliceFill
+			remFile := max(int64(0), limits.FileBytes-readBytes)
+			remTotal := max(int64(0), limits.TotalBytes-report.BytesRead)
+			if pad > uint64(remFile) || pad > uint64(remTotal) {
+				slicesSkipped = true
+				checkSlices = false
+				v.Detail = "slice_padding_exceeds_verification_limit"
+				return nil
+			}
+			if err := padZeros(ctx, curSliceMD5, curSliceCRC, pad); err != nil {
+				return err
+			}
+			report.BytesRead += int64(pad)
 		}
 		v.SlicesTotal++
 		if sliceIndex < len(sliceSpecs) && bytes.Equal(curSliceMD5.Sum(nil), sliceSpecs[sliceIndex].md5[:]) && curSliceCRC.Sum32() == sliceSpecs[sliceIndex].crc32 {
@@ -351,10 +385,10 @@ func verifyOneProtectedFile(ctx context.Context, root *os.Root, rel string, desc
 		curSliceCRC.Reset()
 		curSliceFill = 0
 		sliceIndex++
+		return nil
 	}
 
 	buf := make([]byte, 32<<10)
-	var readBytes int64
 	for readBytes < before.Size() {
 		if err := ctx.Err(); err != nil {
 			v.Status, v.Detail = "unreadable", err.Error()
@@ -385,7 +419,10 @@ func verifyOneProtectedFile(ctx context.Context, root *os.Root, rel string, desc
 					curSliceFill += uint64(take)
 					chunk = chunk[take:]
 					if curSliceFill == sliceBytes {
-						finishSlice()
+						if err := finishSlice(); err != nil {
+							v.Status, v.Detail = "unreadable", err.Error()
+							return v, true
+						}
 					}
 				}
 			}
@@ -400,7 +437,10 @@ func verifyOneProtectedFile(ctx context.Context, root *os.Root, rel string, desc
 		}
 	}
 	if checkSlices && curSliceFill > 0 {
-		finishSlice()
+		if err := finishSlice(); err != nil {
+			v.Status, v.Detail = "unreadable", err.Error()
+			return v, true
+		}
 	}
 	if checkSlices && sliceIndex < len(sliceSpecs) {
 		missingSlices := len(sliceSpecs) - sliceIndex
@@ -442,11 +482,15 @@ func verifyOneProtectedFile(ctx context.Context, root *os.Root, rel string, desc
 
 var par2ZeroBlock [32 << 10]byte
 
-func padZeros(h1, h2 io.Writer, count uint64) {
+func padZeros(ctx context.Context, h1, h2 io.Writer, count uint64) error {
 	for count > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		step := int(min(count, uint64(len(par2ZeroBlock))))
 		_, _ = h1.Write(par2ZeroBlock[:step])
 		_, _ = h2.Write(par2ZeroBlock[:step])
 		count -= uint64(step)
 	}
+	return nil
 }

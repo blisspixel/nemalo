@@ -660,6 +660,10 @@ struct ContentView: View {
                         HStack(spacing: 8) {
                             TextField("Select a local EPUB, PDF, MP3, M4B, M4A file or intake packet directory...", text: $vm.importSourcePath)
                                 .textFieldStyle(.roundedBorder)
+                                .onChange(of: vm.importSourcePath) { _, _ in
+                                    vm.pendingImportPlan = nil
+                                    vm.pendingImportSource = nil
+                                }
                             Button("Pick File...") { vm.pickImportFile() }
                             Button("Preview Plan") { Task { await vm.previewImport() } }
                             Button("Apply Plan") { Task { await vm.applyImport() } }
@@ -794,6 +798,10 @@ struct ContentView: View {
                         HStack(spacing: 8) {
                             TextField("Path to reading-list.json...", text: $vm.readingListPath)
                                 .textFieldStyle(.roundedBorder)
+                                .onChange(of: vm.readingListPath) { _, _ in
+                                    vm.pendingOpenEntryID = nil
+                                    vm.readingListOpenTarget = ""
+                                }
                             Button("Load List") { Task { await vm.refreshReadingList() } }
                         }
                         HStack(spacing: 8) {
@@ -845,11 +853,19 @@ struct ContentView: View {
                         HStack(spacing: 8) {
                             TextField("Path to reading-notes.json...", text: $vm.notesStorePath)
                                 .textFieldStyle(.roundedBorder)
+                                .onChange(of: vm.notesStorePath) { _, _ in
+                                    vm.pendingNotesImportPlan = nil
+                                    vm.pendingNotesImportInput = nil
+                                }
                             Button("Load Notes") { Task { await vm.refreshNotes() } }
                         }
                         HStack(spacing: 8) {
                             TextField("Select exported JSON file...", text: $vm.notesInputPath)
                                 .textFieldStyle(.roundedBorder)
+                                .onChange(of: vm.notesInputPath) { _, _ in
+                                    vm.pendingNotesImportPlan = nil
+                                    vm.pendingNotesImportInput = nil
+                                }
                             Button("Pick Export...") { vm.pickNotesInputFile() }
                             Button("Preview Import") { Task { await vm.previewImportNotes() } }
                             Button("Confirm Import") { Task { await vm.applyImportNotes() } }

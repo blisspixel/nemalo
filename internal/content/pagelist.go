@@ -252,6 +252,10 @@ func getPageListWithCache(ctx context.Context, req Request, result Result, cache
 		result.Status = "unresolved_page"
 		return result, fmt.Errorf("page %q cannot be read: %s", entry.Label, entry.Status)
 	}
+	if req.Cursor == "" && req.Offset != 0 {
+		result.Status = "invalid_request"
+		return result, errors.New("text-offset does not apply when opening a page-list marker; use a cursor to continue")
+	}
 	unit, offset := *entry.Unit, *entry.Offset
 	if req.Cursor != "" && (saved.Unit != unit || saved.Offset != offset) {
 		result.Status = "stale_reference"

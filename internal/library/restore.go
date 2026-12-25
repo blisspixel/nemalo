@@ -91,7 +91,7 @@ func Restore(ctx context.Context, request RestoreRequest) (result RestoreResult,
 	if err != nil {
 		return result, err
 	}
-	if request.Apply {
+	if request.Apply || request.Stop {
 		if hasPendingCompact(events) {
 			return result, errPendingCompact
 		}

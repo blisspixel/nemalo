@@ -334,6 +334,29 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    private func resetLibraryScopedState() {
+        stopPlayback()
+        readerState = ReaderSessionState()
+        tocAssetID = nil
+        tocNavigation = nil
+        locateMatches = []
+        locateIndex = -1
+        findStatusText = ""
+        holdings = []
+        selectedHolding = nil
+        coverImage = nil
+        citationPackageSummary = ""
+        bookmarksEnabled = false
+        bookmarks = []
+        pendingCompactPlan = nil
+        pendingImportPlan = nil
+        pendingImportSource = nil
+        pendingOpenEntryID = nil
+        readingListOpenTarget = ""
+        pendingNotesImportPlan = nil
+        pendingNotesImportInput = nil
+    }
+
     func pickLibraryFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -342,6 +365,7 @@ final class AppViewModel: ObservableObject {
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
             libraryPath = url.path
+            resetLibraryScopedState()
             savePreferences()
             Task { await refreshLibraryOverview() }
         }
@@ -354,6 +378,7 @@ final class AppViewModel: ObservableObject {
             return
         }
         libraryPath = trimmed
+        resetLibraryScopedState()
         savePreferences()
         do {
             var state: LibraryState = try await callRpc("library.status", params: ["library": trimmed])
@@ -794,6 +819,9 @@ final class AppViewModel: ObservableObject {
     }
 
     func togglePlayPause() {
+        guard selectedSection == .reader else {
+            return
+        }
         if readerState.mode == .pages {
             showBanner("Switch to Guided Highlight, Speed RSVP, or Read Aloud to start paced playback.", isError: false)
             return

@@ -580,13 +580,25 @@ func writePurgeManifest(store *os.Root, pm purgeManifest, sequence int) (string,
 	if err := errors.Join(writeErr, f.Sync(), f.Close()); err != nil {
 		return "", err
 	}
+	if err := safeio.SyncSubdir(store, filepath.FromSlash(holdingSlash(pm.CleanupID))); err != nil {
+		return "", err
+	}
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:]), nil
 }
 
 func readPurgeManifest(store *os.Root, started cleanupRecord, libraryID string) (purgeManifest, error) {
 	var pm purgeManifest
-	f, err := store.Open(filepath.FromSlash(purgeManifestName(started.CleanupID, started.Sequence)))
+	parent, base, err := heldParent(store, purgeManifestName(started.CleanupID, started.Sequence))
+	if err != nil {
+		return pm, fmt.Errorf("%w: purge manifest: %v", ErrStateReview, err)
+	}
+	defer parent.Close()
+	info, err := parent.Lstat(base)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxManifest {
+		return pm, fmt.Errorf("%w: purge manifest: invalid file", ErrStateReview)
+	}
+	f, err := safeio.OpenRegular(parent, base, info, os.O_RDONLY)
 	if err != nil {
 		return pm, fmt.Errorf("%w: purge manifest: %v", ErrStateReview, err)
 	}

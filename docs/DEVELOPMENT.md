@@ -1283,8 +1283,9 @@ or MCP tool. TUI evaluation and its explicit acquisition review use the same ser
 
 The intake receipt retains DOI, PMID, citation, version flags and metadata hash.
 Imported holdings retain the versioned source ID, file URL, license statement
-and NLM acknowledgement. This increment does not normalize DOI/PMID into held
-bibliographic identities or infer authors from a citation string. Ordinary
+and NLM acknowledgement. Imported holdings normalize PMC DOI and PMID values
+into held bibliographic identities (and group PMC versions by article ID); this
+does not infer authors from a citation string. Ordinary
 PDF content access remains source-bound and offline. See
 [decision 0100](decisions/0100-pmc-selected-article-versions.md).
 

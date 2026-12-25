@@ -86,6 +86,31 @@ public sealed partial class MainWindow : Window
         var userDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "nemalo");
         ReadingListPathBox.Text = Path.Combine(userDataDir, "reading-list.json");
         NotesStorePathBox.Text = Path.Combine(userDataDir, "reading-notes.json");
+        ImportSourceBox.TextChanged += (_, _) =>
+        {
+            _pendingImportPlan = null;
+            _pendingImportSource = null;
+            ApplyImportButton.IsEnabled = false;
+        };
+        NotesInputPathBox.TextChanged += (_, _) =>
+        {
+            _pendingNotesImportPlan = null;
+            _pendingNotesImportInput = null;
+            ApplyNotesImportButton.IsEnabled = false;
+        };
+        NotesStorePathBox.TextChanged += (_, _) =>
+        {
+            _pendingNotesImportPlan = null;
+            _pendingNotesImportInput = null;
+            ApplyNotesImportButton.IsEnabled = false;
+        };
+        ReadingListPathBox.TextChanged += (_, _) =>
+        {
+            _selectedReadingListEntry = null;
+            PreviewOpenReadingListButton.IsEnabled = false;
+            ConfirmOpenReadingListButton.IsEnabled = false;
+            RemoveReadingListButton.IsEnabled = false;
+        };
         NavView.SelectedItem = NavView.MenuItems[0];
         _ = InitializeCoreAsync(allowNetwork: false);
     }
@@ -258,11 +283,65 @@ public sealed partial class MainWindow : Window
                 await LoadHoldingsAsync();
                 await RefreshBookmarksAsync();
             }
+            else
+            {
+                ClearLibraryOverviewViews();
+            }
         }
         catch (Exception ex)
         {
+            ClearLibraryOverviewViews();
             LibraryStateSummary.Text = $"Unable to inspect library: {ex.Message}";
         }
+    }
+
+    private void ClearLibraryOverviewViews()
+    {
+        HoldingsList.ItemsSource = Array.Empty<ManagedHolding>();
+        _selectedHolding = null;
+        CoverImage.Source = null;
+        CoverImage.Visibility = Visibility.Collapsed;
+        DetailTitle.Text = "Select a holding";
+        DetailMeta.Text = string.Empty;
+        DetailId.Text = string.Empty;
+        DetailAccessibilityText.Text = string.Empty;
+        DetailAccessibilityText.Visibility = Visibility.Collapsed;
+        BookmarksList.ItemsSource = Array.Empty<BookmarkEntry>();
+        _selectedBookmark = null;
+        ResumeBookmarkButton.IsEnabled = false;
+        DeleteBookmarkButton.IsEnabled = false;
+    }
+
+    private void ResetLibraryScopedState()
+    {
+        StopPlayback();
+        _renderedChunk = null;
+        _tocAssetId = null;
+        _tocNavigation = null;
+        _navChoices = Array.Empty<NavigationChoice>();
+        UnitPicker.ItemsSource = _navChoices;
+        PrevChapterButton.IsEnabled = false;
+        NextChapterButton.IsEnabled = false;
+        _locateMatches = Array.Empty<LocateMatch>();
+        _locateIndex = -1;
+        FindStatusText.Text = string.Empty;
+        PrevMatchButton.IsEnabled = false;
+        NextMatchButton.IsEnabled = false;
+        _pendingCompactPlan = null;
+        ApplyCompactButton.IsEnabled = false;
+        _pendingImportPlan = null;
+        _pendingImportSource = null;
+        ApplyImportButton.IsEnabled = false;
+        _pendingNotesImportPlan = null;
+        _pendingNotesImportInput = null;
+        ApplyNotesImportButton.IsEnabled = false;
+        _selectedReadingListEntry = null;
+        PreviewOpenReadingListButton.IsEnabled = false;
+        ConfirmOpenReadingListButton.IsEnabled = false;
+        RemoveReadingListButton.IsEnabled = false;
+        _selectedNotesBatch = null;
+        RemoveNotesBatchButton.IsEnabled = false;
+        ClearLibraryOverviewViews();
     }
 
     private async Task RefreshBookmarksAsync()
@@ -332,6 +411,7 @@ public sealed partial class MainWindow : Window
             {
                 LibraryPathBox.Text = folder.Path;
                 _libraryPath = folder.Path;
+                ResetLibraryScopedState();
                 SavePreferences();
                 await RefreshLibraryOverviewAsync();
             }
@@ -355,6 +435,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         _libraryPath = path;
+        ResetLibraryScopedState();
         SavePreferences();
         try
         {
@@ -634,7 +715,7 @@ public sealed partial class MainWindow : Window
                 offset,
                 cursor,
                 rate = _readerState.RateWpm,
-            }, cancellationToken);
+            }, CancellationToken.None);
             if (cancellationToken.IsCancellationRequested)
             {
                 return false;
@@ -670,7 +751,11 @@ public sealed partial class MainWindow : Window
                         {
                             catalog = _libraryPath,
                             asset_id = chunk.AssetId,
-                        }, cancellationToken);
+                        }, CancellationToken.None);
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            return false;
+                        }
                     }
                     catch (OperationCanceledException)
                     {
@@ -2402,8 +2487,15 @@ public sealed partial class MainWindow : Window
 
     private static SolidColorBrush BrushFromHex(string hex)
     {
-        var c = ThemePaletteResolver.ParseHex(hex);
-        return new SolidColorBrush(Color.FromArgb(255, c.R, c.G, c.B));
+        if (!string.IsNullOrWhiteSpace(hex) && hex.Length == 7 && hex[0] == '#' &&
+            byte.TryParse(hex.AsSpan(1, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var r) &&
+            byte.TryParse(hex.AsSpan(3, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var g) &&
+            byte.TryParse(hex.AsSpan(5, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var b))
+        {
+            return new SolidColorBrush(Color.FromArgb(255, r, g, b));
+        }
+        var fallback = ThemePaletteResolver.ParseHex(ThemePaletteResolver.FallbackLight.Muted);
+        return new SolidColorBrush(Color.FromArgb(255, fallback.R, fallback.G, fallback.B));
     }
 
     private void ShowBanner(string message, InfoBarSeverity severity)

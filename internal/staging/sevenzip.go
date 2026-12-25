@@ -535,6 +535,12 @@ const maxRuns = 1000
 // archiveDeadline bounds all extraction runs of one archive: ten minutes
 // and a minute per 16 MiB of archive, at most an hour.
 func archiveDeadline(size int64) time.Duration {
+	if size < 0 {
+		size = 0
+	}
+	if size > maxArchiveSnapshot {
+		size = maxArchiveSnapshot
+	}
 	return min(10*time.Minute+time.Duration(size>>24)*time.Minute, time.Hour)
 }
 

@@ -46,7 +46,7 @@ public sealed class ReaderSessionState
             var hasTokens = false;
             foreach (var tok in Chunk.Tokens)
             {
-                if (tok.Kind == "break")
+                if (tok.Kind == "break" && tok.Soft != true)
                 {
                     if (hasTokens)
                     {
@@ -54,7 +54,7 @@ public sealed class ReaderSessionState
                         hasTokens = false;
                     }
                 }
-                else
+                else if (tok.Kind != "break")
                 {
                     hasTokens = true;
                 }
@@ -76,7 +76,7 @@ public sealed class ReaderSessionState
             var limit = Math.Min(TokenIndex, Chunk.Tokens.Count - 1);
             for (var i = 0; i <= limit; i++)
             {
-                if (Chunk.Tokens[i].Kind == "break")
+                if (Chunk.Tokens[i].Kind == "break" && Chunk.Tokens[i].Soft != true)
                 {
                     if (hasTokens)
                     {
@@ -84,7 +84,7 @@ public sealed class ReaderSessionState
                         hasTokens = false;
                     }
                 }
-                else
+                else if (Chunk.Tokens[i].Kind != "break")
                 {
                     hasTokens = true;
                 }
@@ -213,7 +213,7 @@ public sealed class ReaderSessionState
 
     public bool AdvanceToken()
     {
-        if (Chunk is null || TokenIndex >= Chunk.Tokens.Count)
+        if (Chunk is null || TokenIndex < 0 || TokenIndex >= Chunk.Tokens.Count)
         {
             IsPlaying = false;
             return false;
@@ -241,13 +241,17 @@ public sealed class ReaderSessionState
         for (var i = Chunk.Utterances.Count - 1; i >= 0; i--)
         {
             var u = Chunk.Utterances[i];
-            if (u.StartIndex < TokenIndex)
+            if (u.StartIndex < TokenIndex && u.StartIndex >= 0 && u.StartIndex < Chunk.Tokens.Count)
             {
                 TokenIndex = u.StartIndex;
                 return true;
             }
         }
-        TokenIndex = Chunk.Utterances[0].StartIndex;
+        var first = Chunk.Utterances[0].StartIndex;
+        if (first >= 0 && first < Chunk.Tokens.Count)
+        {
+            TokenIndex = first;
+        }
         return false;
     }
 
@@ -259,7 +263,7 @@ public sealed class ReaderSessionState
         }
         foreach (var u in Chunk.Utterances)
         {
-            if (u.StartIndex > TokenIndex)
+            if (u.StartIndex > TokenIndex && u.StartIndex >= 0 && u.StartIndex < Chunk.Tokens.Count)
             {
                 TokenIndex = u.StartIndex;
                 return true;

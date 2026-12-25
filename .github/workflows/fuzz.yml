@@ -34,11 +34,14 @@ jobs:
         env:
           FUZZTIME: ${{ inputs.fuzztime }}
         run: |
-          set -u
+          set -eu
           failed=0
           count=0
-          for pkg in $(go list ./internal/...); do
-            for target in $(go test -list '^Fuzz' "$pkg" | grep '^Fuzz' || true); do
+          pkgs=$(go list ./internal/...)
+          for pkg in $pkgs; do
+            list_out=$(go test -list '^Fuzz' "$pkg")
+            targets=$(printf '%s\n' "$list_out" | grep '^Fuzz' || true)
+            for target in $targets; do
               count=$((count + 1))
               if go test -run '^$' -fuzz "^${target}\$" -fuzztime "$FUZZTIME" "$pkg" > fuzz.log 2>&1; then
                 echo "pass $target $(grep -oE 'execs: [0-9]+' fuzz.log | tail -1)"

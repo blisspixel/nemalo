@@ -170,7 +170,7 @@ public struct ReaderSessionState: Sendable {
         if tok.kind == "word" && rampStep >= 0 && rampStep < Self.rampFactors.count {
             ms *= Self.rampFactors[rampStep]
         }
-        return max(1.0, ms.rounded()) / 1000.0
+        return min(60.0, max(1.0, ms.rounded()) / 1000.0)
     }
 
     @discardableResult

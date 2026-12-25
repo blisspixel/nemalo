@@ -1436,6 +1436,11 @@ static bool open_reader_chunk(
 
     NemaloReaderChunk *chunk = nemalo_reader_chunk_from_json(json_node_get_object(res));
     json_node_unref(res);
+    if (!chunk) {
+        stop_playback(st);
+        show_banner(st, "Received invalid reader chunk from core.");
+        return false;
+    }
     const char *prev_asset = (st->reader_state.chunk && st->reader_state.chunk->asset_id) ? st->reader_state.chunk->asset_id : "";
     const char *next_asset = chunk->asset_id ? chunk->asset_id : "";
     if (prev_asset[0] != '\0' && strcmp(prev_asset, next_asset) != 0) {
@@ -1572,6 +1577,56 @@ static void on_system_dark_changed(GObject *obj, GParamSpec *pspec, gpointer use
     }
 }
 
+static void reset_library_scoped_state(NemaloAppState *st) {
+    stop_playback(st);
+    st->rendered_chunk = NULL;
+    nemalo_reader_state_clear(&st->reader_state);
+    g_clear_pointer(&st->toc_asset_id, g_free);
+    g_clear_pointer(&st->toc_nav_node, json_node_unref);
+    g_clear_pointer(&st->nav_choices, g_ptr_array_unref);
+    if (st->unit_dropdown) {
+        st->suppress_unit_signal = true;
+        GtkStringList *empty_units = gtk_string_list_new(NULL);
+        gtk_drop_down_set_model(st->unit_dropdown, G_LIST_MODEL(empty_units));
+        g_object_unref(empty_units);
+        st->suppress_unit_signal = false;
+    }
+    if (st->prev_chapter_button) gtk_widget_set_sensitive(GTK_WIDGET(st->prev_chapter_button), FALSE);
+    if (st->next_chapter_button) gtk_widget_set_sensitive(GTK_WIDGET(st->next_chapter_button), FALSE);
+    if (st->prose_view) {
+        gtk_text_buffer_set_text(gtk_text_view_get_buffer(st->prose_view), "", 0);
+    }
+    if (st->locate_matches) g_ptr_array_set_size(st->locate_matches, 0);
+    st->locate_idx = -1;
+    if (st->find_status_label) gtk_label_set_text(st->find_status_label, "");
+    if (st->prev_match_button) gtk_widget_set_sensitive(GTK_WIDGET(st->prev_match_button), FALSE);
+    if (st->next_match_button) gtk_widget_set_sensitive(GTK_WIDGET(st->next_match_button), FALSE);
+    if (st->holdings_list) gtk_list_box_remove_all(st->holdings_list);
+    if (st->holdings) g_ptr_array_set_size(st->holdings, 0);
+    st->selected_holding = NULL;
+    if (st->detail_title) gtk_label_set_text(st->detail_title, "");
+    if (st->detail_meta) gtk_label_set_text(st->detail_meta, "");
+    if (st->detail_id) gtk_label_set_text(st->detail_id, "");
+    if (st->detail_accessibility_label) {
+        gtk_label_set_text(st->detail_accessibility_label, "");
+        gtk_widget_set_visible(GTK_WIDGET(st->detail_accessibility_label), FALSE);
+    }
+    if (st->bookmarks_list) gtk_list_box_remove_all(st->bookmarks_list);
+    if (st->bookmark_targets) g_ptr_array_set_size(st->bookmark_targets, 0);
+    st->selected_bookmark_idx = -1;
+    g_clear_pointer(&st->pending_compact_plan, g_free);
+    if (st->apply_compact_button) gtk_widget_set_sensitive(GTK_WIDGET(st->apply_compact_button), FALSE);
+    g_clear_pointer(&st->pending_import_plan, g_free);
+    g_clear_pointer(&st->pending_import_source, g_free);
+    if (st->apply_import_button) gtk_widget_set_sensitive(GTK_WIDGET(st->apply_import_button), FALSE);
+    g_clear_pointer(&st->pending_rl_open_id, g_free);
+    if (st->rl_confirm_open_btn) gtk_widget_set_sensitive(GTK_WIDGET(st->rl_confirm_open_btn), FALSE);
+    g_clear_pointer(&st->pending_notes_plan, g_free);
+    g_clear_pointer(&st->pending_notes_input, g_free);
+    if (st->notes_apply_import_btn) gtk_widget_set_sensitive(GTK_WIDGET(st->notes_apply_import_btn), FALSE);
+    render_reader(st);
+}
+
 static void on_folder_picked(GObject *source, GAsyncResult *res, gpointer user_data) {
     NemaloAppState *st = (NemaloAppState *)user_data;
     GError *err = NULL;
@@ -1583,6 +1638,7 @@ static void on_folder_picked(GObject *source, GAsyncResult *res, gpointer user_d
                 g_free(st->library_path);
                 st->library_path = path;
                 gtk_editable_set_text(GTK_EDITABLE(st->library_entry), path);
+                reset_library_scoped_state(st);
                 save_preferences(st);
                 refresh_library_overview(st);
             }
@@ -1614,27 +1670,7 @@ static void on_open_or_init_library(GtkButton *btn, gpointer user_data) {
     g_free(st->library_path);
     st->library_path = g_strdup(path);
     /* Clear library-scoped UI state and pending plans before switching. */
-    stop_playback(st);
-    nemalo_reader_state_clear(&st->reader_state);
-    g_clear_pointer(&st->toc_asset_id, g_free);
-    g_clear_pointer(&st->toc_nav_node, json_node_unref);
-    g_ptr_array_set_size(st->locate_matches, 0);
-    st->locate_idx = -1;
-    gtk_list_box_remove_all(st->holdings_list);
-    g_ptr_array_set_size(st->holdings, 0);
-    st->selected_holding = NULL;
-    gtk_label_set_text(st->detail_title, "");
-    gtk_label_set_text(st->detail_meta, "");
-    gtk_label_set_text(st->detail_id, "");
-    gtk_label_set_text(st->detail_accessibility_label, "");
-    gtk_widget_set_visible(GTK_WIDGET(st->detail_accessibility_label), FALSE);
-    gtk_list_box_remove_all(st->bookmarks_list);
-    g_ptr_array_set_size(st->bookmark_targets, 0);
-    st->selected_bookmark_idx = -1;
-    g_clear_pointer(&st->pending_compact_plan, g_free);
-    if (st->apply_compact_button) gtk_widget_set_sensitive(GTK_WIDGET(st->apply_compact_button), FALSE);
-    g_clear_pointer(&st->pending_import_plan, g_free);
-    if (st->apply_import_button) gtk_widget_set_sensitive(GTK_WIDGET(st->apply_import_button), FALSE);
+    reset_library_scoped_state(st);
     save_preferences(st);
 
     JsonObject *params = json_object_new();
@@ -2147,7 +2183,7 @@ static void on_save_bookmark(GtkButton *btn, gpointer user_data) {
     (void)btn;
     NemaloAppState *st = (NemaloAppState *)user_data;
     const NemaloReaderChunk *chunk = st->reader_state.chunk;
-    if (!st->rpc || !st->library_path || !chunk) return;
+    if (!st->rpc || !st->library_path || !chunk || !chunk->asset_id || !chunk->representation) return;
 
     const NemaloReaderToken *tok = nemalo_reader_state_current_token(&st->reader_state);
     int unit = tok ? tok->unit : chunk->unit;
@@ -2275,7 +2311,7 @@ static void jump_to_locate_match(NemaloAppState *st, int index) {
 static void on_run_find_in_book(GtkButton *btn, gpointer user_data) {
     (void)btn;
     NemaloAppState *st = (NemaloAppState *)user_data;
-    if (!st->rpc || !st->library_path || !st->reader_state.chunk) return;
+    if (!st->rpc || !st->library_path || !st->reader_state.chunk || !st->reader_state.chunk->asset_id || !st->reader_state.chunk->representation) return;
     const char *text = gtk_editable_get_text(GTK_EDITABLE(st->find_entry));
     if (!text || text[0] == '\0') return;
 
@@ -2605,7 +2641,7 @@ static gboolean on_network_switch_set(GtkSwitch *sw, gboolean state, gpointer us
     NemaloAppState *st = (NemaloAppState *)user_data;
     if (st->suppress_network_signal) return FALSE;
     start_core(st, state ? true : false);
-    return FALSE;
+    return TRUE;
 }
 
 static void on_discover_search(GtkButton *btn, gpointer user_data) {
@@ -4432,6 +4468,7 @@ static GtkWidget *build_lists_page(NemaloAppState *st) {
     st->notes_store_path_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->notes_store_path_entry, "External notes store JSON path...");
     gtk_widget_set_hexpand(GTK_WIDGET(st->notes_store_path_entry), TRUE);
+    g_signal_connect(st->notes_store_path_entry, "changed", G_CALLBACK(on_notes_input_changed), st);
     GtkWidget *n_refresh_btn = gtk_button_new_with_label("Refresh Batches");
     g_signal_connect(n_refresh_btn, "clicked", G_CALLBACK(on_notes_refresh), st);
     gtk_box_append(GTK_BOX(n_path_row), GTK_WIDGET(st->notes_store_path_entry));

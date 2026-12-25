@@ -57,8 +57,8 @@ public final class MacSpeechEngine: NSObject, AVSpeechSynthesizerDelegate, @unch
                 continuation = cont
                 activeUtterance = utterance
                 activeSanitizedText = sanitized
-                synthesizer.speak(utterance)
                 lock.unlock()
+                synthesizer.speak(utterance)
             }
         } onCancel: {
             self.stop()

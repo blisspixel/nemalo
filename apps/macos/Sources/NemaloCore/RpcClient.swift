@@ -36,6 +36,7 @@ public enum RpcClientError: Error, LocalizedError, Sendable {
 /// `nemalo rpc --transport stdio`. Opens zero network sockets and exits the
 /// core cleanly by closing stdin EOF.
 public final class RpcClient: @unchecked Sendable {
+    private static let maxResponseBytes = 16 * 1024 * 1024
     private let process: Process?
     private let stdinHandle: FileHandle
     private let stdoutHandle: FileHandle
@@ -231,6 +232,13 @@ public final class RpcClient: @unchecked Sendable {
                 while proc.isRunning && Date() < termDeadline {
                     Thread.sleep(forTimeInterval: 0.02)
                 }
+                if proc.isRunning {
+                    Darwin.kill(proc.processIdentifier, SIGKILL)
+                    let killDeadline = Date().addingTimeInterval(0.5)
+                    while proc.isRunning && Date() < killDeadline {
+                        Thread.sleep(forTimeInterval: 0.02)
+                    }
+                }
             }
         }
         try? stdoutHandle.close()
@@ -252,7 +260,15 @@ public final class RpcClient: @unchecked Sendable {
                 if line.last == 0x0D {
                     line.removeLast()
                 }
+                if line.count > Self.maxResponseBytes {
+                    closed = true
+                    throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
+                }
                 return line
+            }
+            if readBuffer.count > Self.maxResponseBytes {
+                closed = true
+                throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
             }
             // POSIX read returns as soon as the pipe has any bytes, up to the
             // buffer size. FileHandle.read(upToCount:) on a live child can wait
@@ -260,11 +276,33 @@ public final class RpcClient: @unchecked Sendable {
             // after each short JSON line.
             guard let chunk = try readPipe(stdoutHandle, max: 4096), !chunk.isEmpty else {
                 if !readBuffer.isEmpty {
-                    let rem = readBuffer
+                    var rem = readBuffer
                     readBuffer.removeAll()
+                    if rem.last == 0x0D {
+                        rem.removeLast()
+                    }
+                    if rem.count > Self.maxResponseBytes {
+                        closed = true
+                        throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
+                    }
                     return rem
                 }
                 return nil
+            }
+            if chunk.count > Self.maxResponseBytes - readBuffer.count {
+                if let nlInChunk = chunk.firstIndex(of: 0x0A) {
+                    var add = chunk.distance(from: chunk.startIndex, to: nlInChunk)
+                    if add > 0 && chunk[chunk.index(chunk.startIndex, offsetBy: add - 1)] == 0x0D {
+                        add -= 1
+                    }
+                    if add > Self.maxResponseBytes - readBuffer.count {
+                        closed = true
+                        throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
+                    }
+                } else {
+                    closed = true
+                    throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
+                }
             }
             readBuffer.append(chunk)
         }

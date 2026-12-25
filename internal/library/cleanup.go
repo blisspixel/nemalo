@@ -246,11 +246,6 @@ func Cleanup(ctx context.Context, request CleanupRequest) (result CleanupResult,
 		return result, nil
 	}
 	manifest := cleanupManifest{SchemaVersion: 1, CleanupID: newStateID("cleanup"), LibraryID: state.LibraryID, Folder: folder, Digest: result.Digest, Entries: entries}
-	// Moves publish held copies by hard link and restore needs links in the
-	// folder; a filesystem without them is refused before anything starts.
-	if err := linksWork(store, holdingSlash(manifest.CleanupID)); err != nil {
-		return result, fmt.Errorf("the library filesystem does not support hard links, which cleanup needs: %w", err)
-	}
 	if err := linksWork(src, "."); err != nil {
 		return result, fmt.Errorf("the folder's filesystem does not support hard links, which restore needs: %w", err)
 	}
@@ -263,6 +258,21 @@ func Cleanup(ctx context.Context, request CleanupRequest) (result CleanupResult,
 	if err := journalRoom(control, result.Move+files+4); err != nil {
 		return result, err
 	}
+	// Moves publish held copies by hard link; a filesystem without them is
+	// refused before anything starts, and an empty holding dir is removed on
+	// any error before cleanup_started is written.
+	holdDir := filepath.FromSlash(holdingSlash(manifest.CleanupID))
+	holdCreated := false
+	defer func() {
+		if holdCreated {
+			_ = store.Remove(holdDir)
+		}
+	}()
+	if err := linksWork(store, holdingSlash(manifest.CleanupID)); err != nil {
+		holdCreated = true
+		return result, fmt.Errorf("the library filesystem does not support hard links, which cleanup needs: %w", err)
+	}
+	holdCreated = true
 	sum, err := writeManifest(store, manifest)
 	if err != nil {
 		return result, err
@@ -274,6 +284,7 @@ func Cleanup(ctx context.Context, request CleanupRequest) (result CleanupResult,
 	if err := appendCanonical(ctx, control, cleanupName, maxCleanupJournal, started); err != nil {
 		return result, err
 	}
+	holdCreated = false
 	records = append(records, started)
 	return runCleanup(ctx, control, store, records, manifest, result)
 }

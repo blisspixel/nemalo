@@ -4,6 +4,8 @@ package acquisition
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -585,7 +587,11 @@ func quarantine(ctx context.Context, f *os.File, name, directory string, transfe
 		return "", err
 	}
 	defer q.Close()
-	entry := time.Now().UTC().Format("20060102T150405.000000000Z") + "-" + transferred.SHA256[:16]
+	var nonce [4]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", err
+	}
+	entry := time.Now().UTC().Format("20060102T150405.000000000Z") + "-" + transferred.SHA256[:16] + "-" + hex.EncodeToString(nonce[:])
 	if err := q.Mkdir(entry, 0o700); err != nil {
 		return "", err
 	}
@@ -598,6 +604,9 @@ func quarantine(ctx context.Context, f *os.File, name, directory string, transfe
 	syncErr, closeErr := out.Sync(), out.Close()
 	if err := errors.Join(copyErr, syncErr, closeErr); err != nil || copied.SHA256 != transferred.SHA256 {
 		return "", errors.Join(err, errors.New("quarantine copy did not verify; the packet copy was kept"))
+	}
+	if err := errors.Join(safeio.SyncSubdir(q, entry), safeio.SyncDir(q)); err != nil {
+		return "", err
 	}
 	return filepath.Join(directory, entry, quarantined), nil
 }

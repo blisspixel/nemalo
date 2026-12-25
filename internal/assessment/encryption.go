@@ -71,7 +71,7 @@ func parseEncryption(data []byte, files map[string]*zip.File) (fonts []string, o
 	d.Strict = true
 	var algorithm string
 	var targets []string
-	inData, depth, root := false, 0, false
+	inData, dataDepth, depth, root := false, 0, 0, false
 	seen := map[string]bool{}
 	finish := func() {
 		for _, t := range targets {
@@ -118,25 +118,37 @@ func parseEncryption(data []byte, files map[string]*zip.File) (fonts []string, o
 				// A key wrapped for a reader or vendor is DRM, whatever it encrypts.
 				other = true
 			case "EncryptedData":
-				inData, algorithm, targets = true, "", nil
+				if inData {
+					// Nested EncryptedData cannot be safely collapsed onto one algorithm/target list.
+					other = true
+				} else {
+					inData, dataDepth, algorithm, targets = true, depth, "", nil
+				}
 			case "EncryptionMethod":
-				if inData && algorithm == "" {
+				if !inData || depth != dataDepth+1 || algorithm != "" {
+					other = true
+				} else {
 					algorithm = attr(t, "Algorithm")
 				}
 			case "CipherReference":
-				if inData {
+				if !inData || depth < dataDepth+2 {
+					other = true
+				} else {
 					targets = append(targets, attr(t, "URI"))
 				}
 			}
 		case xml.EndElement:
-			depth--
-			if t.Name.Local == "EncryptedData" && inData {
+			if t.Name.Local == "EncryptedData" && inData && depth == dataDepth {
 				finish()
-				inData = false
+				inData, dataDepth = false, 0
 			}
+			depth--
 		case xml.Directive:
 			return nil, false, errors.New("encryption declarations contain a DTD")
 		}
+	}
+	if inData {
+		other = true
 	}
 	if !root {
 		return nil, false, errors.New("encryption declarations lack the OCF encryption root")

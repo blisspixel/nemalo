@@ -3,6 +3,7 @@ package discovery
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"path"
 	"sort"
 	"strconv"
@@ -123,7 +124,13 @@ func recordings(files []archiveFile, offered []OfferedFile) []Recording {
 			}
 			if offer.Bytes != nil {
 				t.Bytes = *offer.Bytes
-				r.Bytes += t.Bytes
+				if t.Bytes > 0 {
+					if r.Bytes > math.MaxInt64-t.Bytes {
+						r.Bytes = math.MaxInt64
+					} else {
+						r.Bytes += t.Bytes
+					}
+				}
 			}
 			r.Tracks = append(r.Tracks, t)
 		}

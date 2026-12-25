@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,8 +25,9 @@ var errRedirect = errors.New("download redirect outside approved source")
 
 const repo = "blisspixel/nemalo"
 
-// retryPause separates repeated lookups. Tests set it to return immediately.
-var retryPause = time.Sleep
+// retryPause separates repeated lookups. When nil, Source.get waits with a
+// context-aware timer. Tests set it to return immediately.
+var retryPause func(time.Duration)
 
 // Source is the published GitHub release list and its download host.
 type Source struct {
@@ -165,7 +167,18 @@ func (s *Source) get(ctx context.Context, rawURL string, limit int) (int, http.H
 			}
 		}
 		if attempt < 3 {
-			retryPause(time.Duration(attempt) * 200 * time.Millisecond)
+			delay := time.Duration(attempt) * 200 * time.Millisecond
+			if retryPause != nil {
+				retryPause(delay)
+			} else {
+				timer := time.NewTimer(delay)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return 0, nil, nil, ctx.Err()
+				case <-timer.C:
+				}
+			}
 		}
 	}
 	if last == nil {
@@ -356,11 +369,7 @@ func parseUnix(s string) (int64, error) {
 	if s == "" || strings.Trim(s, "0123456789") != "" {
 		return 0, errors.New("not a unix time")
 	}
-	var n int64
-	for _, r := range s {
-		n = n*10 + int64(r-'0')
-	}
-	return n, nil
+	return strconv.ParseInt(s, 10, 64)
 }
 
 func (s *Source) fetch(ctx context.Context, version, goos, goarch string) (archiveName, archiveSum string, binary []byte, err error) {

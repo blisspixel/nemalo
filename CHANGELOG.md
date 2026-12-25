@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.5.2
+
+- Hardened EPUB, content extraction, PAR2, and archive boundaries: bounded
+  manifest and spine inspection reads separately in `internal/assessment`,
+  expanded XHTML policy indicator scanning for active elements and unprefixed
+  external URLs, tracked XML encryption nesting depth and duplicate or
+  misplaced `EncryptionMethod`/`CipherReference` elements, capped and
+  deduplicated navigation reads, and revalidated assessment snapshots with
+  `safeio.Lstat`; rejected active HTML elements and attributes outside
+  `<body>` in `internal/content`, checked extracted document byte budgets,
+  replaced quadratic link-cycle detection with iterative Tarjan SCC, and
+  tightened navigation cursor/offset validation; flagged unusable PAR2
+  metadata packets, duplicate filenames across file IDs, missing file
+  descriptions for declared main-packet IDs, and slice-padding budget/context
+  limits in `internal/inventory`; and validated ZIP snapshot file type/size
+  plus clamped 7z deadline sizing in `internal/staging`.
+- Hardened library storage, job journals, network transfers, updates, `safeio`,
+  `launch`, RPC, and MCP: handled torn tails and zero-byte optional files
+  safely in `internal/library`, switched `compact.go` and `VerifyManagedAsset`
+  to `safeio.OpenRoot`, verified `.nemalo` identity against the opened control
+  root, synced and bounded purge manifests, removed orphan empty cleanup
+  holding directories before `cleanup_started`, rejected oversized torn
+  bookmark tails, fixed `restore.go` stop handling, and passed raw scanners
+  into archive ingestion; made `internal/jobs` journal creation atomic with
+  directory sync, cleaned unlocked empty/startless journals on open,
+  reconciled unlocked dead peer jobs, and synchronized progress reporting;
+  clamped resumed acquisition intent `MaxBytes` to `DefaultMaxBytes` and
+  added random nonces with directory sync on quarantine entries; rejected
+  compressed or non-identity `Content-Encoding`, mismatched strong ETags on
+  206 resume, and `n >= total` retries in Gutenberg catalog downloads while
+  saturating archive recording byte totals; preserved existing `.previous`
+  backups during failed atomic Unix installs while still refusing non-regular
+  `previous` paths and guarded `parseUnix` overflow; called `filepath.Abs`
+  before `EvalSymlinks` in `internal/safeio` and added a 30s timeout to
+  `launch.URL`; validated `max_bytes >= 0` and defaulted `0` in
+  `acquisition.start` RPC; and escaped control/bidi characters via
+  `textsafe.MarshalJSON` in MCP `successResult` with case-insensitive Windows
+  scope containment.
+- Hardened Linux, macOS, and Windows desktop shells: replaced unbounded
+  `GDataInputStream` line reads with incremental 16 MiB-capped buffered reads,
+  embedded NUL refusal, and object-result checks in Linux `rpc_client.c`,
+  fixed `readlink` bounds in `core_locator.c`, reset library-scoped state
+  consistently, guarded null reader chunks/metadata, fixed `GtkSwitch`
+  `state-set` handling, and wired notes store path change resets; unlocked
+  `MacSpeechEngine` before `synthesizer.speak`, added a 16 MiB RPC cap,
+  `SIGKILL` escalation on close, dwell clamping, section playback guard, and
+  library/pending-plan resets on macOS; and separated `_streamClosed` from
+  `_disposed` with incremental 16 MiB response caps in Windows `RpcClient`,
+  excluded soft breaks from paragraph counts, added utterance/token bounds,
+  avoided cancelling live reader RPC calls with speech tokens, reset
+  library-scoped state and pending plans, and added safe hex color fallback.
+- Hardened CI workflows and reconciled documentation: failed `fuzz.yml` on
+  `go list`/`go test -list` errors, added explicit job timeouts, scoped
+  `GITHUB_TOKEN` only to installer invocations, and added Windows missing
+  version refusal and `$LASTEXITCODE` checks in `ci.yml`; moved write
+  permissions to the `auto-merge` job, added `--`, and matched exact issue
+  titles with `jq` in `dependency-auto-merge.yml`; reconciled `ROADMAP.md`,
+  `docs/DEVELOPMENT.md`, `docs/RELEASING.md`, and chronological release
+  ordering in `docs/VALIDATION.md`.
+
 ## 0.5.1
 
 - Hardened core library v2, passage, content cache, PDF text, MP4, and PAR2

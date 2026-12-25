@@ -183,10 +183,11 @@ func Ingest(ctx context.Context, request IngestRequest) (result IngestResult, er
 		}
 		units = append([]ingestUnit{units[at]}, append(units[:at:at], units[at+1:]...)...)
 	}
-	av := request.Scanner
-	if av == nil {
-		av = scanner.New()
+	rawAV := request.Scanner
+	if rawAV == nil {
+		rawAV = scanner.New()
 	}
+	av := rawAV
 	cache := map[string]scanner.Result{}
 	if request.Scan {
 		files := []string{}
@@ -195,8 +196,8 @@ func Ingest(ctx context.Context, request IngestRequest) (result IngestResult, er
 				files = append(files, u.file)
 			}
 		}
-		prescan(ctx, files, av, cache)
-		av = cachedScanner{cache: cache, fallback: av}
+		prescan(ctx, files, rawAV, cache)
+		av = cachedScanner{cache: cache, fallback: rawAV}
 	}
 	importOne := func(item IngestItem, file, label string) error {
 		r, importErr := Import(ctx, ImportRequest{Library: libraryRoot, Source: file, Apply: request.Apply, Scan: request.Scan, Scanner: av, Label: label})
@@ -225,7 +226,7 @@ func Ingest(ctx context.Context, request IngestRequest) (result IngestResult, er
 			resume = pending
 		}
 		dir := filepath.Join(tmp, fmt.Sprintf("%05d", n))
-		if err := ingestArchive(ctx, src, folder, dir, u, resume, request.Scan, av, cache, &result, importOne); err != nil {
+		if err := ingestArchive(ctx, src, folder, dir, u, resume, request.Scan, rawAV, cache, &result, importOne); err != nil {
 			return result, err
 		}
 	}

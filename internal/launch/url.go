@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -164,6 +165,8 @@ func URL(ctx context.Context, rawURL string) error {
 	if _, err := ValidateHTTPSURL(rawURL); err != nil {
 		return err
 	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	return platformOpenURL(ctx, rawURL)
 }
 

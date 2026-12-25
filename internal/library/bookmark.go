@@ -403,6 +403,9 @@ func readBookmarkPrefix(root *os.Root) ([]byte, error) {
 		return b, nil
 	}
 	cut := bytes.LastIndexByte(b, '\n')
+	if len(b)-(cut+1) > maxRecord {
+		return nil, ErrStateReview
+	}
 	if cut < 0 {
 		return nil, nil
 	}
@@ -554,6 +557,9 @@ func repairBookmarkTail(ctx context.Context, control *control, libraryID string)
 		return nil
 	}
 	cut := bytes.LastIndexByte(b, '\n')
+	if len(b)-(cut+1) > maxRecord {
+		return ErrStateReview
+	}
 	prefix := []byte(nil)
 	if cut >= 0 {
 		prefix = b[:cut+1]

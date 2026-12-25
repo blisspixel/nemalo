@@ -4,7 +4,8 @@
 
 struct NemaloRpcClient {
     GSubprocess *proc;
-    GDataInputStream *reader;
+    GInputStream *reader;
+    GByteArray *read_buf;
     GOutputStream *writer;
     GMutex mutex;
     gint64 next_id;
@@ -21,8 +22,8 @@ NemaloRpcClient *nemalo_rpc_client_new_streams(GInputStream *stdout_stream, GOut
 
     NemaloRpcClient *c = g_new0(NemaloRpcClient, 1);
     c->proc = NULL;
-    c->reader = g_data_input_stream_new(stdout_stream);
-    g_data_input_stream_set_newline_type(c->reader, G_DATA_STREAM_NEWLINE_TYPE_ANY);
+    c->reader = g_object_ref(stdout_stream);
+    c->read_buf = g_byte_array_new();
     c->writer = g_object_ref(stdin_stream);
     g_mutex_init(&c->mutex);
     return c;
@@ -69,8 +70,8 @@ NemaloRpcClient *nemalo_rpc_client_start(
 
     NemaloRpcClient *c = g_new0(NemaloRpcClient, 1);
     c->proc = proc;
-    c->reader = g_data_input_stream_new(g_subprocess_get_stdout_pipe(proc));
-    g_data_input_stream_set_newline_type(c->reader, G_DATA_STREAM_NEWLINE_TYPE_ANY);
+    c->reader = g_object_ref(g_subprocess_get_stdout_pipe(proc));
+    c->read_buf = g_byte_array_new();
     c->writer = g_object_ref(g_subprocess_get_stdin_pipe(proc));
     g_mutex_init(&c->mutex);
     return c;
@@ -138,40 +139,99 @@ JsonNode *nemalo_rpc_client_call(
     }
 
     const gsize max_resp_bytes = 16 * 1024 * 1024;
-    GByteArray *line_buf = g_byte_array_new();
     GError *read_err = NULL;
     char *resp_line = NULL;
     gsize line_len = 0;
-    gsize chunk_len = 0;
     bool line_too_long = false;
+    bool embedded_nul = false;
     while (true) {
-        char *part = g_data_input_stream_read_line(client->reader, &chunk_len, NULL, &read_err);
-        if (!part) {
-            if (line_buf->len > 0 && !read_err) {
-                resp_line = g_strndup((const char *)line_buf->data, line_buf->len);
-                line_len = line_buf->len;
+        guint8 *nl = NULL;
+        if (client->read_buf->len > 0) {
+            nl = (guint8 *)memchr(client->read_buf->data, '\n', client->read_buf->len);
+        }
+        if (nl) {
+            gsize idx = (gsize)(nl - client->read_buf->data);
+            gsize take = idx;
+            if (take > 0 && client->read_buf->data[take - 1] == '\r') {
+                take--;
             }
-            client->closed = true;
+            if (take > max_resp_bytes) {
+                client->closed = true;
+                line_too_long = true;
+                break;
+            }
+            if (take > 0 && memchr(client->read_buf->data, '\0', take) != NULL) {
+                client->closed = true;
+                embedded_nul = true;
+                break;
+            }
+            resp_line = g_malloc(take + 1);
+            if (take > 0) {
+                memcpy(resp_line, client->read_buf->data, take);
+            }
+            resp_line[take] = '\0';
+            line_len = take;
+            g_byte_array_remove_range(client->read_buf, 0, (guint)(idx + 1));
             break;
         }
-        if (chunk_len > max_resp_bytes || line_buf->len > max_resp_bytes - chunk_len) {
-            g_free(part);
+        if (client->read_buf->len > max_resp_bytes) {
             client->closed = true;
             line_too_long = true;
             break;
         }
-        g_byte_array_append(line_buf, (const guint8 *)part, (guint)chunk_len);
-        g_free(part);
-        resp_line = g_strndup((const char *)line_buf->data, line_buf->len);
-        line_len = line_buf->len;
-        break;
+        guint8 tmp[4096];
+        gssize n = g_input_stream_read(client->reader, tmp, sizeof(tmp), NULL, &read_err);
+        if (n < 0) {
+            client->closed = true;
+            break;
+        }
+        if (n == 0) {
+            if (client->read_buf->len > 0) {
+                gsize take = client->read_buf->len;
+                if (client->read_buf->data[take - 1] == '\r') {
+                    take--;
+                }
+                if (take > max_resp_bytes) {
+                    line_too_long = true;
+                } else if (take > 0 && memchr(client->read_buf->data, '\0', take) != NULL) {
+                    embedded_nul = true;
+                } else {
+                    resp_line = g_malloc(take + 1);
+                    if (take > 0) {
+                        memcpy(resp_line, client->read_buf->data, take);
+                    }
+                    resp_line[take] = '\0';
+                    line_len = take;
+                }
+                g_byte_array_set_size(client->read_buf, 0);
+            }
+            client->closed = true;
+            break;
+        }
+        if ((gsize)n > max_resp_bytes - client->read_buf->len) {
+            guint8 *chunk_nl = (guint8 *)memchr(tmp, '\n', (gsize)n);
+            gsize add = chunk_nl ? (gsize)(chunk_nl - tmp) : (gsize)n;
+            if (add > 0 && chunk_nl && tmp[add - 1] == '\r') {
+                add--;
+            }
+            if (add > max_resp_bytes - client->read_buf->len) {
+                client->closed = true;
+                line_too_long = true;
+                break;
+            }
+        }
+        g_byte_array_append(client->read_buf, tmp, (guint)n);
     }
-    g_byte_array_free(line_buf, TRUE);
     g_mutex_unlock(&client->mutex);
 
     if (line_too_long) {
         g_clear_error(&read_err);
         g_set_error(error, NEMALO_RPC_ERROR, 7, "RPC response exceeded 16 MiB limit for '%s'", method);
+        return NULL;
+    }
+    if (embedded_nul) {
+        g_clear_error(&read_err);
+        g_set_error(error, NEMALO_RPC_ERROR, 4, "RPC response contained embedded NUL byte for '%s'", method);
         return NULL;
     }
 
@@ -251,7 +311,14 @@ JsonNode *nemalo_rpc_client_call(
         return NULL;
     }
 
-    JsonNode *res_copy = json_node_copy(json_object_get_member(root_obj, "result"));
+    JsonNode *res_node = json_object_get_member(root_obj, "result");
+    if (!res_node || !JSON_NODE_HOLDS_OBJECT(res_node)) {
+        g_object_unref(parser);
+        g_set_error(error, NEMALO_RPC_ERROR, 4, "RPC response result was not a JSON object");
+        return NULL;
+    }
+
+    JsonNode *res_copy = json_node_copy(res_node);
     g_object_unref(parser);
     return res_copy;
 }
@@ -294,8 +361,12 @@ void nemalo_rpc_client_free(NemaloRpcClient *client) {
         g_object_unref(client->writer);
     }
     if (client->reader) {
-        g_input_stream_close(G_INPUT_STREAM(client->reader), NULL, NULL);
+        g_input_stream_close(client->reader, NULL, NULL);
         g_object_unref(client->reader);
+    }
+    if (client->read_buf) {
+        g_byte_array_free(client->read_buf, TRUE);
+        client->read_buf = NULL;
     }
     if (client->proc) {
         ExitWatchdog wd;

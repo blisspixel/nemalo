@@ -395,7 +395,7 @@ func VerifyManagedAsset(ctx context.Context, directory, assetID string) (meta Ho
 	if err != nil {
 		return HoldingMetadata{}, nil, err
 	}
-	root, err := safeio.OpenResolvedRoot(abs)
+	root, err := safeio.OpenRoot(abs)
 	if err != nil {
 		return HoldingMetadata{}, nil, err
 	}

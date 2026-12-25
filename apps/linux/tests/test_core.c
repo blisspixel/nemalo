@@ -882,6 +882,71 @@ static void test_wave50_defensive_reader_and_rpc_guards(void) {
     nemalo_reader_state_clear(&state);
 }
 
+static void test_wave56_rpc_bounded_and_object_result(void) {
+    // Non-object JSON-RPC result must be rejected.
+    const char *non_obj = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"ok\"}\n";
+    GInputStream *in = g_memory_input_stream_new_from_data(non_obj, (gssize)strlen(non_obj), NULL);
+    GOutputStream *out = g_memory_output_stream_new_resizable();
+    NemaloRpcClient *c = nemalo_rpc_client_new_streams(in, out);
+    g_object_unref(in);
+    g_object_unref(out);
+    GError *err = NULL;
+    JsonNode *res = nemalo_rpc_client_call(c, "speech.status", NULL, NULL, &err);
+    g_assert_null(res);
+    g_assert_nonnull(err);
+    g_clear_error(&err);
+    nemalo_rpc_client_free(c);
+
+    // Embedded NUL byte inside response line must be rejected instead of silently truncating.
+    static const char with_nul[] = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"a\":\"x\0y\"}\n";
+    in = g_memory_input_stream_new_from_data(with_nul, (gssize)(sizeof(with_nul) - 1), NULL);
+    out = g_memory_output_stream_new_resizable();
+    c = nemalo_rpc_client_new_streams(in, out);
+    g_object_unref(in);
+    g_object_unref(out);
+    res = nemalo_rpc_client_call(c, "speech.status", NULL, NULL, &err);
+    g_assert_null(res);
+    g_assert_nonnull(err);
+    g_clear_error(&err);
+    nemalo_rpc_client_free(c);
+
+    // Oversized line exceeding 16 MiB must be refused incrementally.
+    gsize big_len = (16u * 1024u * 1024u) + 64u;
+    char *big = g_malloc(big_len);
+    memset(big, 'a', big_len - 1);
+    big[big_len - 1] = '\n';
+    in = g_memory_input_stream_new_from_data(big, (gssize)big_len, g_free);
+    out = g_memory_output_stream_new_resizable();
+    c = nemalo_rpc_client_new_streams(in, out);
+    g_object_unref(in);
+    g_object_unref(out);
+    res = nemalo_rpc_client_call(c, "speech.status", NULL, NULL, &err);
+    g_assert_null(res);
+    g_assert_nonnull(err);
+    g_assert_true(strstr(err->message, "16 MiB") != NULL);
+    g_clear_error(&err);
+    nemalo_rpc_client_free(c);
+
+    // Multi-line pipelined stream preserves leftover bytes after '\n'.
+    const char *two =
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"first\":true}}\n"
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"second\":true}}\n";
+    in = g_memory_input_stream_new_from_data(two, (gssize)strlen(two), NULL);
+    out = g_memory_output_stream_new_resizable();
+    c = nemalo_rpc_client_new_streams(in, out);
+    g_object_unref(in);
+    g_object_unref(out);
+    res = nemalo_rpc_client_call(c, "first", NULL, NULL, &err);
+    g_assert_no_error(err);
+    g_assert_nonnull(res);
+    json_node_unref(res);
+    res = nemalo_rpc_client_call(c, "second", NULL, NULL, &err);
+    g_assert_no_error(err);
+    g_assert_nonnull(res);
+    json_node_unref(res);
+    nemalo_rpc_client_free(c);
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/nemalo/theme/wcag_and_cycling", test_theme_wcag_and_cycling);
@@ -890,6 +955,7 @@ int main(int argc, char **argv) {
     g_test_add_func("/nemalo/reader/wave50_defensive_guards", test_wave50_defensive_reader_and_rpc_guards);
     g_test_add_func("/nemalo/prefs/round_trip", test_desktop_prefs_round_trip);
     g_test_add_func("/nemalo/rpc/in_memory_streams", test_in_memory_rpc_streams);
+    g_test_add_func("/nemalo/rpc/wave56_bounded_and_object_result", test_wave56_rpc_bounded_and_object_result);
     g_test_add_func("/nemalo/core/locator", test_core_locator);
     g_test_add_func("/nemalo/rpc/live_go_core_round_trip", test_live_go_core_round_trip);
     return g_test_run();

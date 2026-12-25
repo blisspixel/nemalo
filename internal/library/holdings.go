@@ -423,8 +423,11 @@ func readOptional(root *os.Root, name string, max int) ([]byte, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > int64(max) {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > int64(max) {
 		return nil, ErrStateReview
+	}
+	if info.Size() == 0 {
+		return nil, nil
 	}
 	f, err := openRegular(root, name, os.O_RDONLY)
 	if err != nil {

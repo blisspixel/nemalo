@@ -193,9 +193,9 @@ all of these.
 
 ## Current position and next steps
 
-As of 2026-12-08, stages 1 to 4 are accepted, stage 5 is complete except for
+As of 2026-12-25 (source `0.5.2`), stages 1 to 4 are accepted, stage 5 is complete except for
 person-run checks and the TUI design observations below, and stage 6 is in
-progress. PR #115 merged into `main` (closing issues 95, 96, 97, 98, 100, 102,
+progress. Historically (2026-12-08), PR #115 merged into `main` (closing issues 95, 96, 97, 98, 100, 102,
 103, 104, 107, 109, 110, 111, and 113). Source `v0.1.0` now carries directory
 syncing on Unix publish/journal writes
 ([110](https://github.com/blisspixel/nemalo/issues/110)), atomic Unix
@@ -669,6 +669,23 @@ CI and updated documentation before moving to the next:
     CI (15/15), CodeQL (5/5), `installed-tools.yml` (3/3), and `fuzz.yml`
     (`targets=38 failed=0`); and published attested `v0.5.1` (`8904ad31f01c`,
     [attestation 86626769](https://github.com/blisspixel/nemalo/attestations/86626769)).
+50. **0.5.2 deep security, parser/archive/PAR2, storage/network, desktop shell, and CI hardening (ready for release validation):**
+    Bounded EPUB manifest/spine/navigation reads, expanded XHTML active and
+    external indicator checks, tracked encryption nesting depth, and
+    revalidated assessment snapshots; rejected active HTML outside `<body>`,
+    checked document byte budgets, replaced quadratic cycle detection with
+    iterative Tarjan SCC, and tightened navigation cursor checks; hardened PAR2
+    metadata/duplicate/missing-description/padding limits and ZIP/7z staging
+    bounds; hardened library torn-tail/open-root/purge/cleanup/bookmark/restore
+    and archive scan paths, atomic job journal creation and dead-peer
+    reconciliation, acquisition `MaxBytes` clamping and quarantine nonces,
+    Gutenberg encoding/ETag/retry checks and recording saturation, release
+    `.previous` preservation and `parseUnix` bounds, `safeio`/`launch` guards,
+    `acquisition.start` RPC `max_bytes` handling, and MCP `successResult`
+    escaping; hardened Linux, macOS, and Windows desktop shells and RPC
+    clients (16 MiB bounded reads, lifecycle cleanup, library-scoped resets,
+    and input guards); hardened `fuzz.yml`, `ci.yml`, and
+    `dependency-auto-merge.yml`; and reconciled docs.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -780,7 +797,7 @@ Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
 Earlier alpha milestones (`0.1.0-alpha.24` through `0.1.0-alpha.32`) and
-`v0.1.0` through `v0.2.0` are summarized in [CHANGELOG.md](CHANGELOG.md) and
+`v0.1.0` through `v0.5.1` are summarized in [CHANGELOG.md](CHANGELOG.md) and
 recorded with exact verification receipts in
 [docs/VALIDATION.md](docs/VALIDATION.md). The remaining work before the 1.0
 release candidate needs a person or a host this machine lacks. The observations
@@ -878,7 +895,7 @@ session with the workspace check in `AGENTS.md`.
 
 ## Implementation status
 
-Authoritative capability summary reconciled against source `0.5.1` on current
+Authoritative capability summary reconciled against source `0.5.2` on current
 `main`. The newest published release is
 [`v0.5.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.1)
 (`8904ad31f01c`, [attestation 86626769](https://github.com/blisspixel/nemalo/attestations/86626769)):
@@ -1199,7 +1216,7 @@ Acceptance:
 
 Status: implemented for Open Library, Internet Archive, local Project Gutenberg
 (with `gutenberg.pglaf.org` EPUB acquisition), OpenAlex work search and DOI
-lookup, explicit arXiv and PMC versions, and explicit OAPEN Library handles.
+lookup, LibriVox, Europe PMC, explicit arXiv and PMC versions, and explicit OAPEN Library handles.
 Open Library/Archive/OpenAlex search with explicit result order, Archive
 source evaluation, and selected-file intake acquisition with a post-download
 scan and quarantine exist in CLI/JSON/TUI/RPC. See the
@@ -1356,8 +1373,9 @@ M4B and M4A list their sample tables and chapters as `mp4-audio/1`
   measure task usefulness rather than growth, clicks, or time spent in the application.
 - Explicit local bookmarks, one saved location per asset plus an optional note,
   with export, import, and a conflict when the bytes or representation change
-  ([decision 0027](docs/decisions/0027-explicit-local-bookmarks.md)). Reading
-  lists remain planned. Bookmarks stay optional and local. MCP does not read
+  ([decision 0027](docs/decisions/0027-explicit-local-bookmarks.md)). External
+  local reading lists (`nemalo reading-list`, stored outside `.nemalo/`) are
+  also implemented. Bookmarks stay optional and local. MCP does not read
   or write them.
 
 ## Milestone 7: research papers and PDF collections
@@ -1586,7 +1604,7 @@ conservative defaults; they do not justify starting additional stacks or service
 These capabilities remain in the vision. They are not 1.0 gates and can be
 delivered before or after it as their dependencies allow:
 
-- PAR2 verification, then opt-in repair with originals retained and output revalidated.
+- PAR2 opt-in repair with originals retained and output revalidated (PAR2 inventory and verification are implemented).
 - P2 source cohorts, generic permitted OPDS feeds, and reviewed collection manifests.
 - Richer edition matching, metadata correction previews, and optional language inference.
 - SQLite indexing if measured size, query time, or recovery complexity justifies it.
