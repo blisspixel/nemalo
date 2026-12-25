@@ -353,3 +353,77 @@ func TestTextV2BreaksAreNotRepresentationIdentity(t *testing.T) {
 		t.Fatal("identical text and gaps must share a representation identity", ids)
 	}
 }
+
+func TestTextV2LargeGutenbergMemberBeyond1024Parts(t *testing.T) {
+	// Reproduce issue #163: a long Gutenberg XHTML member with >1024 paragraphs,
+	// footnote anchors, and an embedded image.
+	var body2500 strings.Builder
+	body2500.WriteString(`<h1 id="ch1">De Officiis</h1>`)
+	for i := range 1250 {
+		fmt.Fprintf(&body2500, `<p>Section %d <a href="#fn%d">[%d]</a></p>`, i, i, i)
+	}
+	body2500.WriteString(`<img src="plate.png" alt="Plate"/>`)
+	for i := range 1250 {
+		fmt.Fprintf(&body2500, `<p id="fn%d">Note %d text.</p>`, i, i)
+	}
+
+	req := textV2(t, []string{body2500.String()}, func(files map[string]string) {
+		files["nav.xhtml"] = `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="unit0.xhtml#fn1200">Note 1200</a></li></ol></nav></body></html>`
+		files["book.opf"] = strings.Replace(files["book.opf"], `</manifest>`, `<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest>`, 1)
+	})
+	req.MaxBytes = 2000
+	readRes, err := Get(context.Background(), req)
+	if err != nil || readRes.Status != "partial_range" || !strings.HasPrefix(readRes.Text, "De Officiis\nSection 0") {
+		t.Fatalf("2500-part text/2 read failed: %+v err=%v", readRes, err)
+	}
+
+	locReq := req
+	locReq.Find = "Note 1200 text."
+	locRes, err := Get(context.Background(), locReq)
+	if err != nil || len(locRes.Matches) != 1 {
+		t.Fatalf("2500-part locate failed: %+v err=%v", locRes, err)
+	}
+
+	navReq := req
+	navReq.Representation, navReq.UnitsOnly, navReq.MaxBytes = "epub-nav/1", true, 4096
+	navRes, err := Get(context.Background(), navReq)
+	if err != nil || len(navRes.Navigation) != 1 || len(navRes.Navigation[0].Entries) != 1 || navRes.Navigation[0].Entries[0].Status != "resolved" {
+		t.Fatalf("2500-part nav resolution failed: %+v err=%v", navRes, err)
+	}
+
+	// Structured representation up to 16384 parts succeeds on units and exact part
+	// reads and matches epub-text/2 gap part:N IDs.
+	fullReq := req
+	fullReq.MaxBytes = 65536
+	fullText, err := Get(context.Background(), fullReq)
+	if err != nil || len(fullText.Gaps) != 1 {
+		t.Fatalf("full text/2 gaps: %+v err=%v", fullText, err)
+	}
+	structUnitsReq := fullReq
+	structUnitsReq.Representation, structUnitsReq.UnitsOnly = "epub-structure/1", true
+	structUnits, err := Get(context.Background(), structUnitsReq)
+	if err != nil || len(structUnits.Units) != 1 || structUnits.Units[0].Parts <= 2500 {
+		t.Fatalf("2500-part structure/1 units failed: %+v err=%v", structUnits, err)
+	}
+	structPartReq := fullReq
+	structPartReq.Representation, structPartReq.Part = "epub-structure/1", fullText.Gaps[0].Part
+	structPart, err := Get(context.Background(), structPartReq)
+	if err != nil || len(structPart.Parts) != 1 || structPart.Parts[0].ID != fullText.Gaps[0].Part || structPart.Parts[0].Gap != fullText.Gaps[0].Reason {
+		t.Fatalf("gap part ID %q missing from epub-structure/1: %+v err=%v", fullText.Gaps[0].Part, structPart, err)
+	}
+
+	// 20,000 parts in one member exceeds epub-structure/1 (16384) cleanly while
+	// still reading under epub-text/2.
+	hugeReq := textV2(t, []string{strings.Repeat("<p>Line.</p>", 20000)}, nil)
+	hugeReq.MaxBytes = 2000
+	hugeText, err := Get(context.Background(), hugeReq)
+	if err != nil || hugeText.Status != "partial_range" || !strings.HasPrefix(hugeText.Text, "Line.\n") {
+		t.Fatalf("20000-part text/2 read failed: %+v err=%v", hugeText, err)
+	}
+	hugeStruct := hugeReq
+	hugeStruct.Representation = "epub-structure/1"
+	hugeStructRes, err := Get(context.Background(), hugeStruct)
+	if err == nil || hugeStructRes.Status != "budget_exceeded" || !strings.Contains(err.Error(), "unit 0") || !strings.Contains(err.Error(), "unit0.xhtml") || !strings.Contains(err.Error(), "epub-text/2") {
+		t.Fatalf("expected actionable budget error for 20000-part structure/1, got res=%+v err=%v", hugeStructRes, err)
+	}
+}

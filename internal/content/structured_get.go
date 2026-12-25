@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/url"
 	"path"
@@ -203,19 +204,25 @@ func loadDocuments(ctx context.Context, req Request, c cursor, data []byte, tole
 		var d document
 		err := errUnsupported
 		if source.Media == "application/xhtml+xml" {
-			d, err = extractDocument(ctx, source.Data, maxText-totalText)
+			d, err = extractDocumentWithMode(ctx, source.Data, maxText-totalText, tolerant)
 		}
 		if errors.Is(err, errUnsupported) && tolerant {
 			d = document{unit: Unit{Extraction: "unsupported_document"}}
 		} else if err != nil {
+			var be *budgetError
+			if errors.As(err, &be) && be.detail.Budget == "parts" && be.note == "" {
+				return newBudgetErrorWithNote(be.detail.Budget, be.detail.Limit, be.detail.Observed, fmt.Sprintf("unit %d (%s); use --representation epub-text/2 for text access", source.Index, source.Path))
+			}
 			return err
 		} else {
 			d.unit.Extraction = "structured_text_with_coverage"
 		}
 		totalText += len(d.text)
-		totalParts += len(d.parts)
-		if totalParts > maxStructuredParts {
-			return newBudgetError("parts", maxStructuredParts, int64(totalParts))
+		if !tolerant {
+			totalParts += len(d.parts)
+			if totalParts > maxStructuredParts {
+				return newBudgetErrorWithNote("parts", maxStructuredParts, int64(totalParts), fmt.Sprintf("unit %d (%s); use --representation epub-text/2 for text access", source.Index, source.Path))
+			}
 		}
 		d.unit.Index, d.unit.Kind, d.unit.Package, d.unit.Member, d.unit.Linear, d.unit.TextBytes = source.Index, "epub_reading_order_document", source.Package, source.Path, linear, len(d.text)
 		d.unit.Parts = len(d.parts)

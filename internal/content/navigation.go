@@ -675,14 +675,11 @@ func resolveNavEntry(e *NavEntry, navPath string, documents []document) {
 		return
 	}
 	want := "id:" + decoded
-	for _, p := range documents[unit].parts {
-		if p.ID == want {
-			off := p.Start
-			e.Offset = &off
-			e.Part = p.ID
-			e.Status = "resolved"
-			return
-		}
+	if off, ok := documents[unit].anchorOffset(want); ok {
+		e.Offset = &off
+		e.Part = want
+		e.Status = "resolved"
+		return
 	}
 	e.Status = "unresolved_anchor"
 }

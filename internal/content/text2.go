@@ -291,7 +291,7 @@ func (v textV2View) approxBytes() int64 {
 			total += int64(len(v.gaps[i])) * 128
 		}
 		if i < len(v.documents) {
-			total += int64(len(v.documents[i].parts))*128 + int64(len(v.documents[i].breaks))*24
+			total += int64(len(v.documents[i].parts))*128 + int64(len(v.documents[i].breaks))*24 + int64(len(v.documents[i].anchors))*64
 		}
 	}
 	return total
