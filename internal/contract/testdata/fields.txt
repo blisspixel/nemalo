@@ -1365,9 +1365,12 @@ internal/content.Result locator.representation_id string
 internal/content.Result locator.schema_version int
 internal/content.Result locator.start int
 internal/content.Result locator.unit int
+internal/content.Result match_mode string ,omitempty
 internal/content.Result matches []Match ,omitempty
+internal/content.Result matches[].applied_folds []string ,omitempty
 internal/content.Result matches[].cursor string
 internal/content.Result matches[].end int
+internal/content.Result matches[].matched_text string ,omitempty
 internal/content.Result matches[].member string ,omitempty
 internal/content.Result matches[].page_label string ,omitempty
 internal/content.Result matches[].start int

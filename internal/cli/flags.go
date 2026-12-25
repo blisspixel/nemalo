@@ -155,6 +155,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"on-detection":        {name: "on-detection", arg: "ACTION", usage: "quarantine (default) or delete a detected download"},
 	"recording":           {name: "recording", arg: "FORMAT", usage: "declared recording format from evaluate to acquire whole"},
 	"text":                {name: "text", arg: "TEXT", usage: "exact text (1-1000 bytes) or bookmark note"},
+	"match":               {name: "match", arg: "MODE", usage: "locate matching mode: exact (default) or normalized"},
 	"plan":                {name: "plan", arg: "DIGEST", usage: "plan digest from the reviewed preview"},
 	"declaration":         {name: "declaration", arg: "FILE", usage: "explicit narration declaration JSON file"},
 	"retract":             {name: "retract", arg: "ID", usage: "narration declaration ID to withdraw"},
@@ -356,6 +357,8 @@ func bindContentFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 		fs.StringVar(&v.contentRequest.Navigation, "navigation", "", spec.usage)
 	case "label":
 		fs.StringVar(&v.contentRequest.Label, "label", "", spec.usage)
+	case "match":
+		fs.StringVar(&v.contentRequest.MatchMode, "match", "", spec.usage)
 	case "evidence":
 		fs.BoolVar(&v.contentRequest.Evidence, "evidence", false, spec.usage)
 	case "evidence-reference":

@@ -318,7 +318,7 @@ func New(service app.Service, opts Options) (*mcp.Server, error) {
 			}
 			return service.Content(ctx, req)
 		})
-	add(&r, "content_locate", "Find exact, case-sensitive occurrences of a quotation in epub-text/2, pdf-text/1, or pdf-layout/1 text. Each match gives its unit (the zero-based physical page for PDF, with the printed page label), byte offsets, and a cursor that reads it back.", false,
+	add(&r, "content_locate", "Find exact (default) or opt-in normalized (match=\"normalized\") occurrences of a quotation in epub-text/2, pdf-text/1, or pdf-layout/1 text. Each match gives its unit (zero-based physical page for PDF, with printed page label), exact source byte offsets, applied folds when normalized, and a cursor that reads it back.", false,
 		func(ctx context.Context, in locateInput) (content.Result, error) {
 			req, err := contentRequest(scopes, contentInput{Catalog: in.Catalog, Root: in.Root, Asset: in.Asset, Representation: in.Representation}, "read")
 			if err != nil {
@@ -328,6 +328,7 @@ func New(service app.Service, opts Options) (*mcp.Server, error) {
 				return content.Result{}, errors.New("text is required")
 			}
 			req.Find = in.Text
+			req.MatchMode = in.Match
 			if err := req.Validate(); err != nil {
 				return content.Result{}, err
 			}
@@ -644,8 +645,9 @@ type locateInput struct {
 	Catalog        string `json:"catalog" jsonschema:"catalog snapshot file, or the library directory for a managed holding"`
 	Root           string `json:"root" jsonschema:"explicit source root; for a managed holding, the same library directory"`
 	Asset          string `json:"asset" jsonschema:"exact asset ID, sha256: followed by 64 lowercase hex digits"`
-	Text           string `json:"text" jsonschema:"exact, case-sensitive text to find, 1-1000 bytes"`
+	Text           string `json:"text" jsonschema:"quotation text to find, 1-1000 bytes"`
 	Representation string `json:"representation,omitempty" jsonschema:"epub-text/2 (default), pdf-text/1, or pdf-layout/1"`
+	Match          string `json:"match,omitempty" jsonschema:"matching mode: exact (default) or normalized (folds case, whitespace/line breaks, quotes, dashes, soft/line-end hyphens)"`
 }
 
 type recordingsInput struct {

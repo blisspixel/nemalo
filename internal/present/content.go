@@ -61,7 +61,11 @@ func Content(r content.Result) string {
 		}
 	}
 	if r.Status == "matches_found" || r.Status == "matches_truncated" || r.Status == "no_matches" {
-		fmt.Fprintf(&b, "Exact matches: %d", len(r.Matches))
+		heading := "Exact matches"
+		if r.MatchMode == "normalized" {
+			heading = "Normalized matches"
+		}
+		fmt.Fprintf(&b, "%s: %d", heading, len(r.Matches))
 		if r.Status == "matches_truncated" {
 			b.WriteString(" (more exist; refine the text)")
 		}
@@ -71,7 +75,14 @@ func Content(r content.Result) string {
 			if isPDFRep(r.Representation) {
 				where = fmt.Sprintf("page index %d, label %s", m.Unit, pageLabel(m.PageLabel))
 			}
-			fmt.Fprintf(&b, "  %s | bytes %d..%d | read with --cursor %s\n", where, m.Start, m.End, Line(m.Cursor))
+			extra := ""
+			if len(m.AppliedFolds) > 0 {
+				extra += " | folds: " + strings.Join(m.AppliedFolds, ",")
+			}
+			if m.MatchedText != "" {
+				extra += " | source: " + strconv.Quote(Line(m.MatchedText))
+			}
+			fmt.Fprintf(&b, "  %s | bytes %d..%d%s | read with --cursor %s\n", where, m.Start, m.End, extra, Line(m.Cursor))
 		}
 	}
 	if a := r.Audio; a != nil {

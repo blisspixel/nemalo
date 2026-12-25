@@ -248,9 +248,9 @@ func contentSpecs() []cmdSpec {
 		},
 		{
 			command: "content", action: "locate", needsConfig: true, run: cmdContentAccess,
-			usage:   "nemalo content locate [CATALOG|LIBRARY] [--root DIRECTORY] --asset sha256:HASH --text TEXT",
-			summary: "Find exact case-sensitive quotations in epub-text/2, pdf-text/1, or pdf-layout/1.",
-			flags:   makeFlagSpecs("root", "asset", "representation", "text:exact UTF-8 quotation to locate (1-1000 bytes)", "library", "config", "json"),
+			usage:   "nemalo content locate [CATALOG|LIBRARY] [--root DIRECTORY] --asset sha256:HASH --text TEXT [--match exact|normalized]",
+			summary: "Find exact or normalized quotations in epub-text/2, pdf-text/1, or pdf-layout/1.",
+			flags:   makeFlagSpecs("root", "asset", "representation", "text:quotation to locate (1-1000 UTF-8 bytes)", "match", "library", "config", "json"),
 		},
 		{
 			command: "content", action: "source", needsConfig: true, run: cmdContentAccess,

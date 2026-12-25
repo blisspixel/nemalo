@@ -65,9 +65,11 @@ type Request struct {
 	// Decode authorizes only explicit mp4-pcm/1 access for this invocation.
 	Decode    bool
 	PCMSample *int64
-	// Find locates every exact occurrence of this text in a text
-	// representation instead of reading a range.
+	// Find locates occurrences of this text in a text representation instead of
+	// reading a range.
 	Find string
+	// MatchMode selects exact (default, empty) or normalized matching for Find.
+	MatchMode string
 	// Navigation selects epub-nav/1 evidence when a book declares more than
 	// one: nav-doc or ncx. It is required for a read in that case.
 	Navigation string
@@ -130,6 +132,12 @@ func (r Request) Validate() error {
 	}
 	if len(r.Find) > 1000 || !utf8.ValidString(r.Find) || (r.Find != "" && (r.Cursor != "" || r.UnitsOnly || r.Part != "" || r.Resource || (r.Representation != "epub-text/2" && r.Representation != "pdf-text/1" && r.Representation != "pdf-layout/1" && r.Representation != ""))) {
 		return errors.New("find takes valid UTF-8 text of at most 1000 bytes and applies to epub-text/2, pdf-text/1, or pdf-layout/1 without a cursor, units, or parts")
+	}
+	if r.MatchMode != "" && r.MatchMode != "exact" && r.MatchMode != "normalized" {
+		return errors.New("match mode must be exact or normalized")
+	}
+	if r.MatchMode != "" && r.Find == "" {
+		return errors.New("match mode applies only to content locate")
 	}
 	if r.Cursor != "" && (r.Unit != 0 || r.Offset != 0 || r.UnitsOnly || r.Sample != 0) {
 		return errors.New("cursor cannot be combined with unit, offset, or units listing")
@@ -261,6 +269,7 @@ type Result struct {
 	MP4        *audio.MP4       `json:"mp4,omitempty"`
 	MP4Packets *MP4PacketAccess `json:"mp4_packets,omitempty"`
 	MP4PCM     *DecodedMP4      `json:"mp4_pcm,omitempty"`
+	MatchMode  string           `json:"match_mode,omitempty"`
 	Matches    []Match          `json:"matches,omitempty"`
 	// Navigation is the source-declared table of contents for epub-nav/1.
 	// A read carries the one selected entry. Spine units stay in Units.
