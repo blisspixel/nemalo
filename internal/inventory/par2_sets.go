@@ -37,8 +37,12 @@ func (r *par2Run) add(file string, metadata *PAR2File, observations []par2Observ
 		switch o.checksum {
 		case "mismatched":
 			set.Mismatched++
-			if r.verify && o.kind == par2InputType {
-				addConflict(set, "unusable_ifsc_packet")
+			if r.verify {
+				if o.kind == par2InputType {
+					addConflict(set, "unusable_ifsc_packet")
+				} else if o.kind == par2MainType || o.kind == par2DescType {
+					addConflict(set, "unusable_metadata_packet")
+				}
 			}
 		case "unchecked":
 			set.Unchecked++
@@ -58,6 +62,9 @@ func (r *par2Run) add(file string, metadata *PAR2File, observations []par2Observ
 				m, err := mainDeclaration(o.body)
 				if err != nil {
 					par2Problem(metadata, o.offset, err)
+					if r.verify {
+						addConflict(set, "unusable_metadata_packet")
+					}
 					continue
 				}
 				g.mains[key] = len(set.Mains)
@@ -70,6 +77,9 @@ func (r *par2Run) add(file string, metadata *PAR2File, observations []par2Observ
 				d, err := fileDeclaration(o.body)
 				if err != nil {
 					par2Problem(metadata, o.offset, err)
+					if r.verify {
+						addConflict(set, "unusable_metadata_packet")
+					}
 					continue
 				}
 				if index, seen := g.descriptions[key]; seen {

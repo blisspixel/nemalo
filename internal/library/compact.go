@@ -261,11 +261,16 @@ func compactLibraryWithStage(ctx context.Context, req CompactRequest, stage func
 	opBytes = append(opBytes, '\n')
 	result.OperationsBytesAfter = int64(len(opBytes))
 
-	parentRoot, err := safeio.OpenResolvedRoot(abs)
+	parentRoot, err := safeio.OpenRoot(abs)
 	if err != nil {
 		return result, err
 	}
 	defer func() { err = errors.Join(err, parentRoot.Close()) }()
+	namedControl, err := parentRoot.Lstat(".nemalo")
+	ctrlInfo, ctrlErr := ctrl.root.Stat(".")
+	if err != nil || ctrlErr != nil || !namedControl.IsDir() || namedControl.Mode()&os.ModeSymlink != 0 || !os.SameFile(namedControl, ctrlInfo) {
+		return result, ErrStateReview
+	}
 
 	// Commit in safe, recoverable order:
 	// - When already at checkpoint v2, journal a compact_intent before replacing

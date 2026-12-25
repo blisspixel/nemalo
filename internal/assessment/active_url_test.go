@@ -67,7 +67,7 @@ func TestXHTMLURLInspectionBoundsAndNamespaces(t *testing.T) {
 		{`<body xmlns:l="http://www.w3.org/1999/xlink"><a xmlns:l="urn:metadata" l:href="data:text/plain,source"/><a l:href="data:text/html,example"/></body>`, true},
 		{`<body><textarea>&lt;a href="data:text/html,example"&gt;Source&lt;/a&gt;</textarea></body>`, false},
 	} {
-		active, err := xhtmlActiveURLs(context.Background(), []byte(tc.body))
+		active, _, err := xhtmlPolicyIndicators(context.Background(), []byte(tc.body))
 		if err != nil || active != tc.active {
 			t.Fatal(tc, active, err)
 		}
@@ -77,13 +77,13 @@ func TestXHTMLURLInspectionBoundsAndNamespaces(t *testing.T) {
 		`<body>` + strings.Repeat("<span>", 256) + strings.Repeat("</span>", 256) + `</body>`,
 		`<body><a href="` + strings.Repeat("x", 1<<20) + `"/></body>`,
 	} {
-		if _, err := xhtmlActiveURLs(context.Background(), []byte(body)); err == nil {
+		if _, _, err := xhtmlPolicyIndicators(context.Background(), []byte(body)); err == nil {
 			t.Fatal("incomplete or over-budget XML accepted")
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := xhtmlActiveURLs(ctx, []byte(`<body/>`)); !errors.Is(err, context.Canceled) {
+	if _, _, err := xhtmlPolicyIndicators(ctx, []byte(`<body/>`)); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

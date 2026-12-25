@@ -421,13 +421,14 @@ func readNavRange(ctx context.Context, req Request, result Result, entry NavEntr
 		return result, err
 	}
 	span := entry.Range
-	if unit < span.StartUnit || unit > span.EndUnit || unit >= len(texts) || unit < 0 {
+	if unit < span.StartUnit || unit > span.EndUnit || unit >= len(texts) || unit < 0 ||
+		(!navContains(span, unit, offset) && !(unit == span.EndUnit && offset == span.EndOffset)) {
+		if req.Cursor != "" {
+			result.Status = "stale_reference"
+			return result, errNavCursor
+		}
 		result.Status = "invalid_request"
-		return result, errNavCursor
-	}
-	if !navContains(span, unit, offset) && !(unit == span.EndUnit && offset == span.EndOffset) {
-		result.Status = "invalid_request"
-		return result, errNavCursor
+		return result, errors.New("text offset is outside the declared entry")
 	}
 	if result.Units[unit].Extraction == "unsupported_document" {
 		result.Status = "unsupported_extraction"

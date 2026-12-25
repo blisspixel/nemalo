@@ -1044,7 +1044,10 @@ func roomFor(control *control, name string, max int, need int) error {
 		return ErrStateReview
 	}
 	if info.Size() > int64(max-need) {
-		return journalFullError(name)
+		// Allow a torn tail up to maxRecord so appendCanonical can strip it before deciding.
+		if !tornTail(control.root, name) || info.Size() > int64(max)+int64(maxRecord) {
+			return journalFullError(name)
+		}
 	}
 	return nil
 }
@@ -1181,7 +1184,7 @@ func appendCanonical(ctx context.Context, control *control, name string, max int
 		created = true
 	} else if err != nil {
 		return err
-	} else if info.Size()+int64(len(data)) > int64(max) {
+	} else if info.Size() > int64(max)+int64(maxRecord) {
 		return journalFullError(name)
 	}
 	f, err := openRegular(control.root, name, flags)

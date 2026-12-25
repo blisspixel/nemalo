@@ -58,10 +58,6 @@ func Install(target string, payload []byte) (previous string, err error) {
 		return "", err
 	}
 	previous = PreviousPath(target)
-	if err := removeRegular(previous); err != nil {
-		_ = os.Remove(temp)
-		return "", err
-	}
 	if runtime.GOOS == "windows" {
 		if err := installTwoStep(target, temp, previous); err != nil {
 			return "", err
@@ -74,33 +70,91 @@ func Install(target string, payload []byte) (previous string, err error) {
 	return previous, nil
 }
 
-// installAtomic preserves target at previous via hard link (falling back to a
-// synced copy) and replaces target in a single rename, then syncs the directory.
+// installAtomic preserves target at a staging backup before replacing target
+// atomically, then swaps the staging backup into previous so an existing
+// rollback copy is never lost on a failed install.
 func installAtomic(target, temp, previous string) error {
-	if err := linkOrCopy(target, previous); err != nil {
+	prevInfo, err := os.Lstat(previous)
+	prevExists := false
+	if err == nil {
+		if prevInfo.Mode()&os.ModeSymlink != 0 || !prevInfo.Mode().IsRegular() {
+			_ = os.Remove(temp)
+			return errors.New("the previous executable is not a regular file")
+		}
+		prevExists = true
+	} else if !errors.Is(err, os.ErrNotExist) {
+		_ = os.Remove(temp)
+		return err
+	}
+	if !prevExists {
+		if err := linkOrCopy(target, previous); err != nil {
+			_ = os.Remove(temp)
+			return err
+		}
+		if err := replaceRename(temp, target); err != nil {
+			_ = os.Remove(temp)
+			return err
+		}
+		return safeio.SyncDirPath(filepath.Dir(target))
+	}
+	prevTemp := previous + ".new"
+	_ = removeRegular(prevTemp)
+	if err := linkOrCopy(target, prevTemp); err != nil {
 		_ = os.Remove(temp)
 		return err
 	}
 	if err := replaceRename(temp, target); err != nil {
 		_ = os.Remove(temp)
+		_ = os.Remove(prevTemp)
+		return err
+	}
+	if err := replaceRename(prevTemp, previous); err != nil {
+		_ = os.Remove(prevTemp)
 		return err
 	}
 	return safeio.SyncDirPath(filepath.Dir(target))
 }
 
-// installTwoStep moves target aside before renaming temp into place. Used on
-// Windows, where replacing a running executable in place is not permitted.
+// installTwoStep moves any existing previous copy aside before rotating target
+// into previous and renaming temp into place. Used on Windows, where replacing
+// a running executable in place is not permitted.
 func installTwoStep(target, temp, previous string) error {
+	heldPrev := ""
+	if info, err := os.Lstat(previous); err == nil {
+		if !info.Mode().IsRegular() {
+			_ = os.Remove(temp)
+			return errors.New("previous executable path is not a regular file")
+		}
+		heldPrev = previous + ".old"
+		_ = removeRegular(heldPrev)
+		if err := replaceRename(previous, heldPrev); err != nil {
+			_ = os.Remove(temp)
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		_ = os.Remove(temp)
+		return err
+	}
 	if err := replaceRename(target, previous); err != nil {
+		if heldPrev != "" {
+			_ = replaceRename(heldPrev, previous)
+		}
 		_ = os.Remove(temp)
 		return err
 	}
 	if err := replaceRename(temp, target); err != nil {
-		if undo := replaceRename(previous, target); undo != nil {
+		undo := replaceRename(previous, target)
+		if undo == nil && heldPrev != "" {
+			_ = replaceRename(heldPrev, previous)
+		}
+		if undo != nil {
 			return errors.Join(err, undo)
 		}
 		_ = os.Remove(temp)
 		return err
+	}
+	if heldPrev != "" {
+		_ = removeRegular(heldPrev)
 	}
 	return safeio.SyncDirPath(filepath.Dir(target))
 }

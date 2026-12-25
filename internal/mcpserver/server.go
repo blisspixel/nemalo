@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -465,8 +466,19 @@ func register[In, Out any](r *registrar, name, description string, annotations *
 			env.Error = mcpErrorString(err)
 			return errorResult(env)
 		}
-		return nil, env, nil
+		return successResult(env)
 	})
+}
+
+func successResult[Out any](env Envelope[Out]) (*mcp.CallToolResult, Envelope[Out], error) {
+	raw, err := textsafe.MarshalJSON(env, false)
+	if err != nil {
+		return nil, env, err
+	}
+	return &mcp.CallToolResult{
+		StructuredContent: json.RawMessage(raw),
+		Content:           []mcp.Content{&mcp.TextContent{Text: string(raw)}},
+	}, env, nil
 }
 
 func mcpErrorString(err error) string {
@@ -515,7 +527,7 @@ func addWrite[In, Out any](r *registrar, name, description string, readOnly bool
 			env.Error = mcpErrorString(err)
 			return errorResult(env)
 		}
-		return nil, env, nil
+		return successResult(env)
 	})
 }
 
@@ -869,7 +881,11 @@ func newScope(dirs []string) (scope, error) {
 
 func within(roots []string, p string) bool {
 	for _, root := range roots {
-		rel, err := filepath.Rel(root, p)
+		r, t := root, p
+		if runtime.GOOS == "windows" {
+			r, t = strings.ToLower(r), strings.ToLower(t)
+		}
+		rel, err := filepath.Rel(r, t)
 		if err == nil && (rel == "." || filepath.IsLocal(rel)) {
 			return true
 		}

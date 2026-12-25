@@ -641,6 +641,73 @@ public sealed class NavigationChoiceTests
             var client = new RpcClient(reader, writer);
             await Assert.ThrowsAsync<EndOfStreamException>(() => client.CallRawAsync("system.hello", cancellationToken: TestContext.Current.CancellationToken));
             await Assert.ThrowsAsync<ObjectDisposedException>(() => client.CallRawAsync("system.hello", cancellationToken: TestContext.Current.CancellationToken));
+            await client.DisposeAsync();
         }
+    }
+
+    [Fact]
+    public void Wave56ReaderSessionStateBoundsAndSoftBreaks()
+    {
+        var chunk = new ReaderLoadResult(
+            AssetId: "sha256:" + new string('0', 64),
+            Representation: "epub-text/2",
+            RepresentationId: null,
+            Unit: 0,
+            UnitLabel: "Ch 1",
+            Offset: 0,
+            EndOffset: 11,
+            Continuation: null,
+            EndOfUnit: true,
+            RangeStatus: null,
+            Rate: 250,
+            Units: [],
+            Text: "line1\nline2",
+            Tokens:
+            [
+                new ReaderToken(0, "word", "line1", "li", "n", "e1", 0, 0, null, 240, false, false),
+                new ReaderToken(1, "break", "\n", null, null, null, 0, 5, null, 240, false, true),
+                new ReaderToken(2, "word", "line2", "li", "n", "e2", 0, 6, null, 240, false, false),
+            ],
+            Utterances:
+            [
+                new ReaderUtterance(99, 100, 0, 0, 0, 1, "sentence", "oob"),
+                new ReaderUtterance(-5, 0, 0, 0, 0, 1, "sentence", "neg"),
+            ]);
+        var state = new ReaderSessionState();
+        state.Load(chunk);
+        Assert.Equal(1, state.TotalParagraphs);
+        Assert.Equal(0, state.ActiveParagraphIndex);
+        Assert.False(state.PreviousSentence());
+        Assert.False(state.NextSentence());
+        Assert.Equal(0, state.TokenIndex);
+    }
+
+    [Fact]
+    public async Task Wave56RpcClientRejectsOversizedLine()
+    {
+        var big = new string('a', (16 * 1024 * 1024) + 64) + "\n";
+        using var reader = new StringReader(big);
+        using var writer = new StringWriter();
+        await using var client = new RpcClient(reader, writer);
+        var ex = await Assert.ThrowsAsync<InvalidDataException>(() => client.CallRawAsync("speech.status", cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains("16 MiB", ex.Message, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.CallRawAsync("speech.status", cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Wave64RpcClientHandlesMultiChunkAndSplitCRLF()
+    {
+        var filler = new string('x', 4080);
+        var line1 = $"{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"pad\":\"{filler}\"}}}}";
+        var padToBoundary = new string('y', 4096 - ((line1.Length + 1) % 4096) - 1);
+        var resp1 = $"{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"pad\":\"{filler}{padToBoundary}\"}}}}\r\n";
+        var resp2 = $"{{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{{\"big\":\"{new string('z', 9000)}\"}}}}\n";
+        using var reader = new StringReader(resp1 + resp2);
+        using var writer = new StringWriter();
+        await using var client = new RpcClient(reader, writer);
+        var r1 = await client.CallRawAsync("first", cancellationToken: TestContext.Current.CancellationToken);
+        var r2 = await client.CallRawAsync("second", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(filler.Length + padToBoundary.Length, r1.GetProperty("pad").GetString()!.Length);
+        Assert.Equal(9000, r2.GetProperty("big").GetString()!.Length);
     }
 }

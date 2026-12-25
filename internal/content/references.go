@@ -62,26 +62,82 @@ func resolveLinks(ctx context.Context, docs []document) error {
 			graph[node(unit, p.ID)] = append(graph[node(unit, p.ID)], node(target, link.TargetPart))
 		}
 	}
-	// Detect cycles without following source links or recursively expanding notes.
-	// The graph and total parts are bounded by extraction limits.
-	for link, source := range sources {
-		queue := []string{node(link.TargetUnit, link.TargetPart)}
-		seen := map[string]bool{}
-		for len(queue) > 0 {
+	// Detect cycles in O(V + E) using Tarjan strongly connected components.
+	// A link u -> v lies on a cycle iff u == v or u and v share an SCC.
+	index := 0
+	indices := map[string]int{}
+	low := map[string]int{}
+	onStack := map[string]bool{}
+	scc := map[string]int{}
+	sccID := 0
+	var stack []string
+	var tarjan func(string) error
+	type frame struct {
+		v    string
+		next int
+	}
+	tarjan = func(start string) error {
+		call := []frame{{v: start}}
+		indices[start] = index
+		low[start] = index
+		index++
+		stack = append(stack, start)
+		onStack[start] = true
+		for len(call) > 0 {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			current := queue[0]
-			queue = queue[1:]
-			if current == source {
-				link.Cyclic = true
-				break
-			}
-			if seen[current] {
+			top := &call[len(call)-1]
+			edges := graph[top.v]
+			if top.next < len(edges) {
+				w := edges[top.next]
+				top.next++
+				if _, visited := indices[w]; !visited {
+					indices[w] = index
+					low[w] = index
+					index++
+					stack = append(stack, w)
+					onStack[w] = true
+					call = append(call, frame{v: w})
+				} else if onStack[w] && indices[w] < low[top.v] {
+					low[top.v] = indices[w]
+				}
 				continue
 			}
-			seen[current] = true
-			queue = append(queue, graph[current]...)
+			v := top.v
+			call = call[:len(call)-1]
+			if len(call) > 0 {
+				parent := call[len(call)-1].v
+				if low[v] < low[parent] {
+					low[parent] = low[v]
+				}
+			}
+			if low[v] == indices[v] {
+				for {
+					w := stack[len(stack)-1]
+					stack = stack[:len(stack)-1]
+					onStack[w] = false
+					scc[w] = sccID
+					if w == v {
+						break
+					}
+				}
+				sccID++
+			}
+		}
+		return nil
+	}
+	for _, src := range sources {
+		if _, visited := indices[src]; !visited {
+			if err := tarjan(src); err != nil {
+				return err
+			}
+		}
+	}
+	for link, source := range sources {
+		target := node(link.TargetUnit, link.TargetPart)
+		if target == source || scc[source] == scc[target] {
+			link.Cyclic = true
 		}
 	}
 	return nil

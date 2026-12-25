@@ -157,6 +157,21 @@ func Open(dir string, maxRunning, maxPending int) (*Store, error) {
 	for _, id := range ids {
 		j, err := s.Get(id)
 		if err != nil {
+			info, statErr := os.Lstat(s.journal(fileID(id)))
+			if statErr == nil && (info.Size() == 0 || strings.Contains(err.Error(), "has no start record")) {
+				if lock, lerr := os.OpenFile(s.lockName(fileID(id)), os.O_RDWR, 0); lerr == nil {
+					if safeio.TryLock(lock, true) == nil {
+						_ = os.Remove(s.journal(fileID(id)))
+						_ = safeio.Unlock(lock)
+						_ = lock.Close()
+						_ = os.Remove(s.lockName(fileID(id)))
+						continue
+					}
+					_ = lock.Close()
+				} else if errors.Is(lerr, os.ErrNotExist) {
+					_ = os.Remove(s.journal(fileID(id)))
+				}
+			}
 			continue
 		}
 		if final(j.Status) {
@@ -280,6 +295,20 @@ func (s *Store) unfinished() (int, error) {
 			return 0, err
 		}
 		if !final(j.Status) {
+			if _, mine := s.jobs[id]; !mine {
+				if lock, lerr := os.OpenFile(s.lockName(fileID(id)), os.O_RDWR|os.O_CREATE, 0o600); lerr == nil {
+					if safeio.TryLock(lock, true) == nil {
+						// Reconcile unlocked dead peer jobs without re-acquiring s.mu.
+						if err := s.append(id, record{Event: "finished", Status: Interrupted, Error: "the process running this job stopped before it finished"}, true); err == nil {
+							_ = safeio.Unlock(lock)
+							_ = lock.Close()
+							continue
+						}
+						_ = safeio.Unlock(lock)
+					}
+					_ = lock.Close()
+				}
+			}
 			n++
 		}
 	}
@@ -302,12 +331,44 @@ func (s *Store) create(kind string, req, association []byte) (string, *os.File, 
 		_ = lock.Close()
 		return "", nil, err
 	}
-	if err := s.append(id, record{Event: Queued, Kind: kind, Request: req, Context: association}, true); err != nil {
+	if err := s.createJournal(id, record{Event: Queued, Kind: kind, Request: req, Context: association}); err != nil {
 		_ = safeio.Unlock(lock)
 		_ = lock.Close()
+		_ = os.Remove(s.lockName(fileID(id)))
 		return "", nil, err
 	}
 	return id, lock, nil
+}
+
+// createJournal writes the initial queued line to a temp file, syncs it, and
+// atomically renames it into place so ENOSPC or a crash never leaves a 0-byte
+// or torn-start journal that permanently blocks admission.
+func (s *Store) createJournal(id string, r record) error {
+	r.SchemaVersion, r.At = 1, time.Now().UTC().Format(time.RFC3339Nano)
+	line, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	line = append(line, '\n')
+	name := s.journal(fileID(id))
+	tmp := name + ".tmp"
+	_ = os.Remove(tmp)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(line)
+	serr := f.Sync()
+	cerr := f.Close()
+	if err := errors.Join(werr, serr, cerr); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, name); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return safeio.SyncDirPath(s.dir)
 }
 
 func (s *Store) run(ctx context.Context, id string, r *running, run Run) {
@@ -367,15 +428,19 @@ func (s *Store) run(ctx context.Context, id string, r *running, run Run) {
 	}()
 	defer os.Remove(s.cancelName(fileID(id)))
 	_ = s.append(id, record{Event: Running}, false)
+	var reportMu sync.Mutex
 	var last time.Time
 	reports := 0
 	report := func(p Progress) {
 		// A report is recorded at most every two seconds, and at most
 		// maxProgress times. Later reports stay with the running job.
+		reportMu.Lock()
 		if time.Since(last) < progressGap || reports >= maxProgress {
+			reportMu.Unlock()
 			return
 		}
 		last, reports = time.Now(), reports+1
+		reportMu.Unlock()
 		p.Phase, p.Unit = bound(p.Phase, 64), bound(p.Unit, 32)
 		_ = s.append(id, record{Event: "progress", Progress: &p}, false)
 	}

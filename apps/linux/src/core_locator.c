@@ -16,7 +16,7 @@ char *nemalo_locate_core_binary(const char *explicit_env, const char *base_dir) 
     } else {
         char self_buf[4096];
         ssize_t n = readlink("/proc/self/exe", self_buf, sizeof(self_buf) - 1);
-        if (n > 0) {
+        if (n > 0 && (size_t)n < sizeof(self_buf) - 1) {
             self_buf[n] = '\0';
             dir = g_path_get_dirname(self_buf);
         }

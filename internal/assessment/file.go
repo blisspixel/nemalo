@@ -347,7 +347,7 @@ func (p *prepared) revalidate(ctx context.Context) error {
 	}
 	verified := sha256.New()
 	_, hashErr := io.Copy(verified, io.LimitReader(contextReader{ctx, p.f}, p.n+1))
-	info, statErr := os.Lstat(p.snapshot)
+	info, statErr := safeio.Lstat(p.snapshot)
 	identity, identityErr := p.f.Stat()
 	if hashErr != nil || statErr != nil || identityErr != nil || !os.SameFile(info, identity) || !info.Mode().IsRegular() || info.Size() != p.n || hex.EncodeToString(verified.Sum(nil)) != p.report.SHA256 {
 		return errors.New("snapshot changed")
@@ -359,14 +359,7 @@ func (p *prepared) revalidate(ctx context.Context) error {
 // the assessed bytes: the snapshot identity, size, and SHA-256 must be unchanged.
 func (p *prepared) bindScan(ctx context.Context, result scanner.Result) error {
 	p.report.Antivirus = result
-	if _, err := p.f.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	verified := sha256.New()
-	_, hashErr := io.Copy(verified, io.LimitReader(contextReader{ctx, p.f}, p.n+1))
-	info, statErr := os.Lstat(p.snapshot)
-	identity, identityErr := p.f.Stat()
-	if hashErr != nil || statErr != nil || identityErr != nil || !os.SameFile(info, identity) || !info.Mode().IsRegular() || info.Size() != p.n || hex.EncodeToString(verified.Sum(nil)) != p.report.SHA256 {
+	if err := p.revalidate(ctx); err != nil {
 		p.report.Status = "incomplete"
 		return errors.New("scanner snapshot changed or could not be revalidated")
 	}

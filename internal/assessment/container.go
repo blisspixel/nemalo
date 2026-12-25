@@ -439,6 +439,23 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 	if err := xml.Unmarshal(container, &doc); err != nil || len(doc.Roots) == 0 || len(doc.Roots) > 8 {
 		return errors.New("invalid EPUB container document")
 	}
+	var manifestBytes, spineBytes uint64
+	const maxInspectMemberBytes uint64 = 128 << 20
+	readBounded := func(name string, limit uint64, used *uint64) ([]byte, error) {
+		if *used >= maxInspectMemberBytes {
+			return nil, errors.Join(ErrLimit, errors.New("EPUB cumulative read size exceeds limit"))
+		}
+		remain := maxInspectMemberBytes - *used
+		if limit > remain {
+			limit = remain
+		}
+		b, err := member(files, name, limit)
+		if err != nil {
+			return nil, err
+		}
+		*used += uint64(len(b))
+		return b, nil
+	}
 	for _, entry := range doc.Roots {
 		if !fs.ValidPath(entry.Path) || strings.ContainsAny(entry.Path, "\\:") || entry.Media != "application/oebps-package+xml" {
 			return errors.New("invalid EPUB package path or media type")
@@ -525,7 +542,7 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 				key := [2]string{name, item.Media}
 				facts, ok := measured[key]
 				if !ok {
-					data, err := member(files, name, 32<<20)
+					data, err := readBounded(name, 32<<20, &manifestBytes)
 					if err != nil {
 						return err
 					}
@@ -564,7 +581,7 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 				d.Members = members
 				d.Index, d.Linear = index, spine.Linear
 				if d.Media == "application/xhtml+xml" || d.Media == "text/html" {
-					d.Data, err = member(files, d.Path, 32<<20)
+					d.Data, err = readBounded(d.Path, 32<<20, &spineBytes)
 					if err != nil {
 						return err
 					}
@@ -760,9 +777,9 @@ func htmlDocumentPolicyContext(ctx context.Context, data []byte, xhtml bool) (in
 				if xhtml {
 					// EPUB XHTML uses XML namespaces and empty-element syntax.
 					// Keep the existing HTML text measurement, but do not let its
-					// raw-text state hide XML navigation attributes.
-					xmlActive, err := xhtmlActiveURLs(ctx, data)
-					return count, active || xmlActive, external, err
+					// raw-text state hide XML elements, handlers, or URLs.
+					xmlActive, xmlExternal, err := xhtmlPolicyIndicators(ctx, data)
+					return count, active || xmlActive, external || xmlExternal, err
 				}
 				return count, active, external, nil
 			}
@@ -811,35 +828,52 @@ func htmlDocumentPolicyContext(ctx context.Context, data []byte, xhtml bool) (in
 	}
 }
 
-// xhtmlActiveURLs uses the same standard XML decoder as the structured reader.
-// Namespace aliases and self-closing raw-text elements must not change which
-// navigation attributes are examined. Invalid or over-budget XML is incomplete
-// inspection, never evidence for checked publication. No entities are fetched.
-func xhtmlActiveURLs(ctx context.Context, data []byte) (bool, error) {
+// xhtmlPolicyIndicators uses the same standard XML decoder as the structured
+// reader. Namespace aliases and self-closing raw-text elements must not hide
+// active elements, event handlers, or external resource URLs. Invalid or
+// over-budget XML is incomplete inspection, never evidence for checked
+// publication. No entities are fetched.
+func xhtmlPolicyIndicators(ctx context.Context, data []byte) (bool, bool, error) {
 	z := xml.NewDecoder(bytes.NewReader(data))
-	active, depth := false, 0
+	active, external, depth := false, false, 0
 	for {
 		if err := ctx.Err(); err != nil {
-			return active, err
+			return active, external, err
 		}
 		before := z.InputOffset()
 		token, err := z.Token()
 		if z.InputOffset()-before > 1<<20 {
-			return active, ErrLimit
+			return active, external, ErrLimit
 		}
 		if errors.Is(err, io.EOF) {
-			return active, nil
+			return active, external, nil
 		}
 		if err != nil {
-			return active, err
+			return active, external, err
 		}
 		switch token := token.(type) {
 		case xml.StartElement:
 			depth++
 			if depth > 256 {
-				return active, ErrLimit
+				return active, external, ErrLimit
+			}
+			switch strings.ToLower(token.Name.Local) {
+			case "script", "iframe", "object", "embed":
+				active = true
 			}
 			for _, a := range token.Attr {
+				if a.Name.Space == "" {
+					attrLower := strings.ToLower(a.Name.Local)
+					if strings.HasPrefix(attrLower, "on") {
+						active = true
+					}
+					if attrLower == "src" || attrLower == "data" {
+						v := strings.ToLower(strings.TrimSpace(a.Value))
+						if strings.Contains(v, ":") || strings.HasPrefix(v, "//") {
+							external = true
+						}
+					}
+				}
 				if a.Name.Space == "" || a.Name.Space == "http://www.w3.org/1999/xlink" {
 					active = htmlActiveURL(token.Name.Local, a.Name.Local, a.Value) || active
 				}
@@ -848,6 +882,12 @@ func xhtmlActiveURLs(ctx context.Context, data []byte) (bool, error) {
 			depth--
 		}
 	}
+}
+
+// HTMLActiveURL reports whether an attribute value uses an active URI scheme.
+// It delegates to htmlActiveURL with a normalized attribute name.
+func HTMLActiveURL(element, attribute, value string) bool {
+	return htmlActiveURL(element, strings.ToLower(attribute), value)
 }
 
 // htmlActiveURL classifies a decoded attribute; it neither sanitizes nor follows
@@ -911,6 +951,11 @@ func collectNavigation(files map[string]*zip.File, packagePath string, opf []byt
 	if tocID != "" && !ids[tocID] {
 		nav.Sources = append(nav.Sources, EPUBNavSource{Package: packagePath, Kind: "ncx", Problem: "toc_attribute_missing_item"})
 	}
+	const maxNavSources = 16
+	const maxNavBytes uint64 = 4 << 20
+	var navBytes uint64
+	seenNavCount, seenNCXCount := 0, 0
+	cachedBodies := map[string][]byte{}
 	for _, item := range doc.Items {
 		navProp := false
 		for _, property := range strings.Fields(item.Properties) {
@@ -931,9 +976,24 @@ func collectNavigation(files map[string]*zip.File, packagePath string, opf []byt
 		if ncx && !navProp {
 			kind = "ncx"
 		}
+		if len(nav.Sources) >= maxNavSources {
+			nav.Sources = append(nav.Sources[:maxNavSources-1], EPUBNavSource{Package: packagePath, Kind: kind, Problem: "over_budget"})
+			break
+		}
 		source := EPUBNavSource{Package: packagePath, Kind: kind, Path: item.Href, Media: item.Media}
 		if strings.Contains(item.Href, ":") || strings.HasPrefix(item.Href, "//") {
 			source.Problem = "external_not_fetched"
+			nav.Sources = append(nav.Sources, source)
+			continue
+		}
+		if kind == "nav" {
+			seenNavCount++
+		} else {
+			seenNCXCount++
+		}
+		if (kind == "nav" && seenNavCount > 1) || (kind == "ncx" && seenNCXCount > 1) {
+			// Retain the duplicate marker so callers still report ambiguity without
+			// re-reading and retaining unbounded duplicate bodies.
 			nav.Sources = append(nav.Sources, source)
 			continue
 		}
@@ -941,7 +1001,21 @@ func collectNavigation(files map[string]*zip.File, packagePath string, opf []byt
 		if path != "" {
 			source.Path = path
 		}
-		body, err := member(files, source.Path, 2<<20)
+		if body, ok := cachedBodies[source.Path]; ok {
+			source.Data = body
+			nav.Sources = append(nav.Sources, source)
+			continue
+		}
+		remain := uint64(2 << 20)
+		if navBytes >= maxNavBytes {
+			source.Problem = "over_budget"
+			nav.Sources = append(nav.Sources, source)
+			continue
+		}
+		if maxNavBytes-navBytes < remain {
+			remain = maxNavBytes - navBytes
+		}
+		body, err := member(files, source.Path, remain)
 		if errors.Is(err, ErrLimit) {
 			source.Problem = "over_budget"
 			nav.Sources = append(nav.Sources, source)
@@ -950,6 +1024,8 @@ func collectNavigation(files map[string]*zip.File, packagePath string, opf []byt
 		if err != nil {
 			return err
 		}
+		navBytes += uint64(len(body))
+		cachedBodies[source.Path] = body
 		source.Data = body
 		nav.Sources = append(nav.Sources, source)
 	}
@@ -968,8 +1044,21 @@ func member(files map[string]*zip.File, name string, limit uint64) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
-	return io.ReadAll(io.LimitReader(r, int64(limit)+1))
+	b, readErr := io.ReadAll(io.LimitReader(r, int64(limit)+1))
+	closeErr := r.Close()
+	if readErr != nil {
+		return nil, readErr
+	}
+	if uint64(len(b)) > limit {
+		return nil, errors.Join(ErrLimit, fmt.Errorf("EPUB member too large: %q", name))
+	}
+	if uint64(len(b)) != f.UncompressedSize64 {
+		return nil, fmt.Errorf("EPUB member length mismatch: %q", name)
+	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
+	return b, nil
 }
 
 // collectPagination reads the package's declared pagination source. The

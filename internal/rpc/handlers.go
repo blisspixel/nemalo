@@ -609,11 +609,18 @@ func (s *Server) handleAcquisitionStart(ctx context.Context, raw json.RawMessage
 	if p.SourceID == "" || p.SourceFile == "" || p.Output == "" {
 		return nil, &Error{Code: CodeInvalidParams, Message: "source_id, source_file, and output are required"}
 	}
+	if p.MaxBytes < 0 {
+		return nil, &Error{Code: CodeInvalidParams, Message: "max_bytes must be non-negative"}
+	}
+	maxBytes := p.MaxBytes
+	if maxBytes == 0 {
+		maxBytes = acquisition.DefaultMaxBytes(p.SourceFile)
+	}
 	res, err := s.opts.Service.Acquire(ctx, acquisition.Request{
 		SourceID:    p.SourceID,
 		File:        p.SourceFile,
 		Output:      p.Output,
-		MaxBytes:    p.MaxBytes,
+		MaxBytes:    maxBytes,
 		NoScan:      p.NoScan,
 		OnDetection: p.OnDetection,
 		Resume:      p.Resume,

@@ -28,11 +28,15 @@ public sealed class RpcClient : IAsyncDisposable
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    private const int MaxResponseChars = 16 * 1024 * 1024;
     private readonly Process? _process;
     private readonly TextReader _reader;
     private readonly TextWriter _writer;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly StringBuilder _leftover = new();
+    private readonly char[] _readChunk = new char[4096];
     private int _nextId;
+    private int _streamClosed;
     private int _disposed;
 
     public RpcClient(TextReader reader, TextWriter writer)
@@ -102,11 +106,11 @@ public sealed class RpcClient : IAsyncDisposable
 
     public async Task<JsonElement> CallRawAsync(string method, object? parameters = null, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0 || Volatile.Read(ref _streamClosed) != 0, this);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0 || Volatile.Read(ref _streamClosed) != 0, this);
             var id = Interlocked.Increment(ref _nextId);
             var payload = parameters is null
                 ? JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method }, JsonOptions)
@@ -115,15 +119,16 @@ public sealed class RpcClient : IAsyncDisposable
             await _writer.WriteLineAsync(payload.AsMemory(), CancellationToken.None).ConfigureAwait(false);
             await _writer.FlushAsync(CancellationToken.None).ConfigureAwait(false);
 
-            var readTask = _reader.ReadLineAsync(CancellationToken.None).AsTask();
+            var readTask = ReadLineBoundedAsync();
             string? line;
             if (cancellationToken.CanBeCanceled)
             {
                 var completed = await Task.WhenAny(readTask, Task.Delay(Timeout.Infinite, cancellationToken)).ConfigureAwait(false);
                 if (!ReferenceEquals(completed, readTask))
                 {
-                    // Stream now has an unread reply in flight; close so no later call desynchronizes.
-                    Interlocked.Exchange(ref _disposed, 1);
+                    // Stream now has an unread reply in flight; close stream so no later call desynchronizes.
+                    // Keep _disposed clear so Close()/DisposeAsync() still stop the process and release _gate.
+                    Interlocked.Exchange(ref _streamClosed, 1);
                     CloseWriterBestEffort();
                     cancellationToken.ThrowIfCancellationRequested();
                 }
@@ -131,7 +136,7 @@ public sealed class RpcClient : IAsyncDisposable
             line = await readTask.ConfigureAwait(false);
             if (line is null)
             {
-                Interlocked.Exchange(ref _disposed, 1);
+                Interlocked.Exchange(ref _streamClosed, 1);
                 throw new EndOfStreamException($"Nemalo core closed stdout before replying to '{method}'.");
             }
 
@@ -238,6 +243,74 @@ public sealed class RpcClient : IAsyncDisposable
         if (await _gate.WaitAsync(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false))
         {
             _gate.Dispose();
+        }
+    }
+
+    private async Task<string?> ReadLineBoundedAsync()
+    {
+        if (_leftover.Length > 0)
+        {
+            for (var i = 0; i < _leftover.Length; i++)
+            {
+                if (_leftover[i] == '\n')
+                {
+                    var take = i > 0 && _leftover[i - 1] == '\r' ? i - 1 : i;
+                    if (take > MaxResponseChars)
+                    {
+                        Interlocked.Exchange(ref _streamClosed, 1);
+                        throw new InvalidDataException("RPC response exceeded 16 MiB limit.");
+                    }
+                    var line = _leftover.ToString(0, take);
+                    _leftover.Remove(0, i + 1);
+                    return line;
+                }
+            }
+        }
+        while (true)
+        {
+            var n = await _reader.ReadAsync(_readChunk.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            if (n == 0)
+            {
+                if (_leftover.Length > 0)
+                {
+                    var take = _leftover[^1] == '\r' ? _leftover.Length - 1 : _leftover.Length;
+                    if (take > MaxResponseChars)
+                    {
+                        Interlocked.Exchange(ref _streamClosed, 1);
+                        throw new InvalidDataException("RPC response exceeded 16 MiB limit.");
+                    }
+                    var rem = _leftover.ToString(0, take);
+                    _leftover.Clear();
+                    return rem;
+                }
+                return null;
+            }
+            var nl = Array.IndexOf(_readChunk, '\n', 0, n);
+            if (nl >= 0)
+            {
+                var hasCR = nl > 0 ? _readChunk[nl - 1] == '\r' : (_leftover.Length > 0 && _leftover[^1] == '\r');
+                var take = _leftover.Length + nl - (hasCR ? 1 : 0);
+                if (take > MaxResponseChars)
+                {
+                    Interlocked.Exchange(ref _streamClosed, 1);
+                    throw new InvalidDataException("RPC response exceeded 16 MiB limit.");
+                }
+                _leftover.Append(_readChunk, 0, nl);
+                var line = _leftover.ToString(0, take);
+                _leftover.Clear();
+                var rest = n - (nl + 1);
+                if (rest > 0)
+                {
+                    _leftover.Append(_readChunk, nl + 1, rest);
+                }
+                return line;
+            }
+            if (_leftover.Length + n > MaxResponseChars + 1 || (_leftover.Length + n == MaxResponseChars + 1 && _readChunk[n - 1] != '\r'))
+            {
+                Interlocked.Exchange(ref _streamClosed, 1);
+                throw new InvalidDataException("RPC response exceeded 16 MiB limit.");
+            }
+            _leftover.Append(_readChunk, 0, n);
         }
     }
 

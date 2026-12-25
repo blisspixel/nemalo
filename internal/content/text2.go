@@ -87,6 +87,9 @@ func buildTextV1View(ctx context.Context, data []byte) (textV1View, string, erro
 		if d.Linear != "" && d.Linear != "yes" && d.Linear != "no" {
 			return errUnsupported
 		}
+		if len(d.Data) > maxText {
+			return newBudgetError("document_bytes", maxText, int64(len(d.Data)))
+		}
 		text, extractErr := "", error(errUnsupported)
 		if d.Media == "application/xhtml+xml" {
 			text, extractErr = extractText(ctx, d.Data, maxText-total)

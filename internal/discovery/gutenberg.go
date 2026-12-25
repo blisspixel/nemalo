@@ -656,8 +656,28 @@ func downloadCatalog(ctx context.Context, client *http.Client, rawURL, dir strin
 			n = 0
 			fallthrough
 		case resp.StatusCode == http.StatusOK:
+			if resp.Uncompressed {
+				resp.Body.Close()
+				return n, nil, continued, errors.New("the catalog source returned a compressed transfer encoding")
+			}
+			if ce := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding"))); ce != "" && ce != "identity" {
+				resp.Body.Close()
+				return n, nil, continued, errors.New("the catalog source returned unsupported Content-Encoding " + ce)
+			}
 			total, validator = resp.ContentLength, catalogValidator(resp)
 		case resp.StatusCode == http.StatusPartialContent && n > 0:
+			if resp.Uncompressed {
+				resp.Body.Close()
+				return n, nil, continued, errors.New("the catalog source returned a compressed transfer encoding")
+			}
+			if ce := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding"))); ce != "" && ce != "identity" {
+				resp.Body.Close()
+				return n, nil, continued, errors.New("the catalog source returned unsupported Content-Encoding " + ce)
+			}
+			if got := resp.Header.Get("ETag"); got != "" && StrongETag(validator) && got != validator {
+				resp.Body.Close()
+				return n, nil, continued, errors.New("the catalog source ETag changed during resume; nothing was kept")
+			}
 			want := "bytes " + strconv.FormatInt(n, 10) + "-" + strconv.FormatInt(total-1, 10) + "/" + strconv.FormatInt(total, 10)
 			if strings.TrimSpace(resp.Header.Get("Content-Range")) != want || (resp.ContentLength >= 0 && resp.ContentLength != total-n) {
 				resp.Body.Close()
@@ -708,7 +728,7 @@ func retryCatalog(ctx context.Context, err error, n, total int64, validator stri
 	if !transfer.Transient(err) || ctx.Err() != nil || attempt >= catalogAttempts {
 		return false
 	}
-	if n > 0 && (total < 1 || validator == "") {
+	if n > 0 && (total < 1 || n >= total || validator == "") {
 		return false
 	}
 	select {

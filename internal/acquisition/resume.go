@@ -96,7 +96,9 @@ func resumeAcquire(ctx, outer context.Context, started time.Time, provider Provi
 	}
 	var intent Intent
 	if err := readRecord(root, "intent.json", &intent); err == nil && intent.SchemaVersion == 1 {
-		request.MaxBytes = max(request.MaxBytes, intent.Request.MaxBytes)
+		if intent.Request.MaxBytes >= 1 {
+			request.MaxBytes = min(max(request.MaxBytes, intent.Request.MaxBytes), DefaultMaxBytes(request.File))
+		}
 	}
 	file, err := selectFile(evaluation, request)
 	if err != nil {
@@ -168,7 +170,10 @@ func resumeTransfer(ctx context.Context, started time.Time, ranged RangeProvider
 	}
 	size := *file.Bytes
 	expect := transfer.Expectation{Bytes: *file.Bytes, MD5: file.MD5, SHA1: file.SHA1}
-	budget := max(request.MaxBytes, intent.Request.MaxBytes)
+	budget := request.MaxBytes
+	if intent.Request.MaxBytes >= 1 {
+		budget = min(max(request.MaxBytes, intent.Request.MaxBytes), DefaultMaxBytes(request.File))
+	}
 	if file.Access == discovery.GutenbergEPUBAccess {
 		// Resume the response length recorded before the body, not the extent.
 		if rec.ContentLength < 1 || rec.ContentLength > budget {
@@ -195,7 +200,7 @@ func resumeTransfer(ctx context.Context, started time.Time, ranged RangeProvider
 	}
 	p := &packetState{root: root, f: f, name: name, request: intent.Request, evaluation: intent.Selection, alternatives: alternativesFor(evaluation, file, request.MaxBytes)}
 	p.request.Scanner, p.request.NoScan, p.request.OnDetection, p.request.Quarantine = request.Scanner, request.NoScan, request.OnDetection, request.Quarantine
-	p.request.MaxBytes = max(request.MaxBytes, intent.Request.MaxBytes)
+	p.request.MaxBytes = budget
 	result.Output, result.Status, result.Intent = abs, "retained_incomplete", &intent
 	result.ContentPath, result.ResumedFrom = filepath.Join(abs, name), offset
 	if err := safeio.EnsureSpace(abs, size-offset); err != nil {

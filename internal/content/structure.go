@@ -9,6 +9,8 @@ import (
 	"io"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/blisspixel/nemalo/internal/assessment"
 )
 
 const structuredExtractor = "nemalo.epub.structure/1"
@@ -238,17 +240,19 @@ func extractDocument(ctx context.Context, data []byte, budget int) (document, er
 				body = true
 				d.unit.Language, d.unit.Direction = f.language, f.direction
 			}
-			if body && !f.skip {
-				switch t.Name.Local {
-				case "script", "iframe", "object", "embed":
+			// Reject active elements and event handlers anywhere in the document,
+			// including inside <head> or hidden subtrees.
+			switch strings.ToLower(t.Name.Local) {
+			case "script", "iframe", "object", "embed":
+				return d, errUnsupported
+			}
+			for _, a := range t.Attr {
+				if strings.HasPrefix(strings.ToLower(a.Name.Local), "on") ||
+					((a.Name.Space == "" || a.Name.Space == "http://www.w3.org/1999/xlink") && assessment.HTMLActiveURL(t.Name.Local, a.Name.Local, a.Value)) {
 					return d, errUnsupported
 				}
-				for _, a := range t.Attr {
-					v := strings.ToLower(strings.TrimSpace(a.Value))
-					if strings.HasPrefix(strings.ToLower(a.Name.Local), "on") || ((a.Name.Local == "href" || a.Name.Local == "src") && strings.HasPrefix(v, "javascript:")) {
-						return d, errUnsupported
-					}
-				}
+			}
+			if body && !f.skip {
 				kind := partKind(t)
 				gap := ""
 				switch t.Name.Local {

@@ -2,10 +2,7 @@ name: Dependency auto-merge
 
 on: pull_request
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+permissions: {}
 
 concurrency:
   group: dependency-auto-merge-${{ github.event.pull_request.number }}
@@ -14,6 +11,10 @@ concurrency:
 jobs:
   auto-merge:
     if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -36,7 +37,7 @@ jobs:
           else
             subject="Update $NAMES to $VERSION"
           fi
-          gh pr merge --auto --squash --subject "$subject" --body "" "$PR_URL"
+          gh pr merge --auto --squash --subject "$subject" --body "" -- "$PR_URL"
       - name: Track major updates in an issue
         if: steps.meta.outputs.update-type == 'version-update:semver-major'
         env:
@@ -47,7 +48,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.new-version }}
         run: |
           title="Major update: $NAMES to $VERSION"
-          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          existing=$(gh issue list --state open --limit 100 --json number,title | jq -r --arg t "$title" 'map(select(.title == $t)) | .[0].number // empty')
           if [ -z "$existing" ]; then
             gh issue create --title "$title" --body "A major version update is open at $PR_URL. It needs a manual review and stays open until then."
           fi

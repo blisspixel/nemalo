@@ -142,6 +142,9 @@ func extractZipFile(ctx context.Context, src *os.Root, name string, dst *os.Root
 	if err != nil {
 		return x, err
 	}
+	if !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > maxArchiveSnapshot {
+		return x, fmt.Errorf("archive %q size is outside supported bounds", name)
+	}
 	f, err := safeio.OpenRegular(src, name, info, os.O_RDONLY)
 	if err != nil {
 		return x, err
