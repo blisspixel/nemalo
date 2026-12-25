@@ -629,7 +629,7 @@ public sealed class NavigationChoiceTests
         using (var writer = new StringWriter())
         {
             var client = new RpcClient(reader, writer);
-            var ex = await Assert.ThrowsAsync<RpcException>(() => client.CallRawAsync("system.hello"));
+            var ex = await Assert.ThrowsAsync<RpcException>(() => client.CallRawAsync("system.hello", cancellationToken: TestContext.Current.CancellationToken));
             Assert.Equal(-32600, ex.Code);
             Assert.Equal("bad request", ex.Message);
         }
@@ -639,8 +639,8 @@ public sealed class NavigationChoiceTests
         using (var writer = new StringWriter())
         {
             var client = new RpcClient(reader, writer);
-            await Assert.ThrowsAsync<EndOfStreamException>(() => client.CallRawAsync("system.hello"));
-            await Assert.ThrowsAsync<ObjectDisposedException>(() => client.CallRawAsync("system.hello"));
+            await Assert.ThrowsAsync<EndOfStreamException>(() => client.CallRawAsync("system.hello", cancellationToken: TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => client.CallRawAsync("system.hello", cancellationToken: TestContext.Current.CancellationToken));
         }
     }
 }

@@ -630,9 +630,10 @@ final class NemaloCoreTests: XCTestCase {
             endOffset: 20,
             continuation: nil,
             endOfUnit: true,
+            rangeStatus: nil,
             rate: 250,
-            text: "line1\nline2",
             units: [],
+            text: "line1\nline2",
             tokens: [
                 ReaderToken(index: 0, kind: "word", text: "line1", before: "li", focus: "n", after: "e1", unit: 0, offset: 0, pause: nil, dwellMs: 240, join: false, soft: false),
                 ReaderToken(index: 1, kind: "break", text: "\n", before: nil, focus: nil, after: nil, unit: 0, offset: 5, pause: nil, dwellMs: 240, join: false, soft: true),
