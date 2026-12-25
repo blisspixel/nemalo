@@ -152,6 +152,9 @@ type packetReceipt struct {
 			Recording *SourceRecording `json:"recording"`
 		} `json:"request"`
 		Selection struct {
+			Titles   []string `json:"titles"`
+			Creators []string `json:"creators"`
+			Dates    []string `json:"dates"`
 			Rights   []string `json:"rights_statements"`
 			Licenses []string `json:"declared_license_urls"`
 			LibriVox *struct {
@@ -623,6 +626,9 @@ func sourceRecord(source selected) Source {
 	if url := source.receipt.FinalURL; strings.HasPrefix(url, "https://") && len(url) <= 2000 && !strings.ContainsAny(url, " \r\n\x00") {
 		record.DeclaredURL = url
 	}
+	record.DeclaredTitles, _ = cleanDeclaredBounded(source.receipt.Intent.Selection.Titles)
+	record.DeclaredCreators, _ = cleanDeclaredBounded(source.receipt.Intent.Selection.Creators)
+	record.DeclaredDates, _ = cleanDeclaredBounded(source.receipt.Intent.Selection.Dates)
 	record.DeclaredRights, _ = cleanDeclared(source.receipt.Intent.Selection.Rights)
 	record.DeclaredLicenses, _ = cleanDeclared(source.receipt.Intent.Selection.Licenses)
 	return record
@@ -651,12 +657,58 @@ func omittedDeclared(receipt *packetReceipt) string {
 	}
 	_, rightsOmit := cleanDeclared(receipt.Intent.Selection.Rights)
 	_, licenseOmit := cleanDeclared(receipt.Intent.Selection.Licenses)
+	_, titleOmit := cleanDeclaredBounded(receipt.Intent.Selection.Titles)
+	_, creatorOmit := cleanDeclaredBounded(receipt.Intent.Selection.Creators)
+	_, dateOmit := cleanDeclaredBounded(receipt.Intent.Selection.Dates)
 	url := receipt.FinalURL
 	urlOmit := url != "" && !(strings.HasPrefix(url, "https://") && len(url) <= 2000 && !strings.ContainsAny(url, " \r\n\x00"))
-	if rightsOmit || licenseOmit || urlOmit {
+	policyOmit := rightsOmit || licenseOmit || urlOmit
+	metaOmit := titleOmit || creatorOmit || dateOmit
+	switch {
+	case policyOmit && metaOmit:
+		return "Some declared rights, license, URL, or source metadata fields were omitted because they exceeded the stored record limit or were not valid."
+	case policyOmit:
 		return "A declared rights, license, or URL field was omitted because it exceeded the stored record limit or was not an https URL."
+	case metaOmit:
+		return "Some declared source metadata (title, creator, or date) was omitted because it exceeded the stored record limit."
 	}
 	return ""
+}
+
+const maxDeclaredFieldBytes = 8 << 10
+
+func cleanDeclaredBounded(values []string) ([]string, bool) {
+	if len(values) == 0 {
+		return nil, false
+	}
+	out := make([]string, 0, min(len(values), 32))
+	seen := make(map[string]struct{}, min(len(values), 32))
+	usedBytes := 0
+	omitted := false
+	for _, raw := range values {
+		v := strings.TrimSpace(raw)
+		if v == "" {
+			continue
+		}
+		if len(v) > 2000 || strings.ContainsAny(v, "\x00\r\n") {
+			omitted = true
+			continue
+		}
+		if _, dup := seen[v]; dup {
+			continue
+		}
+		if len(out) >= 32 || usedBytes+len(v) > maxDeclaredFieldBytes {
+			omitted = true
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+		usedBytes += len(v)
+	}
+	if len(out) == 0 {
+		return nil, omitted
+	}
+	return out, omitted
 }
 
 func cleanDeclared(values []string) ([]string, bool) {
@@ -694,6 +746,15 @@ func mergeSources(current Holding, add Source) []Source {
 			}
 			if source.Identities == nil && add.Identities != nil {
 				out[i].Identities = add.Identities
+			}
+			if len(source.DeclaredTitles) == 0 && len(add.DeclaredTitles) > 0 {
+				out[i].DeclaredTitles = add.DeclaredTitles
+			}
+			if len(source.DeclaredCreators) == 0 && len(add.DeclaredCreators) > 0 {
+				out[i].DeclaredCreators = add.DeclaredCreators
+			}
+			if len(source.DeclaredDates) == 0 && len(add.DeclaredDates) > 0 {
+				out[i].DeclaredDates = add.DeclaredDates
 			}
 			return out
 		}

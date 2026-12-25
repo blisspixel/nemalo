@@ -2263,8 +2263,11 @@ internal/library.Holding reason string
 internal/library.Holding schema_version int
 internal/library.Holding sha256 string
 internal/library.Holding sources []Source
+internal/library.Holding sources[].declared_creators []string ,omitempty
+internal/library.Holding sources[].declared_dates []string ,omitempty
 internal/library.Holding sources[].declared_licenses []string ,omitempty
 internal/library.Holding sources[].declared_rights []string ,omitempty
+internal/library.Holding sources[].declared_titles []string ,omitempty
 internal/library.Holding sources[].declared_url string ,omitempty
 internal/library.Holding sources[].identities []Identity ,omitempty
 internal/library.Holding sources[].identities[].confidence string
@@ -2324,8 +2327,11 @@ internal/library.ImportResult holding.reason string
 internal/library.ImportResult holding.schema_version int
 internal/library.ImportResult holding.sha256 string
 internal/library.ImportResult holding.sources []Source
+internal/library.ImportResult holding.sources[].declared_creators []string ,omitempty
+internal/library.ImportResult holding.sources[].declared_dates []string ,omitempty
 internal/library.ImportResult holding.sources[].declared_licenses []string ,omitempty
 internal/library.ImportResult holding.sources[].declared_rights []string ,omitempty
+internal/library.ImportResult holding.sources[].declared_titles []string ,omitempty
 internal/library.ImportResult holding.sources[].declared_url string ,omitempty
 internal/library.ImportResult holding.sources[].identities []Identity ,omitempty
 internal/library.ImportResult holding.sources[].identities[].confidence string
@@ -2378,8 +2384,11 @@ internal/library.ImportResult schema_version int
 internal/library.ImportResult sha256 string ,omitempty
 internal/library.ImportResult source string
 internal/library.ImportResult source_evidence *Source ,omitempty
+internal/library.ImportResult source_evidence.declared_creators []string ,omitempty
+internal/library.ImportResult source_evidence.declared_dates []string ,omitempty
 internal/library.ImportResult source_evidence.declared_licenses []string ,omitempty
 internal/library.ImportResult source_evidence.declared_rights []string ,omitempty
+internal/library.ImportResult source_evidence.declared_titles []string ,omitempty
 internal/library.ImportResult source_evidence.declared_url string ,omitempty
 internal/library.ImportResult source_evidence.identities []Identity ,omitempty
 internal/library.ImportResult source_evidence.identities[].confidence string
@@ -2450,8 +2459,11 @@ internal/library.IngestResult items[].import.holding.reason string
 internal/library.IngestResult items[].import.holding.schema_version int
 internal/library.IngestResult items[].import.holding.sha256 string
 internal/library.IngestResult items[].import.holding.sources []Source
+internal/library.IngestResult items[].import.holding.sources[].declared_creators []string ,omitempty
+internal/library.IngestResult items[].import.holding.sources[].declared_dates []string ,omitempty
 internal/library.IngestResult items[].import.holding.sources[].declared_licenses []string ,omitempty
 internal/library.IngestResult items[].import.holding.sources[].declared_rights []string ,omitempty
+internal/library.IngestResult items[].import.holding.sources[].declared_titles []string ,omitempty
 internal/library.IngestResult items[].import.holding.sources[].declared_url string ,omitempty
 internal/library.IngestResult items[].import.holding.sources[].identities []Identity ,omitempty
 internal/library.IngestResult items[].import.holding.sources[].identities[].confidence string
@@ -2504,8 +2516,11 @@ internal/library.IngestResult items[].import.schema_version int
 internal/library.IngestResult items[].import.sha256 string ,omitempty
 internal/library.IngestResult items[].import.source string
 internal/library.IngestResult items[].import.source_evidence *Source ,omitempty
+internal/library.IngestResult items[].import.source_evidence.declared_creators []string ,omitempty
+internal/library.IngestResult items[].import.source_evidence.declared_dates []string ,omitempty
 internal/library.IngestResult items[].import.source_evidence.declared_licenses []string ,omitempty
 internal/library.IngestResult items[].import.source_evidence.declared_rights []string ,omitempty
+internal/library.IngestResult items[].import.source_evidence.declared_titles []string ,omitempty
 internal/library.IngestResult items[].import.source_evidence.declared_url string ,omitempty
 internal/library.IngestResult items[].import.source_evidence.identities []Identity ,omitempty
 internal/library.IngestResult items[].import.source_evidence.identities[].confidence string
@@ -3199,7 +3214,7 @@ internal/library.operation status string
 internal/library.packetReceipt antivirus string
 internal/library.packetReceipt complete bool
 internal/library.packetReceipt final_url string
-internal/library.packetReceipt intent *struct{Request struct{SourceID string; File string; Recording *SourceRecording}; Selection struct{Rights []string; Licenses []string; LibriVox *struct{ProjectID string; Status string; Project *struct{Title string; ArchiveItem string}}; Identifiers []declaredIdentifier}}
+internal/library.packetReceipt intent *struct{Request struct{SourceID string; File string; Recording *SourceRecording}; Selection struct{Titles []string; Creators []string; Dates []string; Rights []string; Licenses []string; LibriVox *struct{ProjectID string; Status string; Project *struct{Title string; ArchiveItem string}}; Identifiers []declaredIdentifier}}
 internal/library.packetReceipt scan *scanner.Result
 internal/library.packetReceipt scan.error string ,omitempty
 internal/library.packetReceipt scan.exit_code int

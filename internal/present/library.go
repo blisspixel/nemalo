@@ -181,6 +181,9 @@ func importSource(b *strings.Builder, source library.Source) {
 	field(b, "  Source ID", Line(source.SourceID))
 	field(b, "  Source file", Exact(source.SourceFile))
 	field(b, "  Declared URL", Line(source.DeclaredURL))
+	field(b, "  Declared title (source)", list(source.DeclaredTitles))
+	field(b, "  Declared creator (source)", list(source.DeclaredCreators))
+	field(b, "  Declared date (source)", list(source.DeclaredDates))
 	notes(b, "  Declared rights", source.DeclaredRights)
 	notes(b, "  Declared license", source.DeclaredLicenses)
 	if r := source.Recording; r != nil {
@@ -357,9 +360,12 @@ func ManagedHoldings(p library.ManagedPage) string {
 		b.WriteString("\n")
 	}
 	for _, h := range p.Holdings {
+		dt := h.DeclaredTitle()
 		title := h.Path
 		if len(h.Titles) > 0 {
 			title = h.Titles[0]
+		} else if dt != "" {
+			title = dt + " (declared by source)"
 		}
 		fmt.Fprintf(&b, "\n%s\n  %s | %s | %d bytes", Line(title), words(h.Format), statusWithReason(h.Status, h.Reason), h.Bytes)
 		if languages := list(h.Languages); languages != "" {
@@ -382,6 +388,11 @@ func ManagedHoldings(p library.ManagedPage) string {
 			} else {
 				fmt.Fprintf(&b, "  Source: %s\n", Exact(src.Path))
 			}
+			if titles := list(src.DeclaredTitles); titles != "" && (len(h.Titles) > 0 || titles != Line(dt)) {
+				field(&b, "  Declared title (source)", titles)
+			}
+			field(&b, "  Declared creator (source)", list(src.DeclaredCreators))
+			field(&b, "  Declared date (source)", list(src.DeclaredDates))
 		}
 	}
 	if len(p.Holdings) > 0 {

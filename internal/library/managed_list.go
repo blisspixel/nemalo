@@ -129,6 +129,9 @@ func holdingMatches(h Holding, query string) bool {
 	}
 	for _, s := range h.Sources {
 		values = append(values, s.Path, s.SourceID, s.SourceFile)
+		values = append(values, s.DeclaredTitles...)
+		values = append(values, s.DeclaredCreators...)
+		values = append(values, s.DeclaredDates...)
 		if s.Recording != nil {
 			values = append(values, s.Recording.Format)
 		}
