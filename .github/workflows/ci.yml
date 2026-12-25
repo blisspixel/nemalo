@@ -148,11 +148,13 @@ jobs:
             try {
               & $host_ -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Dir $dir -Version 0.0.0-missing -NoPath
               if ($LASTEXITCODE -eq 0) { throw "$host_ missing version unexpectedly succeeded" }
+              $global:LASTEXITCODE = 0
             } finally {
               Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
             }
             if (Test-Path -LiteralPath $exe) { throw "$host_ missing version left an executable" }
           }
+          exit 0
 
   # Native Windows WinUI 3 desktop shell over the local stdio JSON-RPC bridge
   # (decisions 0124 and 0125; zero web wrappers, zero Python).

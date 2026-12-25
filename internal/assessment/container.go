@@ -884,6 +884,12 @@ func xhtmlPolicyIndicators(ctx context.Context, data []byte) (bool, bool, error)
 	}
 }
 
+// HTMLActiveURL reports whether an attribute value uses an active URI scheme.
+// It delegates to htmlActiveURL with a normalized attribute name.
+func HTMLActiveURL(element, attribute, value string) bool {
+	return htmlActiveURL(element, strings.ToLower(attribute), value)
+}
+
 // htmlActiveURL classifies a decoded attribute; it neither sanitizes nor follows
 // it. URL parsing removes ASCII tabs/newlines and surrounding C0 controls before
 // interpreting a scheme. Keep data images as unfetched resource evidence, rather

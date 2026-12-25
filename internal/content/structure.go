@@ -9,6 +9,8 @@ import (
 	"io"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/blisspixel/nemalo/internal/assessment"
 )
 
 const structuredExtractor = "nemalo.epub.structure/1"
@@ -245,8 +247,8 @@ func extractDocument(ctx context.Context, data []byte, budget int) (document, er
 				return d, errUnsupported
 			}
 			for _, a := range t.Attr {
-				v := strings.ToLower(strings.TrimSpace(a.Value))
-				if strings.HasPrefix(strings.ToLower(a.Name.Local), "on") || ((strings.ToLower(a.Name.Local) == "href" || strings.ToLower(a.Name.Local) == "src") && strings.HasPrefix(v, "javascript:")) {
+				if strings.HasPrefix(strings.ToLower(a.Name.Local), "on") ||
+					((a.Name.Space == "" || a.Name.Space == "http://www.w3.org/1999/xlink") && assessment.HTMLActiveURL(t.Name.Local, a.Name.Local, a.Value)) {
 					return d, errUnsupported
 				}
 			}
