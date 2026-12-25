@@ -21,7 +21,10 @@ func TestWave55OpenCleansUnlockedEmptyJournalAndCreateIsAtomic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() {
+		store.Close()
+		_ = store.Wait(context.Background())
+	}()
 	if _, err := os.Lstat(filepath.Join(dir, badID+".jsonl")); !os.IsNotExist(err) {
 		t.Fatalf("expected unlocked 0-byte journal removed, stat err=%v", err)
 	}
@@ -30,5 +33,8 @@ func TestWave55OpenCleansUnlockedEmptyJournalAndCreateIsAtomic(t *testing.T) {
 	})
 	if err != nil || j.ID == "" {
 		t.Fatalf("Start failed: j=%+v err=%v", j, err)
+	}
+	if err := store.Wait(context.Background()); err != nil {
+		t.Fatalf("Wait failed: %v", err)
 	}
 }
