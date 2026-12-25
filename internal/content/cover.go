@@ -18,12 +18,13 @@ const maxCoverBytes = 8 << 20
 // such as "missing_asset", "changed_source", "budget_exceeded" or
 // "unsupported_extraction" when err is set.
 type Cover struct {
-	AssetID     string
-	Status      string
-	Member      string
-	Media       string
-	Declaration string
-	Data        []byte
+	AssetID      string
+	Status       string
+	Member       string
+	Media        string
+	Declaration  string
+	Data         []byte
+	SkippedSpine int `json:"-"`
 }
 
 // GetCover validates the whole EPUB as a content read does, through the same
@@ -39,11 +40,13 @@ func GetCover(ctx context.Context, catalog, root, assetID string) (Cover, error)
 	defer cancel()
 	var result Result
 	var found assessment.EPUBCover
+	var skipped int
 	err := resolveFile(ctx, req, &result, func(r io.ReaderAt, size int64) error {
 		var err error
-		_, found, err = assessment.ReadEPUBCover(ctx, r, size, maxCoverBytes)
+		_, found, skipped, err = assessment.ReadEPUBCoverTolerant(ctx, r, size, maxCoverBytes)
 		return err
 	})
+	cover.SkippedSpine = skipped
 	if err != nil {
 		cover.Status = result.Status
 		switch {

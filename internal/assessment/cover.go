@@ -33,13 +33,31 @@ func ReadEPUBCover(ctx context.Context, r io.ReaderAt, size int64, limit uint64)
 		return Checks{}, EPUBCover{}, ErrLimit
 	}
 	request := &memberRequest{cover: true, limit: limit}
-	c, err := inspectContext(ctx, r, size, "epub", nil, request, nil)
+	c, err := inspectContext(ctx, r, size, "epub", nil, request, nil, nil)
 	cover := EPUBCover{Package: request.packagePath, Member: request.name, Media: request.media, Declaration: request.declaration}
 	if err != nil {
 		return c, cover, err
 	}
 	cover.Data = request.data
 	return c, cover, nil
+}
+
+// ReadEPUBCoverTolerant performs the same bounded container, manifest, and cover
+// validation as ReadEPUBCover while skipping spine itemrefs that name no
+// manifest item (decision 0143).
+func ReadEPUBCoverTolerant(ctx context.Context, r io.ReaderAt, size int64, limit uint64) (Checks, EPUBCover, int, error) {
+	if limit > 8<<20 {
+		return Checks{}, EPUBCover{}, 0, ErrLimit
+	}
+	request := &memberRequest{cover: true, limit: limit}
+	var skipped int
+	c, err := inspectContext(ctx, r, size, "epub", nil, request, nil, &skipped)
+	cover := EPUBCover{Package: request.packagePath, Member: request.name, Media: request.media, Declaration: request.declaration}
+	if err != nil {
+		return c, cover, skipped, err
+	}
+	cover.Data = request.data
+	return c, cover, skipped, nil
 }
 
 // declareCover records the package's cover declaration: the cover-image

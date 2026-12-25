@@ -165,6 +165,11 @@ func Content(r content.Result) string {
 	if r.Continuation != "" {
 		b.WriteString("\nNext range available. Explicit continuation required.\n")
 	}
+	for _, lim := range r.Limitations {
+		if _, standing := noticeByRaw[lim]; !standing {
+			field(&b, "Limitation", Line(lim))
+		}
+	}
 	b.WriteString("Delivery is not evidence of reading or understanding.\n")
 	if e := r.Evidence; e != nil {
 		// Keep the actual passage and located gaps ahead of the complete

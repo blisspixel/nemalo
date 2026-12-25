@@ -598,7 +598,7 @@ func (s Service) scanPassageHolding(ctx context.Context, libraryDir, libraryID s
 	if rep == "" {
 		rep = representation
 	}
-	sawText, sawNoText, sawGaps := sawTextIn, false, gapsIn
+	sawText, sawNoText, sawGaps := sawTextIn, false, gapsIn || book.SkippedSpine > 0
 	sawTruncated, sawUnsupported := sawTruncatedIn, sawUnsupportedIn
 	examined := 0
 	for i := startUnit; i < len(book.Units); i++ {
