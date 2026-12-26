@@ -47,6 +47,8 @@ public final class RpcClient: @unchecked Sendable {
     private var nextID: Int = 0
     private var readBuffer = Data()
     private var closed = false
+    private var stdinClosed = false
+    private var cleanedUp = false
 
     public init(stdinHandle: FileHandle, stdoutHandle: FileHandle) {
         self.process = nil
@@ -196,7 +198,12 @@ public final class RpcClient: @unchecked Sendable {
     private func markClosed() {
         stateLock.lock()
         closed = true
+        let shouldCloseStdin = !stdinClosed
+        stdinClosed = true
         stateLock.unlock()
+        if shouldCloseStdin {
+            try? stdinHandle.close()
+        }
     }
 
     private func sendAndReadLine(_ method: String, paramsJSON: Data?) throws -> (Int, Data) {
@@ -231,14 +238,19 @@ public final class RpcClient: @unchecked Sendable {
 
     public func close() {
         stateLock.lock()
-        if closed {
+        closed = true
+        let shouldCloseStdin = !stdinClosed
+        stdinClosed = true
+        if cleanedUp {
             stateLock.unlock()
             return
         }
-        closed = true
+        cleanedUp = true
         stateLock.unlock()
 
-        try? stdinHandle.close()
+        if shouldCloseStdin {
+            try? stdinHandle.close()
+        }
         if let proc = process {
             let deadline = Date().addingTimeInterval(1.5)
             while proc.isRunning && Date() < deadline {

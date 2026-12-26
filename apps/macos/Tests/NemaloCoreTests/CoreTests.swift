@@ -727,7 +727,7 @@ final class NemaloCoreTests: XCTestCase {
         }
     }
 
-    func testWave72OversizedResponseMarksClosed() throws {
+    func testWave72OversizedResponseCallsMarkClosedAndClosesStdin() throws {
         let outPipe = Pipe()
         let inPipe = Pipe()
         let client = RpcClient(stdinHandle: inPipe.fileHandleForWriting, stdoutHandle: outPipe.fileHandleForReading)
@@ -748,6 +748,9 @@ final class NemaloCoreTests: XCTestCase {
         }
 
         XCTAssertThrowsError(try client.callRaw("speech.status"))
+        // markClosed() must close stdinHandle synchronously so reading inPipe sees EOF immediately after the request line.
+        let written = inPipe.fileHandleForReading.readDataToEndOfFile()
+        XCTAssertFalse(written.isEmpty)
         XCTAssertThrowsError(try client.callRaw("speech.status")) { error in
             guard case RpcClientError.closed = error else {
                 XCTFail("expected RpcClientError.closed, got \(error)")

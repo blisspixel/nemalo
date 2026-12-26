@@ -110,8 +110,8 @@ func TestWave72CrossSeparatorDuplicateNameAndErrorClearsWhole(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		wantBackslash = "duplicate_name"
 	}
-	if x.Members[0].Disposition != wantBackslash || x.Members[1].Disposition != "duplicate_name" {
-		t.Fatalf("expected dispositions [%s duplicate_name], got %+v", wantBackslash, x.Members)
+	if x.Members[0].Disposition != wantBackslash || x.Members[1].Disposition != "duplicate_name" || x.Members[0].Staged != "" || x.Members[1].Staged != "" {
+		t.Fatalf("expected dispositions [%s duplicate_name] with nothing staged, got %+v", wantBackslash, x.Members)
 	}
 
 	rsrc, rdst, names, _, _ := rar5SetFixture(t, 2)
