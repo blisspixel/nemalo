@@ -763,6 +763,58 @@ targets commit `8904ad31f01cde22808c1cc3c23b20dc2c825cef` (`go1.27.5`,
   unpinned (`0.5.1`, `8904ad31f01cde22808c1cc3c23b20dc2c825cef`), pinned
   `--version 0.5.1`, and `--uninstall`.
 
+### Release v0.6.0 attestation and gates on 2026-12-26
+
+Release [`v0.6.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.0)
+targets commit `a1ef2f7cdee7ee10b0b8b989694817a2d67ec914` (`go1.27.5`,
+`CGO_ENABLED=0`), incorporating
+[PR 169](https://github.com/blisspixel/nemalo/pull/169),
+[PR 172](https://github.com/blisspixel/nemalo/pull/172),
+[PR 173](https://github.com/blisspixel/nemalo/pull/173),
+[PR 175](https://github.com/blisspixel/nemalo/pull/175), and
+[PR 176](https://github.com/blisspixel/nemalo/pull/176) (21/21 checks passed).
+
+- Main gates at `a1ef2f7cdee7ee10b0b8b989694817a2d67ec914`:
+  [CI 51884974368](https://github.com/blisspixel/nemalo/actions/runs/51884974368)
+  (15/15 passed across Linux, macOS, and Windows on amd64 and arm64, including
+  native verification, installers, and `desktop-windows`, `desktop-macos`, and
+  `desktop-linux`),
+  [CodeQL 51884973801](https://github.com/blisspixel/nemalo/actions/runs/51884973801)
+  (5/5 languages passed: `actions`, `c-cpp`, `csharp`, `go`, `swift`; zero open
+  code-scanning alerts),
+  [Installed tools 51885003472](https://github.com/blisspixel/nemalo/actions/runs/51885003472)
+  (3/3 platforms passed: `ubuntu-latest`, `windows-latest`, `macos-latest`;
+  logs inspected, `nemalo-native-check/1` and `status: passed`),
+  and
+  [Fuzz 51885007899](https://github.com/blisspixel/nemalo/actions/runs/51885007899)
+  (41/41 targets passed at 2 minutes each, `targets=41 failed=0`; logs
+  inspected, including `FuzzNormalizedLocate` 540,083 execs,
+  `FuzzExtractLayout` 8,068,650 execs,
+  `FuzzParseTrustBundleAndOwnerSignature` 870,375 execs, and
+  `FuzzNormalizeAndContrast` 11,868,680 execs).
+- [Release package 51894465474](https://github.com/blisspixel/nemalo/actions/runs/51894465474)
+  (job `160443263530`), triggered by tag `v0.6.0`, built all six cgo-free
+  archives with `go1.27.5` and recorded SLSA build provenance
+  [attestation 86985859](https://github.com/blisspixel/nemalo/attestations/86985859)
+  (7 subjects: six archives and `SHA256SUMS`; Rekor tlog index `4591214445`).
+  Before publication, `BUILD.txt` recorded
+  `a1ef2f7cdee7ee10b0b8b989694817a2d67ec914`, `SHA256SUMS` matched the local
+  `go run ./cmd/package` build identically across all six archives,
+  `sha256sum -c SHA256SUMS` passed 6/6, and the extracted Linux amd64 binary
+  passed `version --json`, `doctor --json`, and `go version -m` (`go1.27.5`,
+  `CGO_ENABLED=0`, `vcs.revision=a1ef2f7cdee7ee10b0b8b989694817a2d67ec914`,
+  `vcs.modified=false`). Tag `v0.6.0` push also queued
+  [CI 51894465445](https://github.com/blisspixel/nemalo/actions/runs/51894465445).
+- After publication, all eight assets downloaded from `v0.6.0` passed
+  `sha256sum -c SHA256SUMS` (6/6 archives), all seven attested subjects
+  (`SHA256SUMS` and six archives) passed `gh attestation verify --repo
+  blisspixel/nemalo --signer-workflow
+  blisspixel/nemalo/.github/workflows/release.yml`, and
+  `https://github.com/blisspixel/nemalo/attestations/86985859` returned HTTP
+  200. Isolated local `scripts/install.sh` checks passed against live `v0.6.0`
+  unpinned (`0.6.0`, `a1ef2f7cdee7ee10b0b8b989694817a2d67ec914`), pinned
+  `--version 0.6.0`, and `--uninstall`.
+
 ### Compact MCP response measurements on 2026-12-22
 
 In-process `internal/mcpserver` (`TestMCPCompactReadSizesAndBudgets` and
