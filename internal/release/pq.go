@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/blisspixel/nemalo/internal/safeio"
 )
@@ -144,6 +145,9 @@ func LoadTrustBundleFile(path string) (TrustBundle, error) {
 	if err != nil {
 		return TrustBundle{}, err
 	}
+	if int64(len(data)) != info.Size() || int64(len(data)) > maxTrustBundleBytes || !utf8.Valid(data) {
+		return TrustBundle{}, errors.New("trust bundle is unreadable, changed while reading, outside size limits, or invalid UTF-8")
+	}
 	return ParseTrustBundle(data)
 }
 
@@ -272,7 +276,7 @@ func VerifyOwnerSignature(bundle TrustBundle, sig *OwnerSignature, expected Sign
 	if err != nil {
 		return TrustedKey{}, fmt.Errorf("%w: %v", ErrPQSignatureInvalid, err)
 	}
-	rawPub, err := base64.StdEncoding.DecodeString(matched.PublicKey)
+	rawPub, err := decodeStrictBase64(matched.PublicKey)
 	if err != nil {
 		return TrustedKey{}, fmt.Errorf("%w: bad public key encoding", ErrPQSignatureInvalid)
 	}
@@ -280,7 +284,7 @@ func VerifyOwnerSignature(bundle TrustBundle, sig *OwnerSignature, expected Sign
 	if err != nil {
 		return TrustedKey{}, fmt.Errorf("%w: invalid public key", ErrPQSignatureInvalid)
 	}
-	sigBytes, err := base64.StdEncoding.DecodeString(sig.Signature)
+	sigBytes, err := decodeStrictBase64(sig.Signature)
 	if err != nil || len(sigBytes) == 0 {
 		return TrustedKey{}, fmt.Errorf("%w: bad signature encoding", ErrPQSignatureInvalid)
 	}
@@ -327,7 +331,7 @@ func validateTrustBundle(b TrustBundle) error {
 		if err != nil {
 			return err
 		}
-		raw, err := base64.StdEncoding.DecodeString(k.PublicKey)
+		raw, err := decodeStrictBase64(k.PublicKey)
 		if err != nil {
 			return errors.New("invalid base64 public_key in trust bundle")
 		}
@@ -342,6 +346,12 @@ func validateTrustBundle(b TrustBundle) error {
 }
 
 func decodeStrictJSON(data []byte, dest any) error {
+	if !utf8.Valid(data) {
+		return errors.New("JSON document is not valid UTF-8")
+	}
+	if err := uniqueLowerJSONKeys(data); err != nil {
+		return err
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dest); err != nil {
@@ -352,6 +362,69 @@ func decodeStrictJSON(data []byte, dest any) error {
 		return errors.New("trailing data after JSON document")
 	}
 	return nil
+}
+
+func uniqueLowerJSONKeys(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	var walk func(depth int) error
+	walk = func(depth int) error {
+		if depth > 16 {
+			return errors.New("JSON nests too deeply")
+		}
+		tok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		switch tok {
+		case json.Delim('{'):
+			seen := map[string]bool{}
+			for dec.More() {
+				key, err := dec.Token()
+				if err != nil {
+					return err
+				}
+				name, ok := key.(string)
+				if !ok {
+					return errors.New("expected JSON object key")
+				}
+				if name != strings.ToLower(name) {
+					return fmt.Errorf("JSON object key %q must be lowercase", name)
+				}
+				if seen[name] {
+					return fmt.Errorf("JSON object key %q appears twice", name)
+				}
+				seen[name] = true
+				if err := walk(depth + 1); err != nil {
+					return err
+				}
+			}
+			_, err = dec.Token()
+			return err
+		case json.Delim('['):
+			for dec.More() {
+				if err := walk(depth + 1); err != nil {
+					return err
+				}
+			}
+			_, err = dec.Token()
+			return err
+		}
+		return nil
+	}
+	if err := walk(0); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("trailing data after JSON document")
+	}
+	return nil
+}
+
+func decodeStrictBase64(s string) ([]byte, error) {
+	if s == "" || strings.ContainsAny(s, " \t\r\n") {
+		return nil, errors.New("base64 string must be non-empty without whitespace")
+	}
+	return base64.StdEncoding.Strict().DecodeString(s)
 }
 
 func pqParams(alg string) (mldsa.Parameters, error) {

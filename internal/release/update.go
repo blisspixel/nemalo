@@ -131,9 +131,17 @@ func withPage(report Report) Report {
 }
 
 func (s *Source) install(ctx context.Context, report Report, version string, trustBundle *TrustBundle, now time.Time) (Report, error) {
-	if trustBundle != nil && trustBundle.MinVersion != "" {
-		if cmp, err := Compare(Bare(version), trustBundle.MinVersion); err != nil || cmp < 0 {
-			return report, fmt.Errorf("%w: target %s < floor %s", ErrPQVersionDowngrade, Bare(version), Bare(trustBundle.MinVersion))
+	if trustBundle != nil {
+		if err := validateTrustBundle(*trustBundle); err != nil {
+			return report, err
+		}
+		if trustBundle.Repo != s.Repo {
+			return report, fmt.Errorf("%w: repository mismatch", ErrPQPayloadMismatch)
+		}
+		if trustBundle.MinVersion != "" {
+			if cmp, err := Compare(Bare(version), trustBundle.MinVersion); err != nil || cmp < 0 {
+				return report, fmt.Errorf("%w: target %s < floor %s", ErrPQVersionDowngrade, Bare(version), Bare(trustBundle.MinVersion))
+			}
 		}
 	}
 	order, err := Compare(version, report.Current)
