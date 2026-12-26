@@ -225,7 +225,7 @@ public struct ManagedHolding: Codable, Equatable, Identifiable, Sendable {
     public let languages: [String]?
     public let sources: [HoldingSource]?
 
-    public struct HoldingSource: Decodable, Equatable, Sendable {
+    public struct HoldingSource: Codable, Equatable, Sendable {
         public let declaredTitles: [String]?
 
         enum CodingKeys: String, CodingKey {

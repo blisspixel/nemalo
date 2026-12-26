@@ -723,10 +723,11 @@ public sealed class NavigationChoiceTests
 
         var state = new ReaderSessionState();
         state.Load(new ReaderLoadResult(
-            "sha256:" + new string('a', 64), "pdf-layout/1", "sha256:" + new string('b', 64),
-            0, 0, 10, false, null, 250,
+            "sha256:" + new string('a', 64), "pdf-layout/1", "nemalo.pdf.layout/1",
+            0, "Page 1", 0, 10, null, false, null, 250,
+            Array.Empty<ContentUnit>(), "hello",
             new[] { new ReaderToken(0, "word", "hello", "he", "l", "lo", 0, 0, null, 200, false, false) },
-            Array.Empty<ReaderUtterance>(), Array.Empty<ContentUnit>()));
+            Array.Empty<ReaderUtterance>()));
         state.Clear();
         Assert.Null(state.Chunk);
         Assert.Equal(0, state.TokenIndex);
