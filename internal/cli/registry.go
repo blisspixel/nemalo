@@ -440,9 +440,9 @@ func toolSpecs() []cmdSpec {
 		{command: "version", needsConfig: false, run: cmdVersion, usage: "nemalo version [--json]", summary: "Show this release, build commit, Go version, platform, and release page offline.", flags: makeFlagSpecs("json", "quiet")},
 		{
 			command: "update", needsConfig: false, run: cmdUpdate,
-			usage:   "nemalo update [--check | --rollback | --version TAG] [--json]",
-			summary: "Check for, install after SHA256SUMS verification, or roll back a published release.",
-			flags:   makeFlagSpecs("check", "rollback", "version", "json", "quiet"),
+			usage:   "nemalo update [--check | --rollback | --version TAG] [--trust-bundle FILE] [--json]",
+			summary: "Check for, install after SHA256SUMS (and optional ML-DSA) verification, or roll back a published release.",
+			flags:   makeFlagSpecs("check", "rollback", "version", "trust-bundle", "json", "quiet"),
 		},
 	}
 }

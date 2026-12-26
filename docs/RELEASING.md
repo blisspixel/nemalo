@@ -74,7 +74,12 @@ execution on a target. Checksum files detect accidental changes relative
 to the release assets; they are not an independent signature or publisher identity.
 The release workflow's attestation is that record for archives it built.
 Archives published before the workflow have no attestation. The installers
-and `nemalo update` still check only `SHA256SUMS`.
+and default `nemalo update` still check only `SHA256SUMS`. Callers with an
+independently provisioned trust bundle can opt into offline FIPS 204 ML-DSA
+owner-signature verification via `nemalo update --trust-bundle FILE`
+([decision 0144](decisions/0144-post-quantum-release-verification-profile.md));
+no production keys live in the repository and workflows do not sign releases
+automatically.
 Downloaded content, validation libraries, personal metadata, and scanner logs must
 never enter release assets or Git.
 

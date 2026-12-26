@@ -1,6 +1,7 @@
 package tempdirtest
 
 import (
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,8 +13,18 @@ var parent = os.TempDir()
 func TestMain(m *testing.M) {
 	code := Run(m)
 	if code == 0 {
-		// The folder the tests used is gone and nothing else is left behind.
-		if _, err := os.Stat(used); used == "" || !os.IsNotExist(err) {
+		if used == "" {
+			// Skip the post-run folder check only when -list or -run filters
+			// excluded TestRunUsesAPrivateFolder (for example fuzz discovery).
+			listFlag := flag.Lookup("test.list")
+			runFlag := flag.Lookup("test.run")
+			filtered := (listFlag != nil && listFlag.Value.String() != "") || (runFlag != nil && runFlag.Value.String() != "")
+			if !filtered {
+				os.Stderr.WriteString("test temporary folder was not recorded\n")
+				code = 1
+			}
+		} else if _, err := os.Stat(used); !os.IsNotExist(err) {
+			// The folder the tests used is gone and nothing else is left behind.
 			os.Stderr.WriteString("test temporary folder remains\n")
 			code = 1
 		}

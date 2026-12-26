@@ -61,6 +61,8 @@ other entry in `.nemalo` is refused. Temporary names beginning `.nemalo-` or
 | Job journals `<state>/jobs/<id>.jsonl` with `.lock`, `.cancel` | Durable MCP jobs | 1 | strict for writer and passive snapshot; a torn final line is tolerated ([0045](decisions/0045-durable-mcp-jobs.md), [0098](decisions/0098-settle-remaining-format-items.md)) |
 | Job library context | `nemalo-job-library/1` | 1 | jobs without it are omitted from snapshots ([0088](decisions/0088-non-mutating-library-job-snapshot.md)) |
 | Desktop UI preferences `<config>/desktop-prefs.json` | Explicit native desktop UI settings only (`schema_version`, `theme`, `font_size`, `measure`, `wpm`, `last_library`); stores zero reading history, positions, or bookmarks | 1 | written only on user UI changes in `apps/windows`, `apps/macos`, and `apps/linux`; malformed or invalid values fall back to safe defaults ([0125](decisions/0125-native-desktop-shells-over-stdio-rpc.md)) |
+| Release trust bundle (caller-provided) | `schema` `nemalo-release-trust/1`: `repo`, optional `min_version`, bounded UTC FIPS 204 ML-DSA keys, and `revoked_key_ids` | 1 | strict unknown-field refusal via regular non-link file loaded for `nemalo update --trust-bundle FILE` ([0144](decisions/0144-post-quantum-release-verification-profile.md)) |
+| Detached release signature (`<archive>.pqsig.json`) | `schema` `nemalo-release-sig/1`: signed repo/version/goos/goarch/archive/digest/key metadata plus ML-DSA signature under context `nemalo-release-pq/1` | 1 | strict unknown-field verification required only when `--trust-bundle FILE` is supplied ([0144](decisions/0144-post-quantum-release-verification-profile.md)) |
 
 Intake reads take only the fields they need, so the version, not unknown-field
 refusal, gates compatibility there.

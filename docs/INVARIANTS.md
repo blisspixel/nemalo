@@ -215,3 +215,11 @@ decision records in `docs/decisions/` remain authoritative.
 - Decision 0081 applies only to owned coverage-counter scratch after child exit
   and required merge/publication; never use it for application sources, stores,
   or recovery fixtures.
+- Release owner verification (`nemalo update --trust-bundle FILE`) is strictly
+  opt-in: ordinary `nemalo update` and installers keep checking `SHA256SUMS`,
+  no production keys live in the repository, trust bundles must be regular
+  non-symlink files under strict schema decoding (`nemalo-release-trust/1`), and
+  missing, invalid, revoked, expired, mismatched, or downgraded
+  `<archive>.pqsig.json` signatures reject before replacement, retaining both the
+  running executable and `.previous` backup
+  ([decision 0144](decisions/0144-post-quantum-release-verification-profile.md)).

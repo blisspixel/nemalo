@@ -55,6 +55,15 @@
   skipped-spine limitations verbatim across CLI/JSON (including `--quiet`) and
   content representations, and marked `content search` coverage as
   `searched_with_gaps`.
+- Optional offline post-quantum release verification (`internal/release`,
+  `nemalo update --trust-bundle FILE`, decision 0144): added stdlib
+  `crypto/mldsa` (`ML-DSA-65` and `ML-DSA-87`, context `nemalo-release-pq/1`,
+  zero new dependencies, zero embedded keys) detached release verification
+  (`nemalo-release-trust/1` and `nemalo-release-sig/1`, `<archive>.pqsig.json`)
+  with `min_version` anti-rollback, UTC key validity windows, key
+  rotation/revocation, safe `LoadTrustBundleFile` regular-file loading, atomic
+  pre-install rejection retaining both the current and `.previous` executables,
+  and unchanged default `nemalo update` and installer behavior (issue 174).
 - Pre-release 0.6.0 security and reliability hardening: bounded `ToUnicode`
   CMap destinations to 64 UTF-16 code units, enforced output-byte budgets and
   proportional lookup costs inside `font.decode`, avoided `utf16.Decode`

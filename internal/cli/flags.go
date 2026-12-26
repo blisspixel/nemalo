@@ -22,75 +22,76 @@ type flagSpec struct {
 
 // flagValues holds all parsed flag values for a single command invocation.
 type flagValues struct {
-	jsonMode         bool
-	quiet            bool
-	configFile       string
-	libraryDir       string
-	review           string
-	catalogPath      string
-	plain            bool
-	theme            string
-	updateCheck      bool
-	updateRollback   bool
-	updateVersion    string
-	limit            int
-	offset           int
-	source           string
-	sortOrder        string
-	listFiles        bool
-	listEditions     bool
-	output           string
-	sourceFile       string
-	query            string
-	format           string
-	holdingStatus    string
-	languageFilter   string
-	auditRoot        string
-	assess           bool
-	apply            bool
-	citePackage      bool
-	noScan           bool
-	scopes           multiFlag
-	holdings         multiFlag
-	evidenceRefs     multiFlag
-	collectionFile   string
-	allowNetwork     bool
-	noNetwork        bool
-	allowWrite       bool
-	allowDecode      bool
-	transport        string
-	application      string
-	onDetection      string
-	recordingFormat  string
-	findText         string
-	planDigest       string
-	entryID          string
-	entryTitle       string
-	entryProvider    string
-	entryURL         string
-	catalogURL       string
-	entryProvenance  string
-	entryNote        string
-	batchID          string
-	narrationFile    string
-	retractNarration string
-	cleanupID        string
-	checkAfter       string
-	stop             bool
-	resume           bool
-	maxRecording     int64
-	speed            bool
-	guided           bool
-	speak            bool
-	rate             int
-	contentRequest   content.Request
-	representationID string
-	bookmarkInput    string
-	replaceBookmarks bool
-	packet           int
-	pcmSample        int64
-	checkOptions     assessment.Options
-	limits           inventory.Limits
+	jsonMode          bool
+	quiet             bool
+	configFile        string
+	libraryDir        string
+	review            string
+	catalogPath       string
+	plain             bool
+	theme             string
+	updateCheck       bool
+	updateRollback    bool
+	updateVersion     string
+	updateTrustBundle string
+	limit             int
+	offset            int
+	source            string
+	sortOrder         string
+	listFiles         bool
+	listEditions      bool
+	output            string
+	sourceFile        string
+	query             string
+	format            string
+	holdingStatus     string
+	languageFilter    string
+	auditRoot         string
+	assess            bool
+	apply             bool
+	citePackage       bool
+	noScan            bool
+	scopes            multiFlag
+	holdings          multiFlag
+	evidenceRefs      multiFlag
+	collectionFile    string
+	allowNetwork      bool
+	noNetwork         bool
+	allowWrite        bool
+	allowDecode       bool
+	transport         string
+	application       string
+	onDetection       string
+	recordingFormat   string
+	findText          string
+	planDigest        string
+	entryID           string
+	entryTitle        string
+	entryProvider     string
+	entryURL          string
+	catalogURL        string
+	entryProvenance   string
+	entryNote         string
+	batchID           string
+	narrationFile     string
+	retractNarration  string
+	cleanupID         string
+	checkAfter        string
+	stop              bool
+	resume            bool
+	maxRecording      int64
+	speed             bool
+	guided            bool
+	speak             bool
+	rate              int
+	contentRequest    content.Request
+	representationID  string
+	bookmarkInput     string
+	replaceBookmarks  bool
+	packet            int
+	pcmSample         int64
+	checkOptions      assessment.Options
+	limits            inventory.Limits
 }
 
 func newFlagValues(env func(string) string) *flagValues {
@@ -129,6 +130,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"check":               {name: "check", usage: "report whether a newer release is published"},
 	"rollback":            {name: "rollback", usage: "restore the retained previous executable"},
 	"version":             {name: "version", arg: "TAG", usage: "published release tag to install"},
+	"trust-bundle":        {name: "trust-bundle", arg: "FILE", usage: "offline PQ ML-DSA trust bundle for optional owner-signature verification"},
 	"limit":               {name: "limit", arg: "N", usage: "maximum results to return (default 10)"},
 	"offset":              {name: "offset", arg: "N", usage: "zero-based result offset (default 0)"},
 	"source":              {name: "source", arg: "NAME", usage: "source name or filter"},
@@ -245,6 +247,8 @@ func bindCoreFlag(fs *flag.FlagSet, v *flagValues, spec flagSpec) bool {
 		fs.BoolVar(&v.updateRollback, "rollback", false, spec.usage)
 	case "version":
 		fs.StringVar(&v.updateVersion, "version", "", spec.usage)
+	case "trust-bundle":
+		fs.StringVar(&v.updateTrustBundle, "trust-bundle", "", spec.usage)
 	case "limit":
 		fs.IntVar(&v.limit, "limit", v.limit, spec.usage)
 	case "offset":

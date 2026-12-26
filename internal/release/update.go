@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"runtime"
 	"time"
 
@@ -17,34 +18,40 @@ type UsageError struct{ Message string }
 func (e UsageError) Error() string { return e.Message }
 
 // Request is one update, currency check, or rollback. Version, Check, and
-// Rollback are mutually exclusive. Current is this process's release.
+// Rollback are mutually exclusive. Current is this process's release. When
+// TrustBundle is set, an install fetches and verifies the detached FIPS 204
+// ML-DSA owner signature before replacing the executable.
 type Request struct {
-	Current  string
-	Running  string
-	Modified bool
-	Target   string
-	Version  string
-	Check    bool
-	Rollback bool
+	Current     string
+	Running     string
+	Modified    bool
+	Target      string
+	Version     string
+	Check       bool
+	Rollback    bool
+	TrustBundle *TrustBundle
 }
 
 // Report is the result of an update. Changed is true only after a file rename.
 // The process that performed the rename keeps running the build it started as.
 type Report struct {
-	Action        string `json:"action"`
-	Current       string `json:"current"`
-	Running       string `json:"running,omitempty"`
-	Published     string `json:"published,omitempty"`
-	Newer         bool   `json:"newer"`
-	Changed       bool   `json:"changed"`
-	Modified      bool   `json:"modified,omitempty"`
-	Path          string `json:"path,omitempty"`
-	Previous      string `json:"previous,omitempty"`
-	Archive       string `json:"archive,omitempty"`
-	ArchiveSHA256 string `json:"archive_sha256,omitempty"`
-	BinarySHA256  string `json:"binary_sha256,omitempty"`
-	ReleaseURL    string `json:"release_url,omitempty"`
-	Warning       string `json:"warning,omitempty"`
+	Action            string `json:"action"`
+	Current           string `json:"current"`
+	Running           string `json:"running,omitempty"`
+	Published         string `json:"published,omitempty"`
+	Newer             bool   `json:"newer"`
+	Changed           bool   `json:"changed"`
+	Modified          bool   `json:"modified,omitempty"`
+	Path              string `json:"path,omitempty"`
+	Previous          string `json:"previous,omitempty"`
+	Archive           string `json:"archive,omitempty"`
+	ArchiveSHA256     string `json:"archive_sha256,omitempty"`
+	BinarySHA256      string `json:"binary_sha256,omitempty"`
+	ReleaseURL        string `json:"release_url,omitempty"`
+	Warning           string `json:"warning,omitempty"`
+	OwnerVerification string `json:"owner_verification,omitempty"`
+	OwnerAlgorithm    string `json:"owner_algorithm,omitempty"`
+	OwnerKeyID        string `json:"owner_key_id,omitempty"`
 }
 
 // Run checks or installs one published release, or restores the retained copy.
@@ -64,6 +71,14 @@ func (s *Source) Run(ctx context.Context, req Request, now time.Time) (Report, e
 	if modes > 1 {
 		return Report{}, UsageError{"update accepts only one of --check, --rollback, and --version"}
 	}
+	if req.TrustBundle != nil && (req.Check || req.Rollback) {
+		return Report{}, UsageError{"--trust-bundle cannot be combined with --check or --rollback"}
+	}
+	if req.TrustBundle != nil {
+		if err := validateTrustBundle(*req.TrustBundle); err != nil {
+			return Report{}, err
+		}
+	}
 	if req.Rollback {
 		previous, warning, err := Rollback(req.Target)
 		if err != nil {
@@ -82,7 +97,7 @@ func (s *Source) Run(ctx context.Context, req Request, now time.Time) (Report, e
 		if !Valid(req.Version) {
 			return Report{}, UsageError{"invalid release version"}
 		}
-		return s.install(ctx, report, Bare(req.Version))
+		return s.install(ctx, report, Bare(req.Version), req.TrustBundle, now)
 	}
 	published, err := s.newest(ctx, now)
 	if err != nil {
@@ -101,7 +116,7 @@ func (s *Source) Run(ctx context.Context, req Request, now time.Time) (Report, e
 		}
 		return withPage(report), nil
 	}
-	return s.install(ctx, report, published)
+	return s.install(ctx, report, published, req.TrustBundle, now)
 }
 
 func withPage(report Report) Report {
@@ -115,7 +130,12 @@ func withPage(report Report) Report {
 	return report
 }
 
-func (s *Source) install(ctx context.Context, report Report, version string) (Report, error) {
+func (s *Source) install(ctx context.Context, report Report, version string, trustBundle *TrustBundle, now time.Time) (Report, error) {
+	if trustBundle != nil && trustBundle.MinVersion != "" {
+		if cmp, err := Compare(Bare(version), trustBundle.MinVersion); err != nil || cmp < 0 {
+			return report, fmt.Errorf("%w: target %s < floor %s", ErrPQVersionDowngrade, Bare(version), Bare(trustBundle.MinVersion))
+		}
+	}
 	order, err := Compare(version, report.Current)
 	if err != nil {
 		return report, err
@@ -125,6 +145,29 @@ func (s *Source) install(ctx context.Context, report Report, version string) (Re
 		return report, err
 	}
 	digest := sha256.Sum256(binary)
+	binaryHex := hex.EncodeToString(digest[:])
+	if trustBundle != nil {
+		sig, sigErr := s.fetchSignature(ctx, version, name)
+		if sigErr != nil {
+			return report, sigErr
+		}
+		verifiedKey, verifyErr := VerifyOwnerSignature(*trustBundle, sig, SignedRelease{
+			Schema:        PQSignatureSchema,
+			Repo:          s.Repo,
+			Version:       Bare(version),
+			GoOS:          runtime.GOOS,
+			GoArch:        runtime.GOARCH,
+			Archive:       name,
+			ArchiveSHA256: sum,
+			BinarySHA256:  binaryHex,
+		}, now)
+		if verifyErr != nil {
+			return report, verifyErr
+		}
+		report.OwnerVerification = "verified_mldsa"
+		report.OwnerAlgorithm = verifiedKey.Algorithm
+		report.OwnerKeyID = verifiedKey.KeyID
+	}
 	previous, err := Install(report.Path, binary)
 	if err != nil {
 		return report, err
@@ -136,6 +179,6 @@ func (s *Source) install(ctx context.Context, report Report, version string) (Re
 	report.Previous = previous
 	report.Archive = name
 	report.ArchiveSHA256 = sum
-	report.BinarySHA256 = hex.EncodeToString(digest[:])
+	report.BinarySHA256 = binaryHex
 	return withPage(report), nil
 }

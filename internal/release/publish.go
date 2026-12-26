@@ -434,3 +434,23 @@ func digestFor(sums, name string) (string, error) {
 	}
 	return found, nil
 }
+
+func (s *Source) fetchSignature(ctx context.Context, version, archiveName string) (*OwnerSignature, error) {
+	base := strings.TrimRight(s.Download, "/") + "/" + s.Repo + "/releases/download/v" + Bare(version)
+	sigAsset := SignatureAssetName(archiveName)
+	status, _, raw, err := s.get(ctx, base+"/"+sigAsset, maxOwnerSigBytes)
+	if err != nil {
+		return nil, err
+	}
+	if status == http.StatusNotFound {
+		return nil, ErrPQSignatureMissing
+	}
+	if status != http.StatusOK {
+		return nil, errors.New("could not download the release owner signature")
+	}
+	sig, err := ParseOwnerSignature(raw)
+	if err != nil {
+		return nil, err
+	}
+	return &sig, nil
+}
