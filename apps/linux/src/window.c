@@ -556,6 +556,13 @@ static void refresh_bookmarks(NemaloAppState *st) {
     json_object_unref(params);
     if (!res) {
         g_clear_error(&err);
+        gtk_button_set_label(st->enable_bookmarks_button, "Enable Bookmarks");
+        gtk_widget_set_sensitive(GTK_WIDGET(st->enable_bookmarks_button), TRUE);
+        gtk_list_box_remove_all(st->bookmarks_list);
+        g_ptr_array_set_size(st->bookmark_targets, 0);
+        st->selected_bookmark_idx = -1;
+        gtk_widget_set_sensitive(GTK_WIDGET(st->resume_bookmark_button), FALSE);
+        gtk_widget_set_sensitive(GTK_WIDGET(st->delete_bookmark_button), FALSE);
         return;
     }
 
@@ -664,11 +671,35 @@ static void load_holdings(NemaloAppState *st) {
             gint64 bytes = get_int_member_safe(h, "bytes", 0);
 
             const char *title = NULL;
+            char *declared_label = NULL;
             JsonArray *tarr = get_array_member_safe(h, "titles");
             if (tarr && json_array_get_length(tarr) > 0) {
                 title = get_array_string_safe(tarr, 0);
             }
-            item->title = (title && title[0] != '\0') ? g_strdup(title) : g_strdup(item->id);
+            if (!title || title[0] == '\0') {
+                JsonArray *sarr = get_array_member_safe(h, "sources");
+                if (sarr) {
+                    guint slen = json_array_get_length(sarr);
+                    for (guint si = 0; si < slen && !declared_label; si++) {
+                        JsonNode *sn = json_array_get_element(sarr, si);
+                        if (!sn || !JSON_NODE_HOLDS_OBJECT(sn)) continue;
+                        JsonArray *dtarr = get_array_member_safe(json_node_get_object(sn), "declared_titles");
+                        if (dtarr && json_array_get_length(dtarr) > 0) {
+                            const char *dt = get_array_string_safe(dtarr, 0);
+                            if (dt && dt[0] != '\0') {
+                                declared_label = g_strdup_printf("%s (declared by source)", dt);
+                            }
+                        }
+                    }
+                }
+            }
+            if (title && title[0] != '\0') {
+                item->title = g_strdup(title);
+            } else if (declared_label) {
+                item->title = declared_label;
+            } else {
+                item->title = g_strdup(item->id);
+            }
             char *upper_fmt = g_ascii_strup(item->format, -1);
             char *sz = format_bytes(bytes);
             item->meta = g_strdup_printf("%s  |  %s  |  %s", upper_fmt, status ? status : "", sz);
@@ -786,6 +817,13 @@ static void refresh_doctor(NemaloAppState *st) {
     JsonNode *res = nemalo_rpc_client_call(st->rpc, "doctor.report", NULL, NULL, &err);
     if (!res) {
         g_clear_error(&err);
+        gtk_button_set_label(st->enable_bookmarks_button, "Enable Bookmarks");
+        gtk_widget_set_sensitive(GTK_WIDGET(st->enable_bookmarks_button), TRUE);
+        gtk_list_box_remove_all(st->bookmarks_list);
+        g_ptr_array_set_size(st->bookmark_targets, 0);
+        st->selected_bookmark_idx = -1;
+        gtk_widget_set_sensitive(GTK_WIDGET(st->resume_bookmark_button), FALSE);
+        gtk_widget_set_sensitive(GTK_WIDGET(st->delete_bookmark_button), FALSE);
         return;
     }
     JsonObject *obj = json_node_get_object(res);
@@ -1614,6 +1652,19 @@ static void reset_library_scoped_state(NemaloAppState *st) {
     if (st->bookmarks_list) gtk_list_box_remove_all(st->bookmarks_list);
     if (st->bookmark_targets) g_ptr_array_set_size(st->bookmark_targets, 0);
     st->selected_bookmark_idx = -1;
+    if (st->enable_bookmarks_button) {
+        gtk_button_set_label(st->enable_bookmarks_button, "Enable Bookmarks");
+        gtk_widget_set_sensitive(GTK_WIDGET(st->enable_bookmarks_button), TRUE);
+    }
+    if (st->resume_bookmark_button) gtk_widget_set_sensitive(GTK_WIDGET(st->resume_bookmark_button), FALSE);
+    if (st->delete_bookmark_button) gtk_widget_set_sensitive(GTK_WIDGET(st->delete_bookmark_button), FALSE);
+    if (st->passages_list) gtk_list_box_remove_all(st->passages_list);
+    if (st->passage_targets) g_ptr_array_set_size(st->passage_targets, 0);
+    if (st->passages_card) gtk_widget_set_visible(st->passages_card, FALSE);
+    if (st->journals_list) gtk_list_box_remove_all(st->journals_list);
+    if (st->jobs_list) gtk_list_box_remove_all(st->jobs_list);
+    if (st->library_check_label) gtk_label_set_text(st->library_check_label, "");
+    if (st->evidence_output_label) gtk_label_set_text(st->evidence_output_label, "");
     g_clear_pointer(&st->pending_compact_plan, g_free);
     if (st->apply_compact_button) gtk_widget_set_sensitive(GTK_WIDGET(st->apply_compact_button), FALSE);
     g_clear_pointer(&st->pending_import_plan, g_free);
@@ -2245,7 +2296,9 @@ static void on_prev_chapter(GtkButton *btn, gpointer user_data) {
         int unit_index = target->unit;
         int target_offset = target->offset;
         char *aid = g_strdup(st->reader_state.chunk->asset_id);
-        open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, NULL);
+        char *rep = st->reader_state.chunk->representation ? g_strdup(st->reader_state.chunk->representation) : NULL;
+        open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, rep);
+        g_free(rep);
         g_free(aid);
     }
 }
@@ -2260,7 +2313,9 @@ static void on_next_chapter(GtkButton *btn, gpointer user_data) {
         int unit_index = target->unit;
         int target_offset = target->offset;
         char *aid = g_strdup(st->reader_state.chunk->asset_id);
-        open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, NULL);
+        char *rep = st->reader_state.chunk->representation ? g_strdup(st->reader_state.chunk->representation) : NULL;
+        open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, rep);
+        g_free(rep);
         g_free(aid);
     }
 }
@@ -2276,7 +2331,9 @@ static void on_unit_changed(GObject *obj, GParamSpec *pspec, gpointer user_data)
         int unit_index = target->unit;
         int target_offset = target->offset;
         char *aid = g_strdup(st->reader_state.chunk->asset_id);
-        open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, NULL);
+        char *rep = st->reader_state.chunk->representation ? g_strdup(st->reader_state.chunk->representation) : NULL;
+        open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, rep);
+        g_free(rep);
         g_free(aid);
     }
 }
@@ -3781,7 +3838,7 @@ static gboolean on_key_pressed(
         }
     }
 
-    if (in_reader && st->reader_state.chunk && (mods & (GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK)) == 0) {
+    if (in_reader && st->reader_state.chunk && (mods & (GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK | GDK_SHIFT_MASK)) == 0) {
         GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(st->window));
         bool in_text_entry = (focus && (GTK_IS_EDITABLE(focus) || GTK_IS_TEXT(focus)));
         bool on_interactive_control = (focus && (GTK_IS_BUTTON(focus) || GTK_IS_TOGGLE_BUTTON(focus) || GTK_IS_DROP_DOWN(focus)));
@@ -3790,11 +3847,11 @@ static gboolean on_key_pressed(
                 on_play_pause(NULL, st);
                 return TRUE;
             }
-            if (keyval == GDK_KEY_Left) {
+            if (keyval == GDK_KEY_Left && !on_interactive_control) {
                 on_prev_sentence(NULL, st);
                 return TRUE;
             }
-            if (keyval == GDK_KEY_Right) {
+            if (keyval == GDK_KEY_Right && !on_interactive_control) {
                 on_next_sentence(NULL, st);
                 return TRUE;
             }

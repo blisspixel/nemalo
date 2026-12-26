@@ -1,6 +1,7 @@
 #include "window.h"
 
 #include <adwaita.h>
+#include <signal.h>
 
 static void on_activate(AdwApplication *app, gpointer user_data) {
     (void)user_data;
@@ -12,6 +13,7 @@ static void on_activate(AdwApplication *app, gpointer user_data) {
 }
 
 int main(int argc, char **argv) {
+    signal(SIGPIPE, SIG_IGN);
     AdwApplication *app = adw_application_new("dev.nemalo.Desktop", G_APPLICATION_DEFAULT_FLAGS);
     g_signal_connect(app, "activate", G_CALLBACK(on_activate), NULL);
     int status = g_application_run(G_APPLICATION(app), argc, argv);

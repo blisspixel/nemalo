@@ -82,7 +82,7 @@ func (n *notesState) top() *noteFrame {
 // note on screen. Word mode pauses first.
 func (m *model) openLinks() tea.Cmd {
 	p := m.pager
-	if p.representation == "pdf-text/1" {
+	if isPDFRepresentation(p.representation) {
 		p.notice = "PDF text has no source links to follow."
 		return nil
 	}

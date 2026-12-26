@@ -130,7 +130,7 @@ func (m *model) populate(data any) {
 					c.lists = append(c.lists, cardList{"PDF", []string{line(l.PDFURL)}})
 				}
 				c.caveat = "OpenAlex's claim about this copy. Nemalo opens none of these URLs."
-				c.keys = "Discovery only; no pmc: or arxiv: identifier is stated here"
+				c.keys = "Discovery only; no pmc:, arxiv:, or oapen: identifier is stated here"
 				if l.Identifier != "" {
 					c.keys = "e prepares evaluate " + line(l.Identifier) + "; nothing is requested until Enter"
 				}
@@ -319,7 +319,7 @@ func (m *model) populate(data any) {
 			for _, c := range a.Chapters {
 				m.entries = append(m.entries, entry{title: "Chapter: " + firstOf(line(c.Title), line(c.ID)), summary: present.Clock(c.StartMs) + " to " + present.Clock(c.EndMs), detail: fmt.Sprintf("Declared chapter\n\nTitle: %s\nStart: %s\nEnd: %s\nSource: %s\n\nChapter times are the file's own declarations, not checked by decoding.\n", line(c.Title), present.Clock(c.StartMs), present.Clock(c.EndMs), words(a.ChapterSource))})
 			}
-		} else if p.Status == "units_available" && p.Representation == "pdf-text/1" {
+		} else if p.Status == "units_available" && isPDFRepresentation(p.Representation) {
 			for _, u := range p.Units {
 				label := pageLabel(u.PageLabel)
 				m.entries = append(m.entries, entry{title: fmt.Sprintf("Page %d, label %s", u.Index, label), summary: fmt.Sprintf("%s   %d text bytes   %d gaps", words(u.Extraction), u.TextBytes, u.KnownGaps), detail: fmt.Sprintf("PDF page\n\nPhysical index: %d (zero-based)\nPrinted label: %s\nExtraction: %s\nText bytes: %d; located gaps: %d\n\nText is in content-stream order; columns are not reconstructed and there is no OCR.\nEnter retrieves a bounded range of this page.\nNo reading progress is recorded.", u.Index, label, words(u.Extraction), u.TextBytes, u.KnownGaps)})
@@ -831,8 +831,8 @@ func firstOf(values ...string) string {
 	return ""
 }
 
-// locationIdentifier reports a pmc: or arxiv: identifier an OpenAlex
+// locationIdentifier reports a pmc:, arxiv:, or oapen: identifier an OpenAlex
 // location states, which e may prepare.
 func locationIdentifier(id string) bool {
-	return discovery.ValidPMCID(id) || discovery.ValidArxivID(id)
+	return discovery.ValidPMCID(id) || discovery.ValidArxivID(id) || discovery.ValidOAPENID(id)
 }

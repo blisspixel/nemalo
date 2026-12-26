@@ -351,7 +351,12 @@ func (m *toUnicode) lookup(code uint32, n int) (string, bool, int) {
 	return text, true, cost
 }
 
-const maxCIDWidthEntries = 8192
+const (
+	maxCIDWidthEntries      = 8192
+	maxCIDWidthScan         = 16384
+	maxTotalCIDWidthEntries = 65536
+	maxCachedFonts          = 2048
+)
 
 // font is the mapping used to turn shown strings into text.
 type font struct {
@@ -368,8 +373,8 @@ type font struct {
 	cidWidths    map[uint32]float64
 }
 
-func loadFontWidths(v pdf.Value, f *font) {
-	if v.Kind() != pdf.Dict || f == nil {
+func loadFontWidths(x *extractor, v pdf.Value, f *font) {
+	if x == nil || v.Kind() != pdf.Dict || f == nil {
 		return
 	}
 	desc := v.Key("FontDescriptor")
@@ -397,7 +402,18 @@ func loadFontWidths(v pdf.Value, f *font) {
 				wArr := cid.Key("W")
 				if wArr.Kind() == pdf.Array && wArr.Len() > 0 {
 					f.cidWidths = map[uint32]float64{}
-					for i := 0; i < wArr.Len() && len(f.cidWidths) < maxCIDWidthEntries; {
+					scanned := 0
+					for i := 0; i < wArr.Len() && len(f.cidWidths) < maxCIDWidthEntries && scanned < maxCIDWidthScan; {
+						if err := x.ctx.Err(); err != nil {
+							x.limitErr = err
+							return
+						}
+						scanned++
+						x.operators++
+						if x.operators > x.limits.Operators {
+							x.limitErr = ErrBudget
+							return
+						}
 						startObj := wArr.Index(i)
 						if startObj.Kind() != pdf.Integer {
 							i++
@@ -410,12 +426,32 @@ func loadFontWidths(v pdf.Value, f *font) {
 						nextObj := wArr.Index(i + 1)
 						switch nextObj.Kind() {
 						case pdf.Array:
-							for j := 0; j < nextObj.Len() && j < maxWSubArrayScan && len(f.cidWidths) < maxCIDWidthEntries; j++ {
+							for j := 0; j < nextObj.Len() && j < maxWSubArrayScan && len(f.cidWidths) < maxCIDWidthEntries && scanned < maxCIDWidthScan; j++ {
+								if scanned&255 == 0 {
+									if err := x.ctx.Err(); err != nil {
+										x.limitErr = err
+										return
+									}
+								}
+								scanned++
+								x.operators++
+								if x.operators > x.limits.Operators {
+									x.limitErr = ErrBudget
+									return
+								}
 								elem := nextObj.Index(j)
 								if (elem.Kind() == pdf.Integer || elem.Kind() == pdf.Real) && startCID+int64(j) <= 0xFFFFFFFF {
 									w := elem.Float64()
 									if w >= 0 && w <= 10000 {
-										f.cidWidths[uint32(startCID+int64(j))] = w
+										cidKey := uint32(startCID + int64(j))
+										if _, exists := f.cidWidths[cidKey]; !exists {
+											if x.totalCIDWidths >= maxTotalCIDWidthEntries {
+												x.limitErr = ErrBudget
+												return
+											}
+											x.totalCIDWidths++
+										}
+										f.cidWidths[cidKey] = w
 									}
 								}
 							}
@@ -430,8 +466,28 @@ func loadFontWidths(v pdf.Value, f *font) {
 							if (valObj.Kind() == pdf.Integer || valObj.Kind() == pdf.Real) && endCID >= startCID && endCID <= 0xFFFFFFFF && endCID-startCID < 4096 {
 								w := valObj.Float64()
 								if w >= 0 && w <= 10000 {
-									for c := startCID; c <= endCID && len(f.cidWidths) < maxCIDWidthEntries; c++ {
-										f.cidWidths[uint32(c)] = w
+									for c := startCID; c <= endCID && len(f.cidWidths) < maxCIDWidthEntries && scanned < maxCIDWidthScan; c++ {
+										if scanned&255 == 0 {
+											if err := x.ctx.Err(); err != nil {
+												x.limitErr = err
+												return
+											}
+										}
+										scanned++
+										x.operators++
+										if x.operators > x.limits.Operators {
+											x.limitErr = ErrBudget
+											return
+										}
+										cidKey := uint32(c)
+										if _, exists := f.cidWidths[cidKey]; !exists {
+											if x.totalCIDWidths >= maxTotalCIDWidthEntries {
+												x.limitErr = ErrBudget
+												return
+											}
+											x.totalCIDWidths++
+										}
+										f.cidWidths[cidKey] = w
 									}
 								}
 							}

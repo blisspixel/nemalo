@@ -98,6 +98,7 @@ func ExtractLayout(ctx context.Context, data []byte, limits Limits) (doc Documen
 	}
 	doc = Document{Version: r.PDFVersion, Pages: []Page{}, Findings: []string{}}
 	x := newExtractor(ctx, limits, src)
+	x.collectLayout = true
 	root := r.Trailer().Key("Root")
 	if root.Kind() != pdf.Dict {
 		return doc, fmt.Errorf("%w: no document catalog", ErrMalformed)
@@ -167,6 +168,9 @@ func (x *extractor) pageLayout(l leaf, p *Page) error {
 	}
 	text, spanEnd, overBudget := assembleLayoutText(x.ctx, lc.spans, x.limits.PageTextBytes)
 	if overBudget || len(text) > x.limits.PageTextBytes {
+		if err := x.ctx.Err(); err != nil {
+			return err
+		}
 		return ErrBudget
 	}
 	p.Text = text

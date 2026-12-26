@@ -204,6 +204,12 @@ func cmdLibraryRelated(rc *runCtx) int {
 	if !ok {
 		return rc.write(nil, errors.New("use library related [LIBRARY] [--asset sha256:HASH] [--limit 10] [--offset 0]"), 2)
 	}
+	if rc.v.limit < 1 || rc.v.limit > library.MaxRelatedGroups || rc.v.offset < 0 {
+		return rc.write(nil, fmt.Errorf("library related requires --limit 1-%d and --offset >= 0", library.MaxRelatedGroups), 2)
+	}
+	if id := rc.v.contentRequest.AssetID; id != "" && (!strings.HasPrefix(id, "sha256:") || len(id) != 71 || strings.Trim(id[7:], "0123456789abcdef") != "") {
+		return rc.write(nil, errors.New("library related --asset must be sha256: followed by 64 lowercase hex characters"), 2)
+	}
 	data, err := rc.service.Related(rc.ctx, library.RelatedRequest{
 		Directory: lib, Holding: rc.v.contentRequest.AssetID, Limit: rc.v.limit, Offset: rc.v.offset,
 	})
@@ -319,8 +325,8 @@ func cmdLibraryCleanup(rc *runCtx) int {
 
 func cmdLibraryRestore(rc *runCtx) int {
 	lib, ok := rc.resolveSingleLibrary()
-	if !ok || rc.v.cleanupID == "" {
-		return rc.write(nil, errors.New("use library restore [LIBRARY] --cleanup ID [--apply]"), 2)
+	if !ok || rc.v.cleanupID == "" || (rc.v.stop && rc.v.apply) {
+		return rc.write(nil, errors.New("use library restore [LIBRARY] --cleanup ID [--apply | --stop]"), 2)
 	}
 	data, err := rc.service.Restore(rc.ctx, library.RestoreRequest{
 		Library: lib, CleanupID: rc.v.cleanupID, Apply: rc.v.apply, Stop: rc.v.stop,

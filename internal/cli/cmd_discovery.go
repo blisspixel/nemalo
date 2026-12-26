@@ -79,6 +79,9 @@ func cmdEvaluate(rc *runCtx) int {
 		if !workID {
 			return rc.write(nil, errors.New("evaluate --editions requires one openlibrary:WORK identifier"), 2)
 		}
+		if rc.v.limit < 1 || rc.v.limit > 50 || rc.v.offset < 0 || rc.v.offset > 10000 {
+			return rc.write(nil, errors.New("evaluate --editions requires --limit 1-50 and --offset 0-10000"), 2)
+		}
 		data, err := rc.service.EvaluateOpenLibraryEditions(rc.ctx, id, rc.v.limit, rc.v.offset)
 		if err != nil {
 			return rc.write(data, err, 1)
@@ -179,6 +182,9 @@ func cmdCollectionStatus(rc *runCtx) int {
 	var colFile, lib string
 	switch rc.flags.NArg() {
 	case 2:
+		if rc.visited("library") {
+			return rc.write(nil, errors.New("use either positional LIBRARY or --library, not both"), 2)
+		}
 		colFile, lib = rc.flags.Arg(0), rc.flags.Arg(1)
 	case 1:
 		if rc.cfg.Library != "" {
@@ -199,6 +205,9 @@ func cmdCollectionAcquire(rc *runCtx) int {
 	var colFile, lib string
 	switch rc.flags.NArg() {
 	case 2:
+		if rc.visited("library") {
+			return rc.write(nil, errors.New("use either positional LIBRARY or --library, not both"), 2)
+		}
 		colFile, lib = rc.flags.Arg(0), rc.flags.Arg(1)
 	case 1:
 		if rc.cfg.Library != "" {

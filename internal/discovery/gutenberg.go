@@ -698,7 +698,11 @@ func downloadCatalog(ctx context.Context, client *http.Client, rawURL, dir strin
 			resp.Body.Close()
 			return n, nil, continued, errors.New("gutenberg catalog is larger than 64 MiB")
 		}
-		if err := safeio.EnsureSpace(dir, total-n); err != nil {
+		need := maxCatalogBytes - n
+		if total >= 0 {
+			need = total - n
+		}
+		if err := safeio.EnsureSpace(dir, need); err != nil {
 			resp.Body.Close()
 			return n, nil, continued, err
 		}

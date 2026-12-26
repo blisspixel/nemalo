@@ -108,8 +108,8 @@ func (w *activeWalk) classify(d pdf.Value) {
 		case "AA":
 			w.found[activeAutomatic] = true
 		case "OpenAction":
-			// Opening at a page is ordinary; an action on open is not.
-			if a := d.Key("OpenAction"); a.Kind() == pdf.Dict && a.Key("S").Name() != "GoTo" {
+			// Opening at a page is ordinary; an action (or GoTo chaining /Next) on open is not.
+			if a := d.Key("OpenAction"); a.Kind() == pdf.Dict && (a.Key("S").Name() != "GoTo" || a.Key("Next").Kind() != pdf.Null) {
 				w.found[activeAutomatic] = true
 			}
 		case "EmbeddedFile", "EmbeddedFiles", "EF":

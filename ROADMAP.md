@@ -763,6 +763,18 @@ CI and updated documentation before moving to the next:
     checks, and unchanged default `nemalo update` / installers with zero
     third-party dependencies or repository keys;
     [decision 0144](docs/decisions/0144-post-quantum-release-verification-profile.md)).
+60. **Wave 71 (done in source: `0.6.1` security, parser, CLI/TUI, installer, and desktop-shell hardening):**
+    Follows [PR 179](https://github.com/blisspixel/nemalo/pull/179) (strict PQ
+    trust JSON key/UTF-8/base64 and pre-fetch checks) with cumulative PDF `/W`
+    scan budgets, aliased font deduplication and caps, fail-closed `/Prev`
+    chains, `ctx.Err()` layout preservation, `/OpenAction` `/GoTo`+`/Next`
+    detection, zero-allocation canonical-fold `MatchPassageContext`, chunked
+    Gutenberg disk-space checks, `pdfMagicBody` transport-error propagation,
+    case-insensitive `uniqueKeys` plus trailing EOF refusal, post-swap Unix
+    backup retention, pre-API wrong-repo trust bundle rejection, TUI
+    `pdf-layout/1` and `oapen:` support, CLI exit-2 and `--version` fixes,
+    `install.sh`/`install.ps1` hardening, and cross-platform Windows, macOS,
+    and Linux desktop shell fixes.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -974,7 +986,7 @@ session with the workspace check in `AGENTS.md`.
 
 ## Implementation status
 
-Authoritative capability summary reconciled against source `0.6.0` on current
+Authoritative capability summary reconciled against source `0.6.1` on current
 `main`. The newest published release is
 [`v0.6.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.0)
 (`a1ef2f7cdee7`, [attestation 86985859](https://github.com/blisspixel/nemalo/attestations/86985859)):

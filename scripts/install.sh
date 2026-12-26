@@ -275,14 +275,16 @@ api_fetch() {
     rm -f "$2" "$2.headers"
     api_status=0
     api_code=""
+    if [ -n "${GITHUB_TOKEN:-}" ]; then
+      cr=$(printf '\r')
+      nl='
+'
+      case "$GITHUB_TOKEN" in
+        *"$cr"*|*"$nl"*) err "GITHUB_TOKEN must not contain line breaks" ;;
+      esac
+    fi
     if have curl; then
       if [ -n "${GITHUB_TOKEN:-}" ]; then
-        cr=$(printf '\r')
-        nl='
-'
-        case "$GITHUB_TOKEN" in
-          *"$cr"*|*"$nl"*) err "GITHUB_TOKEN must not contain line breaks" ;;
-        esac
         api_code=$(printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" |
           curl -sS --proto '=https' --tlsv1.2 --connect-timeout 20 \
             -D "$2.headers" -H @- -o "$2" -w '%{http_code}' "$1") || api_status=$?
@@ -291,7 +293,14 @@ api_fetch() {
           -D "$2.headers" -o "$2" -w '%{http_code}' "$1") || api_status=$?
       fi
     elif have wget; then
-      wget -S --https-only --secure-protocol=TLSv1_2 --timeout=20 --tries=1 -O "$2" "$1" 2>"$2.headers" || api_status=$?
+      if [ -n "${GITHUB_TOKEN:-}" ]; then
+        rm -f "$2.wgetrc"
+        (umask 077 && printf 'header = Authorization: Bearer %s\n' "$GITHUB_TOKEN" > "$2.wgetrc")
+        wget --config="$2.wgetrc" -S --https-only --secure-protocol=TLSv1_2 --timeout=20 --tries=1 -O "$2" "$1" 2>"$2.headers" || api_status=$?
+        rm -f "$2.wgetrc"
+      else
+        wget -S --https-only --secure-protocol=TLSv1_2 --timeout=20 --tries=1 -O "$2" "$1" 2>"$2.headers" || api_status=$?
+      fi
       api_code=$(extract_http_code "$2.headers")
     else
       err "curl or wget is required"
@@ -569,7 +578,7 @@ if ! cat "$work/extract/nemalo" > "$staged" || ! chmod 0755 "$staged" || ! mv -f
   rm -f "$staged"
   err "could not install $DIR/nemalo"
 fi
-echo "Installed $DIR/nemalo ($("$DIR/nemalo" version))"
+echo "Installed $DIR/nemalo ($("$DIR/nemalo" version | sed -n '1p'))"
 
 case ":$PATH:" in
   *":$DIR:"*) ;;

@@ -710,4 +710,32 @@ public sealed class NavigationChoiceTests
         Assert.Equal(filler.Length + padToBoundary.Length, r1.GetProperty("pad").GetString()!.Length);
         Assert.Equal(9000, r2.GetProperty("big").GetString()!.Length);
     }
+
+    [Fact]
+    public async Task Wave71DesktopFixesDeclaredTitleClearAndIdMismatchClose()
+    {
+        var holding = new ManagedHolding(
+            "sha256:" + new string('a', 64), null, 1024, "pdf", "checked", null, null,
+            Titles: Array.Empty<string>(),
+            Languages: new[] { "en" },
+            Sources: new[] { new HoldingSource(new[] { "Declared Book" }) });
+        Assert.Equal("Declared Book (declared by source)", holding.DisplayTitle);
+
+        var state = new ReaderSessionState();
+        state.Load(new ReaderLoadResult(
+            "sha256:" + new string('a', 64), "pdf-layout/1", "sha256:" + new string('b', 64),
+            0, 0, 10, false, null, 250,
+            new[] { new ReaderToken(0, "word", "hello", "he", "l", "lo", 0, 0, null, 200, false, false) },
+            Array.Empty<ReaderUtterance>(), Array.Empty<ContentUnit>()));
+        state.Clear();
+        Assert.Null(state.Chunk);
+        Assert.Equal(0, state.TokenIndex);
+        Assert.False(state.IsPlaying);
+
+        using var reader = new StringReader("{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{}}\n");
+        using var writer = new StringWriter();
+        await using var client = new RpcClient(reader, writer);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.CallRawAsync("speech.status", cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.CallRawAsync("speech.status", cancellationToken: TestContext.Current.CancellationToken));
+    }
 }

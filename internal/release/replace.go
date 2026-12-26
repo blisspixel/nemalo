@@ -42,77 +42,87 @@ func rollbackHoldingPath(target string) string {
 // step, so target is moved to previous and the new file is renamed into place.
 // A symlink target is refused; the caller resolves a link before calling.
 func Install(target string, payload []byte) (previous string, err error) {
+	previous, _, err = installWithWarning(target, payload)
+	return previous, err
+}
+
+func installWithWarning(target string, payload []byte) (previous, warning string, err error) {
 	if len(payload) == 0 || len(payload) > maxMember {
-		return "", errors.New("replacement executable has an unexpected size")
+		return "", "", errors.New("replacement executable has an unexpected size")
 	}
 	info, err := os.Lstat(target)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return "", errors.New("the executable is not a regular file")
+		return "", "", errors.New("the executable is not a regular file")
 	}
 	dir := filepath.Dir(target)
 	temp, err := writeExclusive(dir, filepath.Base(target), payload)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	previous = PreviousPath(target)
 	if runtime.GOOS == "windows" {
 		if err := installTwoStep(target, temp, previous); err != nil {
-			return "", err
+			return "", "", err
 		}
-		return previous, nil
+		return previous, "", nil
 	}
-	if err := installAtomic(target, temp, previous); err != nil {
-		return "", err
-	}
-	return previous, nil
+	return installAtomicWithWarning(target, temp, previous)
 }
 
-// installAtomic preserves target at a staging backup before replacing target
+func installAtomic(target, temp, previous string) error {
+	_, _, err := installAtomicWithWarning(target, temp, previous)
+	return err
+}
+
+// installAtomicWithWarning preserves target at a staging backup before replacing target
 // atomically, then swaps the staging backup into previous so an existing
 // rollback copy is never lost on a failed install.
-func installAtomic(target, temp, previous string) error {
+func installAtomicWithWarning(target, temp, previous string) (string, string, error) {
 	prevInfo, err := os.Lstat(previous)
 	prevExists := false
 	if err == nil {
 		if prevInfo.Mode()&os.ModeSymlink != 0 || !prevInfo.Mode().IsRegular() {
 			_ = os.Remove(temp)
-			return errors.New("the previous executable is not a regular file")
+			return "", "", errors.New("the previous executable is not a regular file")
 		}
 		prevExists = true
 	} else if !errors.Is(err, os.ErrNotExist) {
 		_ = os.Remove(temp)
-		return err
+		return "", "", err
 	}
 	if !prevExists {
 		if err := linkOrCopy(target, previous); err != nil {
 			_ = os.Remove(temp)
-			return err
+			return "", "", err
 		}
 		if err := replaceRename(temp, target); err != nil {
 			_ = os.Remove(temp)
-			return err
+			return "", "", err
 		}
-		return safeio.SyncDirPath(filepath.Dir(target))
+		return previous, "", safeio.SyncDirPath(filepath.Dir(target))
 	}
 	prevTemp := previous + ".new"
-	_ = removeRegular(prevTemp)
+	if err := removeRegular(prevTemp); err != nil {
+		_ = os.Remove(temp)
+		return "", "", err
+	}
 	if err := linkOrCopy(target, prevTemp); err != nil {
 		_ = os.Remove(temp)
-		return err
+		return "", "", err
 	}
 	if err := replaceRename(temp, target); err != nil {
 		_ = os.Remove(temp)
 		_ = os.Remove(prevTemp)
-		return err
+		return "", "", err
 	}
 	if err := replaceRename(prevTemp, previous); err != nil {
-		_ = os.Remove(prevTemp)
-		return err
+		warning := fmt.Sprintf("installed replacement executable, but could not move the displaced copy to %s; it remains at %s (%v)", previous, prevTemp, err)
+		return prevTemp, warning, nil
 	}
-	return safeio.SyncDirPath(filepath.Dir(target))
+	return previous, "", safeio.SyncDirPath(filepath.Dir(target))
 }
 
 // installTwoStep moves any existing previous copy aside before rotating target

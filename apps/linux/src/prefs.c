@@ -3,8 +3,13 @@
 #include "reader_state.h"
 #include "theme.h"
 
+#include <errno.h>
+#include <glib/gstdio.h>
 #include <json-glib/json-glib.h>
+#include <limits.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 void nemalo_prefs_defaults(NemaloDesktopPrefs *prefs) {
     if (!prefs) return;
@@ -71,7 +76,8 @@ void nemalo_prefs_load(NemaloDesktopPrefs *prefs, const char *path_or_null) {
                 if (n && JSON_NODE_HOLDS_VALUE(n)) {
                     GType vt = json_node_get_value_type(n);
                     if (vt == G_TYPE_INT64 || vt == G_TYPE_DOUBLE) {
-                        prefs->font_size_pt = (int)json_node_get_int(n);
+                        gint64 v = json_node_get_int(n);
+                        prefs->font_size_pt = (int)CLAMP(v, 14, 34);
                     }
                 }
             }
@@ -80,7 +86,8 @@ void nemalo_prefs_load(NemaloDesktopPrefs *prefs, const char *path_or_null) {
                 if (n && JSON_NODE_HOLDS_VALUE(n)) {
                     GType vt = json_node_get_value_type(n);
                     if (vt == G_TYPE_INT64 || vt == G_TYPE_DOUBLE) {
-                        prefs->measure_index = (int)json_node_get_int(n);
+                        gint64 v = json_node_get_int(n);
+                        prefs->measure_index = (int)CLAMP(v, 0, 2);
                     }
                 }
             }
@@ -89,7 +96,8 @@ void nemalo_prefs_load(NemaloDesktopPrefs *prefs, const char *path_or_null) {
                 if (n && JSON_NODE_HOLDS_VALUE(n)) {
                     GType vt = json_node_get_value_type(n);
                     if (vt == G_TYPE_INT64 || vt == G_TYPE_DOUBLE) {
-                        prefs->rate_wpm = (int)json_node_get_int(n);
+                        gint64 v = json_node_get_int(n);
+                        prefs->rate_wpm = (int)CLAMP(v, NEMALO_MIN_RATE, NEMALO_MAX_RATE);
                     }
                 }
             }
@@ -148,7 +156,29 @@ void nemalo_prefs_save(const NemaloDesktopPrefs *prefs, const char *path_or_null
     json_generator_set_root(gen, root);
     gsize len = 0;
     char *data = json_generator_to_data(gen, &len);
-    g_file_set_contents(path, data, (gssize)len, NULL);
+    char *dir_name = g_path_get_dirname(path);
+    char *tmpl = g_build_filename(dir_name, ".desktop-prefs.XXXXXX", NULL);
+    g_free(dir_name);
+    int fd = g_mkstemp(tmpl);
+    if (fd >= 0) {
+        (void)fchmod(fd, 0600);
+        gsize off = 0;
+        bool ok = true;
+        while (off < len) {
+            ssize_t w = write(fd, data + off, len - off);
+            if (w < 0) {
+                if (errno == EINTR) continue;
+                ok = false;
+                break;
+            }
+            off += (gsize)w;
+        }
+        if (close(fd) != 0) ok = false;
+        if (!ok || g_rename(tmpl, path) != 0) {
+            g_unlink(tmpl);
+        }
+    }
+    g_free(tmpl);
     g_free(data);
     g_object_unref(gen);
     json_node_unref(root);

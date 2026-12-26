@@ -48,7 +48,7 @@ func (m *model) openContents() tea.Cmd {
 	p.gen = m.nextSeq()
 	n := &readerContents{request: m.nextSeq(), notice: "Retrieving source-declared contents."}
 	p.chooser = n
-	if p.representation == "pdf-text/1" {
+	if isPDFRepresentation(p.representation) {
 		for i, u := range p.units {
 			if len(n.choices) == maxContentsChoices {
 				n.notice = "Display limited to the first 2048 physical pages; [ ] still selects adjacent pages."

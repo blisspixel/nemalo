@@ -35,7 +35,7 @@ func (m *model) pagerFacts() tea.Cmd {
 	session, service := p.session, m.service
 	catalog, root, asset := p.catalog, p.root, p.asset
 	var cmds []tea.Cmd
-	if p.representation != "pdf-text/1" {
+	if !isPDFRepresentation(p.representation) {
 		cmds = append(cmds, func() tea.Msg {
 			data, err := service.Content(m.ctx, content.Request{SchemaVersion: 1, Catalog: catalog, Root: root, AssetID: asset, Representation: "epub-nav/1", UnitsOnly: true, MaxBytes: 4096})
 			return pagerAux{session: session, kind: "contents", data: data, err: err}

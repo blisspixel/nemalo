@@ -78,6 +78,9 @@ func (s *Source) Run(ctx context.Context, req Request, now time.Time) (Report, e
 		if err := validateTrustBundle(*req.TrustBundle); err != nil {
 			return Report{}, err
 		}
+		if req.TrustBundle.Repo != s.Repo {
+			return Report{}, fmt.Errorf("%w: repository mismatch", ErrPQPayloadMismatch)
+		}
 	}
 	if req.Rollback {
 		previous, warning, err := Rollback(req.Target)
@@ -176,7 +179,7 @@ func (s *Source) install(ctx context.Context, report Report, version string, tru
 		report.OwnerAlgorithm = verifiedKey.Algorithm
 		report.OwnerKeyID = verifiedKey.KeyID
 	}
-	previous, err := Install(report.Path, binary)
+	previous, warning, err := installWithWarning(report.Path, binary)
 	if err != nil {
 		return report, err
 	}
@@ -185,6 +188,7 @@ func (s *Source) install(ctx context.Context, report Report, version string, tru
 	report.Newer = order > 0
 	report.Changed = true
 	report.Previous = previous
+	report.Warning = warning
 	report.Archive = name
 	report.ArchiveSHA256 = sum
 	report.BinarySHA256 = binaryHex

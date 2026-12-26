@@ -137,6 +137,10 @@ func (m *model) openPassage() tea.Cmd {
 // openPager starts a session at start. representation is epub-text/2,
 // pdf-text/1, or epub-nav/1; the units listing comes first so headings can
 // name spine documents. A declared entry uses openChapter.
+func isPDFRepresentation(rep string) bool {
+	return rep == "pdf-text/1" || rep == "pdf-layout/1"
+}
+
 func (m *model) openPager(catalog, root, asset, representation string, start reader.Position, speed bool, rate int) tea.Cmd {
 	if p := m.pager; p != nil {
 		m.stopSpeech()
@@ -150,7 +154,7 @@ func (m *model) openPager(catalog, root, asset, representation string, start rea
 		m.closeFind()
 	}
 	measure := defaultMeasure
-	if representation == "pdf-text/1" {
+	if isPDFRepresentation(representation) {
 		measure = pdfMeasure
 	}
 	m.pager = &pager{catalog: catalog, root: root, asset: asset, representation: representation, start: start, measure: measure, rate: min(max(rate, reader.MinRate), reader.MaxRate), speed: speed, failed: -1, session: m.nextSeq()}
