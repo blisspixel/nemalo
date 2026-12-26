@@ -234,12 +234,19 @@ configuration/init/retry/cancel/path-containment fixes
 [108](https://github.com/blisspixel/nemalo/issues/108),
 [112](https://github.com/blisspixel/nemalo/issues/112)), and replaces
 deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
-[`v0.5.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.1) is the
-newest published release (`8904ad31f01c`, `go1.27.5`, `CGO_ENABLED=0`), with
+[`v0.6.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.0) is the
+newest published release (`a1ef2f7cdee7`, `go1.27.5`, `CGO_ENABLED=0`), with
 SLSA build provenance verified on all six published archives and `SHA256SUMS`
-([attestation 86626769](https://github.com/blisspixel/nemalo/attestations/86626769)),
-completing item 49 below ([PR 161](https://github.com/blisspixel/nemalo/pull/161)).
+([attestation 86985859](https://github.com/blisspixel/nemalo/attestations/86985859)),
+shipping [PR 169](https://github.com/blisspixel/nemalo/pull/169),
+[PR 172](https://github.com/blisspixel/nemalo/pull/172),
+[PR 173](https://github.com/blisspixel/nemalo/pull/173),
+[PR 175](https://github.com/blisspixel/nemalo/pull/175), and
+[PR 176](https://github.com/blisspixel/nemalo/pull/176).
 It succeeds
+[`v0.5.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.1)
+(`8904ad31f01c`, [attestation 86626769](https://github.com/blisspixel/nemalo/attestations/86626769)),
+which completed item 49 below ([PR 161](https://github.com/blisspixel/nemalo/pull/161)),
 [`v0.5.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.0)
 (`dd7358f61242`, [attestation 85878151](https://github.com/blisspixel/nemalo/attestations/85878151)),
 which completed waves 43 through 48 and succeeded
@@ -867,7 +874,7 @@ Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
 Earlier alpha milestones (`0.1.0-alpha.24` through `0.1.0-alpha.32`) and
-`v0.1.0` through `v0.5.1` are summarized in [CHANGELOG.md](CHANGELOG.md) and
+`v0.1.0` through `v0.6.0` are summarized in [CHANGELOG.md](CHANGELOG.md) and
 recorded with exact verification receipts in
 [docs/VALIDATION.md](docs/VALIDATION.md). The remaining work before the 1.0
 release candidate needs a person or a host this machine lacks. The observations
@@ -969,8 +976,8 @@ session with the workspace check in `AGENTS.md`.
 
 Authoritative capability summary reconciled against source `0.6.0` on current
 `main`. The newest published release is
-[`v0.5.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.5.1)
-(`8904ad31f01c`, [attestation 86626769](https://github.com/blisspixel/nemalo/attestations/86626769)):
+[`v0.6.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.0)
+(`a1ef2f7cdee7`, [attestation 86985859](https://github.com/blisspixel/nemalo/attestations/86985859)):
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
