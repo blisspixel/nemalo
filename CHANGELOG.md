@@ -64,6 +64,30 @@
   rotation/revocation, safe `LoadTrustBundleFile` regular-file loading, atomic
   pre-install rejection retaining both the current and `.previous` executables,
   and unchanged default `nemalo update` and installer behavior (issue 174).
+- Pre-release 0.6.0 security and reliability hardening: bounded `ToUnicode`
+  CMap destinations to 64 UTF-16 code units, enforced output-byte budgets and
+  proportional lookup costs inside `font.decode`, avoided `utf16.Decode`
+  whole-string allocation in UCS-2 mode, capped `/W` sub-array scans, kept
+  explicit zero CID widths, replaced quadratic `assembleLayoutText` trimming
+  with a reusable line buffer and cancellation checks, checked finite layout
+  metrics and rejected non-finite lexer numbers; eliminated 32x per-unit
+  allocation on non-matching normalized `content locate` scans and fixed
+  verbatim soft/line-end hyphen `applied_folds`; dropped pinned `textView`
+  references from cached `epub-nav/1` and `epub-page-list/1` entries and
+  counted real anchor/part string sizes in `DerivationCache`; replaced linear
+  part scans with map indexes in structured EPUB link resolution/range checks;
+  failed closed on all-dangling EPUB spines during tolerant reads; replaced
+  prefix checks in `RecognizedOpenLicense` with an exact allowlist and anchored
+  Creative Commons URL regexes while rejecting trailing empty-port colons;
+  ensured `MaxBytes` free-space checks on chunked OpenAlex OA transfers,
+  registered unconditional `context.AfterFunc` body closes, gated
+  `StrongValidator` on `RangeProvider`, and prevented resume from widening an
+  explicit smaller `MaxBytes`; prevented `--quiet` from stripping unprefixed
+  prose lines or mutating recorded `intent` snapshots; enforced 8 KiB replay
+  bounds and rejected non-nil empty declared slices on non-packet sources;
+  kept multi-source declared title attribution in `present.ManagedHoldings`;
+  and matched `O(N)` incremental newline scanning in Linux and macOS desktop
+  RPC clients.
 - Desktop RPC line-reader hardening and TUI screenshot refresh: replaced
   quadratic buffered-line re-scanning in Windows `RpcClient.ReadLineBoundedAsync`
   with an `O(N)` chunk scanner plus multi-chunk and split-CRLF tests, refreshed

@@ -388,7 +388,7 @@ func ManagedHoldings(p library.ManagedPage) string {
 			} else {
 				fmt.Fprintf(&b, "  Source: %s\n", Exact(src.Path))
 			}
-			if titles := list(src.DeclaredTitles); titles != "" && (len(h.Titles) > 0 || titles != Line(dt)) {
+			if titles := list(src.DeclaredTitles); titles != "" && (len(h.Titles) > 0 || len(h.Sources) > 1 || titles != Line(dt)) {
 				field(&b, "  Declared title (source)", titles)
 			}
 			field(&b, "  Declared creator (source)", list(src.DeclaredCreators))

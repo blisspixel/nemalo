@@ -393,6 +393,12 @@ func readStructuredRange(ctx context.Context, req Request, result Result, d docu
 	if end < limit {
 		result.Coverage.Text = "bounded_selected_range"
 	}
+	partByID := make(map[string]Part, len(d.parts))
+	for _, part := range d.parts {
+		if part.ID != "" {
+			partByID[part.ID] = part
+		}
+	}
 	for _, p := range d.parts {
 		if req.Part != "" && (p.SourceStart >= selectedSourceEnd || p.SourceEnd <= selectedSourceStart) {
 			continue
@@ -411,12 +417,10 @@ func readStructuredRange(ctx context.Context, req Request, result Result, d docu
 				target, parseErr := parseCursor(p.Link.Reference)
 				targetStart, targetEnd := 0, len(text)
 				if target.Part != "" {
-					for _, candidate := range d.parts {
-						if candidate.ID == target.Part {
-							targetStart, targetEnd = candidate.Start, candidate.End
-							if req.Representation == "epub-source/1" {
-								targetStart, targetEnd = candidate.SourceStart, candidate.SourceEnd
-							}
+					if cand, ok := partByID[target.Part]; ok {
+						targetStart, targetEnd = cand.Start, cand.End
+						if req.Representation == "epub-source/1" {
+							targetStart, targetEnd = cand.SourceStart, cand.SourceEnd
 						}
 					}
 				}

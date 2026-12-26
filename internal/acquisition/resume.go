@@ -97,7 +97,11 @@ func resumeAcquire(ctx, outer context.Context, started time.Time, provider Provi
 	var intent Intent
 	if err := readRecord(root, "intent.json", &intent); err == nil && intent.SchemaVersion == 1 {
 		if intent.Request.MaxBytes >= 1 {
-			request.MaxBytes = min(max(request.MaxBytes, intent.Request.MaxBytes), DefaultMaxBytes(request.File))
+			if request.MaxBytes > 0 {
+				request.MaxBytes = min(min(request.MaxBytes, intent.Request.MaxBytes), DefaultMaxBytes(request.File))
+			} else {
+				request.MaxBytes = min(intent.Request.MaxBytes, DefaultMaxBytes(request.File))
+			}
 		}
 	}
 	file, err := selectFile(evaluation, request)
@@ -172,7 +176,11 @@ func resumeTransfer(ctx context.Context, started time.Time, ranged RangeProvider
 	expect := transfer.Expectation{Bytes: *file.Bytes, MD5: file.MD5, SHA1: file.SHA1}
 	budget := request.MaxBytes
 	if intent.Request.MaxBytes >= 1 {
-		budget = min(max(request.MaxBytes, intent.Request.MaxBytes), DefaultMaxBytes(request.File))
+		if budget > 0 {
+			budget = min(min(budget, intent.Request.MaxBytes), DefaultMaxBytes(request.File))
+		} else {
+			budget = min(intent.Request.MaxBytes, DefaultMaxBytes(request.File))
+		}
 	}
 	if file.Access == discovery.GutenbergEPUBAccess {
 		// Resume the response length recorded before the body, not the extent.
@@ -218,6 +226,8 @@ func resumeTransfer(ctx context.Context, started time.Time, ranged RangeProvider
 		return nil, result, err
 	}
 	defer resp.Body.Close()
+	stopClose := context.AfterFunc(ctx, func() { _ = resp.Body.Close() })
+	defer stopClose()
 	if err := validRange(resp, offset, size, rec.ETag); err != nil {
 		_ = f.Close()
 		return nil, result, err

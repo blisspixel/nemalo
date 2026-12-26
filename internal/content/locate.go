@@ -122,10 +122,15 @@ func locateNormalized(ctx context.Context, req Request, result Result, units []U
 			result.Status = "cancelled"
 			return result, err
 		}
-		sEntries, sNorm := normalizeForLocate(text)
-		if len(sNorm) < len(qNorm) {
+		sNorm, normErr := normalizeTextOnly(ctx, text)
+		if normErr != nil {
+			result.Status = "cancelled"
+			return result, normErr
+		}
+		if len(sNorm) < len(qNorm) || !strings.Contains(sNorm, qNorm) {
 			continue
 		}
+		sEntries, sNorm := normalizeForLocate(text)
 		byteCursor, entryIdx := 0, 0
 		for at := 0; at <= len(sNorm)-len(qNorm); {
 			if err := ctx.Err(); err != nil {
@@ -188,7 +193,11 @@ func collectAppliedFolds(srcText, qryText string, srcSpan, qrySpan []normEntry) 
 	for j := range srcSpan {
 		se, qe := srcSpan[j], qrySpan[j]
 		if j > 0 {
-			mask |= se.preFolds | qe.preFolds
+			srcGap := srcText[srcSpan[j-1].origEnd:se.origStart]
+			qryGap := qryText[qrySpan[j-1].origEnd:qe.origStart]
+			if srcGap != qryGap {
+				mask |= se.preFolds | qe.preFolds
+			}
 		}
 		srcRaw := srcText[se.origStart:se.origEnd]
 		qryRaw := qryText[qe.origStart:qe.origEnd]
@@ -225,6 +234,57 @@ func collectAppliedFolds(srcText, qryText string, srcSpan, qrySpan []normEntry) 
 		}
 	}
 	return out
+}
+
+func normalizeTextOnly(ctx context.Context, s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	var lastNorm rune
+	hasPrev := false
+	var lastOrig rune
+	step := 0
+	for i := 0; i < len(s); {
+		step++
+		if step&4095 == 0 && ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		r, sz := utf8.DecodeRuneInString(s[i:])
+		if r == '\u00ad' {
+			i += sz
+			continue
+		}
+		if isLineHyphen(r) && hasPrev && lastNorm != ' ' && unicode.IsLetter(lastOrig) {
+			if nextPos, ok := matchLineBreakContinuation(s, i+sz); ok {
+				i = nextPos
+				continue
+			}
+		}
+		if unicode.IsSpace(r) {
+			i += sz
+			for i < len(s) {
+				nr, nsz := utf8.DecodeRuneInString(s[i:])
+				if nr == '\u00ad' || unicode.IsSpace(nr) {
+					i += nsz
+					continue
+				}
+				break
+			}
+			if hasPrev && lastNorm == ' ' {
+				continue
+			}
+			b.WriteByte(' ')
+			lastNorm, lastOrig, hasPrev = ' ', r, true
+			continue
+		}
+		nr := foldRune(r)
+		b.WriteRune(nr)
+		lastNorm, lastOrig, hasPrev = nr, r, true
+		i += sz
+	}
+	return b.String(), nil
 }
 
 func normalizeForLocate(s string) ([]normEntry, string) {

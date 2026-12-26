@@ -95,7 +95,7 @@ func (l *lexer) next() (token, error) {
 		l.pos++
 	}
 	word := string(l.data[start:l.pos])
-	if f, err := strconv.ParseFloat(word, 64); err == nil && (word[0] == '-' || word[0] == '+' || word[0] == '.' || (word[0] >= '0' && word[0] <= '9')) {
+	if f, err := strconv.ParseFloat(word, 64); err == nil && finite(f) && (word[0] == '-' || word[0] == '+' || word[0] == '.' || (word[0] >= '0' && word[0] <= '9')) {
 		return token{kind: tokNumber, num: f}, nil
 	}
 	return token{kind: tokOperator, text: word}, nil

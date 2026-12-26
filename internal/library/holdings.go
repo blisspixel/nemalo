@@ -692,10 +692,10 @@ func validHolding(h Holding, libraryID string) bool {
 			return false
 		}
 		if !validDeclaredList(source.DeclaredRights) || !validDeclaredList(source.DeclaredLicenses) ||
-			!validDeclaredList(source.DeclaredTitles) || !validDeclaredList(source.DeclaredCreators) || !validDeclaredList(source.DeclaredDates) {
+			!validDeclaredBoundedList(source.DeclaredTitles) || !validDeclaredBoundedList(source.DeclaredCreators) || !validDeclaredBoundedList(source.DeclaredDates) {
 			return false
 		}
-		if (len(source.DeclaredTitles) > 0 || len(source.DeclaredCreators) > 0 || len(source.DeclaredDates) > 0) && source.Kind != "packet" {
+		if (source.DeclaredTitles != nil || source.DeclaredCreators != nil || source.DeclaredDates != nil) && source.Kind != "packet" {
 			return false
 		}
 		if source.Recording != nil && (source.Kind != "packet" || h.Format != "mp3" || !validRecording(source.Recording)) {
@@ -717,6 +717,23 @@ func validNote(value string, max int) bool {
 
 func validToken(value string) bool {
 	return len(value) <= 1000 && !strings.ContainsAny(value, "\x00\r\n")
+}
+
+func validDeclaredBoundedList(values []string) bool {
+	if len(values) > 32 {
+		return false
+	}
+	used := 0
+	for _, value := range values {
+		if !validNote(value, 2000) {
+			return false
+		}
+		used += len(value)
+		if used > maxDeclaredFieldBytes {
+			return false
+		}
+	}
+	return true
 }
 
 func validDeclaredList(values []string) bool {
