@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -102,8 +103,15 @@ func TestWave72CrossSeparatorDuplicateNameAndErrorClearsWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(x.Members) != 2 || x.Members[0].Disposition != "duplicate_name" || x.Members[1].Disposition != "duplicate_name" {
-		t.Fatalf("expected both cross-separator members marked duplicate_name, got %+v", x.Members)
+	if len(x.Members) != 2 {
+		t.Fatalf("expected 2 members, got %+v", x.Members)
+	}
+	wantBackslash := "unsafe_name"
+	if runtime.GOOS == "windows" {
+		wantBackslash = "duplicate_name"
+	}
+	if x.Members[0].Disposition != wantBackslash || x.Members[1].Disposition != "duplicate_name" {
+		t.Fatalf("expected dispositions [%s duplicate_name], got %+v", wantBackslash, x.Members)
 	}
 
 	rsrc, rdst, names, _, _ := rar5SetFixture(t, 2)

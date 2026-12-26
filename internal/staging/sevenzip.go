@@ -304,7 +304,7 @@ func extractListedSnapshot(ctx context.Context, exe, kind, archive string, size 
 			x.packed += e.packed
 		}
 		count[e.raw]++
-		countName[e.name]++
+		countName[strings.ReplaceAll(e.raw, `\`, "/")]++
 		// A name also selects every member under a folder of that name.
 		for dir := path.Dir(e.name); dir != "." && dir != "/" && !folders[dir]; dir = path.Dir(dir) {
 			folders[dir] = true
@@ -327,7 +327,7 @@ func extractListedSnapshot(ctx context.Context, exe, kind, archive string, size 
 		if limits.Coverage && e.folder && (!e.sizeKnown || !e.packedKnown) {
 			m.Disposition, m.Detail = "directory_unknown_size", "directory bytes are not completely stated; preserved in the archive"
 		}
-		if m.Disposition == "eligible" && (count[e.raw] > 1 || countName[e.name] > 1 || folders[e.name]) {
+		if m.Disposition == "eligible" && (count[e.raw] > 1 || countName[strings.ReplaceAll(e.raw, `\`, "/")] > 1 || folders[e.name]) {
 			// Extraction by name would return every member of that name.
 			m.Disposition, m.Detail = "duplicate_name", "another member has this name, or a folder of it; preserved in the archive"
 		}
