@@ -1,5 +1,6 @@
 #include "rpc_client.h"
 
+#include <signal.h>
 #include <string.h>
 
 struct NemaloRpcClient {
@@ -40,6 +41,7 @@ NemaloRpcClient *nemalo_rpc_client_start(
         g_set_error(error, NEMALO_RPC_ERROR, 1, "Nemalo core binary path is required");
         return NULL;
     }
+    signal(SIGPIPE, SIG_IGN);
 
     GPtrArray *argv = g_ptr_array_new();
     g_ptr_array_add(argv, (gpointer)binary_path);
@@ -248,6 +250,7 @@ JsonNode *nemalo_rpc_client_call(
 
     JsonParser *parser = json_parser_new();
     if (!json_parser_load_from_data(parser, resp_line, (gssize)line_len, error)) {
+        client->closed = true;
         g_free(resp_line);
         g_object_unref(parser);
         return NULL;
@@ -256,6 +259,7 @@ JsonNode *nemalo_rpc_client_call(
 
     JsonNode *root = json_parser_get_root(parser);
     if (!root || !JSON_NODE_HOLDS_OBJECT(root)) {
+        client->closed = true;
         g_object_unref(parser);
         g_set_error(error, NEMALO_RPC_ERROR, 4, "RPC response was not a JSON object");
         return NULL;
@@ -302,6 +306,7 @@ JsonNode *nemalo_rpc_client_call(
     }
 
     if (!id_ok) {
+        client->closed = true;
         g_object_unref(parser);
         g_set_error(error, NEMALO_RPC_ERROR, 6, "RPC response id mismatch for '%s'", method);
         return NULL;

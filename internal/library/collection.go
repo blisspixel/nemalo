@@ -351,10 +351,11 @@ func uniqueKeys(data []byte) error {
 					return err
 				}
 				name, _ := key.(string)
-				if seen[name] {
+				lower := strings.ToLower(name)
+				if seen[lower] {
 					return fmt.Errorf("key %q appears twice in one object", name)
 				}
-				seen[name] = true
+				seen[lower] = true
 				if err := walk(depth + 1); err != nil {
 					return err
 				}
@@ -372,7 +373,13 @@ func uniqueKeys(data []byte) error {
 		}
 		return nil
 	}
-	return walk(0)
+	if err := walk(0); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("trailing data after JSON document")
+	}
+	return nil
 }
 
 func appendHolding(list []Holding, h Holding) []Holding {

@@ -947,6 +947,48 @@ static void test_wave56_rpc_bounded_and_object_result(void) {
     nemalo_rpc_client_free(c);
 }
 
+static void test_wave71_prefs_mode_and_rpc_id_mismatch_close(void) {
+    char *dir = g_dir_make_tmp("nemalo-wave71-XXXXXX", NULL);
+    g_assert_nonnull(dir);
+    char *path = g_build_filename(dir, "desktop-prefs.json", NULL);
+    NemaloDesktopPrefs prefs;
+    nemalo_prefs_defaults(&prefs);
+    prefs.font_size_pt = 22;
+    nemalo_prefs_save(&prefs, path);
+    GStatBuf st;
+    g_assert_cmpint(g_stat(path, &st), ==, 0);
+    g_assert_cmpuint(st.st_mode & 0777, ==, 0600);
+    // Overflowing int64 value must clamp safely to [14, 34] instead of wrapping.
+    const char *huge = "{\"font_size\": 4294967300, \"measure_index\": -5, \"rate_wpm\": 9999999999}";
+    g_assert_true(g_file_set_contents(path, huge, -1, NULL));
+    nemalo_prefs_load(&prefs, path);
+    g_assert_cmpint(prefs.font_size_pt, ==, 34);
+    g_assert_cmpint(prefs.measure_index, ==, 0);
+    g_assert_cmpint(prefs.rate_wpm, ==, NEMALO_MAX_RATE);
+    nemalo_prefs_clear(&prefs);
+    g_unlink(path);
+    g_rmdir(dir);
+    g_free(path);
+    g_free(dir);
+
+    const char *bad_id = "{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{}}\n";
+    GInputStream *in = g_memory_input_stream_new_from_data(bad_id, (gssize)strlen(bad_id), NULL);
+    GOutputStream *out = g_memory_output_stream_new_resizable();
+    NemaloRpcClient *c = nemalo_rpc_client_new_streams(in, out);
+    g_object_unref(in);
+    g_object_unref(out);
+    GError *err = NULL;
+    g_assert_null(nemalo_rpc_client_call(c, "speech.status", NULL, NULL, &err));
+    g_assert_nonnull(err);
+    g_clear_error(&err);
+    // Stream must now be closed after id mismatch.
+    g_assert_null(nemalo_rpc_client_call(c, "speech.status", NULL, NULL, &err));
+    g_assert_nonnull(err);
+    g_assert_true(strstr(err->message, "closed") != NULL);
+    g_clear_error(&err);
+    nemalo_rpc_client_free(c);
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/nemalo/theme/wcag_and_cycling", test_theme_wcag_and_cycling);
@@ -956,6 +998,7 @@ int main(int argc, char **argv) {
     g_test_add_func("/nemalo/prefs/round_trip", test_desktop_prefs_round_trip);
     g_test_add_func("/nemalo/rpc/in_memory_streams", test_in_memory_rpc_streams);
     g_test_add_func("/nemalo/rpc/wave56_bounded_and_object_result", test_wave56_rpc_bounded_and_object_result);
+    g_test_add_func("/nemalo/wave71/prefs_mode_and_rpc_close", test_wave71_prefs_mode_and_rpc_id_mismatch_close);
     g_test_add_func("/nemalo/core/locator", test_core_locator);
     g_test_add_func("/nemalo/rpc/live_go_core_round_trip", test_live_go_core_round_trip);
     return g_test_run();

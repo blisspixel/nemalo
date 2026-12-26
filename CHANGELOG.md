@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.6.1
+
+- PQ release trust strictness and test stability (PR #179): rejected duplicate
+  or non-lowercase JSON object keys, non-UTF-8 bytes, whitespace or non-strict
+  padding bits in base64 keys/signatures, and malformed or wrong-repository
+  trust bundles before downloading archives in `internal/release`; gave
+  `TestNavigationRefusesUnresolvedAndRemoteTargets` separate 10s per-call
+  contexts.
+- Core PDF, content, discovery, library, and self-update hardening (Wave 71):
+  enforced a single cumulative `/W` width scan budget (`maxCIDWidthScan`) with
+  `ctx.Err()` and `x.operators` checks while skipping `/W` parsing in plain
+  `pdftext.Extract`; deduplicated aliased indirect PDF fonts by object pointer
+  and capped `x.fonts` (`2048`) and aggregate CID width entries (`65536`);
+  failed closed on `/Prev` chains past 256 sections in `xrefBounded`; preserved
+  `ctx.Err()` during `pageLayout` assembly; flagged `/OpenAction` `/GoTo`
+  dictionaries with `/Next` as `pdf_automatic_action`; precomputed canonical
+  simple-folded NFD strings in `content.MatchPassage` and added
+  `MatchPassageContext` wired into `internal/app`; checked `maxCatalogBytes`
+  free space on chunked Gutenberg catalog downloads; propagated non-EOF
+  transport/stall errors from `pdfMagicBody.Read`; made `uniqueKeys` in
+  `internal/library` reject case-folded duplicate keys and trailing JSON;
+  retained the displaced executable backup with a post-swap warning when the
+  second rename in Unix `installAtomic` fails; and rejected wrong-repository
+  `TrustBundle` values in `release.Source.Run` before contacting `api.github.com`.
+- CLI, TUI, installer, plugin, and docs fixes (Wave 71): supported
+  `pdf-layout/1` across TUI bookmark resume, measure, contents, links, and unit
+  views; enabled `e` on `oapen:` OpenAlex locations and updated Evaluate hints
+  for `openalex:` and `doi:`; fixed `RestoreResult` summary counts, normalized
+  find notices, and `logTop` overflow guards; rejected `library restore --apply
+  --stop`, duplicate positional+`--library` on `collection status`/`acquire`,
+  out-of-range `evaluate --editions` and `library related` flags (exit 2), and
+  fixed `nemalo --version` dropping trailing flags; fixed `help notes`,
+  `help library related`, `docs/FORMATS.md`, and `plugins/nemalo/skills/nemalo/SKILL.md`;
+  stopped `scripts/install.ps1` from retrying security `Fail` throws, narrowed
+  its disk-full `IOException` catch, cleaned up leaked staged executables on
+  `Move-Item` failure, added `0600` temp wgetrc `GITHUB_TOKEN` handling to
+  `scripts/install.sh`, and printed only the first line of `nemalo version` in
+  both installers.
+- Native desktop shell fixes (Wave 71): fixed Windows uninitialized-bookmarks
+  overview wipeout, `ReaderSessionState.Clear()`, `_loadGeneration`
+  auto-continuation cancellation, surrogate-safe speech sanitization, unique
+  temp-file preference writes, and quoted `PATH` lookup; fixed macOS
+  `RpcClient.close()` deadlock and stderr FD-reuse race, per-field preference
+  decoding, atomic `MacSpeechEngine` start/cancel handling, and global
+  `Cmd+Left`/`Cmd+Right` shortcut hijacking; fixed Linux `SIGPIPE` ignoring,
+  `0600` atomic preference writes with 64-bit clamping, bookmarks-button reset,
+  and `Shift+Left`/`Shift+Right` selection handling; preserved active
+  `pdf-layout/1` representation across chapter/unit navigation, cleared stale
+  library-scoped views on switch, closed RPC clients on parse/id desync, and
+  rendered `sources[].declared_titles` fallbacks across all three desktop shells.
+
 ## 0.6.0
 
 - Large EPUB XHTML member headroom (`epub-text/2`, `epub-nav/1`, `epub-page-list/1`,

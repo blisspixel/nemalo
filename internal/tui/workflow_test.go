@@ -341,7 +341,7 @@ func TestOpenAlexSearchInTheTUI(t *testing.T) {
 	}
 	m.Update(key(tea.KeyF6))
 	m.Update(key(tea.KeyEnter))
-	if detail := m.preview.GetContent(); !strings.Contains(detail, "Nemalo opens none of these URLs") || !strings.Contains(detail, "no pmc: or arxiv: identifier") {
+	if detail := m.preview.GetContent(); !strings.Contains(detail, "Nemalo opens none of these URLs") || !strings.Contains(detail, "no pmc:, arxiv:, or oapen: identifier") {
 		t.Fatalf("first location detail\n%s", detail)
 	}
 	m.Update(key(tea.KeyEnter))

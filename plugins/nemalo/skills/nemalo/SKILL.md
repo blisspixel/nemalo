@@ -53,6 +53,8 @@ described below. Read `nemalo_capabilities` before assuming network is available
   hashes. It needs no library. Formatting changes alone need not change a
   declaration. Report removals as removed selections, never permission to remove
   holdings. The result is not an upstream rights check or acquisition approval.
+- `file_check` runs bounded format checks on one explicit file without
+  antivirus scanning.
 - `collection_status` with a collection file and a library lists each declared
   selection as held, held in review, recording incomplete, or not held. To fetch
   missing items, suggest `nemalo collection acquire COLLECTION LIBRARY --output
@@ -64,6 +66,11 @@ described below. Read `nemalo_capabilities` before assuming network is available
 
 ## Read content
 
+- `content_capabilities` reports supported representations and extraction
+  limits for a holding without reading full text.
+- `content_source` returns bounded raw EPUB XHTML/XML bytes for one unit, and
+  `content_resource` returns bounded base64 bytes for one local image via its
+  resource cursor.
 - `content_units` lists an EPUB's reading-order documents or a PDF's pages.
   Those EPUB documents are spine files, not necessarily chapters. For long
   books, call `content_units` once, then pass `units: "selected"` or `units:

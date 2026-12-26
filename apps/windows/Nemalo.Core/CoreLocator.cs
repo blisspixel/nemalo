@@ -25,7 +25,12 @@ public static class CoreLocator
         var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var candidate = Path.Combine(dir, exeName);
+            var cleanDir = dir.Trim().Trim('"');
+            if (string.IsNullOrEmpty(cleanDir))
+            {
+                continue;
+            }
+            var candidate = Path.Combine(cleanDir, exeName);
             if (File.Exists(candidate))
             {
                 return Path.GetFullPath(candidate);

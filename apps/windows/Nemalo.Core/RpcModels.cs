@@ -110,6 +110,9 @@ public sealed record LibraryState(
     [property: JsonPropertyName("operations_sequence")] int OperationsSequence = 0,
     [property: JsonPropertyName("journals")] IReadOnlyList<JournalUsage>? Journals = null);
 
+public sealed record HoldingSource(
+    [property: JsonPropertyName("declared_titles")] IReadOnlyList<string>? DeclaredTitles = null);
+
 public sealed record ManagedHolding(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("sha256")] string? Sha256,
@@ -119,12 +122,36 @@ public sealed record ManagedHolding(
     [property: JsonPropertyName("reason")] string? Reason,
     [property: JsonPropertyName("path")] string? Path,
     [property: JsonPropertyName("titles")] IReadOnlyList<string>? Titles,
-    [property: JsonPropertyName("languages")] IReadOnlyList<string>? Languages)
+    [property: JsonPropertyName("languages")] IReadOnlyList<string>? Languages,
+    [property: JsonPropertyName("sources")] IReadOnlyList<HoldingSource>? Sources = null)
 {
-    public string DisplayTitle =>
-        Titles is { Count: > 0 } t && !string.IsNullOrWhiteSpace(t[0])
-            ? t[0]
-            : Id.Length > 22 ? Id[..20] + "..." : Id;
+    public string DisplayTitle
+    {
+        get
+        {
+            if (Titles is { Count: > 0 } t && !string.IsNullOrWhiteSpace(t[0]))
+            {
+                return t[0];
+            }
+            if (Sources is not null)
+            {
+                foreach (var src in Sources)
+                {
+                    if (src.DeclaredTitles is { Count: > 0 } dt)
+                    {
+                        foreach (var candidate in dt)
+                        {
+                            if (!string.IsNullOrWhiteSpace(candidate))
+                            {
+                                return $"{candidate} (declared by source)";
+                            }
+                        }
+                    }
+                }
+            }
+            return Id.Length > 22 ? Id[..20] + "..." : Id;
+        }
+    }
 
     public string DisplayMeta =>
         $"{Format.ToUpperInvariant()}  |  {Status}  |  {FormatBytes(Bytes)}"

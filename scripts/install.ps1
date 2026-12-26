@@ -345,7 +345,11 @@ function Save-Url([string]$Uri, [string]$Path, [string]$Missing, [long]$MaxBytes
                         continue
                     }
                     $stream = $resp.GetResponseStream()
-                    $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+                    try {
+                        $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+                    } catch [System.IO.IOException] {
+                        Fail "could not write $Path" "the temporary folder may be full; set TEMP to a folder with free space"
+                    }
                     try {
                         $buf = New-Object byte[] 65536
                         [long]$total = 0
@@ -354,7 +358,11 @@ function Save-Url([string]$Uri, [string]$Path, [string]$Missing, [long]$MaxBytes
                             if ($total -gt $MaxBytes) {
                                 Fail "download exceeded maximum allowed size ($MaxBytes bytes)" "check the network and retry"
                             }
-                            $fs.Write($buf, 0, $read)
+                            try {
+                                $fs.Write($buf, 0, $read)
+                            } catch [System.IO.IOException] {
+                                Fail "could not write $Path" "the temporary folder may be full; set TEMP to a folder with free space"
+                            }
                         }
                     } finally {
                         $fs.Close()
@@ -366,11 +374,9 @@ function Save-Url([string]$Uri, [string]$Path, [string]$Missing, [long]$MaxBytes
                 if ((Test-Path -LiteralPath $Path) -and (Get-Item -LiteralPath $Path).Length -gt 0) { return }
                 break
             }
-        } catch [System.IO.IOException] {
-            Fail "could not write $Path" "the temporary folder may be full; set TEMP to a folder with free space"
         } catch {
-            $status = $null
-            if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+            if ($_.Exception.Message -like 'nemalo install:*') { throw }
+            $status = Get-ResponseStatus $_
             if ($status -eq 404) { Fail $Missing "check the version, or omit -Version for the newest" }
             $problem = $_.Exception.Message
         }
@@ -393,6 +399,7 @@ foreach ($parent in @([IO.Path]::GetTempPath(), $env:LOCALAPPDATA)) {
     } catch {}
 }
 if (-not $work) { Fail "could not create a temporary folder" "set TEMP to a folder with free space" }
+$staged = $null
 try {
     Write-Host "Installing Nemalo $Version (windows/$arch) into $Dir"
     $archive = Join-Path $work $asset
@@ -419,8 +426,11 @@ try {
     $staged = Join-Path $Dir (".nemalo.install." + [Guid]::NewGuid().ToString("N") + ".exe")
     Copy-Item -LiteralPath $candidate -Destination $staged
     Move-Item -LiteralPath $staged -Destination $Exe -Force
-    Write-Host "Installed $Exe ($(& $Exe version))"
+    $staged = $null
+    $installedLine = (& $Exe version | Select-Object -First 1)
+    Write-Host "Installed $Exe ($installedLine)"
 } finally {
+    if ($staged) { Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 

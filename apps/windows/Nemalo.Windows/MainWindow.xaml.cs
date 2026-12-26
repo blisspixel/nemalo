@@ -34,6 +34,7 @@ public sealed partial class MainWindow : Window
     private bool _networkAllowed;
     private bool _suppressNetworkEvent;
     private int _coreGeneration;
+    private int _loadGeneration;
     private bool _focusMode;
     private bool _suppressUnitEvent;
     private bool _loadingChunk;
@@ -308,6 +309,8 @@ public sealed partial class MainWindow : Window
         DetailAccessibilityText.Visibility = Visibility.Collapsed;
         BookmarksList.ItemsSource = Array.Empty<BookmarkEntry>();
         _selectedBookmark = null;
+        EnableBookmarksButton.Content = "Enable Bookmarks";
+        EnableBookmarksButton.IsEnabled = true;
         ResumeBookmarkButton.IsEnabled = false;
         DeleteBookmarkButton.IsEnabled = false;
     }
@@ -315,6 +318,8 @@ public sealed partial class MainWindow : Window
     private void ResetLibraryScopedState()
     {
         StopPlayback();
+        _loadGeneration++;
+        _readerState.Clear();
         _renderedChunk = null;
         _tocAssetId = null;
         _tocNavigation = null;
@@ -327,6 +332,12 @@ public sealed partial class MainWindow : Window
         FindStatusText.Text = string.Empty;
         PrevMatchButton.IsEnabled = false;
         NextMatchButton.IsEnabled = false;
+        PassagesList.ItemsSource = Array.Empty<PassageHit>();
+        PassagesCard.Visibility = Visibility.Collapsed;
+        JournalsList.ItemsSource = Array.Empty<JournalUsage>();
+        JobsList.ItemsSource = Array.Empty<object>();
+        LibraryCheckOutput.Text = string.Empty;
+        EvidenceCheckOutput.Text = string.Empty;
         _pendingCompactPlan = null;
         ApplyCompactButton.IsEnabled = false;
         _pendingImportPlan = null;
@@ -342,6 +353,7 @@ public sealed partial class MainWindow : Window
         _selectedNotesBatch = null;
         RemoveNotesBatchButton.IsEnabled = false;
         ClearLibraryOverviewViews();
+        RenderReader();
     }
 
     private async Task RefreshBookmarksAsync()
@@ -350,10 +362,19 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        var state = await _rpc.CallAsync<BookmarkState>("bookmarks.list", new { library = _libraryPath });
-        EnableBookmarksButton.Content = state.Enabled ? "Bookmarks Enabled" : "Enable Bookmarks";
-        EnableBookmarksButton.IsEnabled = !state.Enabled;
-        BookmarksList.ItemsSource = state.Bookmarks ?? Array.Empty<BookmarkEntry>();
+        try
+        {
+            var state = await _rpc.CallAsync<BookmarkState>("bookmarks.list", new { library = _libraryPath });
+            EnableBookmarksButton.Content = state.Enabled ? "Bookmarks Enabled" : "Enable Bookmarks";
+            EnableBookmarksButton.IsEnabled = !state.Enabled;
+            BookmarksList.ItemsSource = state.Bookmarks ?? Array.Empty<BookmarkEntry>();
+        }
+        catch (RpcException)
+        {
+            EnableBookmarksButton.Content = "Enable Bookmarks";
+            EnableBookmarksButton.IsEnabled = true;
+            BookmarksList.ItemsSource = Array.Empty<BookmarkEntry>();
+        }
         _selectedBookmark = null;
         ResumeBookmarkButton.IsEnabled = false;
         DeleteBookmarkButton.IsEnabled = false;
@@ -704,6 +725,7 @@ public sealed partial class MainWindow : Window
         {
             StopPlayback();
         }
+        var expectedGen = ++_loadGeneration;
         try
         {
             var chunk = await _rpc.CallAsync<ReaderLoadResult>("reader.load", new
@@ -716,7 +738,7 @@ public sealed partial class MainWindow : Window
                 cursor,
                 rate = _readerState.RateWpm,
             }, CancellationToken.None);
-            if (cancellationToken.IsCancellationRequested)
+            if (cancellationToken.IsCancellationRequested || _loadGeneration != expectedGen)
             {
                 return false;
             }
@@ -752,7 +774,7 @@ public sealed partial class MainWindow : Window
                             catalog = _libraryPath,
                             asset_id = chunk.AssetId,
                         }, CancellationToken.None);
-                        if (cancellationToken.IsCancellationRequested)
+                        if (cancellationToken.IsCancellationRequested || _loadGeneration != expectedGen)
                         {
                             return false;
                         }
@@ -765,7 +787,7 @@ public sealed partial class MainWindow : Window
                     {
                         // Gracefully fall back to spine units when navigation is absent or unsupported.
                     }
-                    if (cancellationToken.IsCancellationRequested)
+                    if (cancellationToken.IsCancellationRequested || _loadGeneration != expectedGen)
                     {
                         return false;
                     }
@@ -832,7 +854,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         var target = _navChoices[UnitPicker.SelectedIndex - 1];
-        await OpenReaderChunkAsync(chunk.AssetId, target.Unit, offset: target.Offset, cursor: null);
+        await OpenReaderChunkAsync(chunk.AssetId, target.Unit, offset: target.Offset, cursor: null, representation: chunk.Representation);
     }
 
     private async void OnNextChapterClick(object sender, RoutedEventArgs e)
@@ -843,7 +865,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         var target = _navChoices[UnitPicker.SelectedIndex + 1];
-        await OpenReaderChunkAsync(chunk.AssetId, target.Unit, offset: target.Offset, cursor: null);
+        await OpenReaderChunkAsync(chunk.AssetId, target.Unit, offset: target.Offset, cursor: null, representation: chunk.Representation);
     }
 
     private void OnToggleFindBarClick(object sender, RoutedEventArgs e) => ToggleFindBar();
@@ -1120,7 +1142,7 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        await OpenReaderChunkAsync(_readerState.Chunk.AssetId, choice.Unit, offset: choice.Offset, cursor: null);
+        await OpenReaderChunkAsync(_readerState.Chunk.AssetId, choice.Unit, offset: choice.Offset, cursor: null, representation: _readerState.Chunk.Representation);
     }
 
     private async void OnNextChunkClick(object sender, RoutedEventArgs e)
@@ -1186,6 +1208,7 @@ public sealed partial class MainWindow : Window
 
     private void StopPlayback()
     {
+        _loadGeneration++;
         _pacingTimer.Stop();
         _readerState.Pause();
         var oldCts = _speechCts;

@@ -36,18 +36,25 @@ struct NemaloApp: App {
             CommandMenu("Reader") {
                 Button("Play / Pause") { vm.togglePlayPause() }
                     .keyboardShortcut("p", modifiers: [.command])
+                    .disabled(vm.selectedSection != .reader || vm.readerState.chunk == nil)
                 Button("Previous Sentence") { vm.previousSentence() }
-                    .keyboardShortcut(.leftArrow, modifiers: [.command])
+                    .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                    .disabled(vm.selectedSection != .reader || vm.readerState.chunk == nil)
                 Button("Next Sentence") { vm.nextSentence() }
-                    .keyboardShortcut(.rightArrow, modifiers: [.command])
+                    .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                    .disabled(vm.selectedSection != .reader || vm.readerState.chunk == nil)
                 Button("Find Exact Text in Book") { vm.toggleFindBar() }
                     .keyboardShortcut("f", modifiers: [.command])
+                    .disabled(vm.selectedSection != .reader || vm.readerState.chunk == nil)
                 Button("Previous Chapter") { Task { await vm.previousChapter() } }
                     .keyboardShortcut("[", modifiers: [.command])
+                    .disabled(vm.selectedSection != .reader || !vm.canGoPreviousChapter)
                 Button("Next Chapter") { Task { await vm.nextChapter() } }
                     .keyboardShortcut("]", modifiers: [.command])
+                    .disabled(vm.selectedSection != .reader || !vm.canGoNextChapter)
                 Button("Save Explicit Bookmark") { Task { await vm.saveBookmark() } }
                     .keyboardShortcut("b", modifiers: [.command])
+                    .disabled(vm.selectedSection != .reader || vm.readerState.chunk == nil)
                 Button("Cycle Theme (System / Light / Dark)") { vm.cycleTheme() }
                     .keyboardShortcut("t", modifiers: [.command, .shift])
                 Button("Toggle Focus Mode") { vm.toggleFocusMode() }

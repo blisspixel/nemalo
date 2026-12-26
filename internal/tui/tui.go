@@ -450,7 +450,7 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 				m.remember(*value.Content)
 				loc := value.Content.Locator
 				switch value.Content.Representation {
-				case "epub-text/2", "pdf-text/1":
+				case "epub-text/2", "pdf-text/1", "pdf-layout/1":
 					cmd := m.openPager(dir, dir, value.Bookmark.AssetID, value.Content.Representation, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false, reader.DefaultRate)
 					if m.pager != nil {
 						m.pager.only = wasOnly
@@ -495,7 +495,7 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 					m.remember(*value.Content)
 					loc := value.Content.Locator
 					switch value.Content.Representation {
-					case "epub-text/2", "pdf-text/1":
+					case "epub-text/2", "pdf-text/1", "pdf-layout/1":
 						cmd := m.openPager(m.input.Value(), m.secondary.Value(), value.Bookmark.AssetID, value.Content.Representation, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false, reader.DefaultRate)
 						if m.pager != nil {
 							m.pager.only = m.reader.only

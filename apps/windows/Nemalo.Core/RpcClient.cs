@@ -140,7 +140,17 @@ public sealed class RpcClient : IAsyncDisposable
                 throw new EndOfStreamException($"Nemalo core closed stdout before replying to '{method}'.");
             }
 
-            using var doc = JsonDocument.Parse(line);
+            JsonDocument doc;
+            try
+            {
+                doc = JsonDocument.Parse(line);
+            }
+            catch
+            {
+                Interlocked.Exchange(ref _streamClosed, 1);
+                throw;
+            }
+            using var _doc = doc;
             var root = doc.RootElement;
             var idIsNull = root.TryGetProperty("id", out var idElem) && idElem.ValueKind == JsonValueKind.Null;
             var idOk = root.TryGetProperty("id", out idElem) &&
@@ -155,6 +165,7 @@ public sealed class RpcClient : IAsyncDisposable
             }
             if (!idOk)
             {
+                Interlocked.Exchange(ref _streamClosed, 1);
                 throw new InvalidOperationException($"RPC response id mismatch for '{method}': expected {id}.");
             }
             if (!root.TryGetProperty("result", out var resElem))

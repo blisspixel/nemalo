@@ -172,7 +172,7 @@ func (m *model) arrival() string {
 	case "evaluate":
 		if len(m.entries) > 0 {
 			if m.lastEvaluation != nil && m.lastEvaluation.OpenAccess != nil {
-				return "F6, then e prepares a pmc: or arxiv: identifier."
+				return "F6, then e prepares a pmc:, arxiv:, or oapen: identifier."
 			}
 			if m.lastEvaluation != nil && m.lastEvaluation.Access == discovery.OpenLibraryEditionList {
 				return "F6, then e selects this edition. It does not download."

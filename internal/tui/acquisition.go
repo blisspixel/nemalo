@@ -20,7 +20,7 @@ func (m *model) requestDownload() tea.Cmd {
 		return nil
 	}
 	if m.lastEvaluation != nil && m.lastEvaluation.OpenAccess != nil {
-		m.status = "An OpenAlex work is discovery only. Press e on a location with a pmc: or arxiv: identifier, then Enter."
+		m.status = "An OpenAlex work is discovery only. Press e on a location with a pmc:, arxiv:, or oapen: identifier, then Enter."
 		m.resize()
 		return nil
 	}

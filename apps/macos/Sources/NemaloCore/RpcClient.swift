@@ -41,6 +41,7 @@ public final class RpcClient: @unchecked Sendable {
     private let stdinHandle: FileHandle
     private let stdoutHandle: FileHandle
     private let stderrHandle: FileHandle?
+    private let stateLock = NSLock()
     private let lock = NSLock()
     private let stderrDone = DispatchGroup()
     private var nextID: Int = 0
@@ -130,16 +131,19 @@ public final class RpcClient: @unchecked Sendable {
             if let errEnv = try? JSONDecoder().decode(RpcEnvelope<EmptyResult>.self, from: responseLine),
                let errObj = errEnv.error {
                 if errEnv.id != nil && errEnv.id != expectedID {
+                    markClosed()
                     throw RpcClientError.malformedResponse("response id mismatch for '\(method)': expected \(expectedID)")
                 }
                 throw RpcError(code: errObj.code ?? -32001, message: errObj.message ?? "RPC error")
             }
+            markClosed()
             throw error
         }
         if let errObj = env.error, env.id == nil || env.id == expectedID {
             throw RpcError(code: errObj.code ?? -32001, message: errObj.message ?? "RPC error")
         }
         guard env.id == expectedID else {
+            markClosed()
             throw RpcClientError.malformedResponse("response id mismatch for '\(method)': expected \(expectedID)")
         }
         guard let result = env.result else {
@@ -158,7 +162,8 @@ public final class RpcClient: @unchecked Sendable {
     public func callRaw(_ method: String, paramsJSON: Data?) throws -> Data {
         let (expectedID, responseLine) = try sendAndReadLine(method, paramsJSON: paramsJSON)
 
-        guard let obj = try JSONSerialization.jsonObject(with: responseLine, options: []) as? [String: Any] else {
+        guard let obj = try? JSONSerialization.jsonObject(with: responseLine, options: []) as? [String: Any] else {
+            markClosed()
             throw RpcClientError.malformedResponse("response was not a JSON object")
         }
 
@@ -171,6 +176,7 @@ public final class RpcClient: @unchecked Sendable {
         }
 
         guard let respID = respID, respID == expectedID else {
+            markClosed()
             throw RpcClientError.malformedResponse("response id mismatch for '\(method)': expected \(expectedID)")
         }
 
@@ -181,11 +187,23 @@ public final class RpcClient: @unchecked Sendable {
         return try JSONSerialization.data(withJSONObject: resultVal, options: [])
     }
 
+    private func isClosed() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return closed
+    }
+
+    private func markClosed() {
+        stateLock.lock()
+        closed = true
+        stateLock.unlock()
+    }
+
     private func sendAndReadLine(_ method: String, paramsJSON: Data?) throws -> (Int, Data) {
         lock.lock()
         defer { lock.unlock() }
 
-        if closed {
+        if isClosed() {
             throw RpcClientError.closed
         }
 
@@ -205,20 +223,20 @@ public final class RpcClient: @unchecked Sendable {
         try stdinHandle.write(contentsOf: lineData)
 
         guard let responseLine = try readLineLocked() else {
-            closed = true
+            markClosed()
             throw RpcClientError.closed
         }
         return (reqID, responseLine)
     }
 
     public func close() {
-        lock.lock()
+        stateLock.lock()
         if closed {
-            lock.unlock()
+            stateLock.unlock()
             return
         }
         closed = true
-        lock.unlock()
+        stateLock.unlock()
 
         try? stdinHandle.close()
         if let proc = process {
@@ -241,11 +259,9 @@ public final class RpcClient: @unchecked Sendable {
                 }
             }
         }
+        lock.lock()
         try? stdoutHandle.close()
-        if stderrHandle != nil {
-            _ = stderrDone.wait(timeout: .now() + 0.5)
-        }
-        try? stderrHandle?.close()
+        lock.unlock()
     }
 
     deinit {
@@ -333,9 +349,11 @@ public final class RpcClient: @unchecked Sendable {
         stderrDone.enter()
         let group = stderrDone
         Thread.detachNewThread {
-            defer { group.leave() }
+            defer {
+                try? handle.close()
+                group.leave()
+            }
             let fd = handle.fileDescriptor
-            _ = handle
             var buffer = [UInt8](repeating: 0, count: 4096)
             while true {
                 let n = Darwin.read(fd, &buffer, buffer.count)

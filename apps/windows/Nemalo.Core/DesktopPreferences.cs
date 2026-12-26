@@ -64,9 +64,21 @@ public sealed record DesktopPreferences(
             {
                 Directory.CreateDirectory(dir);
             }
-            var tmp = file + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(clean, JsonOptions));
-            File.Move(tmp, file, overwrite: true);
+            var tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var content = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(clean, JsonOptions));
+            try
+            {
+                using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    fs.Write(content, 0, content.Length);
+                }
+                File.Move(tmp, file, overwrite: true);
+            }
+            catch
+            {
+                try { File.Delete(tmp); } catch { }
+                throw;
+            }
         }
         catch
         {

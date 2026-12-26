@@ -257,6 +257,9 @@ func (b *pdfMagicBody) Read(p []byte) (int, error) {
 		n, err := io.ReadFull(b.rc, hdr[:])
 		if err != nil && n < 5 {
 			_ = b.rc.Close()
+			if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+				return 0, err
+			}
 			return 0, errors.New("open access response did not begin with a %PDF- signature (likely an HTML or truncated error page)")
 		}
 		if string(hdr[:]) != "%PDF-" {

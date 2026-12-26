@@ -84,7 +84,7 @@ func groupUsage(name string) string {
 var groupNotes = map[string]string{
 	"bookmark":     "Bookmarks are explicit local records; MCP does not read or write them.",
 	"reading-list": "Reading lists are user-owned files kept outside .nemalo; external handoffs never verify availability or capture credentials.",
-	"notes":        "Exported notes are stored outside .nemalo and link to holdings only by corroborated edition identifiers; MCP does not access them.",
+	"notes":        "Exported notes are stored outside .nemalo and link to holdings only by corroborated edition identifiers; MCP access is read-only (notes_list).",
 }
 
 func renderGroupHelp(command string) string {
@@ -360,7 +360,7 @@ func librarySpecs() []cmdSpec {
 			command: "library", action: "related", needsConfig: true, run: cmdLibraryRelated,
 			usage:   "nemalo library related [LIBRARY] [--asset sha256:HASH] [--limit N] [--offset N]",
 			summary: "Group holdings sharing declared identifiers, narrations, or source items.",
-			flags:   makeFlagSpecs("asset", "limit:page size (1-100, default 10)", "offset:result offset (0-100000, default 0)", "library", "config", "json", "quiet"),
+			flags:   makeFlagSpecs("asset", "limit:page size (1-200, default 10)", "offset:result offset (0 or more, default 0)", "library", "config", "json", "quiet"),
 		},
 		{command: "library", action: "citation", needsConfig: true, run: cmdLibraryCitation, usage: "nemalo library citation [LIBRARY] --asset sha256:HASH [--format csl|bibtex|ris] [--package] [--json]", summary: "Export recorded citation metadata (and optional verified EPUB or PDF package declarations) as CSL-JSON, BibTeX, or RIS.", flags: makeFlagSpecs("asset", "format:citation format: csl (default), bibtex, or ris", "package", "library", "config", "json", "quiet")},
 		{command: "library", action: "evidence-check", needsConfig: true, run: cmdLibraryEvidenceCheck, usage: "nemalo library evidence-check [LIBRARY] --ref TOKEN [--ref TOKEN ...]", summary: "Check 1-100 evidence references against committed library journals without opening stored bytes.", flags: makeFlagSpecs("ref", "library", "config", "json", "quiet")},

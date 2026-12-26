@@ -223,10 +223,26 @@ public struct ManagedHolding: Codable, Equatable, Identifiable, Sendable {
     public let path: String?
     public let titles: [String]?
     public let languages: [String]?
+    public let sources: [HoldingSource]?
+
+    public struct HoldingSource: Codable, Equatable, Sendable {
+        public let declaredTitles: [String]?
+
+        enum CodingKeys: String, CodingKey {
+            case declaredTitles = "declared_titles"
+        }
+    }
 
     public var displayTitle: String {
         if let first = titles?.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
             return first
+        }
+        if let sources = sources {
+            for src in sources {
+                if let declared = src.declaredTitles?.first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                    return "\(declared) (declared by source)"
+                }
+            }
         }
         return id.count > 22 ? String(id.prefix(20)) + "..." : id
     }

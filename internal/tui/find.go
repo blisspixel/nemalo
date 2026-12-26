@@ -247,7 +247,11 @@ func (m *model) findKey(key string) tea.Cmd {
 		f.request = m.nextSeq()
 		f.fetching, f.editing = false, true
 		f.matches = nil
-		f.notice = "Edit the exact query. Enter searches; Escape keeps the passage unchanged."
+		mode := "exact"
+		if f.normalized {
+			mode = "normalized"
+		}
+		f.notice = "Edit the " + mode + " query. Enter searches; Escape keeps the passage unchanged."
 		return tea.Batch(findInputCommand(p.session, f.request, f.input.Focus()), tea.ClearScreen)
 	case "m":
 		f.normalized = !f.normalized
@@ -281,7 +285,11 @@ func (m *model) findKey(key string) tea.Cmd {
 		speed, guided, aloud, rate, only := p.speed, p.guided, p.aloud, p.rate, p.only
 		cmd := m.openPager(catalog, root, asset, representation, reader.Position{Unit: match.Unit, Offset: match.Start}, speed, rate)
 		m.pager.initialCursor, m.pager.guided, m.pager.aloud, m.pager.only = match.Cursor, guided, aloud, only
-		m.pager.notice = "Opened an exact whole-book match by your choice; paused."
+		mode := "exact"
+		if f.normalized {
+			mode = "normalized"
+		}
+		m.pager.notice = "Opened " + map[bool]string{true: "a ", false: "an "}[f.normalized] + mode + " whole-book match by your choice; paused."
 		return tea.Batch(cmd, tea.ClearScreen)
 	}
 	return nil

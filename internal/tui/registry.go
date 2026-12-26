@@ -180,12 +180,12 @@ func buildRegistry() []command {
 		})},
 		{key: "enter", name: "Evaluate the item", label: "evaluate", footer: 1, focus: formFocus, steps: []string{"evaluate"}, effect: network, when: needs("Enter an item ID first", hasInput)},
 		{key: "e", name: "Select this edition", label: "edition", footer: 3, focus: listFocus, steps: []string{"evaluate"}, when: needs("Select an Open Library edition", func(m *model) bool { return discovery.ValidOpenLibraryEdition(selectedID(m)) })},
-		{key: "e", name: "Select this location's identifier", label: "identifier", footer: 3, focus: listFocus, steps: []string{"evaluate"}, when: needs("Select an OpenAlex location stating a pmc: or arxiv: identifier", func(m *model) bool {
+		{key: "e", name: "Select this location's identifier", label: "identifier", footer: 3, focus: listFocus, steps: []string{"evaluate"}, when: needs("Select an OpenAlex location stating a pmc:, arxiv:, or oapen: identifier", func(m *model) bool {
 			return m.lastEvaluation != nil && m.lastEvaluation.OpenAccess != nil && locationIdentifier(selectedID(m))
 		})},
 		{key: "d", name: "Acquire one file as a download", label: "download", footer: 3, focus: listFocus, steps: []string{"evaluate"}, effect: review, when: func(m *model) string {
 			if m.lastEvaluation != nil && m.lastEvaluation.OpenAccess != nil {
-				return "An OpenAlex work is discovery only; evaluate a location's pmc: or arxiv: identifier first"
+				return "An OpenAlex work is discovery only; evaluate a location's pmc:, arxiv:, or oapen: identifier first"
 			}
 			return needs(reasonNoItem, hasEntries)(m)
 		}},

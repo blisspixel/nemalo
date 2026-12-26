@@ -1,3 +1,4 @@
+using System.Text;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Media.SpeechSynthesis;
@@ -227,15 +228,16 @@ public sealed class WindowsSpeechEngine : IDisposable
         }
         var sb = new System.Text.StringBuilder(Math.Min(input.Length, 4096));
         var pendingSpace = false;
-        foreach (var ch in input)
+        foreach (var rune in input.EnumerateRunes())
         {
-            if (ch == '\0' || (ch < 0x20 && ch != '\t' && ch != '\n' && ch != '\r') || ch == 0x7f ||
-                (ch >= 0x80 && ch <= 0x9f) ||
-                ch is '\u200e' or '\u200f' or '\u061c' or '\ufeff' or >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069')
+            var val = rune.Value;
+            if (val == 0 || (val < 0x20 && val != '\t' && val != '\n' && val != '\r') || val == 0x7f ||
+                (val >= 0x80 && val <= 0x9f) ||
+                val is 0x200e or 0x200f or 0x061c or 0xfeff or (>= 0x202a and <= 0x202e) or (>= 0x2066 and <= 0x2069))
             {
                 continue;
             }
-            if (ch is ' ' or '\t' or '\n' or '\r' or '\u2028' or '\u2029')
+            if (val is ' ' or '\t' or '\n' or '\r' or 0x2028 or 0x2029)
             {
                 if (sb.Length > 0)
                 {
@@ -243,7 +245,7 @@ public sealed class WindowsSpeechEngine : IDisposable
                 }
                 continue;
             }
-            var add = pendingSpace ? 2 : 1;
+            var add = (pendingSpace ? 1 : 0) + rune.Utf16SequenceLength;
             if (sb.Length + add > 4096)
             {
                 break;
@@ -253,7 +255,7 @@ public sealed class WindowsSpeechEngine : IDisposable
                 sb.Append(' ');
                 pendingSpace = false;
             }
-            sb.Append(ch);
+            sb.Append(rune);
         }
         return sb.ToString();
     }

@@ -339,15 +339,23 @@ final class AppViewModel: ObservableObject {
         readerState = ReaderSessionState()
         tocAssetID = nil
         tocNavigation = nil
+        navChoices = []
+        selectedNavIndex = -1
         locateMatches = []
         locateIndex = -1
         findStatusText = ""
         holdings = []
         selectedHolding = nil
+        passageHits = []
+        passageHeader = ""
         coverImage = nil
         citationPackageSummary = ""
         bookmarksEnabled = false
         bookmarks = []
+        journals = []
+        jobs = []
+        libraryCheckOutput = ""
+        evidenceCheckOutput = ""
         pendingCompactPlan = nil
         pendingImportPlan = nil
         pendingImportSource = nil
@@ -640,19 +648,19 @@ final class AppViewModel: ObservableObject {
     func selectNavChoice(at index: Int) async {
         guard let chunk = readerState.chunk, index >= 0, index < navChoices.count else { return }
         let target = navChoices[index]
-        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset)
+        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset, representation: chunk.representation)
     }
 
     func previousChapter() async {
         guard let chunk = readerState.chunk, selectedNavIndex > 0, selectedNavIndex < navChoices.count else { return }
         let target = navChoices[selectedNavIndex - 1]
-        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset)
+        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset, representation: chunk.representation)
     }
 
     func nextChapter() async {
         guard let chunk = readerState.chunk, selectedNavIndex >= 0, selectedNavIndex + 1 < navChoices.count else { return }
         let target = navChoices[selectedNavIndex + 1]
-        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset)
+        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset, representation: chunk.representation)
     }
 
     var canGoPreviousChapter: Bool {

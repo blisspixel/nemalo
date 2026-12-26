@@ -242,7 +242,9 @@ func (m *model) logKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "up", "k":
 		m.logTop = max(0, m.logTop-1)
 	case "down", "j":
-		m.logTop++
+		if m.logTop < math.MaxInt {
+			m.logTop++
+		}
 	case "home", "g":
 		m.logTop = 0
 	case "end", "G":
@@ -250,7 +252,11 @@ func (m *model) logKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "pgup":
 		m.logTop = max(0, m.logTop-10)
 	case "pgdown":
-		m.logTop += 10
+		if m.logTop <= math.MaxInt-10 {
+			m.logTop += 10
+		} else {
+			m.logTop = math.MaxInt
+		}
 	case "ctrl+c":
 		m.logOpen = false
 		if m.cancel != nil {
@@ -308,7 +314,7 @@ func summary(data any) string {
 		}
 	case library.RestoreResult:
 		if v.Applied {
-			return fmt.Sprintf("Restored %d files.", len(v.Files))
+			return fmt.Sprintf("Restored %d of %d files.", v.Restore, len(v.Files))
 		}
 	case assessment.Report:
 		text := "Checks: " + strings.ToLower(healthChip(v.Status).text) + "; " + strings.ToLower(antivirusChip(v.Antivirus.Status).text)

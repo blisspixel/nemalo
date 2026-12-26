@@ -632,7 +632,10 @@ func (s Service) scanPassageHolding(ctx context.Context, libraryDir, libraryID s
 		if room <= 0 {
 			continue
 		}
-		span, ok := content.MatchPassage(unit.Text, terms)
+		span, ok, err := content.MatchPassageContext(ctx, unit.Text, terms)
+		if err != nil {
+			return scan, err
+		}
 		if !ok {
 			continue
 		}

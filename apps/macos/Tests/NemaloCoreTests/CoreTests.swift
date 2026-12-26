@@ -699,6 +699,33 @@ final class NemaloCoreTests: XCTestCase {
             XCTAssertTrue(error.localizedDescription.contains("16 MiB"), "unexpected error: \(error)")
         }
     }
+
+    func testWave71DeclaredTitlePartialPrefsAndIdMismatchClose() throws {
+        let holdingJSON = """
+        {"id":"sha256:\(String(repeating: "a", count: 64))","bytes":512,"format":"pdf","status":"checked","titles":[],"sources":[{"declared_titles":["Source Title"]}]}
+        """.data(using: .utf8)!
+        let holding = try JSONDecoder().decode(ManagedHolding.self, from: holdingJSON)
+        XCTAssertEqual(holding.displayTitle, "Source Title (declared by source)")
+
+        let partialPrefs = #"{"theme_mode":"dark","font_size":"bad","rate_wpm":320}"#.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(DesktopPreferences.self, from: partialPrefs).sanitized()
+        XCTAssertEqual(decoded.themeMode, "dark")
+        XCTAssertEqual(decoded.fontSize, 20.0)
+        XCTAssertEqual(decoded.rateWpm, 320)
+
+        let outPipe = Pipe()
+        let inPipe = Pipe()
+        let client = RpcClient(stdinHandle: inPipe.fileHandleForWriting, stdoutHandle: outPipe.fileHandleForReading)
+        defer { client.close() }
+        try outPipe.fileHandleForWriting.write(contentsOf: Data("{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{}}\n".utf8))
+        XCTAssertThrowsError(try client.callRaw("speech.status"))
+        XCTAssertThrowsError(try client.callRaw("speech.status")) { error in
+            guard case RpcClientError.closed = error else {
+                XCTFail("expected RpcClientError.closed after id mismatch, got \(error)")
+                return
+            }
+        }
+    }
 }
 
 private extension Data {

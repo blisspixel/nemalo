@@ -34,6 +34,14 @@ public sealed class ReaderSessionState
 
     public bool IsSkimming => RateWpm > SkimRate && Mode is ReaderMode.GuidedHighlight or ReaderMode.SpeedRsvp;
 
+    public void Clear()
+    {
+        Chunk = null;
+        TokenIndex = 0;
+        IsPlaying = false;
+        RampStep = 0;
+    }
+
     public int TotalParagraphs
     {
         get

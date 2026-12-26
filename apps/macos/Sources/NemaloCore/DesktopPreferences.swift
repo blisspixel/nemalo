@@ -32,6 +32,15 @@ public struct DesktopPreferences: Codable, Equatable, Sendable {
         case lastLibraryPath = "last_library_path"
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.themeMode = (try? c.decode(String.self, forKey: .themeMode)) ?? "system"
+        self.fontSize = (try? c.decode(Double.self, forKey: .fontSize)) ?? 20.0
+        self.measureIndex = (try? c.decode(Int.self, forKey: .measureIndex)) ?? 1
+        self.rateWpm = (try? c.decode(Int.self, forKey: .rateWpm)) ?? ReaderSessionState.defaultRate
+        self.lastLibraryPath = try? c.decodeIfPresent(String.self, forKey: .lastLibraryPath)
+    }
+
     public func sanitized() -> DesktopPreferences {
         let trimmedLib = lastLibraryPath?.trimmingCharacters(in: .whitespacesAndNewlines)
         return DesktopPreferences(

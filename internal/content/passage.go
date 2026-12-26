@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"unicode"
@@ -90,6 +91,7 @@ func passageSeen(terms []string, field string) bool {
 type passageCluster struct {
 	origStart, origEnd int
 	nfc                string
+	fold               string
 	isWord             bool
 	unspaced           bool
 }
@@ -107,27 +109,86 @@ func isASCIIWordByte(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 }
 
+func minFoldRune(r rune) rune {
+	minR := r
+	for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+		if next < minR {
+			minR = next
+		}
+	}
+	return minR
+}
+
+func canonicalFold(s string) string {
+	if isASCIIString(s) {
+		var buf []byte
+		for i := 0; i < len(s); i++ {
+			b := s[i]
+			if b >= 'A' && b <= 'Z' {
+				if buf == nil {
+					buf = []byte(s)
+				}
+				buf[i] = b + ('a' - 'A')
+			}
+		}
+		if buf != nil {
+			return string(buf)
+		}
+		return s
+	}
+	nfd := norm.NFD.String(s)
+	var b strings.Builder
+	b.Grow(len(nfd))
+	for _, r := range nfd {
+		b.WriteRune(minFoldRune(r))
+	}
+	return b.String()
+}
+
 func splitClusters(text string) []passageCluster {
+	clusters, _ := splitClustersContext(context.Background(), text)
+	return clusters
+}
+
+func splitClustersContext(ctx context.Context, text string) ([]passageCluster, error) {
 	if isASCIIString(text) {
 		clusters := make([]passageCluster, 0, len(text))
 		for i := 0; i < len(text); i++ {
+			if i&4095 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
 			end := i + 1
 			if text[i] == '\r' && end < len(text) && text[end] == '\n' {
 				end++
 			}
+			slice := text[i:end]
+			fold := slice
+			if len(slice) == 1 && slice[0] >= 'A' && slice[0] <= 'Z' {
+				fold = string(slice[0] + ('a' - 'A'))
+			}
 			clusters = append(clusters, passageCluster{
 				origStart: i,
 				origEnd:   end,
-				nfc:       text[i:end],
+				nfc:       slice,
+				fold:      fold,
 				isWord:    isASCIIWordByte(text[i]),
 			})
 			i = end - 1
 		}
-		return clusters
+		return clusters, nil
 	}
 	g := uniseg.NewGraphemes(text)
 	clusters := make([]passageCluster, 0, len(text)/2+1)
+	step := 0
 	for g.Next() {
+		if step&4095 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		step++
 		from, to := g.Positions()
 		raw := text[from:to]
 		nfc := toNFC(raw)
@@ -136,11 +197,12 @@ func splitClusters(text string) []passageCluster {
 			origStart: from,
 			origEnd:   to,
 			nfc:       nfc,
+			fold:      canonicalFold(nfc),
 			isWord:    unicode.IsLetter(r) || unicode.IsNumber(r),
 			unspaced:  isUnspacedScript(r),
 		})
 	}
-	return clusters
+	return clusters, nil
 }
 
 func isUnspacedScript(r rune) bool {
@@ -160,24 +222,48 @@ func isUnspacedScript(r rune) bool {
 // of a single term spans the same number of grapheme clusters, the single-term
 // fast path matches the general multi-term objective.
 func MatchPassage(text string, terms []string) (PassageSpan, bool) {
-	if text == "" || len(terms) == 0 || len(terms) > maxPassageTerms || !utf8.ValidString(text) {
-		return PassageSpan{}, false
+	span, ok, _ := MatchPassageContext(context.Background(), text, terms)
+	return span, ok
+}
+
+// MatchPassageContext reports whether every term occurs in text while honoring
+// context cancellation during cluster splitting and multi-term sweeping.
+func MatchPassageContext(ctx context.Context, text string, terms []string) (PassageSpan, bool, error) {
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	clusters := splitClusters(text)
+	if err := ctx.Err(); err != nil {
+		return PassageSpan{}, false, err
+	}
+	if text == "" || len(terms) == 0 || len(terms) > maxPassageTerms || !utf8.ValidString(text) {
+		return PassageSpan{}, false, nil
+	}
+	clusters, err := splitClustersContext(ctx, text)
+	if err != nil {
+		return PassageSpan{}, false, err
+	}
 	if len(clusters) == 0 {
-		return PassageSpan{}, false
+		return PassageSpan{}, false, nil
 	}
 	termClusters := make([][]passageCluster, len(terms))
 	for ti, term := range terms {
-		tc := splitClusters(term)
+		tc, err := splitClustersContext(ctx, term)
+		if err != nil {
+			return PassageSpan{}, false, err
+		}
 		if len(tc) == 0 {
-			return PassageSpan{}, false
+			return PassageSpan{}, false, nil
 		}
 		termClusters[ti] = tc
 	}
 	if len(terms) == 1 {
 		tc := termClusters[0]
 		for i := 0; i+len(tc) <= len(clusters); i++ {
+			if i&4095 == 0 {
+				if err := ctx.Err(); err != nil {
+					return PassageSpan{}, false, err
+				}
+			}
 			if !leftBoundaryOK(clusters, i, tc[0]) {
 				continue
 			}
@@ -189,9 +275,9 @@ func MatchPassage(text string, terms []string) (PassageSpan, bool) {
 			}
 			start, end := clusters[i].origStart, clusters[i+len(tc)-1].origEnd
 			excerptStart, excerptEnd, excerpt := passageExcerptClusters(text, clusters, i, i+len(tc))
-			return PassageSpan{Start: start, End: end, ExcerptStart: excerptStart, ExcerptEnd: excerptEnd, Excerpt: excerpt}, true
+			return PassageSpan{Start: start, End: end, ExcerptStart: excerptStart, ExcerptEnd: excerptEnd, Excerpt: excerpt}, true, nil
 		}
-		return PassageSpan{}, false
+		return PassageSpan{}, false, nil
 	}
 
 	// Sweep ending cluster index e monotonically. For any fixed window end e+1
@@ -209,6 +295,11 @@ func MatchPassage(text string, terms []string) (PassageSpan, bool) {
 	haveBest := false
 
 	for e := 0; e < len(clusters); e++ {
+		if e&4095 == 0 {
+			if err := ctx.Err(); err != nil {
+				return PassageSpan{}, false, err
+			}
+		}
 		updated := false
 		for ti, tc := range termClusters {
 			i := e - len(tc) + 1
@@ -248,10 +339,10 @@ func MatchPassage(text string, terms []string) (PassageSpan, bool) {
 		}
 	}
 	if !haveBest {
-		return PassageSpan{}, false
+		return PassageSpan{}, false, nil
 	}
 	excerptStart, excerptEnd, excerpt := passageExcerptClusters(text, clusters, bestStartIdx, bestEndIdx)
-	return PassageSpan{Start: bestStart, End: bestEnd, ExcerptStart: excerptStart, ExcerptEnd: excerptEnd, Excerpt: excerpt}, true
+	return PassageSpan{Start: bestStart, End: bestEnd, ExcerptStart: excerptStart, ExcerptEnd: excerptEnd, Excerpt: excerpt}, true, nil
 }
 
 func leftBoundaryOK(clusters []passageCluster, at int, first passageCluster) bool {
@@ -278,10 +369,7 @@ func rightBoundaryOK(clusters []passageCluster, after int, last passageCluster) 
 
 func matchClusters(window, want []passageCluster) bool {
 	for i := range want {
-		if window[i].nfc == want[i].nfc {
-			continue
-		}
-		if !foldEqual(window[i].nfc, want[i].nfc) {
+		if window[i].nfc != want[i].nfc && window[i].fold != want[i].fold {
 			return false
 		}
 	}

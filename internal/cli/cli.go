@@ -28,7 +28,7 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
-const Version = "0.6.0"
+const Version = "0.6.1"
 
 type Envelope struct {
 	SchemaVersion int      `json:"schema_version"`
@@ -81,7 +81,7 @@ func Execute(ctx context.Context, args []string, out, errOut io.Writer, service 
 		return handleHelp(args, out, errOut)
 	}
 	if args[0] == "--version" {
-		args = []string{"version"}
+		args = append([]string{"version"}, args[1:]...)
 	}
 	command, action, rest := splitCommand(args)
 	spec, ok := lookupSpec(command, action)

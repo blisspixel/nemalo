@@ -241,16 +241,18 @@ type leaf struct {
 }
 
 type extractor struct {
-	ctx       context.Context
-	limits    Limits
-	src       *budgetReader
-	fonts     map[fontKey]*font
-	operators int
-	streamed  int64
-	textBytes int
-	findings  []string
-	seen      map[string]bool
-	partial   bool
+	ctx            context.Context
+	limits         Limits
+	src            *budgetReader
+	fonts          map[fontKey]*font
+	collectLayout  bool
+	totalCIDWidths int
+	operators      int
+	streamed       int64
+	textBytes      int
+	findings       []string
+	seen           map[string]bool
+	partial        bool
 	// limitErr stops interpretation after a budget or cancellation inside an
 	// operator.
 	limitErr error
@@ -739,15 +741,23 @@ func (x *extractor) draw(name string, resources pdf.Value, st *textState, depth 
 
 // font resolves a font resource once per object.
 func (x *extractor) font(resources pdf.Value, name string) *font {
-	v := resources.Key("Font").Key(name)
+	fontDict := resources.Key("Font")
+	v := fontDict.Key(name)
 	if v.Kind() != pdf.Dict {
 		return &font{name: name, kind: "simple", codeBytes: 1, reason: "font resource is missing"}
 	}
 	key := fontKey{v.GetPtr(), name}
+	if ptr := v.GetPtr(); ptr != (pdf.Ptr{}) && ptr != fontDict.GetPtr() {
+		key = fontKey{ptr: ptr}
+	}
 	if f, ok := x.fonts[key]; ok {
 		return f
 	}
 	f := &font{name: name, kind: "simple", codeBytes: 1}
+	if len(x.fonts) >= maxCachedFonts {
+		x.limitErr = ErrBudget
+		return f
+	}
 	if base := v.Key("BaseFont").Name(); base != "" && utf8.ValidString(base) && len(base) <= 128 {
 		f.name = base
 	}
@@ -828,7 +838,9 @@ func (x *extractor) font(resources pdf.Value, name string) *font {
 		}
 		f.encoding = &table
 	}
-	loadFontWidths(v, f)
+	if x.collectLayout {
+		loadFontWidths(x, v, f)
+	}
 	x.fonts[key] = f
 	return f
 }
@@ -1041,7 +1053,7 @@ func xrefBounded(data []byte, limit int64) bool {
 			}
 		}
 	}
-	return true
+	return len(queue) == 0
 }
 
 // readDict reads one dictionary's top-level numeric and numeric-array values.
