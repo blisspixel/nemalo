@@ -739,4 +739,36 @@ public sealed class NavigationChoiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.CallRawAsync("speech.status", cancellationToken: TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => client.CallRawAsync("speech.status", cancellationToken: TestContext.Current.CancellationToken));
     }
+
+    private sealed class BlockingFaultingReader : TextReader
+    {
+        private readonly TaskCompletionSource<int> _pendingRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken cancellationToken = default)
+        {
+            return await _pendingRead.Task.ConfigureAwait(false);
+        }
+
+        public void CompleteWithException(Exception ex) => _pendingRead.TrySetException(ex);
+    }
+
+    [Fact]
+    public async Task Wave72CancellationAbortsWaitClosesStreamAndObservesFaultedReader()
+    {
+        using var reader = new BlockingFaultingReader();
+        using var writer = new StringWriter();
+        await using var client = new RpcClient(reader, writer);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.CallRawAsync("speech.status", cancellationToken: cts.Token));
+
+        // Subsequent call must observe closed stream immediately.
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.CallRawAsync("speech.status", cancellationToken: TestContext.Current.CancellationToken));
+
+        // Faulting the abandoned read task must not escalate as an unobserved task exception.
+        reader.CompleteWithException(new IOException("late read failure"));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+    }
 }

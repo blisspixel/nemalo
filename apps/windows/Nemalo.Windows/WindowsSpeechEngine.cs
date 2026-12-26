@@ -21,7 +21,8 @@ public sealed class WindowsSpeechEngine : IDisposable
     private MediaPlaybackItem? _activeItem;
     private List<TimedMetadataTrack>? _activeTracks;
     private string _activeSanitizedText = string.Empty;
-    private bool _disposed;
+    private int _disposed;
+    private readonly CancellationTokenSource _disposeCts = new();
 
     public event Action<int, int, string>? WordBoundaryReached;
 
@@ -38,13 +39,22 @@ public sealed class WindowsSpeechEngine : IDisposable
 
     public async Task<bool> SpeakUtteranceAsync(string text, int rateWpm, CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         Stop();
 
-        await _speakGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        CancellationTokenSource? linkedCts = null;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposeCts.Token);
+        }
+        using var ownedLinkedCts = linkedCts;
+        var linkedToken = ownedLinkedCts.Token;
+
+        await _speakGate.WaitAsync(linkedToken).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             Stop();
 
             var sanitized = Sanitize(text);
@@ -58,8 +68,8 @@ public sealed class WindowsSpeechEngine : IDisposable
             var speakingRate = Math.Clamp(rateWpm / 200.0, 0.5, 3.0);
             _synthesizer.Options.SpeakingRate = speakingRate;
 
-            using var stream = await _synthesizer.SynthesizeTextToStreamAsync(sanitized).AsTask(cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
+            using var stream = await _synthesizer.SynthesizeTextToStreamAsync(sanitized).AsTask(linkedToken).ConfigureAwait(false);
+            linkedToken.ThrowIfCancellationRequested();
 
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var source = MediaSource.CreateFromStream(stream, stream.ContentType);
@@ -79,7 +89,7 @@ public sealed class WindowsSpeechEngine : IDisposable
 
             lock (_gate)
             {
-                if (_disposed || cancellationToken.IsCancellationRequested)
+                if (Volatile.Read(ref _disposed) != 0 || linkedToken.IsCancellationRequested)
                 {
                     DetachTracks(tracks);
                     source.Dispose();
@@ -92,10 +102,10 @@ public sealed class WindowsSpeechEngine : IDisposable
                 _activeSanitizedText = sanitized;
             }
 
-            using var reg = cancellationToken.Register(Stop);
+            using var reg = linkedToken.Register(Stop);
             lock (_gate)
             {
-                if (!ReferenceEquals(_activeCompletion, tcs) || _disposed || cancellationToken.IsCancellationRequested)
+                if (!ReferenceEquals(_activeCompletion, tcs) || Volatile.Read(ref _disposed) != 0 || linkedToken.IsCancellationRequested)
                 {
                     return false;
                 }
@@ -262,18 +272,37 @@ public sealed class WindowsSpeechEngine : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
-        _disposed = true;
+        _disposeCts.Cancel();
         Stop();
+        var acquiredGate = false;
+        try
+        {
+            acquiredGate = _speakGate.Wait(TimeSpan.FromSeconds(2));
+        }
+        catch (ObjectDisposedException)
+        {
+        }
         _player.MediaEnded -= OnMediaEnded;
         _player.MediaFailed -= OnMediaFailed;
         _player.Dispose();
         _synthesizer.Dispose();
-        if (_speakGate.Wait(TimeSpan.FromMilliseconds(250)))
+        lock (_gate)
         {
+            _disposeCts.Dispose();
+        }
+        if (acquiredGate)
+        {
+            try
+            {
+                _speakGate.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
             _speakGate.Dispose();
         }
     }

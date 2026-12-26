@@ -930,11 +930,17 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 				m.populate(nil)
 				if m.source == "gutenberg" {
 					m.status = "Ready. Search provider: Gutenberg catalog. Enter reads the local catalog. The website is not queried."
-				} else {
-					m.status = "Ready. Search provider: " + searchProviderLabel(m.source) + ". Enter searches that provider on the network."
-					if m.secondaryFocused {
-						m.secondaryFocused = false
-						m.secondary.Blur()
+					m.resize()
+					return m, nil
+				}
+				m.status = "Ready. Search provider: " + searchProviderLabel(m.source) + ". Enter searches that provider on the network."
+				if m.secondaryFocused {
+					m.secondaryFocused = false
+					m.secondary.Blur()
+					if !m.resultsFocused {
+						cmd := m.input.Focus()
+						m.resize()
+						return m, cmd
 					}
 				}
 				m.resize()

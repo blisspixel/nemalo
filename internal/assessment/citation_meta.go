@@ -104,6 +104,9 @@ func InspectEPUBMetadata(ctx context.Context, r io.ReaderAt, size int64) (EPUBCi
 		if !fs.ValidPath(name) || strings.ContainsAny(name, "\\:\x00") || f.Mode()&fs.ModeSymlink != 0 || (!f.FileInfo().IsDir() && !f.Mode().IsRegular()) || files[f.Name] != nil {
 			return out, fmt.Errorf("unsafe or duplicate EPUB member %q", f.Name)
 		}
+		if f.Flags&0x1 != 0 {
+			return out, fmt.Errorf("encrypted EPUB ZIP member %q", f.Name)
+		}
 		files[f.Name] = f
 	}
 	mt, err := member(files, "mimetype", 128)

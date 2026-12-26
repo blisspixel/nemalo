@@ -114,7 +114,8 @@ type Extraction struct {
 	// An empty chain names the outer container, not an archive member.
 	CoverageGap *CoverageGap `json:"coverage_gap,omitempty"`
 	// packed is the sum of the packed sizes 7-Zip lists for the members.
-	packed int64
+	packed         int64
+	packedOverflow bool
 }
 
 type CoverageGap struct {

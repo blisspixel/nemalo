@@ -779,6 +779,22 @@ CI and updated documentation before moving to the next:
     `pdf-layout/1` and `oapen:` support, CLI exit-2 and `--version` fixes,
     `install.sh`/`install.ps1` hardening, and cross-platform Windows, macOS,
     and Linux desktop shell fixes.
+61. **Wave 72 (done in source: `0.6.2` storage, assessment, archive-proof,
+    desktop-concurrency, and accessibility hardening):**
+    Prevented writable `openControl` callers (`compact` and bookmark mutators)
+    from auto-creating `.nemalo/` in uninitialized directories, added ZIP
+    bit-`0x1` encryption and unconditional CRC32=0 verification on EPUB
+    members and OPF metadata, normalized EPUB OPF media types (`image/svg+xml`
+    and `Application/XHTML+XML; charset=...`), tightened uppercase `HREF` and
+    non-raster `<image>`/`<feImage>` `data:` checks, populated
+    `AccessRestrictions` (`pdf_encrypted`/`active_content`) consistently,
+    dropped queued batch snapshots cleanly when `CheckManyInRootBatches` stops
+    early, hardened `wholeBlock`/`wholeArchive`/`parseListing` integer-overflow
+    and error guards plus cross-separator duplicate detection and
+    error-cleared `Whole`/`CoveredVolumeSets` coverage, restored TUI query
+    input focus when switching off Gutenberg with `F2`, and fixed RPC mutex
+    locking/cancellation/disposal races and screen-reader/keyboard
+    accessibility across the Linux, macOS, and Windows desktop shells.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -990,7 +1006,7 @@ session with the workspace check in `AGENTS.md`.
 
 ## Implementation status
 
-Authoritative capability summary reconciled against source `0.6.1` on current
+Authoritative capability summary reconciled against source `0.6.2` on current
 `main`. The newest published release is
 [`v0.6.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.1)
 (`017081ba8372`, [attestation 87122115](https://github.com/blisspixel/nemalo/attestations/87122115)):

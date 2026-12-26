@@ -726,6 +726,38 @@ final class NemaloCoreTests: XCTestCase {
             }
         }
     }
+
+    func testWave72OversizedResponseCallsMarkClosedAndClosesStdin() throws {
+        let outPipe = Pipe()
+        let inPipe = Pipe()
+        let client = RpcClient(stdinHandle: inPipe.fileHandleForWriting, stdoutHandle: outPipe.fileHandleForReading)
+        defer { client.close() }
+
+        let writerThread = DispatchQueue(label: "test.wave72.oversized")
+        writerThread.async {
+            let chunk = Data(repeating: 0x61, count: 65536)
+            var sent = 0
+            while sent < 16 * 1024 * 1024 + 65536 {
+                if (try? outPipe.fileHandleForWriting.write(contentsOf: chunk)) == nil {
+                    break
+                }
+                sent += chunk.count
+            }
+            try? outPipe.fileHandleForWriting.write(contentsOf: Data([0x0A]))
+            try? outPipe.fileHandleForWriting.close()
+        }
+
+        XCTAssertThrowsError(try client.callRaw("speech.status"))
+        // markClosed() must close stdinHandle synchronously so reading inPipe sees EOF immediately after the request line.
+        let written = inPipe.fileHandleForReading.readDataToEndOfFile()
+        XCTAssertFalse(written.isEmpty)
+        XCTAssertThrowsError(try client.callRaw("speech.status")) { error in
+            guard case RpcClientError.closed = error else {
+                XCTFail("expected RpcClientError.closed, got \(error)")
+                return
+            }
+        }
+    }
 }
 
 private extension Data {

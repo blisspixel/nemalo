@@ -520,6 +520,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock
                                         x:Name="RsvpGuideTop"
+                                        AutomationProperties.AccessibilityView="Raw"
                                         Grid.Column="1"
                                         HorizontalAlignment="Center"
                                         FontSize="14"
@@ -527,7 +528,7 @@
                                         Text="|" />
                                 </Grid>
 
-                                <Grid AutomationProperties.Name="Current RSVP word">
+                                <Grid x:Name="RsvpWordGrid" AutomationProperties.Name="Current RSVP word">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -535,6 +536,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock
                                         x:Name="RsvpBeforeBlock"
+                                        AutomationProperties.AccessibilityView="Raw"
                                         Grid.Column="0"
                                         HorizontalAlignment="Right"
                                         FontFamily="Georgia"
@@ -542,6 +544,7 @@
                                         Text="" />
                                     <TextBlock
                                         x:Name="RsvpFocusBlock"
+                                        AutomationProperties.AccessibilityView="Raw"
                                         Grid.Column="1"
                                         HorizontalAlignment="Center"
                                         FontFamily="Georgia"
@@ -550,6 +553,7 @@
                                         Text="Paused" />
                                     <TextBlock
                                         x:Name="RsvpAfterBlock"
+                                        AutomationProperties.AccessibilityView="Raw"
                                         Grid.Column="2"
                                         HorizontalAlignment="Left"
                                         FontFamily="Georgia"
@@ -565,6 +569,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock
                                         x:Name="RsvpGuideBottom"
+                                        AutomationProperties.AccessibilityView="Raw"
                                         Grid.Column="1"
                                         HorizontalAlignment="Center"
                                         FontSize="14"

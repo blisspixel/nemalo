@@ -430,6 +430,12 @@ func CheckManyInRootBatches(ctx context.Context, root *os.Root, names []string, 
 		av = scanner.New()
 	}
 	batch, indexes, bytes := []*prepared{}, []int{}, int64(0)
+	dropBatch := func() {
+		for _, p := range batch {
+			_ = p.release()
+		}
+		batch, indexes, bytes = batch[:0], indexes[:0], 0
+	}
 	releaseBatch := func(cancelErr error) error {
 		var cbErr error
 		for i, p := range batch {
@@ -505,7 +511,7 @@ func CheckManyInRootBatches(ctx context.Context, root *os.Root, names []string, 
 		switch {
 		case p == nil:
 			if cbErr := onResult(i, incompleteReport(root, name), err); cbErr != nil {
-				_ = releaseBatch(cbErr)
+				dropBatch()
 				return cbErr
 			}
 			continue
@@ -518,7 +524,7 @@ func CheckManyInRootBatches(ctx context.Context, root *os.Root, names []string, 
 				rep.Status, repErr = "incomplete", errors.Join(repErr, releaseErr)
 			}
 			if cbErr := onResult(i, rep, repErr); cbErr != nil {
-				_ = releaseBatch(cbErr)
+				dropBatch()
 				return cbErr
 			}
 			continue

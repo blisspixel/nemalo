@@ -280,14 +280,14 @@ public final class RpcClient: @unchecked Sendable {
                     line.removeLast()
                 }
                 if line.count > Self.maxResponseBytes {
-                    closed = true
+                    markClosed()
                     throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
                 }
                 return line
             }
             scanned = readBuffer.count
             if readBuffer.count > Self.maxResponseBytes {
-                closed = true
+                markClosed()
                 throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
             }
             // POSIX read returns as soon as the pipe has any bytes, up to the
@@ -302,7 +302,7 @@ public final class RpcClient: @unchecked Sendable {
                         rem.removeLast()
                     }
                     if rem.count > Self.maxResponseBytes {
-                        closed = true
+                        markClosed()
                         throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
                     }
                     return rem
@@ -316,11 +316,11 @@ public final class RpcClient: @unchecked Sendable {
                         add -= 1
                     }
                     if add > Self.maxResponseBytes - readBuffer.count {
-                        closed = true
+                        markClosed()
                         throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
                     }
                 } else {
-                    closed = true
+                    markClosed()
                     throw RpcClientError.malformedResponse("response exceeded 16 MiB limit")
                 }
             }

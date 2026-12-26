@@ -336,6 +336,9 @@ func openBookmark(ctx context.Context, directory string, write bool) (string, *c
 		return "", nil, err
 	}
 	control, _, err := openControl(abs, write)
+	if errors.Is(err, errNoControl) {
+		return "", nil, &NotInitialized{Directory: directory, Detail: "bookmarks require an initialized library"}
+	}
 	if err != nil {
 		return "", nil, err
 	}
