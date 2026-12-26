@@ -989,6 +989,37 @@ static void test_wave71_prefs_mode_and_rpc_id_mismatch_close(void) {
     nemalo_rpc_client_free(c);
 }
 
+static gpointer rpc_malformed_worker(gpointer data) {
+    NemaloRpcClient *c = (NemaloRpcClient *)data;
+    GError *err = NULL;
+    JsonNode *res = nemalo_rpc_client_call(c, "speech.status", NULL, NULL, &err);
+    g_assert_null(res);
+    g_assert_nonnull(err);
+    g_clear_error(&err);
+    return NULL;
+}
+
+static void test_wave72_rpc_concurrent_malformed_close(void) {
+    const char *bad_json = "not-json\n";
+    GInputStream *in = g_memory_input_stream_new_from_data(bad_json, (gssize)strlen(bad_json), NULL);
+    GOutputStream *out = g_memory_output_stream_new_resizable();
+    NemaloRpcClient *c = nemalo_rpc_client_new_streams(in, out);
+    g_object_unref(in);
+    g_object_unref(out);
+
+    GThread *t1 = g_thread_new("rpc-w1", rpc_malformed_worker, c);
+    GThread *t2 = g_thread_new("rpc-w2", rpc_malformed_worker, c);
+    g_thread_join(t1);
+    g_thread_join(t2);
+
+    GError *err = NULL;
+    g_assert_null(nemalo_rpc_client_call(c, "speech.status", NULL, NULL, &err));
+    g_assert_nonnull(err);
+    g_assert_true(strstr(err->message, "closed") != NULL);
+    g_clear_error(&err);
+    nemalo_rpc_client_free(c);
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/nemalo/theme/wcag_and_cycling", test_theme_wcag_and_cycling);
@@ -999,6 +1030,7 @@ int main(int argc, char **argv) {
     g_test_add_func("/nemalo/rpc/in_memory_streams", test_in_memory_rpc_streams);
     g_test_add_func("/nemalo/rpc/wave56_bounded_and_object_result", test_wave56_rpc_bounded_and_object_result);
     g_test_add_func("/nemalo/wave71/prefs_mode_and_rpc_close", test_wave71_prefs_mode_and_rpc_id_mismatch_close);
+    g_test_add_func("/nemalo/wave72/rpc_concurrent_malformed_close", test_wave72_rpc_concurrent_malformed_close);
     g_test_add_func("/nemalo/core/locator", test_core_locator);
     g_test_add_func("/nemalo/rpc/live_go_core_round_trip", test_live_go_core_round_trip);
     return g_test_run();

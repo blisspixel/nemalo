@@ -226,17 +226,18 @@ JsonNode *nemalo_rpc_client_call(
         }
         g_byte_array_append(client->read_buf, tmp, (guint)n);
     }
-    g_mutex_unlock(&client->mutex);
+    JsonNode *res_copy = NULL;
+    JsonParser *parser = NULL;
 
     if (line_too_long) {
         g_clear_error(&read_err);
         g_set_error(error, NEMALO_RPC_ERROR, 7, "RPC response exceeded 16 MiB limit for '%s'", method);
-        return NULL;
+        goto unlock;
     }
     if (embedded_nul) {
         g_clear_error(&read_err);
         g_set_error(error, NEMALO_RPC_ERROR, 4, "RPC response contained embedded NUL byte for '%s'", method);
-        return NULL;
+        goto unlock;
     }
 
     if (!resp_line) {
@@ -245,15 +246,15 @@ JsonNode *nemalo_rpc_client_call(
         } else {
             g_set_error(error, NEMALO_RPC_ERROR, 3, "Nemalo core closed stdout before replying to '%s'", method);
         }
-        return NULL;
+        goto unlock;
     }
 
-    JsonParser *parser = json_parser_new();
+    parser = json_parser_new();
     if (!json_parser_load_from_data(parser, resp_line, (gssize)line_len, error)) {
         client->closed = true;
         g_free(resp_line);
         g_object_unref(parser);
-        return NULL;
+        goto unlock;
     }
     g_free(resp_line);
 
@@ -262,7 +263,7 @@ JsonNode *nemalo_rpc_client_call(
         client->closed = true;
         g_object_unref(parser);
         g_set_error(error, NEMALO_RPC_ERROR, 4, "RPC response was not a JSON object");
-        return NULL;
+        goto unlock;
     }
 
     JsonObject *root_obj = json_node_get_object(root);
@@ -301,7 +302,7 @@ JsonNode *nemalo_rpc_client_call(
             }
             g_set_error(error, NEMALO_RPC_ERROR, code, "%s", msg ? msg : "RPC error");
             g_object_unref(parser);
-            return NULL;
+            goto unlock;
         }
     }
 
@@ -309,24 +310,27 @@ JsonNode *nemalo_rpc_client_call(
         client->closed = true;
         g_object_unref(parser);
         g_set_error(error, NEMALO_RPC_ERROR, 6, "RPC response id mismatch for '%s'", method);
-        return NULL;
+        goto unlock;
     }
 
     if (!json_object_has_member(root_obj, "result")) {
         g_object_unref(parser);
         g_set_error(error, NEMALO_RPC_ERROR, 5, "RPC response had neither result nor error");
-        return NULL;
+        goto unlock;
     }
 
     JsonNode *res_node = json_object_get_member(root_obj, "result");
     if (!res_node || !JSON_NODE_HOLDS_OBJECT(res_node)) {
         g_object_unref(parser);
         g_set_error(error, NEMALO_RPC_ERROR, 4, "RPC response result was not a JSON object");
-        return NULL;
+        goto unlock;
     }
 
-    JsonNode *res_copy = json_node_copy(res_node);
+    res_copy = json_node_copy(res_node);
     g_object_unref(parser);
+
+unlock:
+    g_mutex_unlock(&client->mutex);
     return res_copy;
 }
 

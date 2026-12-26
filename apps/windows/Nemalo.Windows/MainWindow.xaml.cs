@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
@@ -1509,7 +1510,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         var focused = FocusManager.GetFocusedElement(RootGrid.XamlRoot);
-        if (focused is TextBox or PasswordBox or RichEditBox or Button or ComboBox)
+        if (focused is TextBox or PasswordBox or RichEditBox or Button or ComboBox or NavigationViewItem or ListViewItem or CheckBox or ToggleSwitch or MenuFlyoutItem)
         {
             return;
         }
@@ -1623,12 +1624,15 @@ public sealed partial class MainWindow : Window
 
         if (tok is null)
         {
+            AutomationProperties.SetName(RsvpWordGrid, "Current RSVP word: End of chunk");
             RsvpBeforeBlock.Text = string.Empty;
             RsvpFocusBlock.Text = "End of chunk";
             RsvpAfterBlock.Text = string.Empty;
             RsvpContextHint.Text = "Load next chunk or switch back to Pages.";
             return;
         }
+
+        AutomationProperties.SetName(RsvpWordGrid, $"Current RSVP word: {tok.Text}");
 
         if (tok.Kind == "word" && !string.IsNullOrEmpty(tok.Focus))
         {

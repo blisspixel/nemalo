@@ -232,7 +232,7 @@ func initialize(ctx context.Context, directory string, checkpoint func(string) e
 	if err = ctx.Err(); err != nil {
 		return report, err
 	}
-	c, created, err := openControl(abs, true)
+	c, created, err := openOrCreateControl(abs)
 	if err != nil {
 		report.Status = "unavailable"
 		if errors.Is(err, ErrStateReview) {
@@ -461,6 +461,14 @@ func MissingLibraryPath(err error) (string, bool) {
 }
 
 func openControl(directory string, write bool) (*control, bool, error) {
+	return openControlMode(directory, write, false)
+}
+
+func openOrCreateControl(directory string) (*control, bool, error) {
+	return openControlMode(directory, true, true)
+}
+
+func openControlMode(directory string, write, createIfMissing bool) (*control, bool, error) {
 	parent, err := safeio.OpenRoot(directory)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, missingLibrary(directory)
@@ -472,7 +480,7 @@ func openControl(directory string, write bool) (*control, bool, error) {
 	created := false
 	info, err := parent.Lstat(".nemalo")
 	if errors.Is(err, os.ErrNotExist) {
-		if !write {
+		if !createIfMissing {
 			return nil, false, errNoControl
 		}
 		if err = parent.Mkdir(".nemalo", 0700); err != nil {

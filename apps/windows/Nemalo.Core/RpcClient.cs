@@ -123,17 +123,24 @@ public sealed class RpcClient : IAsyncDisposable
             string? line;
             if (cancellationToken.CanBeCanceled)
             {
-                var completed = await Task.WhenAny(readTask, Task.Delay(Timeout.Infinite, cancellationToken)).ConfigureAwait(false);
-                if (!ReferenceEquals(completed, readTask))
+                try
+                {
+                    line = await readTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     // Stream now has an unread reply in flight; close stream so no later call desynchronizes.
                     // Keep _disposed clear so Close()/DisposeAsync() still stop the process and release _gate.
+                    _ = readTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                     Interlocked.Exchange(ref _streamClosed, 1);
                     CloseWriterBestEffort();
-                    cancellationToken.ThrowIfCancellationRequested();
+                    throw;
                 }
             }
-            line = await readTask.ConfigureAwait(false);
+            else
+            {
+                line = await readTask.ConfigureAwait(false);
+            }
             if (line is null)
             {
                 Interlocked.Exchange(ref _streamClosed, 1);

@@ -8,6 +8,7 @@ import (
 	"hash/crc32"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path"
@@ -177,7 +178,7 @@ func Extract7z(ctx context.Context, src *os.Root, name string, dst *os.Root, sup
 			x.RARContainers = 1
 		}
 	}
-	if err == nil && kind == "7z" && (limits.tree == nil || limits.Coverage) {
+	if err == nil && !x.packedOverflow && kind == "7z" && (limits.tree == nil || limits.Coverage) {
 		x.Whole = wholeArchive(ctx, exe, kind, filepath.Join(tmp, snapshot), "Physical Size", info.Size(), x.packed, limits)
 	}
 	return x, err
@@ -196,50 +197,41 @@ func wholeArchive(ctx context.Context, exe, kind, archive, key string, size, pac
 	headerCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	out, code, err := limits.run(headerCtx, exe, nil, maxListing, "l", "-slt", "-t"+kind, noPassword, "--", archive)
-	if err != nil || code != 0 || !wholeBlock(out, key, size) {
+	if err != nil || code != 0 {
 		return false
 	}
-	headers, err := strconv.ParseInt(blockValue(out, "Headers Size"), 10, 64)
-	return err == nil && headers > 0 && headers+packed == size
-}
-
-// blockValue is one key of an archive block wholeBlock accepted.
-func blockValue(out []byte, key string) string {
-	for _, line := range strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n") {
-		if v, ok := strings.CutPrefix(line, key+" = "); ok {
-			return v
-		}
-		if line == "----------" {
-			break
-		}
+	keys, ok := strictArchiveBlock(out)
+	if !ok {
+		return false
 	}
-	return ""
+	if _, hasErr := keys["ERROR"]; hasErr {
+		return false
+	}
+	if keys["Type"] != kind || keys[key] != strconv.FormatInt(size, 10) {
+		return false
+	}
+	if stub, hasStub := keys["Embedded Stub Size"]; hasStub && stub != "" && stub != "0" {
+		return false
+	}
+	if keys["Multivolume"] == "+" {
+		return false
+	}
+	headers, err := strconv.ParseInt(keys["Headers Size"], 10, 64)
+	return err == nil && headers > 0 && headers <= size && packed >= 0 && packed <= size-headers && headers+packed == size
 }
 
 // wholeBlock reads the archive block line by line up to the member listing.
-// Every line must be a key, each key once; a comment, an offset or tail, or
-// any other line, such as a WARNINGS heading, refuses it.
+// Every line must be a valid key once with no warnings, errors, comments,
+// offsets, or tails, and the named size key must equal size.
 func wholeBlock(out []byte, key string, size int64) bool {
-	text := strings.ReplaceAll(string(out), "\r\n", "\n")
-	start := strings.Index(text, "\n--\n")
-	if start < 0 {
+	keys, ok := strictArchiveBlock(out)
+	if !ok {
 		return false
 	}
-	keys := map[string]string{}
-	for _, line := range strings.Split(text[start+4:], "\n") {
-		if line == "" {
-			continue
-		}
-		if line == "----------" {
-			return keys[key] == strconv.FormatInt(size, 10)
-		}
-		k, v, ok := strings.Cut(line, " = ")
-		if _, seen := keys[k]; !ok || seen || k == "Comment" || k == "Offset" || k == "Tail Size" {
-			return false
-		}
-		keys[k] = v
+	if _, hasErr := keys["ERROR"]; hasErr {
+		return false
 	}
-	return false
+	return keys[key] == strconv.FormatInt(size, 10)
 }
 
 // extractSnapshot lists a snapshot already typed by its signature and
@@ -278,7 +270,7 @@ func extractSnapshot(ctx context.Context, exe, kind, archive string, size int64,
 		return x, fmt.Errorf("%w: maintained reader table does not match every physical file record", rarCoverageError(kind))
 	}
 	x, err = extractListedSnapshot(ctx, exe, kind, archive, size, dst, supported, limits, entries)
-	x.Whole = rarCoverage
+	x.Whole = rarCoverage && err == nil
 	return x, err
 }
 
@@ -304,12 +296,18 @@ func extractListedSnapshot(ctx context.Context, exe, kind, archive string, size 
 		limits.nestedBlocked = nestedVolumes(names)
 		limits.nestedAllowed = nestedVolumeTargets(names, limits)
 	}
-	count, folders := map[string]int{}, map[string]bool{}
+	count, countName, folders := map[string]int{}, map[string]int{}, map[string]bool{}
 	for _, e := range entries {
-		x.packed += e.packed
+		if e.packed < 0 || e.packed > math.MaxInt64-x.packed {
+			x.packedOverflow = true
+		} else {
+			x.packed += e.packed
+		}
+		canon := strings.ReplaceAll(e.raw, `\`, "/")
 		count[e.raw]++
+		countName[canon]++
 		// A name also selects every member under a folder of that name.
-		for dir := path.Dir(e.name); dir != "." && dir != "/" && !folders[dir]; dir = path.Dir(dir) {
+		for dir := path.Dir(canon); dir != "." && dir != "/" && !folders[dir]; dir = path.Dir(dir) {
 			folders[dir] = true
 		}
 	}
@@ -330,7 +328,8 @@ func extractListedSnapshot(ctx context.Context, exe, kind, archive string, size 
 		if limits.Coverage && e.folder && (!e.sizeKnown || !e.packedKnown) {
 			m.Disposition, m.Detail = "directory_unknown_size", "directory bytes are not completely stated; preserved in the archive"
 		}
-		if m.Disposition == "eligible" && (count[e.raw] > 1 || folders[e.name]) {
+		canon := strings.ReplaceAll(e.raw, `\`, "/")
+		if m.Disposition == "eligible" && (count[e.raw] > 1 || countName[canon] > 1 || folders[canon]) {
 			// Extraction by name would return every member of that name.
 			m.Disposition, m.Detail = "duplicate_name", "another member has this name, or a folder of it; preserved in the archive"
 		}
@@ -434,8 +433,12 @@ func parseListing(out []byte) ([]sevenEntry, error) {
 					e.sizeKnown = err == nil && n >= 0
 				}
 			case "Packed Size":
-				if n, err := strconv.ParseInt(value, 10, 64); err == nil && n >= 0 {
-					e.packed, e.packedKnown = n, true
+				if value != "" {
+					n, err := strconv.ParseInt(value, 10, 64)
+					if err != nil || n < 0 {
+						e.malformed = true
+					}
+					e.packed, e.packedKnown = n, err == nil && n >= 0
 				}
 			case "Volume Index", "Offset":
 				// A standalone RAR prints an empty member Volume Index.
@@ -729,7 +732,7 @@ func ExtractSet(ctx context.Context, src *os.Root, names []string, dst *os.Root,
 	defer func() {
 		if limits.child {
 			x.RARSetVersion, x.OldRARSetVersion = 0, 0
-			if limits.NestedVolumeSets && limits.Coverage && x.Whole {
+			if err == nil && limits.NestedVolumeSets && limits.Coverage && x.Whole {
 				x.CoveredVolumeSets = 1
 			}
 		}
@@ -817,7 +820,7 @@ func ExtractSet(ctx context.Context, src *os.Root, names []string, dst *os.Root,
 			return x, errors.New("the joined volumes are not exactly one 7z archive; the set is preserved")
 		}
 		x, err = extractSnapshot(ctx, exe, kind, archive, total, dst, supported, limits, nil)
-		if err == nil && (limits.tree == nil || limits.Coverage) {
+		if err == nil && !x.packedOverflow && (limits.tree == nil || limits.Coverage) {
 			x.Whole = wholeArchive(ctx, exe, kind, archive, "Physical Size", total, x.packed, limits)
 		}
 		return x, err
@@ -847,11 +850,13 @@ func ExtractSet(ctx context.Context, src *os.Root, names []string, dst *os.Root,
 	}
 	if proof != nil {
 		x, err = extractListedSnapshot(ctx, exe, kind, archive, total, dst, supported, limits, proof.entries)
-		x.Whole = true
-		if old {
-			x.OldRARSetVersion = proof.version
-		} else {
-			x.RARSetVersion = proof.version
+		if err == nil {
+			x.Whole = true
+			if old {
+				x.OldRARSetVersion = proof.version
+			} else {
+				x.RARSetVersion = proof.version
+			}
 		}
 		return x, err
 	}

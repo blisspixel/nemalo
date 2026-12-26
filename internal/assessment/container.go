@@ -10,8 +10,10 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
+	"mime"
 	"net/url"
 	"path"
 	"sort"
@@ -297,6 +299,9 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 			return c, ctx.Err()
 		case errors.Is(err, pdftext.ErrEncrypted):
 			c.Warnings = append(c.Warnings, "pdf_encrypted_page_tree_not_read")
+			if !containsString(c.AccessRestrictions, "pdf_encrypted") {
+				c.AccessRestrictions = append(c.AccessRestrictions, "pdf_encrypted")
+			}
 		case errors.Is(err, pdftext.ErrBudget):
 			c.Warnings = append(c.Warnings, "pdf_page_tree_over_budget")
 		case err != nil:
@@ -308,6 +313,9 @@ func inspectContext(ctx context.Context, r io.ReaderAt, size int64, format strin
 			}
 			// Active content keeps the file in review; nothing is removed.
 			c.Warnings = append(c.Warnings, facts.ActiveContent...)
+			if len(facts.ActiveContent) > 0 && !containsString(c.AccessRestrictions, "active_content") {
+				c.AccessRestrictions = append(c.AccessRestrictions, "active_content")
+			}
 		}
 	case "mp3":
 		if !bytes.HasPrefix(header, []byte("ID3")) && !(len(header) >= 2 && header[0] == 0xff && header[1]&0xe0 == 0xe0) {
@@ -430,6 +438,9 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 		if !fs.ValidPath(name) || strings.ContainsAny(name, "\\:\x00") || f.Mode()&fs.ModeSymlink != 0 || (!f.FileInfo().IsDir() && !f.Mode().IsRegular()) || files[f.Name] != nil {
 			return fmt.Errorf("unsafe or duplicate EPUB member %q", f.Name)
 		}
+		if f.Flags&0x1 != 0 {
+			return fmt.Errorf("encrypted EPUB ZIP member %q", f.Name)
+		}
 		files[f.Name] = f
 		if f.UncompressedSize64 > 32<<20 || expanded > 128<<20-f.UncompressedSize64 {
 			return errors.Join(ErrLimit, errors.New("EPUB expanded size exceeds limit"))
@@ -439,14 +450,15 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 		if err != nil {
 			return err
 		}
+		crc := crc32.NewIEEE()
 		h := sha256.New()
-		var destination io.Writer = io.Discard
+		var destination io.Writer = crc
 		if visit != nil {
-			destination = h
+			destination = io.MultiWriter(h, crc)
 		}
 		n, err := io.Copy(destination, io.LimitReader(contextReader{ctx, body}, int64(f.UncompressedSize64)+1))
 		closeErr := body.Close()
-		if err != nil || closeErr != nil || n != int64(f.UncompressedSize64) {
+		if err != nil || closeErr != nil || n != int64(f.UncompressedSize64) || crc.Sum32() != f.CRC32 {
 			return fmt.Errorf("EPUB member failed CRC/length checks: %q", f.Name)
 		}
 		if visit != nil {
@@ -568,20 +580,26 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 				m.Media = item.Media
 				members[name] = m
 			}
-			if strings.HasPrefix(item.Media, "image/") {
+			baseMedia := strings.ToLower(strings.TrimSpace(item.Media))
+			if parsedMedia, _, err := mime.ParseMediaType(item.Media); err == nil {
+				baseMedia = parsedMedia
+			} else if semi, _, ok := strings.Cut(baseMedia, ";"); ok {
+				baseMedia = strings.TrimSpace(semi)
+			}
+			if strings.HasPrefix(baseMedia, "image/") {
 				c.EPUB.Images++
 			}
-			if item.Media == "application/xhtml+xml" || item.Media == "text/html" {
+			if baseMedia == "application/xhtml+xml" || baseMedia == "text/html" {
 				// The same member can have declarations with different parsing
 				// rules. An HTML measurement cannot stand in for XHTML inspection.
-				key := [2]string{name, item.Media}
+				key := [2]string{name, baseMedia}
 				facts, ok := measured[key]
 				if !ok {
 					data, err := readBounded(name, 32<<20, &manifestBytes)
 					if err != nil {
 						return err
 					}
-					n, active, external, err := htmlDocumentPolicyContext(ctx, data, item.Media == "application/xhtml+xml")
+					n, active, external, err := htmlDocumentPolicyContext(ctx, data, baseMedia == "application/xhtml+xml")
 					if err != nil {
 						return fmt.Errorf("EPUB document %q: %w", name, err)
 					}
@@ -592,7 +610,28 @@ func inspectEPUB(ctx context.Context, r io.ReaderAt, size int64, c *Checks, visi
 				if facts.active || facts.external {
 					c.Warnings = append(c.Warnings, "active or externally referenced content in "+name)
 				}
-				if facts.active {
+				if facts.active && !containsString(c.AccessRestrictions, "active_content") {
+					c.AccessRestrictions = append(c.AccessRestrictions, "active_content")
+				}
+			} else if baseMedia == "image/svg+xml" {
+				key := [2]string{name, baseMedia}
+				facts, ok := measured[key]
+				if !ok {
+					data, err := readBounded(name, 32<<20, &manifestBytes)
+					if err != nil {
+						return err
+					}
+					active, external, err := xhtmlPolicyIndicators(ctx, data)
+					if err != nil {
+						return fmt.Errorf("EPUB document %q: %w", name, err)
+					}
+					facts = htmlMeasurement{0, active, external}
+					measured[key] = facts
+				}
+				if facts.active || facts.external {
+					c.Warnings = append(c.Warnings, "active or externally referenced content in "+name)
+				}
+				if facts.active && !containsString(c.AccessRestrictions, "active_content") {
 					c.AccessRestrictions = append(c.AccessRestrictions, "active_content")
 				}
 			}
@@ -921,7 +960,7 @@ func xhtmlPolicyIndicators(ctx context.Context, data []byte) (bool, bool, error)
 					}
 				}
 				if a.Name.Space == "" || a.Name.Space == "http://www.w3.org/1999/xlink" {
-					active = htmlActiveURL(token.Name.Local, a.Name.Local, a.Value) || active
+					active = htmlActiveURL(token.Name.Local, strings.ToLower(a.Name.Local), a.Value) || active
 				}
 			}
 		case xml.EndElement:
@@ -964,7 +1003,21 @@ func htmlActiveURL(element, attribute, value string) bool {
 		if i := strings.LastIndexByte(element, ':'); i >= 0 {
 			element = element[i+1:]
 		}
-		return attribute == "href" && !strings.EqualFold(element, "image") && !strings.EqualFold(element, "feImage")
+		if attribute == "href" && (strings.EqualFold(element, "image") || strings.EqualFold(element, "feImage")) {
+			_, rest, _ := strings.Cut(value, ":")
+			meta, _, hasComma := strings.Cut(rest, ",")
+			if !hasComma {
+				return true
+			}
+			mediaType, _, _ := strings.Cut(meta, ";")
+			switch strings.ToLower(strings.TrimSpace(mediaType)) {
+			case "image/png", "image/jpeg", "image/gif", "image/webp":
+				return false
+			default:
+				return true
+			}
+		}
+		return attribute == "href"
 	}
 	return false
 }
@@ -1083,6 +1136,9 @@ func member(files map[string]*zip.File, name string, limit uint64) ([]byte, erro
 	if f == nil {
 		return nil, fmt.Errorf("EPUB member missing or too large: %q", name)
 	}
+	if f.Flags&0x1 != 0 {
+		return nil, fmt.Errorf("encrypted EPUB ZIP member %q", name)
+	}
 	if f.UncompressedSize64 > limit {
 		return nil, errors.Join(ErrLimit, fmt.Errorf("EPUB member too large: %q", name))
 	}
@@ -1100,6 +1156,9 @@ func member(files map[string]*zip.File, name string, limit uint64) ([]byte, erro
 	}
 	if uint64(len(b)) != f.UncompressedSize64 {
 		return nil, fmt.Errorf("EPUB member length mismatch: %q", name)
+	}
+	if crc32.ChecksumIEEE(b) != f.CRC32 {
+		return nil, fmt.Errorf("EPUB member failed CRC check: %q", name)
 	}
 	if closeErr != nil {
 		return nil, closeErr

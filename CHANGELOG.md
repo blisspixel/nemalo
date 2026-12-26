@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.6.2
+
+- Storage and assessment security hardening (Wave 72): prevented writable
+  `openControl` calls (`library compact --apply` and bookmark mutators) from
+  implicitly creating `.nemalo/` inside uninitialized directories; mapped
+  uninitialized bookmark writes cleanly to `NotInitialized`; rejected EPUB ZIP
+  members with encryption flag `0x1` in `InspectEPUBMetadata` and `container`
+  inspection and always verified IEEE CRC32 even when the stored CRC field is
+  `0`; normalized parameterized/mixed-case OPF media types via
+  `mime.ParseMediaType`; inspected `image/svg+xml` manifest entries and
+  uppercase XML `HREF`/`xlink:HREF` URL attributes; restricted `<image>` /
+  `<feImage>` `data:` exemptions to raster `image/png`, `image/jpeg`,
+  `image/gif`, and `image/webp` URIs (blocking `data:image/svg+xml`,
+  `data:text/html`, and comma-less URIs); populated `AccessRestrictions` for
+  `pdf_encrypted` and deduplicated `active_content` on PDF and EPUB checks;
+  and avoided firing duplicate cancel callbacks for queued items in
+  `CheckManyInRootBatches` when `onResult` returns an error.
+- Archive framing and TUI focus fixes (Wave 72): required `wholeBlock` and
+  `wholeArchive` to use `strictArchiveBlock` while rejecting `ERROR`, wrong
+  `Type`, `Multivolume = +`, non-zero `Embedded Stub Size`, and integer-overflow
+  or mismatched `Headers Size`/`packed` totals; marked invalid, negative, or
+  overflowing non-empty 7-Zip `Packed Size` listings as malformed; checked
+  canonical separator-normalized `name` collisions alongside raw names so
+  cross-separator entries (`sub\book.epub` and `sub/book.epub`) receive
+  `duplicate_name`; cleared `Whole`, set-version, and `CoveredVolumeSets`
+  fields whenever `extractSnapshot` or `ExtractSet` returns an error; and
+  restored focus to `m.input` when pressing `F2` to leave `gutenberg` while
+  focused on the local catalog path input.
+- Native desktop shell concurrency, lifecycle, and accessibility fixes
+  (Wave 72): kept `client->mutex` locked across JSON parse and response `id`
+  checks in Linux `rpc_client.c`, fixed copy-pasted bookmark reset inside
+  `refresh_doctor` in `window.c`, expanded reader key-handler guards across
+  list/check/switch controls, labelled all unlabeled toolbar/form widgets and
+  live RSVP stage rows, and hid decorative RSVP guides via
+  `GTK_ACCESSIBLE_ROLE_PRESENTATION`; converted remaining `readLineLocked`
+  closure paths in macOS `RpcClient.swift` to `markClosed()`, showed status
+  banners in focus mode, added `.onExitCommand` Escape handling, labelled
+  chapter/rate/font/measure controls, and unified voiceover announcements for
+  `rsvpPinnedRow`; replaced `Task.WhenAny` timeout waits in Windows
+  `RpcClient.cs` with `WaitAsync` plus fault-observation continuation; made
+  Windows `WindowsSpeechEngine` disposal thread-safe with linked cancellation;
+  and updated Windows reader key guards and UI Automation properties on
+  `RsvpWordGrid` and RSVP guides.
+
 ## 0.6.1
 
 - PQ release trust strictness and test stability (PR #179): rejected duplicate

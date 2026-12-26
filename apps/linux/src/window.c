@@ -116,6 +116,7 @@ typedef struct {
     size_t token_span_count;
     bool pending_scroll_to_active;
     GtkWidget *rsvp_stage;
+    GtkWidget *rsvp_word_row;
     GtkSizeGroup *rsvp_wing_group;
     GtkLabel *rsvp_before_label;
     GtkLabel *rsvp_focus_label;
@@ -816,14 +817,12 @@ static void refresh_doctor(NemaloAppState *st) {
     GError *err = NULL;
     JsonNode *res = nemalo_rpc_client_call(st->rpc, "doctor.report", NULL, NULL, &err);
     if (!res) {
+        g_autofree gchar *msg = g_strdup_printf("Doctor report failed: %s", err ? err->message : "error");
         g_clear_error(&err);
-        gtk_button_set_label(st->enable_bookmarks_button, "Enable Bookmarks");
-        gtk_widget_set_sensitive(GTK_WIDGET(st->enable_bookmarks_button), TRUE);
-        gtk_list_box_remove_all(st->bookmarks_list);
-        g_ptr_array_set_size(st->bookmark_targets, 0);
-        st->selected_bookmark_idx = -1;
-        gtk_widget_set_sensitive(GTK_WIDGET(st->resume_bookmark_button), FALSE);
-        gtk_widget_set_sensitive(GTK_WIDGET(st->delete_bookmark_button), FALSE);
+        gtk_label_set_text(st->doctor_label, msg);
+        if (st->capabilities_list) {
+            gtk_list_box_remove_all(st->capabilities_list);
+        }
         return;
     }
     JsonObject *obj = json_node_get_object(res);
@@ -1103,7 +1102,14 @@ static void render_reader(NemaloAppState *st) {
             gtk_label_set_text(st->rsvp_focus_label, "End of chunk");
             gtk_label_set_text(st->rsvp_after_label, "");
             gtk_label_set_text(st->rsvp_hint_label, "Load next chunk or switch back to Pages.");
+            if (st->rsvp_word_row) {
+                gtk_accessible_update_property(GTK_ACCESSIBLE(st->rsvp_word_row), GTK_ACCESSIBLE_PROPERTY_LABEL, "Current RSVP word: End of chunk", -1);
+            }
             return;
+        }
+        if (st->rsvp_word_row) {
+            g_autofree gchar *rsvp_a11y = g_strdup_printf("Current RSVP word: %s", tok->text ? tok->text : "");
+            gtk_accessible_update_property(GTK_ACCESSIBLE(st->rsvp_word_row), GTK_ACCESSIBLE_PROPERTY_LABEL, rsvp_a11y, -1);
         }
         if (tok->kind && strcmp(tok->kind, "word") == 0 && tok->focus && tok->focus[0] != '\0') {
             char *eb = g_markup_escape_text(tok->before ? tok->before : "", -1);
@@ -3841,7 +3847,7 @@ static gboolean on_key_pressed(
     if (in_reader && st->reader_state.chunk && (mods & (GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK | GDK_SHIFT_MASK)) == 0) {
         GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(st->window));
         bool in_text_entry = (focus && (GTK_IS_EDITABLE(focus) || GTK_IS_TEXT(focus)));
-        bool on_interactive_control = (focus && (GTK_IS_BUTTON(focus) || GTK_IS_TOGGLE_BUTTON(focus) || GTK_IS_DROP_DOWN(focus)));
+        bool on_interactive_control = (focus && (GTK_IS_BUTTON(focus) || GTK_IS_TOGGLE_BUTTON(focus) || GTK_IS_DROP_DOWN(focus) || GTK_IS_LIST_BOX_ROW(focus) || GTK_IS_LIST_BOX(focus) || GTK_IS_CHECK_BUTTON(focus) || GTK_IS_SWITCH(focus)));
         if (!in_text_entry) {
             if (keyval == GDK_KEY_space && !on_interactive_control && st->reader_state.mode != NEMALO_MODE_PAGES) {
                 on_play_pause(NULL, st);
@@ -3896,15 +3902,17 @@ static GtkWidget *make_card(void) {
     return box;
 }
 
-static GtkWidget *make_rate_button(const char *label, int delta, NemaloAppState *st) {
+static GtkWidget *make_rate_button(const char *label, int delta, const char *accessible_label, NemaloAppState *st) {
     GtkWidget *btn = gtk_button_new_with_label(label);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(btn), GTK_ACCESSIBLE_PROPERTY_LABEL, accessible_label, -1);
     g_object_set_data(G_OBJECT(btn), "delta", GINT_TO_POINTER(delta));
     g_signal_connect(btn, "clicked", G_CALLBACK(on_rate_delta), st);
     return btn;
 }
 
-static GtkWidget *make_font_button(const char *label, int delta, NemaloAppState *st) {
+static GtkWidget *make_font_button(const char *label, int delta, const char *accessible_label, NemaloAppState *st) {
     GtkWidget *btn = gtk_button_new_with_label(label);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(btn), GTK_ACCESSIBLE_PROPERTY_LABEL, accessible_label, -1);
     g_object_set_data(G_OBJECT(btn), "delta", GINT_TO_POINTER(delta));
     g_signal_connect(btn, "clicked", G_CALLBACK(on_font_delta), st);
     return btn;
@@ -4025,10 +4033,12 @@ static GtkWidget *build_library_page(NemaloAppState *st) {
     GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->library_query_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->library_query_entry, "Filter holdings by title or search exact passages offline...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->library_query_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Filter holdings or search passages", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->library_query_entry), TRUE);
     g_signal_connect(st->library_query_entry, "activate", G_CALLBACK(on_library_query_activate), st);
     const char *formats[] = {"all", "epub", "pdf", "mp3", "m4b", "m4a", NULL};
     st->format_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(formats));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->format_dropdown), GTK_ACCESSIBLE_PROPERTY_LABEL, "Format filter", -1);
     GtkWidget *filter_btn = gtk_button_new_with_label("Filter Library");
     g_signal_connect(filter_btn, "clicked", G_CALLBACK(on_filter_library), st);
     GtkWidget *passage_btn = gtk_button_new_with_label("Search Passages");
@@ -4100,6 +4110,7 @@ static GtkWidget *build_library_page(NemaloAppState *st) {
     st->verify_package_check = GTK_CHECK_BUTTON(gtk_check_button_new_with_label("Verify Package"));
     const char *cite_formats[] = {"CSL-JSON", "BibTeX", "RIS", "Summary", NULL};
     st->citation_format_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(cite_formats));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->citation_format_dropdown), GTK_ACCESSIBLE_PROPERTY_LABEL, "Citation format", -1);
     st->copy_citation_button = GTK_BUTTON(gtk_button_new_with_label("Copy Citation"));
     gtk_widget_set_sensitive(GTK_WIDGET(st->copy_citation_button), FALSE);
     g_signal_connect(st->copy_citation_button, "clicked", G_CALLBACK(on_copy_selected_citation), st);
@@ -4138,19 +4149,23 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
     GtkWidget *toolbar = make_card();
     GtkWidget *row1 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->prev_chapter_button = GTK_BUTTON(gtk_button_new_with_label("Prev Ch"));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->prev_chapter_button), GTK_ACCESSIBLE_PROPERTY_LABEL, "Previous chapter", -1);
     gtk_widget_set_sensitive(GTK_WIDGET(st->prev_chapter_button), FALSE);
     g_signal_connect(st->prev_chapter_button, "clicked", G_CALLBACK(on_prev_chapter), st);
 
     st->unit_dropdown = GTK_DROP_DOWN(gtk_drop_down_new(NULL, NULL));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->unit_dropdown), GTK_ACCESSIBLE_PROPERTY_LABEL, "Chapter or section", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->unit_dropdown), TRUE);
     g_signal_connect(st->unit_dropdown, "notify::selected", G_CALLBACK(on_unit_changed), st);
 
     st->next_chapter_button = GTK_BUTTON(gtk_button_new_with_label("Next Ch"));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->next_chapter_button), GTK_ACCESSIBLE_PROPERTY_LABEL, "Next chapter", -1);
     gtk_widget_set_sensitive(GTK_WIDGET(st->next_chapter_button), FALSE);
     g_signal_connect(st->next_chapter_button, "clicked", G_CALLBACK(on_next_chapter), st);
 
     const char *modes[] = {"Pages", "Guided Highlight", "Speed RSVP", "Read Aloud", NULL};
     st->mode_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(modes));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->mode_dropdown), GTK_ACCESSIBLE_PROPERTY_LABEL, "Reading mode", -1);
     g_signal_connect(st->mode_dropdown, "notify::selected", G_CALLBACK(on_mode_changed), st);
 
     GtkWidget *find_btn = gtk_button_new_with_label("Find");
@@ -4183,6 +4198,7 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
     st->rate_label = GTK_LABEL(gtk_label_new("250 WPM"));
     const char *measures[] = {"Narrow (560)", "Standard (680)", "Wide (820)", NULL};
     st->measure_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(measures));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->measure_dropdown), GTK_ACCESSIBLE_PROPERTY_LABEL, "Column measure", -1);
     st->suppress_measure_signal = true;
     gtk_drop_down_set_selected(st->measure_dropdown, (guint)st->measure_index);
     st->suppress_measure_signal = false;
@@ -4190,6 +4206,7 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
 
     st->bookmark_note_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->bookmark_note_entry, "Optional bookmark note...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->bookmark_note_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Optional bookmark note", -1);
     gtk_widget_set_size_request(GTK_WIDGET(st->bookmark_note_entry), 160, -1);
 
     st->reader_notice_label = GTK_LABEL(gtk_label_new(""));
@@ -4198,13 +4215,13 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
     gtk_box_append(GTK_BOX(row2), GTK_WIDGET(st->play_pause_button));
     gtk_box_append(GTK_BOX(row2), prev_btn);
     gtk_box_append(GTK_BOX(row2), next_btn);
-    gtk_box_append(GTK_BOX(row2), make_rate_button("-25", -NEMALO_COARSE_STEP, st));
-    gtk_box_append(GTK_BOX(row2), make_rate_button("-10", -NEMALO_FINE_STEP, st));
+    gtk_box_append(GTK_BOX(row2), make_rate_button("-25", -NEMALO_COARSE_STEP, "Decrease reading rate by 25 WPM", st));
+    gtk_box_append(GTK_BOX(row2), make_rate_button("-10", -NEMALO_FINE_STEP, "Decrease reading rate by 10 WPM", st));
     gtk_box_append(GTK_BOX(row2), GTK_WIDGET(st->rate_label));
-    gtk_box_append(GTK_BOX(row2), make_rate_button("+10", NEMALO_FINE_STEP, st));
-    gtk_box_append(GTK_BOX(row2), make_rate_button("+25", NEMALO_COARSE_STEP, st));
-    gtk_box_append(GTK_BOX(row2), make_font_button("A-", -2, st));
-    gtk_box_append(GTK_BOX(row2), make_font_button("A+", 2, st));
+    gtk_box_append(GTK_BOX(row2), make_rate_button("+10", NEMALO_FINE_STEP, "Increase reading rate by 10 WPM", st));
+    gtk_box_append(GTK_BOX(row2), make_rate_button("+25", NEMALO_COARSE_STEP, "Increase reading rate by 25 WPM", st));
+    gtk_box_append(GTK_BOX(row2), make_font_button("A-", -2, "Decrease font size", st));
+    gtk_box_append(GTK_BOX(row2), make_font_button("A+", 2, "Increase font size", st));
     gtk_box_append(GTK_BOX(row2), GTK_WIDGET(st->measure_dropdown));
     gtk_box_append(GTK_BOX(row2), GTK_WIDGET(st->bookmark_note_entry));
     gtk_box_append(GTK_BOX(row2), GTK_WIDGET(st->reader_notice_label));
@@ -4216,6 +4233,7 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
     GtkWidget *f_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->find_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->find_entry, "Find exact case-sensitive text in this book...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->find_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Find exact case-sensitive text in book", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->find_entry), TRUE);
     g_signal_connect(st->find_entry, "activate", G_CALLBACK(on_find_entry_activate), st);
     GtkWidget *loc_btn = gtk_button_new_with_label("Locate");
@@ -4271,19 +4289,21 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
     gtk_widget_set_size_request(rsvp_card, 680, -1);
     gtk_widget_add_css_class(rsvp_card, "nemalo-rsvp-card");
 
-    GtkWidget *g_top = gtk_label_new("|");
+    GtkWidget *g_top = g_object_new(GTK_TYPE_LABEL, "label", "|", "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION, NULL);
     gtk_widget_add_css_class(g_top, "nemalo-muted");
 
     GtkWidget *word_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    st->rsvp_word_row = word_row;
     gtk_widget_set_hexpand(word_row, TRUE);
-    st->rsvp_before_label = GTK_LABEL(gtk_label_new(""));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(word_row), GTK_ACCESSIBLE_PROPERTY_LABEL, "Current RSVP word: Paused", -1);
+    st->rsvp_before_label = GTK_LABEL(g_object_new(GTK_TYPE_LABEL, "label", "", "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION, NULL));
     gtk_label_set_xalign(st->rsvp_before_label, 1.0f);
     gtk_widget_set_hexpand(GTK_WIDGET(st->rsvp_before_label), TRUE);
 
-    st->rsvp_focus_label = GTK_LABEL(gtk_label_new("Paused"));
+    st->rsvp_focus_label = GTK_LABEL(g_object_new(GTK_TYPE_LABEL, "label", "Paused", "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION, NULL));
     gtk_label_set_xalign(st->rsvp_focus_label, 0.5f);
 
-    st->rsvp_after_label = GTK_LABEL(gtk_label_new(""));
+    st->rsvp_after_label = GTK_LABEL(g_object_new(GTK_TYPE_LABEL, "label", "", "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION, NULL));
     gtk_label_set_xalign(st->rsvp_after_label, 0.0f);
     gtk_widget_set_hexpand(GTK_WIDGET(st->rsvp_after_label), TRUE);
 
@@ -4296,7 +4316,7 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
     gtk_box_append(GTK_BOX(word_row), GTK_WIDGET(st->rsvp_focus_label));
     gtk_box_append(GTK_BOX(word_row), GTK_WIDGET(st->rsvp_after_label));
 
-    GtkWidget *g_bot = gtk_label_new("|");
+    GtkWidget *g_bot = g_object_new(GTK_TYPE_LABEL, "label", "|", "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION, NULL);
     gtk_widget_add_css_class(g_bot, "nemalo-muted");
     st->rsvp_hint_label = GTK_LABEL(gtk_label_new("Press Play to resume with a gentle 4-word ramp-up."));
     gtk_widget_add_css_class(GTK_WIDGET(st->rsvp_hint_label), "nemalo-muted");
@@ -4342,6 +4362,7 @@ static GtkWidget *build_discover_page(NemaloAppState *st) {
     GtkWidget *in_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->import_source_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->import_source_entry, "Select a local EPUB, PDF, MP3, M4B, M4A file or intake packet directory...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->import_source_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Local book file or intake packet path", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->import_source_entry), TRUE);
     g_signal_connect(st->import_source_entry, "changed", G_CALLBACK(on_import_source_changed), st);
     GtkWidget *pick_btn = gtk_button_new_with_label("Pick File...");
@@ -4372,6 +4393,7 @@ static GtkWidget *build_discover_page(NemaloAppState *st) {
     gtk_widget_add_css_class(net_t, "heading");
     GtkWidget *net_lbl = gtk_label_new("Allow Network");
     st->network_switch = GTK_SWITCH(gtk_switch_new());
+    gtk_accessible_update_relation(GTK_ACCESSIBLE(st->network_switch), GTK_ACCESSIBLE_RELATION_LABELLED_BY, GTK_ACCESSIBLE(net_lbl), NULL, -1);
     g_signal_connect(st->network_switch, "state-set", G_CALLBACK(on_network_switch_set), st);
     gtk_box_append(GTK_BOX(net_hdr), net_t);
     gtk_box_append(GTK_BOX(net_hdr), net_lbl);
@@ -4381,8 +4403,10 @@ static GtkWidget *build_discover_page(NemaloAppState *st) {
     GtkWidget *s_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     const char *labels[] = {"Open Library", "Internet Archive", "OpenAlex", "LibriVox", "Europe PMC", "Project Gutenberg", NULL};
     st->discover_source_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(labels));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->discover_source_dropdown), GTK_ACCESSIBLE_PROPERTY_LABEL, "Discovery catalog source", -1);
     st->discover_query_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->discover_query_entry, "Search title, author, or topic...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->discover_query_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Catalog search query", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->discover_query_entry), TRUE);
     g_signal_connect(st->discover_query_entry, "activate", G_CALLBACK(on_discover_query_activate), st);
     GtkWidget *s_btn = gtk_button_new_with_label("Search");
@@ -4399,6 +4423,7 @@ static GtkWidget *build_discover_page(NemaloAppState *st) {
     GtkWidget *eval_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->evaluate_id_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->evaluate_id_entry, "Source ID to evaluate (e.g. archive:..., openlibrary:OL...W, gutenberg:1342, arxiv:..., oapen:...)");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->evaluate_id_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Source ID to evaluate", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->evaluate_id_entry), TRUE);
     g_signal_connect(st->evaluate_id_entry, "activate", G_CALLBACK(on_evaluate_id_activate), st);
     GtkWidget *eval_btn = gtk_button_new_with_label("Evaluate Source");
@@ -4425,6 +4450,7 @@ static GtkWidget *build_discover_page(NemaloAppState *st) {
     st->acquire_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->acquire_output_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->acquire_output_entry, "Explicit intake destination folder...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->acquire_output_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Explicit intake destination folder", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->acquire_output_entry), TRUE);
     GtkWidget *acq_pick = gtk_button_new_with_label("Pick Folder...");
     g_signal_connect(acq_pick, "clicked", G_CALLBACK(on_pick_acquire_folder), st);
@@ -4460,6 +4486,7 @@ static GtkWidget *build_lists_page(NemaloAppState *st) {
     GtkWidget *rl_path_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->reading_list_path_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->reading_list_path_entry, "External reading list JSON path...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->reading_list_path_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "External reading list JSON path", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->reading_list_path_entry), TRUE);
     g_signal_connect(st->reading_list_path_entry, "changed", G_CALLBACK(on_reading_list_path_changed), st);
     GtkWidget *rl_refresh_btn = gtk_button_new_with_label("Refresh List");
@@ -4471,11 +4498,14 @@ static GtkWidget *build_lists_page(NemaloAppState *st) {
     GtkWidget *rl_add_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->rl_title_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->rl_title_entry, "Title...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->rl_title_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Reading list item title", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->rl_title_entry), TRUE);
     const char *rl_providers[] = {"Libby", "Palace", "Library Catalog", NULL};
     st->rl_provider_dropdown = GTK_DROP_DOWN(gtk_drop_down_new_from_strings(rl_providers));
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->rl_provider_dropdown), GTK_ACCESSIBLE_PROPERTY_LABEL, "External reading list provider", -1);
     st->rl_url_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->rl_url_entry, "Explicit external URL...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->rl_url_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Explicit external reading list URL", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->rl_url_entry), TRUE);
     GtkWidget *rl_add_btn = gtk_button_new_with_label("Add External");
     g_signal_connect(rl_add_btn, "clicked", G_CALLBACK(on_reading_list_add), st);
@@ -4524,6 +4554,7 @@ static GtkWidget *build_lists_page(NemaloAppState *st) {
     GtkWidget *n_path_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->notes_store_path_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->notes_store_path_entry, "External notes store JSON path...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->notes_store_path_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "External reading notes store JSON path", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->notes_store_path_entry), TRUE);
     g_signal_connect(st->notes_store_path_entry, "changed", G_CALLBACK(on_notes_input_changed), st);
     GtkWidget *n_refresh_btn = gtk_button_new_with_label("Refresh Batches");
@@ -4535,6 +4566,7 @@ static GtkWidget *build_lists_page(NemaloAppState *st) {
     GtkWidget *n_in_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->notes_input_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->notes_input_entry, "Exported Libby Reading Journey JSON, KOReader JSON, or portable JSON...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->notes_input_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Reading notes export file path", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->notes_input_entry), TRUE);
     g_signal_connect(st->notes_input_entry, "changed", G_CALLBACK(on_notes_input_changed), st);
     GtkWidget *n_pick_btn = gtk_button_new_with_label("Pick File...");
@@ -4632,6 +4664,7 @@ static GtkWidget *build_health_page(NemaloAppState *st) {
     GtkWidget *ev_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->evidence_token_entry = GTK_ENTRY(gtk_entry_new());
     gtk_entry_set_placeholder_text(st->evidence_token_entry, "Paste nemaloevidence2: reference...");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->evidence_token_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Evidence reference token", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->evidence_token_entry), TRUE);
     GtkWidget *ev_btn = gtk_button_new_with_label("Verify Reference");
     g_signal_connect(ev_btn, "clicked", G_CALLBACK(on_verify_evidence), st);

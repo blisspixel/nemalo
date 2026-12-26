@@ -27,7 +27,10 @@ struct ContentView: View {
     var body: some View {
         Group {
             if vm.focusMode && vm.selectedSection == .reader {
-                readerView
+                VStack(spacing: 0) {
+                    statusBannerView
+                    readerView
+                }
             } else {
                 NavigationSplitView {
                     sidebar
@@ -71,22 +74,27 @@ struct ContentView: View {
         .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 260)
     }
 
+    @ViewBuilder
+    private var statusBannerView: some View {
+        if let banner = vm.statusBanner {
+            HStack(spacing: 10) {
+                Text(banner)
+                    .font(.callout)
+                    .foregroundColor(Color(nemaloHex: vm.statusIsError ? palette.danger : palette.ink))
+                Spacer()
+                Button("Dismiss") { vm.statusBanner = nil }
+                    .buttonStyle(.borderless)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .background(Color(nemaloHex: palette.surfaceAlt))
+            .overlay(Rectangle().frame(height: 1).foregroundColor(Color(nemaloHex: palette.border)), alignment: .bottom)
+        }
+    }
+
     private var detailContainer: some View {
         VStack(spacing: 0) {
-            if let banner = vm.statusBanner {
-                HStack(spacing: 10) {
-                    Text(banner)
-                        .font(.callout)
-                        .foregroundColor(Color(nemaloHex: vm.statusIsError ? palette.danger : palette.ink))
-                    Spacer()
-                    Button("Dismiss") { vm.statusBanner = nil }
-                        .buttonStyle(.borderless)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .background(Color(nemaloHex: palette.surfaceAlt))
-                .overlay(Rectangle().frame(height: 1).foregroundColor(Color(nemaloHex: palette.border)), alignment: .bottom)
-            }
+            statusBannerView
 
             Group {
                 switch vm.selectedSection {
@@ -362,6 +370,7 @@ struct ContentView: View {
                     HStack(spacing: 8) {
                         Button("Prev Ch") { Task { await vm.previousChapter() } }
                             .disabled(!vm.canGoPreviousChapter)
+                            .accessibilityLabel("Previous chapter")
                         if vm.readerState.chunk != nil, !vm.navChoices.isEmpty {
                             Picker("Section", selection: Binding(
                                 get: { vm.selectedNavIndex },
@@ -379,6 +388,7 @@ struct ContentView: View {
                         }
                         Button("Next Ch") { Task { await vm.nextChapter() } }
                             .disabled(!vm.canGoNextChapter)
+                            .accessibilityLabel("Next chapter")
 
                         Picker("Mode", selection: Binding(
                             get: { vm.readerState.mode },
@@ -404,15 +414,21 @@ struct ContentView: View {
                         Button("Next Sentence") { vm.nextSentence() }
                         Divider().frame(height: 16)
                         Button("-25") { vm.adjustRate(by: -ReaderSessionState.coarseStep) }
+                            .accessibilityLabel("Decrease reading rate by 25 WPM")
                         Button("-10") { vm.adjustRate(by: -ReaderSessionState.fineStep) }
+                            .accessibilityLabel("Decrease reading rate by 10 WPM")
                         Text("\(vm.readerState.rateWpm) WPM")
                             .font(.callout.monospacedDigit().weight(.semibold))
                             .frame(minWidth: 74)
                         Button("+10") { vm.adjustRate(by: ReaderSessionState.fineStep) }
+                            .accessibilityLabel("Increase reading rate by 10 WPM")
                         Button("+25") { vm.adjustRate(by: ReaderSessionState.coarseStep) }
+                            .accessibilityLabel("Increase reading rate by 25 WPM")
                         Divider().frame(height: 16)
                         Button("A-") { vm.adjustFontSize(by: -2) }
+                            .accessibilityLabel("Decrease font size")
                         Button("A+") { vm.adjustFontSize(by: 2) }
+                            .accessibilityLabel("Increase font size")
                         Picker("Measure", selection: Binding(
                             get: { vm.columnMeasure },
                             set: { vm.setMeasure($0) }
@@ -423,6 +439,7 @@ struct ContentView: View {
                         }
                         .labelsHidden()
                         .frame(width: 140)
+                        .accessibilityLabel("Column measure")
                         TextField("Optional bookmark note...", text: $vm.bookmarkNoteDraft)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 165)
@@ -471,6 +488,15 @@ struct ContentView: View {
             }
         }
         .padding(24)
+        .onExitCommand {
+            if vm.showFindBar {
+                vm.showFindBar = false
+            } else if vm.readerState.isPlaying {
+                vm.stopPlayback()
+            } else if vm.focusMode {
+                vm.toggleFocusMode()
+            }
+        }
     }
 
     private var readerNotice: String {
@@ -591,10 +617,18 @@ struct ContentView: View {
             Spacer()
             card {
                 VStack(spacing: 16) {
-                    Text("|").font(.callout.weight(.semibold)).foregroundColor(Color(nemaloHex: palette.muted))
+                    Text("|")
+                        .font(.callout.weight(.semibold))
+                        .foregroundColor(Color(nemaloHex: palette.muted))
+                        .accessibilityHidden(true)
                     rsvpPinnedRow
+                        .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Current RSVP word")
-                    Text("|").font(.callout.weight(.semibold)).foregroundColor(Color(nemaloHex: palette.muted))
+                        .accessibilityValue(vm.readerState.currentToken?.text ?? "End of chunk")
+                    Text("|")
+                        .font(.callout.weight(.semibold))
+                        .foregroundColor(Color(nemaloHex: palette.muted))
+                        .accessibilityHidden(true)
                     Text(
                         vm.readerState.isPlaying
                             ? "\(vm.readerState.rateWpm) WPM  |  Press Pause to hold position"
