@@ -397,3 +397,159 @@ func TestWave70LoadTrustBundleFileGuards(t *testing.T) {
 		t.Logf("symlink creation unavailable in this environment: %v", err)
 	}
 }
+
+func TestWave71PQStrictJSONBase64AndPreFetchChecks(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	sk := generateTestMLDSAKey(t, PQAlgMLDSA65)
+	pubRaw := sk.PublicKey().Bytes()
+	pubB64 := base64.StdEncoding.EncodeToString(pubRaw)
+
+	// Valid bundle & valid signed release for baseline mutation tests.
+	bundle := TrustBundle{
+		Schema: PQTrustBundleSchema,
+		Repo:   "blisspixel/nemalo",
+		Keys: []TrustedKey{
+			{
+				KeyID:     "k1",
+				Algorithm: PQAlgMLDSA65,
+				PublicKey: pubB64,
+				NotBefore: now.Add(-time.Hour),
+				NotAfter:  now.Add(24 * time.Hour),
+			},
+		},
+	}
+	payload := SignedRelease{
+		Schema:        PQSignatureSchema,
+		Repo:          "blisspixel/nemalo",
+		Version:       "0.6.0",
+		GoOS:          runtime.GOOS,
+		GoArch:        runtime.GOARCH,
+		Archive:       "nemalo_0.6.0_test.zip",
+		ArchiveSHA256: strings.Repeat("a", 64),
+		BinarySHA256:  strings.Repeat("b", 64),
+		IssuedAt:      now,
+	}
+	sigDoc, err := SignRelease(sk, "k1", payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawSigDoc, err := json.Marshal(sigDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Reject duplicate keys, case-folded uppercase keys, invalid UTF-8, embedded
+	// whitespace in base64, and non-strict base64 padding bits in TrustBundle.
+	badBundles := []struct {
+		name string
+		raw  []byte
+	}{
+		{
+			"duplicate_key_top",
+			[]byte(fmt.Sprintf(`{"schema":%q,"repo":"blisspixel/nemalo","repo":"blisspixel/nemalo","keys":[{"key_id":"k1","algorithm":"ML-DSA-65","public_key":%q,"not_before":"2026-12-25T11:00:00Z","not_after":"2026-12-26T12:00:00Z"}]}`, PQTrustBundleSchema, pubB64)),
+		},
+		{
+			"duplicate_key_nested_revoked",
+			[]byte(fmt.Sprintf(`{"schema":%q,"repo":"blisspixel/nemalo","keys":[{"key_id":"k1","algorithm":"ML-DSA-65","public_key":%q,"not_before":"2026-12-25T11:00:00Z","not_after":"2026-12-26T12:00:00Z","revoked":true,"revoked":false}]}`, PQTrustBundleSchema, pubB64)),
+		},
+		{
+			"uppercase_case_folded_key",
+			[]byte(fmt.Sprintf(`{"schema":%q,"Repo":"blisspixel/nemalo","keys":[{"key_id":"k1","algorithm":"ML-DSA-65","public_key":%q,"not_before":"2026-12-25T11:00:00Z","not_after":"2026-12-26T12:00:00Z","Revoked":false}]}`, PQTrustBundleSchema, pubB64)),
+		},
+		{
+			"invalid_utf8",
+			[]byte("{\"schema\":\"nemalo-release-trust/1\",\"repo\":\"blisspixel/nemalo\xff\"}"),
+		},
+		{
+			"public_key_embedded_newline",
+			[]byte(fmt.Sprintf(`{"schema":%q,"repo":"blisspixel/nemalo","keys":[{"key_id":"k1","algorithm":"ML-DSA-65","public_key":%q,"not_before":"2026-12-25T11:00:00Z","not_after":"2026-12-26T12:00:00Z"}]}`, PQTrustBundleSchema, pubB64[:16]+"\n"+pubB64[16:])),
+		},
+		{
+			"public_key_embedded_space",
+			[]byte(fmt.Sprintf(`{"schema":%q,"repo":"blisspixel/nemalo","keys":[{"key_id":"k1","algorithm":"ML-DSA-65","public_key":%q,"not_before":"2026-12-25T11:00:00Z","not_after":"2026-12-26T12:00:00Z"}]}`, PQTrustBundleSchema, pubB64[:16]+" "+pubB64[16:])),
+		},
+	}
+	for _, tc := range badBundles {
+		if _, err := ParseTrustBundle(tc.raw); err == nil {
+			t.Fatalf("ParseTrustBundle(%s) unexpectedly succeeded", tc.name)
+		}
+	}
+
+	// Non-strict padding bit flip on a base64 public_key whose encoded length ends with '='.
+	paddedKey := append([]byte(nil), pubRaw...)
+	if len(paddedKey)%3 != 0 {
+		// Standard ML-DSA-65 public key is 1952 bytes (1952 % 3 == 2 -> ends with '=').
+		chars := []byte(pubB64)
+		// Flip the last data char's unused pad bits without altering decoded bytes when non-strict.
+		if idx := strings.IndexByte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", chars[len(chars)-2]); idx >= 0 {
+			chars[len(chars)-2] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[idx^1]
+			badPadJSON := fmt.Sprintf(`{"schema":%q,"repo":"blisspixel/nemalo","keys":[{"key_id":"k1","algorithm":"ML-DSA-65","public_key":%q,"not_before":"2026-12-25T11:00:00Z","not_after":"2026-12-26T12:00:00Z"}]}`, PQTrustBundleSchema, string(chars))
+			if _, err := ParseTrustBundle([]byte(badPadJSON)); err == nil {
+				t.Fatal("ParseTrustBundle accepted non-canonical base64 trailing pad bits")
+			}
+		}
+	}
+
+	// 2. Reject duplicate keys, case-folded keys, invalid UTF-8, embedded newlines,
+	// and non-strict base64 padding in OwnerSignature.
+	dupSig := strings.Replace(string(rawSigDoc), `"signature":`, `"signature":"AA==","signature":`, 1)
+	if _, err := ParseOwnerSignature([]byte(dupSig)); err == nil {
+		t.Fatal("ParseOwnerSignature accepted duplicate JSON key")
+	}
+	caseSig := strings.Replace(string(rawSigDoc), `"signature":`, `"Signature":`, 1)
+	if _, err := ParseOwnerSignature([]byte(caseSig)); err == nil {
+		t.Fatal("ParseOwnerSignature accepted uppercase case-folded JSON key")
+	}
+	if _, err := ParseOwnerSignature([]byte("{\"schema\":\"nemalo-release-sig/1\xff\"}")); err == nil {
+		t.Fatal("ParseOwnerSignature accepted invalid UTF-8")
+	}
+	wsSigDoc := sigDoc
+	wsSigDoc.Signature = sigDoc.Signature[:20] + "\n" + sigDoc.Signature[20:]
+	if _, err := VerifyOwnerSignature(bundle, &wsSigDoc, sigDoc.Payload, now); !errors.Is(err, ErrPQSignatureInvalid) {
+		t.Fatalf("VerifyOwnerSignature should reject whitespace in base64 signature, got %v", err)
+	}
+	nonStrictSig := sigDoc
+	nonStrictSig.Signature = "AB=="
+	if _, err := VerifyOwnerSignature(bundle, &nonStrictSig, sigDoc.Payload, now); !errors.Is(err, ErrPQSignatureInvalid) {
+		t.Fatalf("VerifyOwnerSignature should reject non-strict base64 signature padding bits, got %v", err)
+	}
+
+	// 3. Source.Run must validate trustBundle and Repo BEFORE downloading any archive.
+	sawDownload := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sawDownload = true
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	src := Source{
+		API:      srv.URL,
+		Download: srv.URL,
+		Repo:     "blisspixel/nemalo",
+		Client:   srv.Client(),
+	}
+	exe := filepath.Join(t.TempDir(), "nemalo")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	if err := os.WriteFile(exe, []byte("prior-v0.5.0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	wrongRepoBundle := bundle
+	wrongRepoBundle.Repo = "other/fork"
+	if _, err := src.Run(context.Background(), Request{Current: "0.5.0", Target: exe, Version: "0.6.0", TrustBundle: &wrongRepoBundle}, now); !errors.Is(err, ErrPQPayloadMismatch) {
+		t.Fatalf("expected ErrPQPayloadMismatch for wrong repo before download, got %v", err)
+	}
+	if sawDownload {
+		t.Fatal("Source.Run attempted archive download despite mismatched TrustBundle repo")
+	}
+
+	malformedBundle := TrustBundle{Schema: "wrong/1", Repo: "blisspixel/nemalo"}
+	if _, err := src.Run(context.Background(), Request{Current: "0.5.0", Target: exe, Version: "0.6.0", TrustBundle: &malformedBundle}, now); err == nil {
+		t.Fatal("expected malformed TrustBundle rejection before download")
+	}
+	if sawDownload {
+		t.Fatal("Source.Run attempted archive download despite malformed TrustBundle")
+	}
+}

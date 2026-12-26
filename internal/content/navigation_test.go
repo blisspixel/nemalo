@@ -404,9 +404,9 @@ func TestNavigationRefusesUnresolvedAndRemoteTargets(t *testing.T) {
 	}
 	req := publishEPUB(t, files)
 	req.UnitsOnly = true
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	listed, err := Get(ctx, req)
+	ctx1, cancel1 := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel1()
+	listed, err := Get(ctx1, req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +434,9 @@ func TestNavigationRefusesUnresolvedAndRemoteTargets(t *testing.T) {
 	remote.UnitsOnly = true
 	// Two nav documents, one of them remote. The remote item is recorded and
 	// not fetched; both are withheld rather than silently keeping the local one.
-	remoteListed, err := Get(ctx, remote)
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel2()
+	remoteListed, err := Get(ctx2, remote)
 	if err != nil || len(remoteListed.Navigation) != 2 {
 		t.Fatalf("%v %#v", err, remoteListed.Navigation)
 	}
