@@ -148,13 +148,20 @@ Do not introduce legacy HTTP+SSE as the default for a new server.
 
 ## Shared tool contract
 
-The table below summarizes the planned and implemented MCP tool families (see
-the implemented tool list in [DEVELOPMENT.md](DEVELOPMENT.md); implemented
-`content_read` also supports `units`/`include_units`, `cross_units`, and
-`end_at` for compact and cross-unit text retrieval: on long books, call
-`content_units` once and pass `units: "selected"` or `units: "none"` on
-`content_read`, using `cross_units: true` with `end_at: "break"` for longer
-contiguous reads):
+The table below summarizes planned and implemented MCP tool families. See
+[DEVELOPMENT.md](DEVELOPMENT.md) for the implemented tool list.
+
+For sequential EPUB or PDF text, start directly with `content_read` at
+`unit: 0` or a known cursor. Use `units: "selected"` for just the units
+covered by the read, or `units: "none"` (also `include_units: false`) to
+omit the list. Repeat the option on every call, including when passing
+`continuation` back as `cursor`. The cursor carries the reading position,
+but omitting both options restores the default `units: "all"`. For longer
+passages use `cross_units: true` with `end_at: "break"`.
+
+Request `content_units` only when you need the full list. Even one manifest
+can exceed a host's inline response budget on a long book. The `max_bytes`
+parameter bounds the requested text, not the whole MCP result.
 
 The [EPUB content service and CLI JSON contract](CONTENT-ACCESS.md) now exist,
 including [versioned structured parts and resources](STRUCTURED-EPUB.md).

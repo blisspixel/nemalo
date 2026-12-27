@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -160,6 +161,29 @@ func TestMCPCompactReadSizesAndBudgets(t *testing.T) {
 	}
 }
 
+func TestMCPCompactReadGuidance(t *testing.T) {
+	for _, write := range []bool{false, true} {
+		s := connect(t, app.Service{Scanner: noScanner{t}}, Options{Scopes: []string{t.TempDir()}, Write: write})
+		list, err := s.ListTools(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var description string
+		for _, tool := range list.Tools {
+			if tool.Name == "content_read" {
+				description = tool.Description
+			}
+		}
+		for _, text := range []string{s.InitializeResult().Instructions, description} {
+			for _, term := range []string{"unit=0", `units="selected"`, `units="none"`, "continuations", "content_units only"} {
+				if !strings.Contains(text, term) {
+					t.Errorf("write=%v missing %q in %q", write, term, text)
+				}
+			}
+		}
+	}
+}
+
 func TestMCPCompactReplayJourneysUnderByteBudgets(t *testing.T) {
 	ctx := context.Background()
 	lib, err := filepath.EvalSymlinks(t.TempDir())
@@ -173,63 +197,79 @@ func TestMCPCompactReplayJourneysUnderByteBudgets(t *testing.T) {
 	asset := importChaptersEPUBForMCP(t, lib, 400, 500)
 	s := connect(t, app.Service{Scanner: noScanner{t}}, Options{Scopes: []string{lib}, Version: "test"})
 
-	// Journey 1: content_units once + 10 sequential content_read chunks with units="none"
-	// vs equivalent units="all" reads, checking exact text parity and hard budgets.
-	unitsRes, _ := call(t, s, "content_units", map[string]any{"catalog": lib, "root": lib, "asset": asset})
-	if unitsRes.IsError {
-		t.Fatalf("content_units failed")
-	}
-	var cursor string
-	var compactTotalBytes, allTotalBytes int
-	var compactText, allText strings.Builder
-	for i := 0; i < 10; i++ {
-		args := map[string]any{"catalog": lib, "root": lib, "asset": asset, "max_bytes": 400, "units": "none"}
-		allArgs := map[string]any{"catalog": lib, "root": lib, "asset": asset, "max_bytes": 400}
+	// Start directly at unit zero, then follow continuations without a
+	// manifest lookup. The units option must be repeated on every call.
+	read := func(mode, cursor string) (content.Result, int) {
+		t.Helper()
+		args := map[string]any{"catalog": lib, "root": lib, "asset": asset, "max_bytes": 400}
+		if mode != "" {
+			args["units"] = mode
+		}
 		if cursor == "" {
 			args["unit"] = 0
-			allArgs["unit"] = 0
 		} else {
 			args["cursor"] = cursor
-			allArgs["cursor"] = cursor
 		}
 		res, env := call(t, s, "content_read", args)
 		if res.IsError {
-			t.Fatalf("journey 1 chunk %d failed: %v", i, env["error"])
+			t.Fatalf("journey 1 units=%q failed: %v", mode, env["error"])
 		}
-		chunkBytes := textContentBytes(t, res)
-		if chunkBytes >= 8192 || chunkBytes > 50000 {
-			t.Fatalf("journey 1 chunk %d exceeded budget: %d bytes", i, chunkBytes)
+		raw, err := json.Marshal(env["data"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got content.Result
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		return got, textContentBytes(t, res)
+	}
+	var cursor string
+	var compactTotalBytes, selectedTotalBytes, allTotalBytes int
+	var compactText, allText strings.Builder
+	for i := 0; i < 10; i++ {
+		gotCompact, chunkBytes := read("none", cursor)
+		selected, selectedBytes := read("selected", cursor)
+		gotAll, allBytes := read("", cursor)
+		if chunkBytes >= 8192 || selectedBytes >= 8192 {
+			t.Fatalf("journey 1 chunk %d exceeded budget: none=%d selected=%d bytes", i, chunkBytes, selectedBytes)
 		}
 		compactTotalBytes += chunkBytes
+		selectedTotalBytes += selectedBytes
+		allTotalBytes += allBytes
 
-		resAll, _ := call(t, s, "content_read", allArgs)
-		allTotalBytes += textContentBytes(t, resAll)
-
-		var gotCompact, gotAll content.Result
-		rawCompact, _ := json.Marshal(env["data"])
-		rawAll, _ := json.Marshal(resAll.StructuredContent)
-		_ = json.Unmarshal(rawCompact, &gotCompact)
-		// Envelope wraps data.
-		var envAll map[string]any
-		_ = json.Unmarshal(rawAll, &envAll)
-		dataAllBytes, _ := json.Marshal(envAll["data"])
-		_ = json.Unmarshal(dataAllBytes, &gotAll)
-
-		if gotCompact.Text != gotAll.Text {
-			t.Fatalf("journey 1 chunk %d text mismatch between units=none and units=all", i)
+		loc := gotAll.Locator
+		if gotAll.Text == "" || loc == nil || len(gotAll.Units) != 400 || loc.Unit < 0 || loc.Unit >= len(gotAll.Units) {
+			t.Fatalf("journey 1 chunk %d missing text, valid locator or full default manifest", i)
+		}
+		if len(gotCompact.Units) != 0 || len(selected.Units) != 1 || selected.Units[0] != gotAll.Units[loc.Unit] {
+			t.Fatalf("journey 1 chunk %d incorrect compact unit selection", i)
+		}
+		gotAll.Units, selected.Units = nil, nil
+		if !reflect.DeepEqual(gotCompact, gotAll) || !reflect.DeepEqual(selected, gotAll) {
+			t.Fatalf("journey 1 chunk %d changed more than the units list", i)
 		}
 		compactText.WriteString(gotCompact.Text)
 		allText.WriteString(gotAll.Text)
-		if gotCompact.Continuation == "" {
-			t.Fatalf("journey 1 chunk %d missing continuation", i)
+		if gotCompact.Continuation == "" || gotCompact.Continuation == cursor {
+			t.Fatalf("journey 1 chunk %d missing or repeated continuation", i)
 		}
 		cursor = gotCompact.Continuation
 	}
-	if allTotalBytes/compactTotalBytes < 10 {
-		t.Fatalf("journey 1 expected >10x reduction over 10 reads: all=%d compact=%d", allTotalBytes, compactTotalBytes)
+	if allTotalBytes/compactTotalBytes < 10 || allTotalBytes/selectedTotalBytes < 10 {
+		t.Fatalf("journey 1 expected at least 10x reduction: all=%d none=%d selected=%d", allTotalBytes, compactTotalBytes, selectedTotalBytes)
 	}
 	if compactText.String() != allText.String() {
 		t.Fatalf("journey 1 concatenated text mismatch")
+	}
+	if compactTotalBytes >= 50000 || selectedTotalBytes >= 50000 {
+		t.Fatalf("journey 1 exceeded 50 KB across ten compact reads: none=%d selected=%d", compactTotalBytes, selectedTotalBytes)
+	}
+
+	// A full manifest is an optional, separate cost even on the first read.
+	unitsRes, unitsEnv := call(t, s, "content_units", map[string]any{"catalog": lib, "root": lib, "asset": asset})
+	if unitsRes.IsError {
+		t.Fatalf("content_units failed: %v", unitsEnv["error"])
 	}
 
 	// Journey 2: content_locate + evidence-backed content_read with units="selected".
@@ -289,8 +329,8 @@ func TestMCPCompactReplayJourneysUnderByteBudgets(t *testing.T) {
 		t.Fatalf("journey 3 hit read exceeded 16 KiB budget: %d", hitBytes)
 	}
 
-	t.Logf("JOURNEY BUDGETS (400-unit EPUB): journey1_10reads_all=%d journey1_10reads_none=%d journey2_evidence=%d journey3_hit=%d",
-		allTotalBytes, compactTotalBytes, textContentBytes(t, evRes), textContentBytes(t, hitRes))
+	t.Logf("JOURNEY BUDGETS (400-unit EPUB): optional_content_units=%d journey1_10reads_all=%d journey1_10reads_none=%d journey1_10reads_selected=%d journey2_evidence=%d journey3_hit=%d",
+		textContentBytes(t, unitsRes), allTotalBytes, compactTotalBytes, selectedTotalBytes, textContentBytes(t, evRes), textContentBytes(t, hitRes))
 }
 
 func TestMCPExtendedCompactListAndSearchBudgets(t *testing.T) {
