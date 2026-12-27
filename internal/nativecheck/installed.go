@@ -267,6 +267,16 @@ func envValue(env []string, key, goos string) string {
 }
 
 func (s *suite) installed(t *installedSelection) {
+	test := eicar()
+	digest := sha256.Sum256(test)
+	s.require(hex.EncodeToString(digest[:]) == eicarSHA256, "assembled antivirus test file is not the standard one")
+	s.installedCases(t, test)
+}
+
+// The explicit installed-tools run always supplies the standard test file.
+// Simulated tools use inert bytes so ordinary tests do not trigger on-access
+// protection before the injected scanner gets the file.
+func (s *suite) installedCases(t *installedSelection, test []byte) {
 	r := &InstalledReport{Schema: "nemalo-installed-tools-check/1", Status: "failed", Path: t.path, Tools: []ToolFact{}, ToolRuns: []ToolRun{}, Cases: []Command{}}
 	s.result.Installed = r
 	s.result.Limitations = append(s.result.Limitations, "Installed-tool cases run only the named executables on owned synthetic fixtures. They show selected scanning, archive and decoding behavior, not detection coverage, malware resistance, every archive layout or codec, or decoder correctness.")
@@ -293,9 +303,6 @@ func (s *suite) installed(t *installedSelection) {
 	}
 	book, err := bookFixture("Installed tool acceptance. " + strings.Repeat("Synthetic passage. ", 200))
 	s.fail(err)
-	test := eicar()
-	digest := sha256.Sum256(test)
-	s.require(hex.EncodeToString(digest[:]) == eicarSHA256, "assembled antivirus test file is not the standard one")
 	s.write("installed-source/book.epub", book)
 	s.write("installed-source/eicar.txt", test)
 	if s.err != nil {

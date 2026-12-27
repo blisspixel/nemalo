@@ -105,5 +105,9 @@ Installed ClamAV or Defender, 7-Zip and FFmpeg are exercised only by the
 dispatched `installed-tools.yml` workflow
 ([decision 0093](decisions/0093-native-installed-tool-acceptance.md)); dispatch
 it at the release commit. No report is a real host/plugin test or a release.
+Ordinary tests use inert input with a simulated scanner and check the
+standard antivirus fixture's digest in memory. Only the explicit installed
+tools run writes that fixture and requires the selected scanner to report
+findings while retaining the original bytes.
 Existing recovery, race, coverage, native Windows boundaries and live-release
 installer checks stay.

@@ -213,6 +213,27 @@ Citation exports never open arbitrary receipt paths or contact providers. See
 [decision 0132](decisions/0132-opt-in-package-citation-declarations.md), and
 [decision 0135](decisions/0135-epub-accessibility-and-pdf-package-citations.md).
 
+### Citation limitations
+
+The EPUB export recognizes creator, date and publisher in the Dublin Core
+elements namespace. A roleless creator can supply the author when there is no
+explicit author. A creator with an empty, unsupported or conflicting role
+cannot. An EPUB 2 publication event takes precedence over conversion dates.
+For an ebook, the date can be the release of that edition. It does not
+establish when the original work appeared.
+
+The package pass allows up to 64 creators, 32 dates and 16 publishers in total
+across the EPUB's package documents. Each nonempty value must fit in 500 UTF-8
+bytes after whitespace normalization. Exceeding a limit stops the export with
+`budget_exceeded`. Nested markup in a citation declaration, duplicate citation
+IDs or invalid control characters can also prevent a package export. No
+partial bibliography is returned. Omit `--package` to use the journal alone.
+
+For example, a publication date of June 1, 1998 becomes `[[1998,6,1]]` in
+CSL-JSON date parts and `1998/06/01/` in RIS. BibTeX keeps `year` and `month`
+and adds `date = {1998-06-01}` for readers that support the BibLaTeX field.
+Year-only and month-only declarations never acquire a day.
+
 ## Version 1 text and references
 
 The shared request requires schema version 1; CLI commands select that version.

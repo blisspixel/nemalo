@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.4
+
+- Verified EPUB citations now distinguish Dublin Core declarations from
+  unrelated XML with the same element names. An unsupported or empty creator
+  role no longer becomes an author by default. Ambiguous XML and over-budget
+  bibliographies fail without returning a partial citation. Journal-only
+  citations and evidence identities are unchanged.
+- BibTeX export keeps the full publication date when the source supplies a
+  day. The existing year and month fields remain available to older readers.
+- PDF extraction uses fewer allocations on pages with many short text runs.
+  The same font mappings, byte limits, cancellation checks and page offsets
+  apply to both PDF representations.
+
 ## 0.6.3
 
 - Terminal navigation, explicit network paging, MCP compact reads, and macOS RPC

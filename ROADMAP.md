@@ -193,9 +193,31 @@ all of these.
 
 ## Current position and next steps
 
-As of 2026-12-27 UTC (source `0.6.3`), stages 1 to 4 are accepted, stage 5 is complete except for
-person-run checks and the TUI design observations below, and stage 6 is in
-progress. Historically (2026-12-08), PR #115 merged into `main` (closing issues 95, 96, 97, 98, 100, 102,
+Stages 1 to 4 are accepted. Stage 5 needs real terminal, accessibility and
+host observations. Stage 6 has a field contract and compatibility fixtures.
+The format freeze waits for the candidate. See [implementation status](#implementation-status)
+for shipped capabilities, the [session checklist](docs/ACCEPTANCE.md) for
+manual tests and [validation](docs/VALIDATION.md) for dated results.
+
+The [50-ebook sample](docs/VALIDATION.md#gutenberg-citation-sample-on-2026-12-27)
+added 49 authors and 50 dates to opt-in citations. A
+[Windows MCP session](docs/VALIDATION.md#compact-reads-in-a-windows-host-on-2026-12-27)
+delivered compact results inline while the host saved full results to disk.
+Both defaults remain unchanged. The [server comparison](docs/RESEARCH.md#optional-server-review-on-2026-12-27)
+recommends measuring what export cannot do before adding a service.
+
+| Order | Open work | Evidence needed to finish |
+| --- | --- | --- |
+| 1 | [#70](https://github.com/blisspixel/nemalo/issues/70) and [#72](https://github.com/blisspixel/nemalo/issues/72) feed [#65](https://github.com/blisspixel/nemalo/issues/65) | Record click, wheel and keyboard selection in Ghostty, Kitty, WezTerm and Windows Terminal. Capture a declared cover in a supported WezTerm window. Retest after layout changes. |
+| 2 | [#62](https://github.com/blisspixel/nemalo/issues/62) | Compare panel, plain and linear reading with a screen reader and magnifier per OS. Record keyboard-only access through Ctrl+O and scoped Claude Code calls on macOS. |
+| 3 | [#63](https://github.com/blisspixel/nemalo/issues/63) | Resolve session findings, replay citations against a second edition, review docs and freeze formats at one candidate commit. Run all [release gates](#release-gates) there and verify the published installers. |
+| Parallel research | [#151](https://github.com/blisspixel/nemalo/issues/151) and [#153](https://github.com/blisspixel/nemalo/issues/153) feed [#148](https://github.com/blisspixel/nemalo/issues/148) | Count real EPUB declarations and receipt disagreements by provider. Observe whether a live MCP host depends on a full manifest per read. Keep journal and MCP defaults until each decision has evidence. |
+| Separate proposal | [#177](https://github.com/blisspixel/nemalo/issues/177) | Compare authorized export with an offline two-client fixture before considering a server. No deployment is planned for the candidate. |
+| After existing roadmap work | [#37](https://github.com/blisspixel/nemalo/issues/37) and [#38](https://github.com/blisspixel/nemalo/issues/38) | Evaluate explanations against exact passages before consumer handoff. Track revisions, corrections and incomplete coverage separately in the [post-1.0 plan](#post-10-topic-watches-and-optional-knowledge-processing). |
+
+### Earlier releases
+
+On 2026-12-08, PR #115 merged into `main` (closing issues 95, 96, 97, 98, 100, 102,
 103, 104, 107, 109, 110, 111, and 113). Source `v0.1.0` now carries directory
 syncing on Unix publish/journal writes
 ([110](https://github.com/blisspixel/nemalo/issues/110)), atomic Unix
@@ -826,6 +848,12 @@ CI and updated documentation before moving to the next:
     `docs/CONTENT-ACCESS.md`, and `docs/TUI.md`, and expanded fuzz coverage
     from 41 to 45 targets. Real terminal, assistive technology, and external
     host observations remain open.
+63. **Wave 74 (source `0.6.4`, citations and PDF extraction).** Verified EPUB
+    citations now check namespace and role provenance, refuse a truncated
+    bibliography and retain full dates in BibTeX. The PDF lexer avoids
+    floating-point parsing for operators and copies unescaped runs directly.
+    Short single-byte text reuses its input only after the font table confirms
+    every character. See the [measurements](docs/VALIDATION.md#citation-and-pdf-checks-on-2026-12-27).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -1039,8 +1067,8 @@ session with the workspace check in `AGENTS.md`.
 
 ## Implementation status
 
-Authoritative capability summary reconciled against source `0.6.3` on current
-`main`. The newest published release is
+Capability summary for source `0.6.4`. The latest published release with a
+recorded validation receipt is
 [`v0.6.3`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.3)
 (`cbca80a228e3`, [attestation 87439456](https://github.com/blisspixel/nemalo/attestations/87439456)):
 
@@ -1711,7 +1739,7 @@ govulncheck in the verifier on all three OSes; race tests on all three; the
 cgo-free executable smoke, the 39-case lifecycle harness and 56 terminal cases
 in native CI; installers against the published release; hostile archive,
 scanner skip/timeout and cleanup crash/fault tests in the ordinary suites.
-Parser fuzzing covers every `Fuzz*` test (38 targets on `main` across container, text, citation, notes, RPC, and recovery parsers): ordinary tests
+Parser fuzzing covers every `Fuzz*` test (45 targets across container, text, citation, notes, RPC, and recovery parsers). Ordinary tests
 replay their seeds, and the dispatched `fuzz.yml` workflow discovers and
 fuzzes each one. Installed tools use the
 dispatched `installed-tools.yml`. Both dispatched workflows are release steps

@@ -28,7 +28,12 @@ const (
 	maxAccessibilityHazards     = 16
 	maxAccessibilityCertifiedBy = 16
 	opfNamespace                = "http://www.idpf.org/2007/opf"
+	dcNamespace                 = "http://purl.org/dc/elements/1.1/"
 )
+
+// A prefix of a bibliography can make conflicting declarations look unique.
+// Do not publish a citation from that prefix.
+var errCitationLimit = errors.Join(ErrLimit, errors.New("EPUB bibliographic declarations exceed citation limits"))
 
 // EPUBCreator is a single package dc:creator declaration and its normalized MARC
 // relator role (such as "aut", "edt", or "trl") when explicitly declared.
@@ -150,27 +155,14 @@ func InspectEPUBMetadata(ctx context.Context, r io.ReaderAt, size int64) (EPUBCi
 		if out.PackageVersion == "" {
 			out.PackageVersion = parsed.PackageVersion
 		}
-		for _, c := range parsed.Creators {
-			if len(out.Creators) < maxCitationCreators {
-				out.Creators = append(out.Creators, c)
-			} else {
-				out.Omitted++
-			}
+		if len(out.Creators)+len(parsed.Creators) > maxCitationCreators ||
+			len(out.Dates)+len(parsed.Dates) > maxCitationDates ||
+			len(out.Publishers)+len(parsed.Publishers) > maxCitationPublishers {
+			return EPUBCitationMetadata{}, errCitationLimit
 		}
-		for _, d := range parsed.Dates {
-			if len(out.Dates) < maxCitationDates {
-				out.Dates = append(out.Dates, d)
-			} else {
-				out.Omitted++
-			}
-		}
-		for _, p := range parsed.Publishers {
-			if len(out.Publishers) < maxCitationPublishers {
-				out.Publishers = append(out.Publishers, p)
-			} else {
-				out.Omitted++
-			}
-		}
+		out.Creators = append(out.Creators, parsed.Creators...)
+		out.Dates = append(out.Dates, parsed.Dates...)
+		out.Publishers = append(out.Publishers, parsed.Publishers...)
 		mergeEPUBAccessibility(&out.Accessibility, parsed.Accessibility, &out.Omitted)
 		out.Omitted += parsed.Omitted
 	}
@@ -189,7 +181,7 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 	if len(opf) == 0 || len(opf) > 2<<20 {
 		return out, errors.New("OPF package size outside limits")
 	}
-	dec := xml.NewDecoder(bytes.NewReader(opf))
+	dec := xml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(opf, []byte("\xef\xbb\xbf"))))
 	type rawCreator struct {
 		id   string
 		name string
@@ -199,7 +191,8 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 	refineRoles := map[string]string{}
 	conflictRoles := map[string]bool{}
 	var a11y EPUBAccessibilityMetadata
-	var stack []string
+	var stack []xml.Name
+	seenIDs := map[string]bool{}
 	var activeTag string
 	var activeID string
 	var activeRole string
@@ -229,7 +222,7 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 			}
 			local := t.Name.Local
 			if len(stack) == 0 {
-				if local != "package" || (t.Name.Space != "" && t.Name.Space != opfNamespace) {
+				if sawPackage || local != "package" || (t.Name.Space != "" && t.Name.Space != opfNamespace) {
 					return EPUBCitationMetadata{}, errors.New("invalid OPF package root element")
 				}
 				sawPackage = true
@@ -241,8 +234,24 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 					}
 				}
 			}
-			stack = append(stack, local)
-			if len(stack) == 3 && stack[1] == "metadata" {
+			stack = append(stack, t.Name)
+			if len(stack) > 3 && activeTag != "" {
+				return EPUBCitationMetadata{}, errors.New("nested markup in OPF citation declaration")
+			}
+			if len(stack) == 3 && stack[1].Local == "metadata" && stack[1].Space == stack[0].Space {
+				// Match namespace URIs, independent of the author's chosen prefix.
+				switch local {
+				case "creator", "date", "publisher":
+					if t.Name.Space != dcNamespace {
+						continue
+					}
+				case "meta", "link":
+					if t.Name.Space != stack[0].Space {
+						continue
+					}
+				default:
+					continue
+				}
 				activeTag = local
 				activeID, activeRole, activeEvent, activeRefines, activeProp, activeScheme, activeRel, activeHref = "", "", "", "", "", "", "", ""
 				textBuf.Reset()
@@ -251,18 +260,33 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 					case "id":
 						if a.Name.Space == "" {
 							activeID, _ = sanitizeCitationToken(a.Value, 200)
+							if activeID == "" || seenIDs[activeID] {
+								return EPUBCitationMetadata{}, errors.New("invalid or duplicate OPF citation ID")
+							}
+							seenIDs[activeID] = true
 						}
 					case "role":
 						if a.Name.Space == "" || a.Name.Space == opfNamespace {
-							activeRole, _ = sanitizeCitationToken(a.Value, 64)
+							role, ok := sanitizeCitationToken(a.Value, 64)
+							if !ok || activeRole != "" {
+								role = "conflicting"
+							}
+							activeRole = role
 						}
 					case "event":
 						if a.Name.Space == "" || a.Name.Space == opfNamespace {
-							activeEvent, _ = sanitizeCitationToken(a.Value, 64)
+							event, ok := sanitizeCitationToken(a.Value, 64)
+							if !ok || activeEvent != "" {
+								return EPUBCitationMetadata{}, errors.New("invalid OPF citation date event")
+							}
+							activeEvent = event
 						}
 					case "refines":
 						if a.Name.Space == "" {
-							activeRefines, _ = sanitizeCitationToken(a.Value, 200)
+							activeRefines, _ = sanitizeCitationToken(a.Value, 201)
+							if activeRefines == "" {
+								return EPUBCitationMetadata{}, errors.New("invalid OPF metadata refinement")
+							}
 						}
 					case "property":
 						if a.Name.Space == "" {
@@ -271,6 +295,9 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 					case "scheme":
 						if a.Name.Space == "" {
 							activeScheme, _ = sanitizeCitationToken(a.Value, 128)
+							if activeScheme == "" {
+								activeScheme = "invalid"
+							}
 						}
 					case "rel":
 						if a.Name.Space == "" {
@@ -284,63 +311,56 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 				}
 			}
 		case xml.CharData:
-			if activeTag != "" && textBuf.Len() < maxCitationValueBytes*4 {
+			if len(stack) == 0 && len(bytes.TrimSpace(t)) != 0 {
+				return EPUBCitationMetadata{}, errors.New("text outside OPF package")
+			}
+			if activeTag != "" {
+				// The whole OPF is bounded. Never validate a prefix when XML
+				// splits an oversized declaration across character tokens.
 				textBuf.Write(t)
 			}
 		case xml.EndElement:
-			if len(stack) == 3 && stack[1] == "metadata" && activeTag == t.Name.Local {
+			if len(stack) == 3 && activeTag != "" {
 				val, ok := sanitizeCitationValue(textBuf.String(), maxCitationValueBytes)
+				if !ok && t.Name.Space == dcNamespace && strings.TrimSpace(textBuf.String()) != "" {
+					if len(strings.Join(strings.Fields(textBuf.String()), " ")) > maxCitationValueBytes {
+						return EPUBCitationMetadata{}, errCitationLimit
+					}
+					return EPUBCitationMetadata{}, errors.New("invalid characters in EPUB bibliographic declaration")
+				}
 				switch activeTag {
 				case "creator":
 					if ok {
-						if len(creators) < maxCitationCreators {
-							creators = append(creators, rawCreator{
-								id:   activeID,
-								name: val,
-								role: strings.ToLower(activeRole),
-							})
-						} else {
-							out.Omitted++
+						if len(creators) >= maxCitationCreators {
+							return EPUBCitationMetadata{}, errCitationLimit
 						}
-					} else if strings.TrimSpace(textBuf.String()) != "" {
-						out.Omitted++
+						creators = append(creators, rawCreator{id: activeID, name: val, role: strings.ToLower(activeRole)})
 					}
 				case "date":
 					if ok {
-						if len(out.Dates) < maxCitationDates {
-							out.Dates = append(out.Dates, EPUBDate{
-								Value: val,
-								Event: strings.ToLower(activeEvent),
-							})
-						} else {
-							out.Omitted++
+						if len(out.Dates) >= maxCitationDates {
+							return EPUBCitationMetadata{}, errCitationLimit
 						}
-					} else if strings.TrimSpace(textBuf.String()) != "" {
-						out.Omitted++
+						out.Dates = append(out.Dates, EPUBDate{Value: val, Event: strings.ToLower(activeEvent)})
 					}
 				case "publisher":
 					if ok {
-						if len(out.Publishers) < maxCitationPublishers {
-							out.Publishers = append(out.Publishers, val)
-						} else {
-							out.Omitted++
+						if len(out.Publishers) >= maxCitationPublishers {
+							return EPUBCitationMetadata{}, errCitationLimit
 						}
-					} else if strings.TrimSpace(textBuf.String()) != "" {
-						out.Omitted++
+						out.Publishers = append(out.Publishers, val)
 					}
 				case "meta":
 					switch {
-					case activeProp == "role" && strings.HasPrefix(activeRefines, "#") && (activeScheme == "" || strings.EqualFold(activeScheme, "marc:relators")):
-						if ok {
-							targetID := activeRefines[1:]
-							role := strings.ToLower(val)
-							if targetID != "" && role != "" {
-								if prev, exists := refineRoles[targetID]; exists && prev != role {
-									conflictRoles[targetID] = true
-								} else {
-									refineRoles[targetID] = role
-								}
-							}
+					case activeProp == "role" && strings.HasPrefix(activeRefines, "#"):
+						targetID, role := activeRefines[1:], strings.ToLower(val)
+						// A declared but unreadable or unsupported role must
+						// never trigger the roleless author fallback.
+						prev, exists := refineRoles[targetID]
+						if !ok || (activeScheme != "" && !strings.EqualFold(activeScheme, "marc:relators")) || (exists && prev != role) {
+							conflictRoles[targetID] = true
+						} else {
+							refineRoles[targetID] = role
 						}
 					case activeRefines == "":
 						applyEPUBAccessibilityMeta(&a11y, activeProp, val, ok, textBuf.String(), &out.Omitted)

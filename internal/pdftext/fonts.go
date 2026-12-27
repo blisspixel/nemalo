@@ -681,6 +681,19 @@ func (f *font) decode(ctx context.Context, s string, budget, textBudget int) (st
 		}
 		return b.String(), missing, cost + 1, cost <= budget
 	}
+	// Short runs in a simple font often already contain the mapped text.
+	// Check the actual table (including Differences) before reusing the
+	// string. Keep longer runs on the regular cancellation-checking path.
+	if f.cmap == nil && f.codeBytes == 1 && f.encoding != nil && len(s) <= 4096 &&
+		len(s) <= budget && len(s) <= textBudget && ctx.Err() == nil {
+		i := 0
+		for i < len(s) && s[i] < utf8.RuneSelf && f.encoding[s[i]] == rune(s[i]) {
+			i++
+		}
+		if i == len(s) {
+			return s, 0, i, true
+		}
+	}
 	for i := 0; i < len(s); {
 		if cost > budget {
 			return "", 0, cost, false

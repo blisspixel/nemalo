@@ -104,6 +104,20 @@ read` when run without a terminal). Set `NEMALO_LIBRARY` or `"library"` in
 `config.json` to omit repeating the library path. On Windows PowerShell, use a
 folder such as `$env:USERPROFILE\books` in place of `~/books`.
 
+To cite that edition, substitute the same asset ID in both commands.
+The first reads the library journal. The second verifies the stored EPUB
+and includes the author and publication date declared in its package.
+
+```sh
+nemalo library citation ~/books --asset sha256:HASH --json
+nemalo library citation ~/books --asset sha256:HASH --package --format bibtex
+```
+
+For the [Gutenberg edition](https://www.gutenberg.org/ebooks/1342) checked on
+2026-12-27, the package names Jane Austen and dates the ebook to June 1,
+1998. The novel first appeared in 1813. See [citation provenance](docs/CONTENT-ACCESS.md)
+for how Nemalo handles missing or conflicting declarations.
+
 Useful next commands: `nemalo tui` (terminal interface), `nemalo doctor`
 (scanner and tool setup), `nemalo content search --query "words"` (offline
 whole-word search), `nemalo version`, `nemalo update --check`, and `nemalo help
@@ -168,6 +182,7 @@ The [roadmap](ROADMAP.md#current-position-and-next-steps) sets out the order of 
 | [Product](docs/PRODUCT.md) and [roadmap](ROADMAP.md) | Product contract, engineering waves, remaining gates, and [changelog](CHANGELOG.md) |
 | [Architecture](docs/ARCHITECTURE.md) and [invariants](docs/INVARIANTS.md) | Shared application seams, data protection, and subsystem rules |
 | [Validation](docs/VALIDATION.md) and [research](docs/RESEARCH.md) | Measured checks, native receipts, limitations, and primary references |
+| [Session checklist](docs/ACCEPTANCE.md) | How to record mouse, cover, assistive technology, keyboard and agent host observations |
 | [Releases](docs/RELEASING.md) | Packaging, SLSA attestations, checksums, and native validation gates |
 
 ## Contributing and license

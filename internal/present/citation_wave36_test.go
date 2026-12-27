@@ -45,6 +45,7 @@ func TestWave36CitationBibTeXAndRISEscapingWithPackageFields(t *testing.T) {
 		`editor = {Ed \#1},`,
 		`year = {1813},`,
 		`month = {1},`,
+		`date = {1813-01-28},`,
 		`publisher = {Press\_Name \{100\%\}},`,
 		`\textbackslash{}`,
 	} {
@@ -70,5 +71,23 @@ func TestWave36CitationBibTeXAndRISEscapingWithPackageFields(t *testing.T) {
 	}
 	if strings.Count(ris, "TY  - ") != 1 {
 		t.Fatalf("injected RIS TY tag escaped containment:\n%s", ris)
+	}
+}
+
+func TestCitationBibTeXDatePrecision(t *testing.T) {
+	for _, tc := range []struct {
+		parts []int
+		want  string
+	}{
+		{nil, ""},
+		{[]int{1998}, "  year = {1998},\n"},
+		{[]int{1998, 6}, "  year = {1998},\n  month = {6},\n"},
+		{[]int{1998, 6, 1}, "  year = {1998},\n  month = {6},\n  date = {1998-06-01},\n"},
+	} {
+		item := app.CSLItem{Issued: &app.CSLDate{DateParts: [][]int{tc.parts}}}
+		bib := CitationBibTeX(app.CitationResult{CSLJSON: []app.CSLItem{item}})
+		if !strings.Contains(bib, "@misc{nemalo_unknown,\n"+tc.want+"  note = ") {
+			t.Errorf("date %v: unexpected fields in %s", tc.parts, bib)
+		}
 	}
 }

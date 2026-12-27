@@ -100,9 +100,15 @@ func CitationBibTeX(r app.CitationResult) string {
 		fmt.Fprintf(&b, "  title = {%s},\n", bibtexEscape(item.Title))
 	}
 	if item.Issued != nil && len(item.Issued.DateParts) > 0 && len(item.Issued.DateParts[0]) > 0 {
-		fmt.Fprintf(&b, "  year = {%d},\n", item.Issued.DateParts[0][0])
-		if len(item.Issued.DateParts[0]) >= 2 {
-			fmt.Fprintf(&b, "  month = {%d},\n", item.Issued.DateParts[0][1])
+		dp := item.Issued.DateParts[0]
+		fmt.Fprintf(&b, "  year = {%d},\n", dp[0])
+		if len(dp) >= 2 {
+			fmt.Fprintf(&b, "  month = {%d},\n", dp[1])
+		}
+		// Keep the classic fields and preserve day precision for readers
+		// that understand the BibLaTeX date field.
+		if len(dp) == 3 {
+			fmt.Fprintf(&b, "  date = {%04d-%02d-%02d},\n", dp[0], dp[1], dp[2])
 		}
 	}
 	if item.Publisher != "" {

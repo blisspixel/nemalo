@@ -1,11 +1,11 @@
 # Nemalo architecture
 
-Design updated 2026-10-08. The Go foundation is implemented as described in
-[development and operation](DEVELOPMENT.md); the remaining production architecture
-below is planned. The stack is Go throughout first-party application code, tests,
-and executable tooling. Linux CLI use is primary; macOS and Windows are native targets with platform-specific
-filesystem and scanner adapters. Desktop and terminal compatibility were reviewed
-on Omarchy 4 (Arch Linux x86_64).
+The Go core serves the CLI, terminal UI, JSON, scoped MCP and local stdio RPC
+interfaces. Thin native desktop clients use that bridge. Linux CLI use is
+primary. macOS and Windows have native filesystem and scanner adapters.
+See [development and operation](DEVELOPMENT.md) for current commands,
+[formats](FORMATS.md) for persisted state and the
+[roadmap](../ROADMAP.md#current-position-and-next-steps) for planned work.
 
 ## Product boundary
 
@@ -194,7 +194,9 @@ peer-review, correction, and retraction evidence without inventing a quality sco
 
 ## Format policies and output
 
-Proposed collection layout, with configurable organization templates:
+Managed libraries store immutable files under `assets/sha256/` and control
+records under `.nemalo/`. The following layout illustrates a possible future
+export with organization templates. It is separate from managed storage.
 
 ```text
 library/
@@ -222,10 +224,10 @@ shell syntax. Keep catalog/provenance exportable so readers do not require Nemal
 | Audiobooks | MP3, M4B initially | Container/track metadata, chapter order and completeness evidence, antivirus coverage |
 | Review | Unsupported, encrypted, incomplete, or insufficiently checked content | Preserve originals and explain the missing evidence |
 
-PDF is important for papers and textbooks. It gets its own validation policy, rather
-than an EPUB conversion requirement. Do not claim that checking a file header or
-searching bytes for script names validates a PDF. Select a maintained validator or
-parser through a dependency decision before enabling checked PDF publication.
+PDF assessment walks the page tree and checks active content under
+[decision 0032](decisions/0032-pdf-checked-policy.md). The text and layout
+extractors operate separately under [decision 0021](decisions/0021-pdf-pages-and-text.md)
+and [decision 0138](decisions/0138-pdf-layout-representation-and-quality-gaps.md).
 
 Audiobooks publish as a recording with all expected tracks, not as unrelated songs.
 Compare expected counts and declared durations where available; record uncertainty

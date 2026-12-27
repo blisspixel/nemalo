@@ -7,6 +7,31 @@ judgments. No competitor code or implementation is copied.
 Later dated sections distinguish additional source review from native diagnostic
 evidence for Nemalo.
 
+## Optional server review on 2026-12-27
+
+[#177](https://github.com/blisspixel/nemalo/issues/177) asks whether a
+private library server would help readers and agents share an exact edition.
+The current recommendation is to keep 1.0 local and compare export with an
+offline two-client prototype first. No server, credentials, remote storage
+or deployment are part of this review.
+
+| Need | Existing approach | What a Nemalo experiment must show |
+| --- | --- | --- |
+| Read on a second device | [calibre Content server](https://manual.calibre-ebook.com/server.html) supports browser reading and offline access. Nemalo can export a verified copy to an existing reader. | A repeatable advantage over export that justifies running and maintaining another service. |
+| Browse and acquire | [OPDS 1.2](https://specs.opds.io/opds-1.2.html) uses Atom feeds. [OPDS 2.0](https://specs.opds.io/opds-2.0) uses the Readium publication model. | An independent reader can choose the right edition without seeing private records or links. Keep exact evidence replay in the application service. |
+| Resolve concurrent changes | [Zotero's syncing protocol](https://www.zotero.org/support/dev/web_api/v3/syncing) checks write preconditions against versions. | A stale writer cannot replace newer state. A restart or restore preserves asset identity and detects stale references. |
+| Delegate reads | [MCP authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) requires audience validation. Existing Nemalo stdio scopes identify local directories. | The service must establish identity and check access on each request, including cursor reuse. Directory paths alone cannot establish remote authority. |
+
+Start with one writer, two readers, two editions with identical passages,
+a metadata-only record and a private canary. Compare local export and scoped
+reads after disconnect, interruption and restore. Record CPU, peak memory,
+bytes and latency. Check that restricted titles, counts, notes, URLs, cursors
+and even error details cannot reveal the canary. Stop on leakage, a silent
+edition change or loss of local access. Defer networking, writes and identity
+infrastructure until there is a demonstrated use case and a separate design
+review. These are proposed checks. The local cross-edition replay in
+[validation](VALIDATION.md) only covers asset binding.
+
 ## Native terminal resize and scrolling regions
 
 Reviewed 2026-10-24 against the pinned Bubble Tea 2.0.10 and Ultraviolet sources,
@@ -323,7 +348,8 @@ runs no model
 ([decision 0048](decisions/0048-cited-evidence-before-1-0.md)). OCR and
 column reconstruction stay outside the 1.0 gates. The 2026-12-02 textbook
 recheck still found no DOAB file API, so that store listing adds no
-adapter. This pass leaves declared EPUB accessibility metadata unread.
+adapter. The later [package citation work](decisions/0135-epub-accessibility-and-pdf-package-citations.md)
+added opt-in access to declared EPUB accessibility metadata.
 
 [Audiobookshelf v2.38.0](https://github.com/advplyr/audiobookshelf/releases/tag/v2.38.0),
 published 17 Nov 2026, is still the release marked Latest. Its notes still

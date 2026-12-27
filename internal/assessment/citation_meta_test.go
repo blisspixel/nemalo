@@ -4,9 +4,62 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestCitationNamespacesAndRefinements(t *testing.T) {
+	opf := "\ufeff" + `<package xmlns="http://www.idpf.org/2007/opf" xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:x="urn:other">
+	<x:metadata><d:creator>Wrong parent</d:creator></x:metadata>
+	<metadata>
+		<x:creator>Other creator</x:creator><creator>Not Dublin Core</creator>
+		<x:publisher>Other publisher</x:publisher><x:date>1900</x:date>
+		<x:meta property="schema:accessMode">visual</x:meta>
+		<x:link rel="dcterms:conformsTo" href="other"/>
+		<d:creator id="a">First</d:creator>
+		<x:meta refines="#a" property="role">aut</x:meta>
+		<meta refines="#a" property="role">edt</meta>
+		<d:creator id="b">Second</d:creator>
+		<meta refines="#b" property="role" scheme="custom">aut</meta>
+		<d:creator id="c">Third</d:creator><meta refines="#c" property="role"/>
+		<d:creator role="">Fourth</d:creator>
+		<d:date>1998-06-01</d:date><d:publisher>Press</d:publisher>
+	</metadata></package>`
+	got, err := ParseEPUBCitationMetadata([]byte(opf))
+	want := []EPUBCreator{{"First", "edt"}, {"Second", "conflicting"}, {"Third", "conflicting"}, {"Fourth", "conflicting"}}
+	if err != nil || !slices.Equal(got.Creators, want) || got.Accessibility != nil ||
+		!slices.Equal(got.Dates, []EPUBDate{{Value: "1998-06-01"}}) || !slices.Equal(got.Publishers, []string{"Press"}) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestCitationRefusesPartialDeclarations(t *testing.T) {
+	const start = `<package xmlns="http://www.idpf.org/2007/opf" xmlns:d="http://purl.org/dc/elements/1.1/"><metadata>`
+	const end = `</metadata></package>`
+	for _, tc := range []struct {
+		name, body string
+		limit      bool
+	}{
+		{"nested", "<d:creator>One<meta/>Two</d:creator>", false},
+		{"duplicate target", `<d:creator id="a">A</d:creator><d:creator id="a">B</d:creator>`, false},
+		{"extra document", end + start, false},
+		{"invalid event", `<d:date event="">1998</d:date>`, false},
+		{"invalid characters", "<d:date>1998\u202e</d:date>", false},
+		{"split value", "<d:publisher>A" + strings.Repeat(" ", 2100) + "<![CDATA[" + strings.Repeat("b", 500) + "]]></d:publisher>", true},
+		{"creator overflow", strings.Repeat("<d:creator>A</d:creator>", maxCitationCreators) + `<d:creator role="aut">B</d:creator>`, true},
+		{"date overflow", strings.Repeat("<d:date>1998</d:date>", maxCitationDates) + "<d:date>2026</d:date>", true},
+		{"publisher overflow", strings.Repeat("<d:publisher>A</d:publisher>", maxCitationPublishers) + "<d:publisher>B</d:publisher>", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ParseEPUBCitationMetadata([]byte(start + tc.body + end))
+			if err == nil || errors.Is(err, ErrLimit) != tc.limit || len(got.Creators)+len(got.Dates)+len(got.Publishers) != 0 {
+				t.Fatalf("partial declaration or wrong error: %+v, %v", got, err)
+			}
+		})
+	}
+}
 
 func TestParseEPUBAccessibilityMetadataAndLinkAndMultiRootfile(t *testing.T) {
 	opf := `<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
