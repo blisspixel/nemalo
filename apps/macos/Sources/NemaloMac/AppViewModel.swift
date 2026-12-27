@@ -155,6 +155,10 @@ final class AppViewModel: ObservableObject {
     private var coreGeneration: Int = 0
     private var loadGeneration: Int = 0
     private var coverGeneration: Int = 0
+    private var playbackGeneration: Int = 0
+    private var isAutoContinuing: Bool = false
+    private var pendingOpenPath: String?
+    private var readingListPreviewGen: Int = 0
     private var tocAssetID: String?
     private var tocNavigation: ContentNavigationResult?
 
@@ -226,6 +230,8 @@ final class AppViewModel: ObservableObject {
 
     func startCore(allowNetwork: Bool) async {
         coreGeneration += 1
+        loadGeneration += 1
+        coverGeneration += 1
         let expectedCoreGen = coreGeneration
         stopPlayback()
         tocAssetID = nil
@@ -335,6 +341,8 @@ final class AppViewModel: ObservableObject {
     }
 
     private func resetLibraryScopedState() {
+        loadGeneration += 1
+        coverGeneration += 1
         stopPlayback()
         readerState.clear()
         tocAssetID = nil
@@ -484,16 +492,23 @@ final class AppViewModel: ObservableObject {
                 return
             }
             let bm = resumed.bookmark
+            let isNonTextEpub = bm.representation.lowercased().hasPrefix("epub-") &&
+                bm.representation.lowercased() != "epub-text/2"
             await openInReader(
                 assetID: bm.assetID,
                 unit: bm.unit,
                 offset: bm.offset,
-                cursor: bm.cursor,
-                representation: bm.representation
+                cursor: isNonTextEpub ? nil : bm.cursor,
+                representation: isNonTextEpub ? "epub-text/2" : bm.representation
             )
         } catch {
             showBanner("Cannot resume bookmark: \(error.localizedDescription)", isError: true)
         }
+    }
+
+    private func readerNavigationRepresentation(_ rep: String?) -> String {
+        guard let rep, !rep.isEmpty else { return "epub-text/2" }
+        return rep.lowercased().hasPrefix("epub-") ? "epub-text/2" : rep
     }
 
     func loadHoldings() async {
@@ -570,6 +585,7 @@ final class AppViewModel: ObservableObject {
         guard !libraryPath.isEmpty else { return false }
         loadGeneration += 1
         let expectedGen = loadGeneration
+        let expectedPlaybackGen = playbackGeneration
         if !resumePlaybackAfter {
             stopPlayback()
         }
@@ -591,7 +607,7 @@ final class AppViewModel: ObservableObject {
             if loadGeneration != expectedGen || Task.isCancelled {
                 return false
             }
-            if resumePlaybackAfter && selectedSection != .reader {
+            if resumePlaybackAfter && (selectedSection != .reader || playbackGeneration != expectedPlaybackGen) {
                 return false
             }
             let previousAssetID = readerState.chunk?.assetID
@@ -615,7 +631,7 @@ final class AppViewModel: ObservableObject {
                     if loadGeneration != expectedGen || Task.isCancelled {
                         return false
                     }
-                    if resumePlaybackAfter && selectedSection != .reader {
+                    if resumePlaybackAfter && (selectedSection != .reader || playbackGeneration != expectedPlaybackGen) {
                         return false
                     }
                     tocAssetID = chunk.assetID
@@ -633,6 +649,9 @@ final class AppViewModel: ObservableObject {
                 selectedSection = .reader
             }
             if resumePlaybackAfter {
+                guard playbackGeneration == expectedPlaybackGen else {
+                    return false
+                }
                 readerState.togglePlay()
             }
             return true
@@ -648,19 +667,19 @@ final class AppViewModel: ObservableObject {
     func selectNavChoice(at index: Int) async {
         guard let chunk = readerState.chunk, index >= 0, index < navChoices.count else { return }
         let target = navChoices[index]
-        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset, representation: chunk.representation)
+        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset, representation: readerNavigationRepresentation(chunk.representation))
     }
 
     func previousChapter() async {
         guard let chunk = readerState.chunk, selectedNavIndex > 0, selectedNavIndex < navChoices.count else { return }
         let target = navChoices[selectedNavIndex - 1]
-        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset, representation: chunk.representation)
+        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset, representation: readerNavigationRepresentation(chunk.representation))
     }
 
     func nextChapter() async {
         guard let chunk = readerState.chunk, selectedNavIndex >= 0, selectedNavIndex + 1 < navChoices.count else { return }
         let target = navChoices[selectedNavIndex + 1]
-        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset, representation: chunk.representation)
+        await openInReader(assetID: chunk.assetID, unit: target.unit, offset: target.offset, representation: readerNavigationRepresentation(chunk.representation))
     }
 
     var canGoPreviousChapter: Bool {
@@ -682,7 +701,7 @@ final class AppViewModel: ObservableObject {
             let res: LocateResult = try await callRpc("content.locate", params: [
                 "catalog": libraryPath,
                 "asset_id": chunk.assetID,
-                "representation": chunk.representation,
+                "representation": readerNavigationRepresentation(chunk.representation),
                 "text": findQuery,
             ])
             locateMatches = res.matches ?? []
@@ -834,10 +853,12 @@ final class AppViewModel: ObservableObject {
             showBanner("Switch to Guided Highlight, Speed RSVP, or Read Aloud to start paced playback.", isError: false)
             return
         }
-        if readerState.isPlaying {
+        if readerState.isPlaying || isAutoContinuing {
             stopPlayback()
             return
         }
+        playbackGeneration += 1
+        isAutoContinuing = false
         readerState.togglePlay()
         guard readerState.isPlaying else { return }
         if readerState.mode == .readAloud {
@@ -848,6 +869,8 @@ final class AppViewModel: ObservableObject {
     }
 
     func stopPlayback() {
+        playbackGeneration += 1
+        isAutoContinuing = false
         pacingTask?.cancel()
         pacingTask = nil
         speechTask?.cancel()
@@ -884,13 +907,15 @@ final class AppViewModel: ObservableObject {
 
     private func startPacingLoop() {
         pacingTask?.cancel()
+        let expectedPlaybackGen = playbackGeneration
         pacingTask = Task { [weak self] in
-            while let self, !Task.isCancelled, self.readerState.isPlaying {
+            while let self, !Task.isCancelled, self.playbackGeneration == expectedPlaybackGen, self.readerState.isPlaying {
                 let dwellNs = UInt64(max(1.0, self.readerState.currentDwellSeconds() * 1_000_000_000.0))
                 try? await Task.sleep(nanoseconds: dwellNs)
-                guard !Task.isCancelled, self.readerState.isPlaying else { break }
+                guard !Task.isCancelled, self.playbackGeneration == expectedPlaybackGen, self.readerState.isPlaying else { break }
                 if !self.readerState.advanceToken() {
                     if let chunk = self.readerState.chunk, let cont = chunk.continuation, !cont.isEmpty {
+                        self.isAutoContinuing = true
                         let continued = await self.openInReader(
                             assetID: chunk.assetID,
                             unit: chunk.unit,
@@ -898,7 +923,10 @@ final class AppViewModel: ObservableObject {
                             cursor: cont,
                             resumePlaybackAfter: true
                         )
-                        if continued && self.readerState.isPlaying {
+                        if self.playbackGeneration == expectedPlaybackGen {
+                            self.isAutoContinuing = false
+                        }
+                        if continued && self.playbackGeneration == expectedPlaybackGen && self.readerState.isPlaying {
                             continue
                         }
                     }
@@ -912,14 +940,16 @@ final class AppViewModel: ObservableObject {
         speechTask?.cancel()
         speechRunID += 1
         let runID = speechRunID
+        let expectedPlaybackGen = playbackGeneration
         speechTask = Task { [weak self] in
-            while let self, !Task.isCancelled, self.speechRunID == runID, self.readerState.isPlaying {
+            while let self, !Task.isCancelled, self.speechRunID == runID, self.playbackGeneration == expectedPlaybackGen, self.readerState.isPlaying {
                 guard let utt = self.readerState.currentUtterance else { break }
                 self.activeSpokenWord = ""
                 let finished = await self.speechEngine.speakUtterance(utt.text, rateWpm: self.readerState.rateWpm)
-                guard finished, !Task.isCancelled, self.speechRunID == runID, self.readerState.isPlaying else { break }
+                guard finished, !Task.isCancelled, self.speechRunID == runID, self.playbackGeneration == expectedPlaybackGen, self.readerState.isPlaying else { break }
                 if !self.readerState.nextSentence() {
                     if let chunk = self.readerState.chunk, let cont = chunk.continuation, !cont.isEmpty {
+                        self.isAutoContinuing = true
                         let continued = await self.openInReader(
                             assetID: chunk.assetID,
                             unit: chunk.unit,
@@ -927,7 +957,10 @@ final class AppViewModel: ObservableObject {
                             cursor: cont,
                             resumePlaybackAfter: true
                         )
-                        if continued && self.speechRunID == runID && self.readerState.isPlaying {
+                        if self.playbackGeneration == expectedPlaybackGen {
+                            self.isAutoContinuing = false
+                        }
+                        if continued && self.speechRunID == runID && self.playbackGeneration == expectedPlaybackGen && self.readerState.isPlaying {
                             continue
                         }
                     }
@@ -1185,9 +1218,26 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func onReadingListPathChanged() {
+        readingListPreviewGen += 1
+        pendingOpenEntryID = nil
+        pendingOpenPath = nil
+        readingListOpenTarget = ""
+        readingListEntries = []
+    }
+
+    func onNotesStorePathChanged() {
+        pendingNotesImportPlan = nil
+        pendingNotesImportInput = nil
+        notesPreviewText = ""
+        notesBatches = []
+    }
+
     func previewOpenReadingList(id: String) async {
         let p = readingListPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !p.isEmpty else { return }
+        readingListPreviewGen += 1
+        let expectedGen = readingListPreviewGen
         do {
             let res: ReadingListOpenResult = try await callRpc("reading_list.open", params: [
                 "path": p,
@@ -1195,17 +1245,22 @@ final class AppViewModel: ObservableObject {
                 "id": id,
                 "apply": false,
             ])
+            guard readingListPreviewGen == expectedGen,
+                  readingListPath.trimmingCharacters(in: .whitespacesAndNewlines) == p else { return }
             pendingOpenEntryID = id
+            pendingOpenPath = p
             readingListOpenTarget = "Preview target (\(res.entry.actionState)): \(res.target ?? "none"). Click Confirm Open to launch."
         } catch {
-            pendingOpenEntryID = nil
-            readingListOpenTarget = "Preview failed: \(error.localizedDescription)"
+            if readingListPreviewGen == expectedGen {
+                pendingOpenEntryID = nil
+                pendingOpenPath = nil
+                readingListOpenTarget = "Preview failed: \(error.localizedDescription)"
+            }
         }
     }
 
     func confirmOpenReadingList() async {
-        let p = readingListPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !p.isEmpty, let id = pendingOpenEntryID else { return }
+        guard let p = pendingOpenPath, !p.isEmpty, let id = pendingOpenEntryID else { return }
         do {
             let res: ReadingListOpenResult = try await callRpc("reading_list.open", params: [
                 "path": p,
@@ -1214,6 +1269,7 @@ final class AppViewModel: ObservableObject {
                 "apply": true,
             ])
             pendingOpenEntryID = nil
+            pendingOpenPath = nil
             readingListOpenTarget = "Opened via \(res.launched ?? "system launcher"): \(res.target ?? "")"
             showBanner("Opened reading-list item.", isError: false)
         } catch {

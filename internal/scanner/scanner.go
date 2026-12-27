@@ -154,8 +154,10 @@ func (a Adapter) Scan(ctx context.Context, file string) Result {
 				}
 			}
 		}
-		if limited && !detected {
-			r.Error = "ClamAV stopped at a scan limit; part of the file was not scanned"
+		if !detected {
+			if limited {
+				r.Error = "ClamAV stopped at a scan limit; part of the file was not scanned"
+			}
 			return r
 		}
 		r.Status = "findings"
@@ -168,14 +170,28 @@ func (a Adapter) Scan(ctx context.Context, file string) Result {
 	if code != 0 || err != nil {
 		return r
 	}
-	lower := strings.ToLower(output)
+	scrubbed := scrubCleanScannerPathLines(output, file)
+	lower := strings.ToLower(scrubbed)
 	if strings.Contains(lower, "error") || strings.Contains(lower, "warning") || strings.Contains(lower, "skipped") {
 		return r
 	}
-	if (kind == "defender" && strings.Contains(lower, "found no threats")) || (kind == "clamav" && summaryLine(lower, "infected files: 0") && summaryLine(lower, "scanned files: 1")) {
+	if (kind == "defender" && !strings.Contains(output, "[Failed]") && defenderCleanSummary.MatchString(output)) || (kind == "clamav" && summaryLine(lower, "infected files: 0") && summaryLine(lower, "scanned files: 1")) {
 		r.Status = "no_detections_reported"
 	}
 	return r
+}
+
+func scrubCleanScannerPathLines(output, file string) string {
+	lines := strings.Split(strings.ReplaceAll(output, "\r\n", "\n"), "\n")
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == file+": OK" {
+			lines[i] = "OK"
+		} else if trimmed == "Scanning "+file+" found no threats." {
+			lines[i] = "Scanning found no threats."
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Defender exits 2 both for unremediated detections and for scan errors, so
@@ -183,6 +199,7 @@ func (a Adapter) Scan(ctx context.Context, file string) Result {
 // naming a positive threat count and a threat entry; errors print "[Failed]".
 // Unrecognized output stays incomplete rather than becoming clean or detected.
 var (
+	defenderCleanSummary  = regexp.MustCompile(`(?m)^Scanning .+ found no threats\.\r?$`)
 	defenderThreatSummary = regexp.MustCompile(`(?m)^Scanning .+ found [1-9][0-9]* threats?\.\s*$`)
 	defenderThreatEntry   = regexp.MustCompile(`(?m)^\s*Threat\s*:\s*\S`)
 )

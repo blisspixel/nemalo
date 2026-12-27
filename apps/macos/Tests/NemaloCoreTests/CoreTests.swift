@@ -820,10 +820,10 @@ final class NemaloCoreTests: XCTestCase {
         )
 
         var state = ReaderSessionState()
+        state.load(chunk)
         state.setMode(.speedRsvp)
         state.adjustRate(by: 125)
         let configuredRate = state.rateWpm
-        state.load(chunk)
         state.togglePlay()
         XCTAssertTrue(state.advanceToken())
         XCTAssertNotNil(state.chunk)

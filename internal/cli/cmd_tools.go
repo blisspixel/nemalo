@@ -10,18 +10,29 @@ import (
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/buildinfo"
 	"github.com/blisspixel/nemalo/internal/content"
+	"github.com/blisspixel/nemalo/internal/inventory"
 	"github.com/blisspixel/nemalo/internal/jobs"
 	"github.com/blisspixel/nemalo/internal/mcpserver"
 	"github.com/blisspixel/nemalo/internal/present"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+func validateInventoryLimits(limits inventory.Limits) error {
+	if limits.Entries < 1 || limits.Entries > 100000 || limits.Depth < 1 || limits.Depth > 256 || limits.FileBytes < 1 || limits.TotalBytes < 1 {
+		return errors.New("inventory limits require entries 1-100000, depth 1-256, max-file-bytes >= 1, and max-total-bytes >= 1")
+	}
+	if limits.VerifyPAR2 && !limits.PAR2 {
+		return errors.New("--verify-par2 requires --par2")
+	}
+	return nil
+}
+
 func cmdInspect(rc *runCtx) int {
 	if rc.flags.NArg() != 1 {
 		return rc.write(nil, errors.New("inspect requires exactly one directory"), 2)
 	}
-	if rc.v.limits.VerifyPAR2 && !rc.v.limits.PAR2 {
-		return rc.write(nil, errors.New("--verify-par2 requires --par2"), 2)
+	if err := validateInventoryLimits(rc.v.limits); err != nil {
+		return rc.write(nil, err, 2)
 	}
 	data, err := rc.service.Inspect(rc.ctx, rc.flags.Arg(0), rc.v.limits)
 	if err != nil {
@@ -174,12 +185,16 @@ func cmdMCPServe(rc *runCtx) int {
 		}
 		scopes = append(scopes, configured)
 	}
+	if err := mcpserver.ValidateOptions(mcpserver.Options{Scopes: scopes, Network: network}); err != nil {
+		return fail(err, 2)
+	}
 	var store *jobs.Store
 	if rc.v.allowWrite {
 		var err error
 		if store, err = jobs.Open(filepath.Join(rc.cfgPaths.State, "jobs"), 2, 8); err != nil {
 			return fail(err, 1)
 		}
+		defer store.Close()
 	}
 	svc := rc.service
 	if svc.DerivationCache == nil {

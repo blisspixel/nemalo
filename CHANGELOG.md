@@ -22,36 +22,56 @@
   creation (`ensureSafeOutputParent`/`ensureSafeDirRoot`); propagated
   `removeRegular(heldPrev)` errors in `installTwoStep`; blocked HTTP redirects
   and capped metadata downloads at 16 MiB in `scripts/install.sh` (`--max-redirect=0`
-  / `--max-redirs 0 --max-filesize`); and blocked `acquisition_start` MCP outputs
-  overlapping any initialized library or `.nemalo` control tree.
-- PDF, library, provider, app, job, RPC, and TUI correctness fixes (Wave 73):
-  bounded `operands` growth on `tokArrayEnd` in `internal/pdftext`, scoped
-  active-content depth/self-reference limits to the active branch so sibling
-  `/OpenAction`/`/AcroForm`/`/Names`/`/Pages` remain scanned, preserved
-  `nil` alignment slots in `beginbfrange` CMap arrays, and clamped simple-font
-  `/LastChar > 255` indices in `loadFontWidths`; capped `parseLibbyReadingJourney`
-  batch slice pre-allocation; normalized `ctx.Err()` on canceled resumed
-  transfers; cached default download HTTP clients in Gutenberg and OpenAlex
-  under mutex synchronization; emitted continuation cursors in `SearchPassages`
-  when hit limits fill on a holding and populated distinct
-  `Evidence.Coverage.ReturnedUnits`; re-checked job journal finality under
-  `TryLock` inside `jobs.Store.unfinished`; normalized empty `order` to relevance
-  before Gutenberg checks in `rpc.handleDiscoverySearch`; registered all 8
-  missing standing limitation strings in `internal/present`; preserved all PDF
-  representations (`isPDFRepresentation`) in TUI reading commands; and surfaced
-  `bookmarkSaveResult` errors cleanly in the TUI pager without altering the
-  underlying browser state.
+  and `--max-redirs 0 --max-filesize`), blocked `acquisition_start` MCP outputs
+  overlapping any initialized
+  library or `.nemalo` control tree; kept ClamAV exit 1 without `" FOUND"`
+  lines `"incomplete"` instead of triggering quarantine/deletion, scrubbed
+  owned clean file paths before checking `"error"`/`"warning"`/`"skipped"`
+  substrings and anchored Defender clean output, guarded Windows `FILETIME`
+  `int64` nanosecond overflow, and rejected unencoded RFC 3986 delimiters in
+  `ValidateHTTPSURL`.
+- PDF, content, library, provider, app, job, RPC, CLI, and TUI correctness
+  fixes (Wave 73): bounded `operands` growth on `tokArrayEnd` in
+  `internal/pdftext`, scoped active-content depth/self-reference limits to the
+  active branch so sibling `/OpenAction`/`/AcroForm`/`/Names`/`/Pages` remain
+  scanned, preserved `nil` alignment slots in `beginbfrange` CMap arrays, and
+  clamped simple-font `/LastChar > 255` indices in `loadFontWidths`; included
+  `MaxBytes` in `referenceFits` and enforced the 2048-byte continuation cursor
+  cap in `readStructuredRange`; replaced `normalizeForLocate`'s full-unit
+  `[]normEntry` allocation in normalized `content locate` with bounded streaming
+  match windows; capped `parseLibbyReadingJourney` batch slice pre-allocation;
+  normalized `ctx.Err()` on canceled resumed transfers; cached default download
+  HTTP clients in Gutenberg and OpenAlex under mutex synchronization; emitted
+  continuation cursors in `SearchPassages` when hit limits fill on a holding
+  and populated distinct `Evidence.Coverage.ReturnedUnits`; re-checked job
+  journal finality under `TryLock` inside `jobs.Store.unfinished`; normalized
+  empty `order` to relevance before Gutenberg checks in
+  `rpc.handleDiscoverySearch`; registered all 8 missing standing limitation
+  strings in `internal/present`; preserved group `--json` errors, validated
+  inventory/`--status`/`--language`/`--on-detection`/`--max-recording-bytes`/MCP
+  options before creating job stores with exit `2`, mapped additional `.nemalo`
+  containment errors to `"permission_denied"`, and omitted empty stdout on
+  unstarted pre-operation CLI failures; preserved all PDF representations
+  (`isPDFRepresentation`) in TUI reading commands, fixed TUI bookmark resume
+  handoff scope/cursor preservation and standalone `pager.only` retention on
+  non-paged representations, and surfaced `bookmarkSaveResult` errors cleanly
+  in the TUI pager without altering underlying browser state.
 - Desktop lifecycle, documentation reconciliation, and fuzz expansion
   (Wave 73): awaited `MediaSource.OpenAsync` before attaching Windows WinUI 3
   speech cues (`TimedMetadataTracksChanged`) and guarded late async dispatchers
-  on closed windows (`MainWindow`); added `ReaderSessionState.clear()` on macOS
-  so `resetLibraryScopedState` resets reader state cleanly while keeping saved
-  rate and theme preferences; cleared selection and button states when changing
-  the reading-list path on Linux GTK4; reconciled `docs/INVARIANTS.md`,
-  `docs/CONTENT-ACCESS.md`, and `docs/TUI.md` against current source behavior;
-  and added 4 new Go fuzz targets (`FuzzParseManagedJournalsV1V2`,
-  `FuzzInspectPDFContainer`, `FuzzParseSevenZipListingAndBlock`, and
-  `FuzzProviderParsers`), raising total fuzz coverage from 41 to 45 targets.
+  on closed windows (`MainWindow`), normalized `epub-nav/1`/`epub-structure/1`
+  bookmark resumes and reader navigation to `epub-text/2`, fixed chunk-boundary
+  Play/Pause inversion and removed Windows `_loadingChunk` drop/unguarded catch,
+  bumped macOS `loadGeneration`/`coverGeneration` on `startCore` and library
+  reset, added `ReaderSessionState.clear()` on macOS so `resetLibraryScopedState`
+  resets reader state cleanly while keeping saved rate and theme preferences,
+  cleared stale list/batch state on reading-list and notes-store path changes
+  across Linux/macOS/Windows plus async preview binding on Windows/macOS,
+  reconciled `docs/INVARIANTS.md`, `docs/CONTENT-ACCESS.md`, and `docs/TUI.md`
+  against current source behavior, and added 4 new Go fuzz targets
+  (`FuzzParseManagedJournalsV1V2`, `FuzzInspectPDFContainer`,
+  `FuzzParseSevenZipListingAndBlock`, and `FuzzProviderParsers`), raising total
+  fuzz coverage from 41 to 45 targets.
 
 ## 0.6.2
 

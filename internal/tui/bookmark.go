@@ -8,6 +8,8 @@ import (
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/content"
 	"github.com/blisspixel/nemalo/internal/library"
+	"github.com/blisspixel/nemalo/internal/present"
+	"github.com/blisspixel/nemalo/internal/reader"
 )
 
 // saveBookmark records the on-screen source location, or the last delivered
@@ -121,4 +123,51 @@ func (m *model) bookmarkStatus(status string) {
 		m.pager.notice = status
 	}
 	m.resize()
+}
+
+func (m *model) applyBookmarkResume(catalog, root string, value app.BookmarkResume) (tea.Cmd, bool) {
+	loc := value.Content.Locator
+	var targetRep string
+	navEntry := false
+	switch value.Content.Representation {
+	case "epub-text/2", "epub-structure/1", "epub-page-list/1", "pdf-text/1", "pdf-layout/1":
+		targetRep = value.Content.Representation
+		if targetRep == "epub-structure/1" || targetRep == "epub-page-list/1" {
+			targetRep = "epub-text/2"
+		}
+	case "epub-nav/1":
+		if len(value.Content.Navigation) != 1 || len(value.Content.Navigation[0].Entries) != 1 || value.Bookmark.Cursor == "" {
+			return nil, false
+		}
+		navEntry = true
+	default:
+		return nil, false
+	}
+
+	wasOnly := m.reader.only
+	if m.pager != nil {
+		wasOnly = m.pager.only
+		_ = m.closePager()
+	}
+	m.populate(nil)
+	m.setReport(present.BookmarkResume(value.Status, value.Detail, value.Bookmark, value.Content))
+	m.status = value.Detail
+	m.viewport.GotoTop()
+	m.rememberAt(*value.Content, catalog, root, value.Bookmark.Cursor, "", 0)
+
+	if navEntry {
+		entry := value.Content.Navigation[0].Entries[0]
+		cmd := m.openChapter(catalog, root, value.Bookmark.AssetID, value.Content.Navigation[0].Evidence, entry.Order, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false)
+		if m.pager != nil {
+			m.pager.only = wasOnly
+			m.pager.chapterCursor = value.Bookmark.Cursor
+			m.pager.representationID = loc.RepresentationID
+		}
+		return cmd, true
+	}
+	cmd := m.openPager(catalog, root, value.Bookmark.AssetID, targetRep, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false, reader.DefaultRate)
+	if m.pager != nil {
+		m.pager.only = wasOnly
+	}
+	return cmd, true
 }

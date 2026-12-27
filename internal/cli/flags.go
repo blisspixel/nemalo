@@ -210,7 +210,7 @@ var defaultFlagSpecs = map[string]flagSpec{
 	"provenance":          {name: "provenance", arg: "TEXT", usage: "optional origin or library note (max 500 bytes)"},
 	"note":                {name: "note", arg: "TEXT", usage: "optional reader note (max 2000 bytes)"},
 	"max-entries":         {name: "max-entries", arg: "N", usage: "inventory entry limit (1-100000, default 10000)"},
-	"max-depth":           {name: "max-depth", arg: "N", usage: "inventory directory depth limit (1-64, default 32)"},
+	"max-depth":           {name: "max-depth", arg: "N", usage: "inventory directory depth limit (1-256, default 32)"},
 	"max-file-bytes":      {name: "max-file-bytes", arg: "N", usage: "per-file byte limit (default 268435456)"},
 	"max-total-bytes":     {name: "max-total-bytes", arg: "N", usage: "total byte limit (default 1073741824)"},
 }

@@ -58,7 +58,7 @@ func classifyError(err error, data any, exitCode int) string {
 	if errors.Is(err, library.ErrJournalFull) {
 		return "journal_full"
 	}
-	if errors.Is(err, os.ErrPermission) || strings.Contains(msg, "must stay outside .nemalo") || strings.Contains(msg, "outside the library control") {
+	if errors.Is(err, os.ErrPermission) || strings.Contains(msg, "must stay outside .nemalo") || strings.Contains(msg, "outside .nemalo") || strings.Contains(msg, "outside the library control") || strings.Contains(msg, "outside a library control") || strings.Contains(msg, "outside library assets") {
 		return "permission_denied"
 	}
 	if strings.Contains(msg, "invalid continuation") || strings.Contains(msg, "stale") || strings.Contains(msg, "belongs to another asset") {

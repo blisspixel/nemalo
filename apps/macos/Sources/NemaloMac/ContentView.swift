@@ -833,8 +833,7 @@ struct ContentView: View {
                             TextField("Path to reading-list.json...", text: $vm.readingListPath)
                                 .textFieldStyle(.roundedBorder)
                                 .onChange(of: vm.readingListPath) { _, _ in
-                                    vm.pendingOpenEntryID = nil
-                                    vm.readingListOpenTarget = ""
+                                    vm.onReadingListPathChanged()
                                 }
                             Button("Load List") { Task { await vm.refreshReadingList() } }
                         }
@@ -888,8 +887,7 @@ struct ContentView: View {
                             TextField("Path to reading-notes.json...", text: $vm.notesStorePath)
                                 .textFieldStyle(.roundedBorder)
                                 .onChange(of: vm.notesStorePath) { _, _ in
-                                    vm.pendingNotesImportPlan = nil
-                                    vm.pendingNotesImportInput = nil
+                                    vm.onNotesStorePathChanged()
                                 }
                             Button("Load Notes") { Task { await vm.refreshNotes() } }
                         }

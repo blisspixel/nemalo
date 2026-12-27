@@ -3,6 +3,7 @@
 package scanner
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -13,9 +14,10 @@ func TestFileTimeConversion(t *testing.T) {
 	if !ok || !got.Equal(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Fatal(got, ok)
 	}
-	for _, ticks := range []uint64{0, 116444736000000000} {
+	const maxTicks = 116444736000000000 + uint64(math.MaxInt64)/100
+	for _, ticks := range []uint64{0, 116444736000000000, maxTicks + 1, math.MaxUint64} {
 		if _, ok := fileTime(ticks); ok {
-			t.Fatal("pre-1970 or zero FILETIME accepted", ticks)
+			t.Fatal("pre-1970, zero, or overflowing FILETIME accepted", ticks)
 		}
 	}
 }

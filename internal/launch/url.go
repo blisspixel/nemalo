@@ -49,6 +49,9 @@ func ValidateHTTPSURL(raw string) (*url.URL, error) {
 	}) >= 0 {
 		return nil, errors.New("URL must not contain whitespace or control characters")
 	}
+	if strings.ContainsAny(raw, "\"\\<>`{}|^") {
+		return nil, errors.New("URL must percent-encode disallowed RFC 3986 delimiter characters")
+	}
 	u, err := url.Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("invalid URL: %w", err)

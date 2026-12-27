@@ -387,7 +387,12 @@ func readStructuredRange(ctx context.Context, req Request, result Result, d docu
 			next.Unit++
 			next.Offset = 0
 		}
-		result.Continuation = encodeCursor(next)
+		token := encodeCursor(next)
+		if len(token) > 2048 {
+			result.Status = "budget_exceeded"
+			return result, errBudget
+		}
+		result.Continuation = token
 	}
 	result.Coverage = &Coverage{Text: "complete_selected_range", KnownGaps: []string{}, ReferencedOutsideRange: []string{}, Unknown: []string{"CSS visibility, rendered layout, accessibility quality, and semantic completeness are not established."}}
 	if end < limit {

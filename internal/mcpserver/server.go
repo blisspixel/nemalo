@@ -87,18 +87,31 @@ const instructions = `Nemalo tools read a local book library and its source file
 const maxConcurrent = 4
 const toolDeadline = 10 * time.Minute
 
+// ValidateOptions checks that configured scopes and network settings are valid
+// before opening durable job stores or starting a server.
+func ValidateOptions(opts Options) error {
+	scopes, err := newScope(opts.Scopes)
+	if err != nil {
+		return err
+	}
+	if len(scopes.roots) == 0 && !opts.Network {
+		return errors.New("mcp serve requires at least one --scope directory, a configured library, or network catalog tools; --no-network and \"network\": false turn those tools off")
+	}
+	return nil
+}
+
 // New builds a server for the given service. It refuses an empty or invalid
 // scope list unless network catalog tools are enabled.
 func New(service app.Service, opts Options) (*mcp.Server, error) {
 	if service.DerivationCache == nil {
 		service.DerivationCache = content.NewDerivationCache(content.DefaultDerivationCacheBytes)
 	}
+	if err := ValidateOptions(opts); err != nil {
+		return nil, err
+	}
 	scopes, err := newScope(opts.Scopes)
 	if err != nil {
 		return nil, err
-	}
-	if len(scopes.roots) == 0 && !opts.Network {
-		return nil, errors.New("mcp serve requires at least one --scope directory, a configured library, or network catalog tools; --no-network and \"network\": false turn those tools off")
 	}
 	text := instructions
 	if opts.Write {

@@ -4,6 +4,7 @@ package scanner
 
 import (
 	"encoding/binary"
+	"math"
 	"time"
 
 	"golang.org/x/sys/windows/registry"
@@ -37,8 +38,11 @@ func DefenderSignatures(now time.Time) Signatures {
 
 // fileTime converts a Windows FILETIME (100 ns intervals since 1601) to UTC.
 func fileTime(ticks uint64) (time.Time, bool) {
-	const unixEpoch = 116444736000000000
-	if ticks <= unixEpoch {
+	const (
+		unixEpoch = 116444736000000000
+		maxTicks  = unixEpoch + uint64(math.MaxInt64)/100
+	)
+	if ticks <= unixEpoch || ticks > maxTicks {
 		return time.Time{}, false
 	}
 	return time.Unix(0, int64(ticks-unixEpoch)*100).UTC(), true

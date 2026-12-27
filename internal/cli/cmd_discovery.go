@@ -224,6 +224,12 @@ func cmdCollectionAcquire(rc *runCtx) int {
 	if rc.visited("on-detection") {
 		detection = rc.v.onDetection
 	}
+	if detection != "" && detection != "quarantine" && detection != "delete" {
+		return rc.write(nil, errors.New("--on-detection must be quarantine or delete"), 2)
+	}
+	if (rc.visited("max-recording-bytes") || rc.v.maxRecording != 0) && (rc.v.maxRecording < 1 || rc.v.maxRecording > acquisition.MaxRecordingBytes) {
+		return rc.write(nil, errors.New("--max-recording-bytes must be between 1 and 8 GiB"), 2)
+	}
 	total := int64(0)
 	if rc.visited("max-total-bytes") {
 		if total = rc.v.limits.TotalBytes; total < 1 {

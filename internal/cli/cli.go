@@ -126,7 +126,7 @@ func splitCommand(args []string) (command, action string, rest []string) {
 	command = args[0]
 	rest = args[1:]
 	if isGroupCommand(command) && len(rest) > 0 {
-		if rest[0] == "--help" || rest[0] == "-h" {
+		if strings.HasPrefix(rest[0], "-") {
 			return command, "", rest
 		}
 		action = rest[0]
@@ -547,6 +547,38 @@ func started(data any) bool {
 		return v.Path != ""
 	case app.ReadingListOpenResult:
 		return v.Applied || (v.Export != nil && v.Export.Path != "")
+	case library.Snapshot:
+		return v.Output != ""
+	case library.Audit:
+		return v.SnapshotID != ""
+	case library.ManagedAudit:
+		return v.LibraryID != ""
+	case library.RestoreResult:
+		return v.LibraryID != "" || len(v.Files) > 0
+	case library.PurgeResult:
+		return v.LibraryID != "" || len(v.Files) > 0 || len(v.ArchiveGroups) > 0
+	case library.RescanResult:
+		return v.LibraryID != ""
+	case library.IngestResult:
+		return v.Applied || v.Imported > 0 || len(v.Items) > 0
+	case library.RecordingsResult:
+		return v.LibraryID != ""
+	case library.NarrationResult:
+		return v.LibraryID != ""
+	case library.RelatedResult:
+		return v.LibraryID != ""
+	case library.CollectionStatusResult:
+		return v.LibraryID != ""
+	case app.CollectionAcquireResult:
+		return v.Status.LibraryID != "" || v.Applied || len(v.Steps) > 0 || v.Transferred > 0
+	case app.CitationResult:
+		return v.Status != "" && v.Status != "unavailable"
+	case app.EvidenceCheckResult:
+		return v.LibraryID != ""
+	case app.JobSnapshotResult:
+		return v.Status == "observed" || v.LibraryID != "" || len(v.Jobs) > 0
+	case discovery.Evaluation:
+		return v.Complete || len(v.Files) > 0 || len(v.Title) > 0 || len(v.Editions) > 0 || len(v.Recordings) > 0
 	}
 	return true
 }

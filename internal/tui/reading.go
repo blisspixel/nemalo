@@ -42,6 +42,10 @@ type readerState struct {
 // remember keeps the location a successful read delivered. A later explicit
 // save can use it. Listing units does not count as a location.
 func (m *model) remember(value content.Result) {
+	m.rememberAt(value, m.reader.last.Catalog, m.reader.last.Root, m.reader.last.Cursor, m.reader.last.Navigation, m.reader.last.Unit)
+}
+
+func (m *model) rememberAt(value content.Result, catalog, root, reqCursor, reqNav string, reqUnit int) {
 	if value.Locator == nil || (value.Status != "partial_range" && value.Status != "complete_range") {
 		return
 	}
@@ -51,19 +55,19 @@ func (m *model) remember(value content.Result) {
 	m.reader.markRepresentation = value.Representation
 	m.reader.markRepresentationID = value.Locator.RepresentationID
 	m.reader.markAsset = value.AssetID
-	m.reader.markCatalog, m.reader.markRoot = m.reader.last.Catalog, m.reader.last.Root
+	m.reader.markCatalog, m.reader.markRoot = catalog, root
 	m.reader.markNav, m.reader.markNavEvidence, m.reader.markNavOrder = false, "", 0
 	if value.Representation == "epub-nav/1" && len(value.Navigation) == 1 && len(value.Navigation[0].Entries) == 1 {
 		m.reader.markNav = true
 		m.reader.markNavEvidence, m.reader.markNavOrder = value.Navigation[0].Evidence, value.Navigation[0].Entries[0].Order
 	}
 	m.reader.markCursor = ""
-	if m.reader.last.Cursor != "" {
-		m.reader.markCursor = m.reader.last.Cursor
+	if reqCursor != "" {
+		m.reader.markCursor = reqCursor
 		return
 	}
-	if value.Representation == "epub-nav/1" && m.reader.last.Navigation != "" {
-		token, err := content.NavigationCursor(value.AssetID, value.Locator.RepresentationID, m.reader.last.Navigation, m.reader.last.Unit, value.Locator.Unit, value.Locator.Start)
+	if value.Representation == "epub-nav/1" && reqNav != "" {
+		token, err := content.NavigationCursor(value.AssetID, value.Locator.RepresentationID, reqNav, reqUnit, value.Locator.Unit, value.Locator.Start)
 		if err == nil {
 			m.reader.markCursor = token
 		}

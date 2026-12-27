@@ -26,7 +26,6 @@ import (
 	"github.com/blisspixel/nemalo/internal/inventory"
 	"github.com/blisspixel/nemalo/internal/library"
 	"github.com/blisspixel/nemalo/internal/present"
-	"github.com/blisspixel/nemalo/internal/reader"
 	"github.com/blisspixel/nemalo/internal/textsafe"
 	"github.com/blisspixel/nemalo/internal/theme"
 	"github.com/charmbracelet/x/ansi"
@@ -483,40 +482,14 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			dir := raw.dir
 			value := raw.resume
 			if value.Status == "restored" && value.Content != nil && value.Content.Locator != nil {
-				wasOnly := m.reader.only
-				if m.pager != nil {
-					wasOnly = m.pager.only
-					_ = m.closePager()
-				}
-				m.populate(nil)
-				m.setReport(present.BookmarkResume(value.Status, value.Detail, value.Bookmark, value.Content))
-				m.status = value.Detail
-				m.viewport.GotoTop()
-				m.remember(*value.Content)
-				loc := value.Content.Locator
-				switch value.Content.Representation {
-				case "epub-text/2", "pdf-text/1", "pdf-layout/1":
-					cmd := m.openPager(dir, dir, value.Bookmark.AssetID, value.Content.Representation, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false, reader.DefaultRate)
-					if m.pager != nil {
-						m.pager.only = wasOnly
-					}
+				cmd, opened := m.applyBookmarkResume(dir, dir, value)
+				if !opened && m.pager != nil {
+					m.bookmarkStatus("Saved bookmark uses a representation that cannot open in the text pager.")
 					m.resize()
-					return m, cmd
-				case "epub-nav/1":
-					if len(value.Content.Navigation) == 1 && len(value.Content.Navigation[0].Entries) == 1 && value.Bookmark.Cursor != "" {
-						entry := value.Content.Navigation[0].Entries[0]
-						cmd := m.openChapter(dir, dir, value.Bookmark.AssetID, value.Content.Navigation[0].Evidence, entry.Order, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false)
-						if m.pager != nil {
-							m.pager.only = wasOnly
-							m.pager.chapterCursor = value.Bookmark.Cursor
-							m.pager.representationID = loc.RepresentationID
-						}
-						m.resize()
-						return m, cmd
-					}
+					return m, nil
 				}
 				m.resize()
-				return m, nil
+				return m, cmd
 			}
 			if m.pager != nil {
 				status := value.Detail
@@ -531,36 +504,15 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		if value, ok := msg.data.(app.BookmarkResume); ok {
 			if msg.err != nil && value.Status == "" {
 				// Fall through to the standard error path below so msg.err is never hidden.
+			} else if value.Status == "restored" && value.Content != nil && value.Content.Locator != nil {
+				cmd, _ := m.applyBookmarkResume(m.input.Value(), m.secondary.Value(), value)
+				m.resize()
+				return m, cmd
 			} else {
 				m.populate(nil)
 				m.setReport(present.BookmarkResume(value.Status, value.Detail, value.Bookmark, value.Content))
 				m.status = value.Detail
 				m.viewport.GotoTop()
-				if value.Status == "restored" && value.Content != nil && value.Content.Locator != nil {
-					m.remember(*value.Content)
-					loc := value.Content.Locator
-					switch value.Content.Representation {
-					case "epub-text/2", "pdf-text/1", "pdf-layout/1":
-						cmd := m.openPager(m.input.Value(), m.secondary.Value(), value.Bookmark.AssetID, value.Content.Representation, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false, reader.DefaultRate)
-						if m.pager != nil {
-							m.pager.only = m.reader.only
-						}
-						m.resize()
-						return m, cmd
-					case "epub-nav/1":
-						if len(value.Content.Navigation) == 1 && len(value.Content.Navigation[0].Entries) == 1 && value.Bookmark.Cursor != "" {
-							entry := value.Content.Navigation[0].Entries[0]
-							cmd := m.openChapter(m.input.Value(), m.secondary.Value(), value.Bookmark.AssetID, value.Content.Navigation[0].Evidence, entry.Order, reader.Position{Unit: loc.Unit, Offset: loc.Start}, false)
-							if m.pager != nil {
-								m.pager.only = m.reader.only
-								m.pager.chapterCursor = value.Bookmark.Cursor
-								m.pager.representationID = loc.RepresentationID
-							}
-							m.resize()
-							return m, cmd
-						}
-					}
-				}
 				m.resize()
 				return m, nil
 			}
