@@ -37,6 +37,8 @@ and what remains on the roadmap.
    `SHA256SUMS` and `BUILD.txt` with the local package. Verify `BUILD.txt`
    against the intended full commit. Verify every checksum, extract and
    smoke the native archive, and check embedded Go build/VCS metadata.
+   Read `USAGE.txt` from the extracted archive. Run its help and doctor
+   commands from that directory and check its guide URL against the tag.
    Do this before creating the GitHub release. An immutable release cannot
    have its assets replaced, so a digest mismatch stops the publish.
    Publish the attested bytes: create the matching version tag if it is not
