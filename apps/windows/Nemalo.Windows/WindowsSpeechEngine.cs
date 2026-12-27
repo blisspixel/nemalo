@@ -1,4 +1,5 @@
 using System.Text;
+using Windows.Foundation.Collections;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 using Windows.Media.SpeechSynthesis;
@@ -73,25 +74,16 @@ public sealed class WindowsSpeechEngine : IDisposable
 
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var source = MediaSource.CreateFromStream(stream, stream.ContentType);
+            await source.OpenAsync().AsTask(linkedToken).ConfigureAwait(false);
+            linkedToken.ThrowIfCancellationRequested();
+
             var item = new MediaPlaybackItem(source);
             var tracks = new List<TimedMetadataTrack>();
-
-            for (var i = 0; i < item.TimedMetadataTracks.Count; i++)
-            {
-                var track = item.TimedMetadataTracks[i];
-                if (track.TimedMetadataKind == TimedMetadataKind.Speech)
-                {
-                    track.CueEntered += OnSpeechCueEntered;
-                    tracks.Add(track);
-                    item.TimedMetadataTracks.SetPresentationMode((uint)i, TimedMetadataTrackPresentationMode.ApplicationPresented);
-                }
-            }
 
             lock (_gate)
             {
                 if (Volatile.Read(ref _disposed) != 0 || linkedToken.IsCancellationRequested)
                 {
-                    DetachTracks(tracks);
                     source.Dispose();
                     return false;
                 }
@@ -101,6 +93,9 @@ public sealed class WindowsSpeechEngine : IDisposable
                 _activeTracks = tracks;
                 _activeSanitizedText = sanitized;
             }
+
+            item.TimedMetadataTracksChanged += OnTimedMetadataTracksChanged;
+            AttachSpeechTracks(item, tracks);
 
             using var reg = linkedToken.Register(Stop);
             lock (_gate)
@@ -132,6 +127,7 @@ public sealed class WindowsSpeechEngine : IDisposable
     {
         TaskCompletionSource<bool>? tcs;
         MediaSource? source;
+        MediaPlaybackItem? item;
         List<TimedMetadataTrack>? tracks;
         lock (_gate)
         {
@@ -139,12 +135,14 @@ public sealed class WindowsSpeechEngine : IDisposable
             _activeCompletion = null;
             source = _activeSource;
             _activeSource = null;
+            item = _activeItem;
             _activeItem = null;
             tracks = _activeTracks;
             _activeTracks = null;
             _activeSanitizedText = string.Empty;
         }
 
+        DetachItem(item);
         DetachTracks(tracks);
 
         try
@@ -194,6 +192,7 @@ public sealed class WindowsSpeechEngine : IDisposable
     {
         TaskCompletionSource<bool>? tcs;
         MediaSource? source;
+        MediaPlaybackItem? item;
         List<TimedMetadataTrack>? tracks;
         lock (_gate)
         {
@@ -201,14 +200,84 @@ public sealed class WindowsSpeechEngine : IDisposable
             _activeCompletion = null;
             source = _activeSource;
             _activeSource = null;
+            item = _activeItem;
             _activeItem = null;
             tracks = _activeTracks;
             _activeTracks = null;
             _activeSanitizedText = string.Empty;
         }
+        DetachItem(item);
         DetachTracks(tracks);
+        try
+        {
+            _player.Pause();
+            _player.Source = null;
+        }
+        catch
+        {
+            // Ignore shutdown races from WinRT MediaPlayer.
+        }
         source?.Dispose();
         tcs?.TrySetResult(finishedNormally);
+    }
+
+    private void OnTimedMetadataTracksChanged(MediaPlaybackItem sender, IVectorChangedEventArgs args)
+    {
+        List<TimedMetadataTrack>? tracks;
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_activeItem, sender) || _activeTracks is null)
+            {
+                return;
+            }
+            tracks = _activeTracks;
+        }
+        AttachSpeechTracks(sender, tracks);
+    }
+
+    private void AttachSpeechTracks(MediaPlaybackItem item, List<TimedMetadataTrack> tracks)
+    {
+        try
+        {
+            for (var i = 0; i < item.TimedMetadataTracks.Count; i++)
+            {
+                var track = item.TimedMetadataTracks[i];
+                if (track.TimedMetadataKind != TimedMetadataKind.Speech)
+                {
+                    continue;
+                }
+                lock (_gate)
+                {
+                    if (!ReferenceEquals(_activeItem, item) || tracks.Contains(track))
+                    {
+                        continue;
+                    }
+                    tracks.Add(track);
+                }
+                track.CueEntered += OnSpeechCueEntered;
+                item.TimedMetadataTracks.SetPresentationMode((uint)i, TimedMetadataTrackPresentationMode.ApplicationPresented);
+            }
+        }
+        catch
+        {
+            // Ignore track collection mutation races during shutdown/stop.
+        }
+    }
+
+    private void DetachItem(MediaPlaybackItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+        try
+        {
+            item.TimedMetadataTracksChanged -= OnTimedMetadataTracksChanged;
+        }
+        catch
+        {
+            // Ignore item detach races during disposal.
+        }
     }
 
     private void DetachTracks(List<TimedMetadataTrack>? tracks)

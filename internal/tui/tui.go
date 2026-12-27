@@ -465,8 +465,17 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.resize()
 			return m, nil
 		}
-		if value, ok := msg.data.(library.Bookmark); ok && msg.err == nil {
-			m.bookmarkStatus(fmt.Sprintf("Saved unit %d, offset %d. Closing does not save a bookmark.", value.Unit, value.Offset))
+		if saved, ok := msg.data.(bookmarkSaveResult); ok {
+			if msg.err != nil {
+				m.bookmarkStatus(present.Error(msg.err))
+			} else {
+				m.bookmarkStatus(fmt.Sprintf("Saved unit %d, offset %d. Closing does not save a bookmark.", saved.mark.Unit, saved.mark.Offset))
+			}
+			if m.pager != nil {
+				m.resize()
+				return m, nil
+			}
+			m.resize()
 			return m, nil
 		}
 		if raw, ok := msg.data.(bookmarkResumeResult); ok {

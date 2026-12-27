@@ -135,6 +135,13 @@ public struct ReaderSessionState: Sendable {
         tokenIndex = nextDisplayableIndex(from: 0)
     }
 
+    public mutating func clear() {
+        chunk = nil
+        tokenIndex = 0
+        isPlaying = false
+        rampStep = 0
+    }
+
     public mutating func setMode(_ newMode: ReaderMode) {
         guard mode != newMode else { return }
         mode = newMode

@@ -212,7 +212,17 @@ func (s Service) contentEvidence(ctx context.Context, req content.Request) (out 
 		}}
 		if out.Locator != nil {
 			evidence.Locator = out.Locator
-			evidence.Coverage.ReturnedUnits = append(evidence.Coverage.ReturnedUnits, out.Locator.Unit)
+			if len(out.Ranges) > 0 {
+				seenUnits := map[int]bool{}
+				for _, r := range out.Ranges {
+					if !seenUnits[r.Unit] {
+						seenUnits[r.Unit] = true
+						evidence.Coverage.ReturnedUnits = append(evidence.Coverage.ReturnedUnits, r.Unit)
+					}
+				}
+			} else {
+				evidence.Coverage.ReturnedUnits = append(evidence.Coverage.ReturnedUnits, out.Locator.Unit)
+			}
 			evidence.Kind, evidence.Quotation = "source_text", out.Text
 		}
 		if out.Resource != nil {

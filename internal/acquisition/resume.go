@@ -237,6 +237,9 @@ func resumeTransfer(ctx context.Context, started time.Time, ranged RangeProvider
 		return nil, result, err
 	}
 	result.Transfer, err = transfer.Continue(ctx, f, io.NewSectionReader(f, 0, offset), offset, &progressReader{r: resp.Body, done: offset, total: size, request: request}, p.request.MaxBytes, expect)
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	state, result, err := completeTransfer(ctx, p, result, resp, file, err)
 	if err != nil {
 		_ = f.Close()

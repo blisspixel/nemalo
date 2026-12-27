@@ -75,10 +75,18 @@ func (g *Gutenberg) fetchRecord(ctx context.Context, raw string) (body []byte, r
 }
 
 func (g *Gutenberg) mirrorClient() *http.Client {
-	if g != nil && g.FileClient != nil {
+	if g == nil {
+		return NewFileClient(func(host string) bool { return host == GutenbergMirrorHost })
+	}
+	if g.FileClient != nil {
 		return g.FileClient
 	}
-	return NewFileClient(func(host string) bool { return host == GutenbergMirrorHost })
+	g.clientMu.Lock()
+	defer g.clientMu.Unlock()
+	if g.cachedFile == nil {
+		g.cachedFile = NewFileClient(func(host string) bool { return host == GutenbergMirrorHost })
+	}
+	return g.cachedFile
 }
 
 // EvaluateFiles fetches one bibliographic record and lists its files.

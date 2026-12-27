@@ -612,7 +612,7 @@ func parseLibbyReadingJourney(data []byte, sourceSHA string) (NoteBatch, error) 
 		cleanAuthors = append(cleanAuthors, a)
 	}
 
-	entries := make([]NoteEntry, 0, len(body.Highlights)+len(body.Notes)+len(body.Bookmarks))
+	entries := make([]NoteEntry, 0, min(len(body.Highlights)+len(body.Notes)+len(body.Bookmarks), maxNotesEntriesPerBatch))
 	appendItems := func(kind string, items []libbyJourneyItemWire) error {
 		for _, item := range items {
 			if len(entries) >= maxNotesEntriesPerBatch {

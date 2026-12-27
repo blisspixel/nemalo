@@ -95,8 +95,8 @@ func (m *model) startRead(units bool, unit int, cursor string, repeat bool) tea.
 		// Whole frames plus decoder preroll need more than a text page.
 		req.Representation, req.MaxBytes = "mpeg-audio/1", 65536
 	}
-	if m.reader.representation == "pdf-text/1" {
-		req.Representation = "pdf-text/1"
+	if isPDFRepresentation(m.reader.representation) {
+		req.Representation = m.reader.representation
 	}
 	if m.reader.representation == "mp4-audio/1" {
 		if !units && !repeat {
@@ -161,7 +161,7 @@ func (m *model) listPages() tea.Cmd {
 		m.resize()
 		return nil
 	}
-	if m.reader.representation == "mpeg-audio/1" || m.reader.representation == "mp4-audio/1" || m.reader.representation == "pdf-text/1" {
+	if m.reader.representation == "mpeg-audio/1" || m.reader.representation == "mp4-audio/1" || isPDFRepresentation(m.reader.representation) {
 		m.status = "Declared page labels are an EPUB page list. A PDF's printed labels are in its units (u)."
 		m.resize()
 		return nil
@@ -198,7 +198,7 @@ func (m *model) listNavigation() tea.Cmd {
 		m.resize()
 		return nil
 	}
-	if m.reader.representation == "mpeg-audio/1" || m.reader.representation == "mp4-audio/1" || m.reader.representation == "pdf-text/1" {
+	if m.reader.representation == "mpeg-audio/1" || m.reader.representation == "mp4-audio/1" || isPDFRepresentation(m.reader.representation) {
 		m.status = "Declared navigation is an EPUB contents list."
 		m.resize()
 		return nil
@@ -261,8 +261,8 @@ func (m *model) readSelectedKind(speed, guided, aloud bool) tea.Cmd {
 		m.status = "Audio has no text to page. u lists its chapters."
 	default:
 		representation := "epub-text/2"
-		if m.reader.representation == "pdf-text/1" {
-			representation = "pdf-text/1"
+		if isPDFRepresentation(m.reader.representation) {
+			representation = m.reader.representation
 		}
 		catalog, root, asset := m.input.Value(), m.secondary.Value(), m.reader.asset
 		bound := m.reader.boundCatalog == catalog && m.reader.boundRoot == root

@@ -2684,8 +2684,21 @@ static void on_reading_list_path_changed(GtkEditable *editable, gpointer user_da
     (void)editable;
     NemaloAppState *st = (NemaloAppState *)user_data;
     g_clear_pointer(&st->pending_rl_open_id, g_free);
+    st->selected_rl_idx = -1;
+    if (st->reading_list_ids) {
+        g_ptr_array_set_size(st->reading_list_ids, 0);
+    }
+    if (st->reading_list_box) {
+        gtk_list_box_remove_all(st->reading_list_box);
+    }
+    if (st->rl_preview_open_btn) {
+        gtk_widget_set_sensitive(GTK_WIDGET(st->rl_preview_open_btn), FALSE);
+    }
     if (st->rl_confirm_open_btn) {
         gtk_widget_set_sensitive(GTK_WIDGET(st->rl_confirm_open_btn), FALSE);
+    }
+    if (st->rl_remove_btn) {
+        gtk_widget_set_sensitive(GTK_WIDGET(st->rl_remove_btn), FALSE);
     }
 }
 

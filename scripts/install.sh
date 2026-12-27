@@ -286,20 +286,20 @@ api_fetch() {
     if have curl; then
       if [ -n "${GITHUB_TOKEN:-}" ]; then
         api_code=$(printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" |
-          curl -sS --proto '=https' --tlsv1.2 --connect-timeout 20 \
+          curl -sS --proto '=https' --tlsv1.2 --connect-timeout 20 --max-redirs 0 --max-filesize 16777216 \
             -D "$2.headers" -H @- -o "$2" -w '%{http_code}' "$1") || api_status=$?
       else
-        api_code=$(curl -sS --proto '=https' --tlsv1.2 --connect-timeout 20 \
+        api_code=$(curl -sS --proto '=https' --tlsv1.2 --connect-timeout 20 --max-redirs 0 --max-filesize 16777216 \
           -D "$2.headers" -o "$2" -w '%{http_code}' "$1") || api_status=$?
       fi
     elif have wget; then
       if [ -n "${GITHUB_TOKEN:-}" ]; then
         rm -f "$2.wgetrc"
         (umask 077 && printf 'header = Authorization: Bearer %s\n' "$GITHUB_TOKEN" > "$2.wgetrc")
-        wget --config="$2.wgetrc" -S --https-only --secure-protocol=TLSv1_2 --timeout=20 --tries=1 -O "$2" "$1" 2>"$2.headers" || api_status=$?
+        wget --config="$2.wgetrc" -S --https-only --secure-protocol=TLSv1_2 --max-redirect=0 --timeout=20 --tries=1 -O "$2" "$1" 2>"$2.headers" || api_status=$?
         rm -f "$2.wgetrc"
       else
-        wget -S --https-only --secure-protocol=TLSv1_2 --timeout=20 --tries=1 -O "$2" "$1" 2>"$2.headers" || api_status=$?
+        wget -S --https-only --secure-protocol=TLSv1_2 --max-redirect=0 --timeout=20 --tries=1 -O "$2" "$1" 2>"$2.headers" || api_status=$?
       fi
       api_code=$(extract_http_code "$2.headers")
     else
@@ -307,6 +307,14 @@ api_fetch() {
     fi
     api_code=$(printf '%s' "$api_code" | tr -cd '0-9')
     if [ "$api_code" = "200" ] && [ -s "$2" ]; then
+      api_bytes=$(wc -c < "$2" | tr -d '[:space:]')
+      case "$api_bytes" in
+        ''|*[!0-9]*) err "unable to verify API response size" ;;
+      esac
+      if [ "$api_bytes" -gt 16777216 ]; then
+        rm -f "$2"
+        err "API response exceeded 16 MiB limit"
+      fi
       return 0
     fi
     if [ "$api_code" = "403" ] || [ "$api_code" = "429" ]; then

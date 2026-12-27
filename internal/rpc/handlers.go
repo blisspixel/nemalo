@@ -518,6 +518,9 @@ func (s *Server) handleDiscoverySearch(ctx context.Context, raw json.RawMessage)
 	if p.Source == "" {
 		p.Source = "openlibrary"
 	}
+	if p.Order == "" {
+		p.Order = discovery.OrderRelevance
+	}
 	if p.Limit <= 0 {
 		p.Limit = 10
 	}

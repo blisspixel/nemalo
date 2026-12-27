@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -39,6 +40,8 @@ type OpenAlex struct {
 	*metadataClient
 	endpoint       string
 	downloadClient *http.Client
+
+	downloadMu sync.Mutex
 }
 
 func NewOpenAlex() *OpenAlex {

@@ -162,7 +162,7 @@ func parsePMCMetadata(body []byte) (pmcMetadata, error) {
 			return m, err
 		}
 		key, ok := tok.(string)
-		if !ok || key != strings.ToLower(key) || seen[key] {
+		if !ok || !isLowerASCIIJSONKey(key) || seen[key] {
 			return m, errors.New("PMC metadata has ambiguous field names")
 		}
 		seen[key] = true
@@ -188,6 +188,15 @@ func pmcCC(license string) bool {
 		return true
 	}
 	return false
+}
+
+func isLowerASCIIJSONKey(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 || (s[i] >= 'A' && s[i] <= 'Z') {
+			return false
+		}
+	}
+	return true
 }
 
 // Evaluate resolves only this accession's bounded complete version list. License

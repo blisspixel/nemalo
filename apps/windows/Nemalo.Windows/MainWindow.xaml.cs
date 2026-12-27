@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
     private bool _networkAllowed;
     private bool _suppressNetworkEvent;
     private int _coreGeneration;
+    private bool _closed;
     private int _loadGeneration;
     private bool _focusMode;
     private bool _suppressUnitEvent;
@@ -140,7 +141,7 @@ public sealed partial class MainWindow : Window
             _rpc = null;
             await old.DisposeAsync();
         }
-        if (expectedCoreGen != _coreGeneration)
+        if (expectedCoreGen != _coreGeneration || _closed)
         {
             return;
         }
@@ -148,6 +149,10 @@ public sealed partial class MainWindow : Window
         _coreBinaryPath ??= CoreLocator.ResolveBinary();
         if (string.IsNullOrWhiteSpace(_coreBinaryPath))
         {
+            if (_closed)
+            {
+                return;
+            }
             _networkAllowed = false;
             SyncNetworkToggle();
             UpdateNetworkBadge();
@@ -160,9 +165,15 @@ public sealed partial class MainWindow : Window
         try
         {
             started = RpcClient.Start(_coreBinaryPath, _libraryPath, allowNetwork, _themeMode);
+            if (_closed || expectedCoreGen != _coreGeneration)
+            {
+                _rpc = null;
+                await started.DisposeAsync();
+                return;
+            }
             _rpc = started;
             var hello = await started.CallAsync<HelloResult>("system.hello");
-            if (expectedCoreGen != _coreGeneration)
+            if (expectedCoreGen != _coreGeneration || _closed)
             {
                 return;
             }
@@ -174,7 +185,7 @@ public sealed partial class MainWindow : Window
             try
             {
                 var themeRes = await started.CallAsync<ThemeResult>("theme.spec");
-                if (expectedCoreGen != _coreGeneration)
+                if (expectedCoreGen != _coreGeneration || _closed)
                 {
                     return;
                 }
@@ -188,6 +199,10 @@ public sealed partial class MainWindow : Window
             {
                 // Keep default palette when optional theme.spec query fails.
             }
+            if (_closed || expectedCoreGen != _coreGeneration)
+            {
+                return;
+            }
             ApplyTheme();
 
             if (string.IsNullOrWhiteSpace(_libraryPath) && !string.IsNullOrWhiteSpace(hello.ConfiguredLibrary))
@@ -197,7 +212,7 @@ public sealed partial class MainWindow : Window
             }
 
             await RefreshDoctorAsync();
-            if (expectedCoreGen != _coreGeneration)
+            if (expectedCoreGen != _coreGeneration || _closed)
             {
                 return;
             }
@@ -213,7 +228,7 @@ public sealed partial class MainWindow : Window
                 _rpc = null;
                 await started.DisposeAsync();
             }
-            if (expectedCoreGen == _coreGeneration)
+            if (expectedCoreGen == _coreGeneration && !_closed)
             {
                 _networkAllowed = false;
                 SyncNetworkToggle();
@@ -1288,7 +1303,13 @@ public sealed partial class MainWindow : Window
                 {
                     break;
                 }
-                DispatcherQueue.TryEnqueue(RenderReader);
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!_closed)
+                    {
+                        RenderReader();
+                    }
+                });
 
                 var completed = await _speechEngine.SpeakUtteranceAsync(utt.Text, _readerState.RateWpm, token);
                 if (!completed || token.IsCancellationRequested || !_readerState.IsPlaying)
@@ -1305,7 +1326,7 @@ public sealed partial class MainWindow : Window
                         {
                             try
                             {
-                                if (token.IsCancellationRequested || !ReferenceEquals(_speechCts, cts))
+                                if (_closed || token.IsCancellationRequested || !ReferenceEquals(_speechCts, cts))
                                 {
                                     loaded.TrySetResult(false);
                                     return;
@@ -1343,13 +1364,19 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DispatcherQueue.TryEnqueue(() => ShowBanner($"Read Aloud stopped: {ex.Message}", InfoBarSeverity.Warning));
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_closed)
+                {
+                    ShowBanner($"Read Aloud stopped: {ex.Message}", InfoBarSeverity.Warning);
+                }
+            });
         }
         finally
         {
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (ReferenceEquals(_speechCts, cts))
+                if (!_closed && ReferenceEquals(_speechCts, cts))
                 {
                     _speechCts = null;
                     _readerState.Pause();
@@ -1364,6 +1391,10 @@ public sealed partial class MainWindow : Window
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (_closed)
+            {
+                return;
+            }
             if (_readerState.Mode == ReaderMode.ReadAloud && _readerState.IsPlaying)
             {
                 if (!string.IsNullOrEmpty(sanitizedText) && start >= 0 && start < sanitizedText.Length)
@@ -1709,6 +1740,10 @@ public sealed partial class MainWindow : Window
             var ratio = (double)_readerState.ActiveParagraphIndex / Math.Max(1, _readerState.TotalParagraphs - 1);
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
+                if (_closed)
+                {
+                    return;
+                }
                 var targetOffset = Math.Clamp(ratio * ProseScrollViewer.ScrollableHeight, 0, ProseScrollViewer.ScrollableHeight);
                 ProseScrollViewer.ChangeView(null, targetOffset, null, disableAnimation: false);
             });
@@ -2452,7 +2487,7 @@ public sealed partial class MainWindow : Window
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_themeMode == "system")
+            if (!_closed && _themeMode == "system")
             {
                 ApplyTheme();
                 RenderReader();
@@ -2534,6 +2569,8 @@ public sealed partial class MainWindow : Window
 
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
+        _closed = true;
+        _coreGeneration++;
         StopPlayback();
         SavePreferences();
         _speechEngine.WordBoundaryReached -= OnSpeechWordBoundary;

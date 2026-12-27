@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 
 	"github.com/blisspixel/nemalo/internal/acquisition"
@@ -10,6 +11,7 @@ import (
 	"github.com/blisspixel/nemalo/internal/discovery"
 	"github.com/blisspixel/nemalo/internal/jobs"
 	"github.com/blisspixel/nemalo/internal/library"
+	"github.com/blisspixel/nemalo/internal/safeio"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -68,11 +70,17 @@ func addJobs(r *registrar, service app.Service, opts Options, scopes scope) {
 				if err != nil {
 					return jobs.Job{}, err
 				}
+				if err := ensureOutputOutsideLibraries(output); err != nil {
+					return jobs.Job{}, err
+				}
 				var binding any
 				if in.Library != "" {
 					lib, err := scopes.path(in.Library)
 					if err != nil {
 						return jobs.Job{}, err
+					}
+					if library.Overlaps(output, lib) {
+						return jobs.Job{}, errors.New("acquisition output must be outside the library")
 					}
 					binding, err = service.JobContext(ctx, lib)
 					if err != nil {
@@ -183,6 +191,45 @@ func jobInScope(s scope, j jobs.Job) bool {
 // not destructive, are not idempotent (a start starts another job, and a
 // read may record that a job was interrupted), and only an acquisition
 // reaches the network.
+func ensureOutputOutsideLibraries(output string) error {
+	abs, err := filepath.Abs(output)
+	if err != nil {
+		return err
+	}
+	checkAncestors := func(start string) error {
+		for d := filepath.Clean(start); ; {
+			if _, statErr := os.Lstat(filepath.Join(d, ".nemalo")); statErr == nil || !errors.Is(statErr, os.ErrNotExist) {
+				return errors.New("acquisition output must be outside an initialized library")
+			}
+			next := filepath.Dir(d)
+			if next == d {
+				return nil
+			}
+			d = next
+		}
+	}
+	if err := checkAncestors(abs); err != nil {
+		return err
+	}
+	cur := filepath.Clean(abs)
+	for {
+		if _, statErr := safeio.Lstat(cur); statErr == nil {
+			resolved, resErr := safeio.ResolveExistingPath(cur)
+			if resErr != nil {
+				return resErr
+			}
+			return checkAncestors(resolved)
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return statErr
+		}
+		next := filepath.Dir(cur)
+		if next == cur {
+			return nil
+		}
+		cur = next
+	}
+}
+
 func addJob[In, Out any](r *registrar, name string, network bool, description string, run func(context.Context, In) (Out, error)) {
 	notDestructive := false
 	annotations := &mcp.ToolAnnotations{ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &notDestructive, OpenWorldHint: &network}

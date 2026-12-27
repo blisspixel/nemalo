@@ -99,7 +99,8 @@ decision records in `docs/decisions/` remain authoritative.
 - User reading lists (`nemalo-reading-list/1`, decision 0128) and imported
   reading notes (`nemalo-reading-notes/1`, decision 0129) live in explicit
   user-chosen files strictly outside `.nemalo/`, `assets/`, and `cleanup/`,
-  enforcing `safeio` symlink/reparse containment and excluded from MCP. External
+  enforcing `safeio` symlink/reparse containment and zero write exposure via
+  MCP (read-only `reading_list_status` and `notes_list` only). External
   handoffs never match local holdings by title or perform implicit network or
   credential operations; reading notes accept Libby Reading Journey,
   `koreader_json` (ignoring private device paths/hashes), and portable batches

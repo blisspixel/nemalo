@@ -194,15 +194,22 @@ func oaOfferedFileName(index int, rawURL string) string {
 // it so mock servers do not dial public networks.
 func (p *OpenAlex) SetDownloadClient(client *http.Client) {
 	if client != nil && p != nil {
+		p.downloadMu.Lock()
 		p.downloadClient = client
+		p.downloadMu.Unlock()
 	}
 }
 
 func (p *OpenAlex) fileClient() *http.Client {
-	if p != nil && p.downloadClient != nil {
-		return p.downloadClient
+	if p == nil {
+		return NewFileClient(AllowedOpenAlexOAHost)
 	}
-	return NewFileClient(AllowedOpenAlexOAHost)
+	p.downloadMu.Lock()
+	defer p.downloadMu.Unlock()
+	if p.downloadClient == nil {
+		p.downloadClient = NewFileClient(AllowedOpenAlexOAHost)
+	}
+	return p.downloadClient
 }
 
 // Download fetches an eligible open-access PDF selected from a fresh OpenAlex

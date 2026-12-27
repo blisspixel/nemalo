@@ -387,8 +387,8 @@ func uniqueLowerJSONKeys(data []byte) error {
 				if !ok {
 					return errors.New("expected JSON object key")
 				}
-				if name != strings.ToLower(name) {
-					return fmt.Errorf("JSON object key %q must be lowercase", name)
+				if !isLowerASCIIJSONKey(name) {
+					return fmt.Errorf("JSON object key %q must be lowercase ASCII", name)
 				}
 				if seen[name] {
 					return fmt.Errorf("JSON object key %q appears twice", name)
@@ -471,4 +471,13 @@ func validKeyID(id string) bool {
 
 func validDigest64(sum string) bool {
 	return len(sum) == 64 && strings.Trim(sum, "0123456789abcdef") == ""
+}
+
+func isLowerASCIIJSONKey(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 || (s[i] >= 'A' && s[i] <= 'Z') {
+			return false
+		}
+	}
+	return true
 }

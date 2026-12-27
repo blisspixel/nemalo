@@ -1,18 +1,57 @@
 # Changelog
 
-## Unreleased
+## 0.6.3
 
-- Terminal results keep mouse and keyboard selection in sync. Opening a
-  report or action menu dismisses a pending network page. Choosing remote
-  paging from Actions shows the explicit key before a request.
-- The resize warning blocks hidden input and review confirmation. Committed
-  text spelling a key name can no longer trigger that shortcut.
-- The real cursor follows edits in long fields. Filtering from details or
-  reports reveals the list. WezTerm restores covers after Messages closes.
-- MCP guidance explains how to start sequential reads without requesting
-  the full manifest. The default response remains unchanged.
-- The macOS desktop client handles broken RPC pipes without changing the
-  host application's signal handler.
+- Terminal navigation, explicit network paging, MCP compact reads, and macOS RPC
+  pipe resilience: kept mouse and keyboard selection in sync in terminal
+  results; dismissed pending network pages when opening reports or action menus
+  and surfaced the explicit key before remote paging; blocked hidden input and
+  review confirmations under the resize warning and prevented committed text
+  spelling a key name from triggering shortcuts; kept the real cursor synchronized
+  in scrolled fields, revealed filtered lists from details or reports, and
+  restored WezTerm covers after closing Messages; added MCP compact sequential
+  read guidance without changing the default manifest response; and handled
+  broken RPC pipes in the macOS desktop client without altering the host
+  application's signal handler.
+- Security, installer, and acquisition containment fixes (Wave 73): restricted
+  JSON keys in `internal/release` and PMC metadata parsing to ASCII lowercase
+  via `isLowerASCIIJSONKey` and switched `internal/library` `uniqueKeys` to
+  `unicode.SimpleFold` canonical folding to prevent non-ASCII case-shadowing;
+  replaced `os.MkdirAll` in `internal/acquisition` with deepest-ancestor
+  `safeio.ResolveExistingPath` validation and `*os.Root`-bounded directory
+  creation (`ensureSafeOutputParent`/`ensureSafeDirRoot`); propagated
+  `removeRegular(heldPrev)` errors in `installTwoStep`; blocked HTTP redirects
+  and capped metadata downloads at 16 MiB in `scripts/install.sh` (`--max-redirect=0`
+  / `--max-redirs 0 --max-filesize`); and blocked `acquisition_start` MCP outputs
+  overlapping any initialized library or `.nemalo` control tree.
+- PDF, library, provider, app, job, RPC, and TUI correctness fixes (Wave 73):
+  bounded `operands` growth on `tokArrayEnd` in `internal/pdftext`, scoped
+  active-content depth/self-reference limits to the active branch so sibling
+  `/OpenAction`/`/AcroForm`/`/Names`/`/Pages` remain scanned, preserved
+  `nil` alignment slots in `beginbfrange` CMap arrays, and clamped simple-font
+  `/LastChar > 255` indices in `loadFontWidths`; capped `parseLibbyReadingJourney`
+  batch slice pre-allocation; normalized `ctx.Err()` on canceled resumed
+  transfers; cached default download HTTP clients in Gutenberg and OpenAlex
+  under mutex synchronization; emitted continuation cursors in `SearchPassages`
+  when hit limits fill on a holding and populated distinct
+  `Evidence.Coverage.ReturnedUnits`; re-checked job journal finality under
+  `TryLock` inside `jobs.Store.unfinished`; normalized empty `order` to relevance
+  before Gutenberg checks in `rpc.handleDiscoverySearch`; registered all 8
+  missing standing limitation strings in `internal/present`; preserved all PDF
+  representations (`isPDFRepresentation`) in TUI reading commands; and surfaced
+  `bookmarkSaveResult` errors cleanly in the TUI pager without altering the
+  underlying browser state.
+- Desktop lifecycle, documentation reconciliation, and fuzz expansion
+  (Wave 73): awaited `MediaSource.OpenAsync` before attaching Windows WinUI 3
+  speech cues (`TimedMetadataTracksChanged`) and guarded late async dispatchers
+  on closed windows (`MainWindow`); added `ReaderSessionState.clear()` on macOS
+  so `resetLibraryScopedState` resets reader state cleanly while keeping saved
+  rate and theme preferences; cleared selection and button states when changing
+  the reading-list path on Linux GTK4; reconciled `docs/INVARIANTS.md`,
+  `docs/CONTENT-ACCESS.md`, and `docs/TUI.md` against current source behavior;
+  and added 4 new Go fuzz targets (`FuzzParseManagedJournalsV1V2`,
+  `FuzzInspectPDFContainer`, `FuzzParseSevenZipListingAndBlock`, and
+  `FuzzProviderParsers`), raising total fuzz coverage from 41 to 45 targets.
 
 ## 0.6.2
 

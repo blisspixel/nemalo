@@ -145,12 +145,10 @@ func AcquireRecording(ctx context.Context, provider Provider, request RecordingR
 	}
 	request.Output = abs
 	parentPath, base := filepath.Dir(abs), filepath.Base(abs)
-	parentMissing := false
 	if _, statErr := os.Lstat(parentPath); errors.Is(statErr, os.ErrNotExist) {
 		if request.Resume {
 			return result, errors.New("resume requires the existing recording directory")
 		}
-		parentMissing = true
 	} else if !request.Resume {
 		if err := outputAvailable(parentPath, base); err != nil {
 			return result, err
@@ -167,23 +165,18 @@ func AcquireRecording(ctx context.Context, provider Provider, request RecordingR
 		return result, err
 	}
 	result.OrderSource, result.DeclaredBytes = recording.OrderSource, recording.Bytes
-	if parentMissing {
-		if err := os.MkdirAll(parentPath, 0o755); err != nil {
-			return result, fmt.Errorf("create output parent: %w", err)
-		}
-	}
 	selection := evaluation
 	selection.Files, selection.Recordings = files, []discovery.Recording{recording}
 	intent := recordingIntent{SchemaVersion: 1, RequestedAt: time.Now().UTC(), Request: request, Selection: selection}
 	if data, err := json.MarshalIndent(intent, "", "  "); err != nil || len(data) > maxRecordBytes {
 		return result, errors.New("the recording's declarations exceed the 4 MiB intent record; nothing was written")
 	}
-	parent, _, err := safeio.OpenResolvedRootChecked(parentPath, func(resolved string) error {
-		if safeio.HasElement(resolved, ".nemalo") {
-			return errors.New("output must be outside a library control directory")
-		}
-		return nil
-	})
+	var parent *os.Root
+	if request.Resume {
+		parent, _, err = safeio.OpenResolvedRootChecked(parentPath, allowOutsideNemalo)
+	} else {
+		parent, _, err = ensureSafeDirRoot(parentPath, 0o755, allowOutsideNemalo)
+	}
 	if err != nil {
 		return result, err
 	}

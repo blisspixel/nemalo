@@ -237,9 +237,7 @@ func parseCMap(data []byte) *toUnicode {
 							break
 						}
 						if uint64(len(r.list)) <= uint64(r.hi-r.lo) {
-							if u := unitsBounded(item.text); u != nil {
-								r.list = append(r.list, u)
-							}
+							r.list = append(r.list, unitsBounded(item.text))
 						}
 						entries++
 					}
@@ -508,6 +506,9 @@ func loadFontWidths(x *extractor, v pdf.Value, f *font) {
 	first, last := firstObj.Int64(), lastObj.Int64()
 	if first < 0 || last < first || first > 255 {
 		return
+	}
+	if last > 255 {
+		last = 255
 	}
 	limit := min(wArr.Len(), int(last-first+1), 256-int(first))
 	for j := 0; j < limit; j++ {

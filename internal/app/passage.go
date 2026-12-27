@@ -602,7 +602,7 @@ func (s Service) scanPassageHolding(ctx context.Context, libraryDir, libraryID s
 	sawTruncated, sawUnsupported := sawTruncatedIn, sawUnsupportedIn
 	examined := 0
 	for i := startUnit; i < len(book.Units); i++ {
-		if examined >= passageUnitLimit {
+		if examined >= passageUnitLimit || room <= 0 {
 			scan.nextUnit = i
 			scan.gaps = sawGaps || sawNoText
 			scan.sawText = sawText
@@ -629,9 +629,6 @@ func (s Service) scanPassageHolding(ctx context.Context, libraryDir, libraryID s
 			continue
 		}
 		sawText = true
-		if room <= 0 {
-			continue
-		}
 		span, ok, err := content.MatchPassageContext(ctx, unit.Text, terms)
 		if err != nil {
 			return scan, err

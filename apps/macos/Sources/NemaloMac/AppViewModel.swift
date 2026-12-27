@@ -336,7 +336,7 @@ final class AppViewModel: ObservableObject {
 
     private func resetLibraryScopedState() {
         stopPlayback()
-        readerState = ReaderSessionState()
+        readerState.clear()
         tocAssetID = nil
         tocNavigation = nil
         navChoices = []

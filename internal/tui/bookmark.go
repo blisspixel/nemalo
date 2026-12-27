@@ -7,11 +7,16 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/content"
+	"github.com/blisspixel/nemalo/internal/library"
 )
 
 // saveBookmark records the on-screen source location, or the last delivered
 // range when the pager is closed. It does not enable bookmarks and does not
 // run on quit.
+type bookmarkSaveResult struct {
+	mark library.Bookmark
+}
+
 func (m *model) saveBookmark() tea.Cmd {
 	if m.busy {
 		return nil
@@ -60,13 +65,13 @@ func (m *model) saveBookmark() tea.Cmd {
 	return func() tea.Msg {
 		st, err := service.LibraryStatus(ctx, dir)
 		if err != nil || st.Status != "initialized" {
-			return result{id: id, err: errors.New("bookmarks belong to an initialized library; nothing was saved")}
+			return result{id: id, data: bookmarkSaveResult{}, err: errors.New("bookmarks belong to an initialized library; nothing was saved")}
 		}
 		mark, err := service.SaveBookmark(ctx, request)
 		if err != nil {
-			return result{id: id, err: err}
+			return result{id: id, data: bookmarkSaveResult{}, err: err}
 		}
-		return result{id: id, data: mark}
+		return result{id: id, data: bookmarkSaveResult{mark: mark}}
 	}
 }
 

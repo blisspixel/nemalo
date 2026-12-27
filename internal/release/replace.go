@@ -136,7 +136,10 @@ func installTwoStep(target, temp, previous string) error {
 			return errors.New("previous executable path is not a regular file")
 		}
 		heldPrev = previous + ".old"
-		_ = removeRegular(heldPrev)
+		if err := removeRegular(heldPrev); err != nil {
+			_ = os.Remove(temp)
+			return err
+		}
 		if err := replaceRename(previous, heldPrev); err != nil {
 			_ = os.Remove(temp)
 			return err
