@@ -196,7 +196,15 @@ all of these.
 Stages 1 to 4 are accepted. Stage 5 needs real terminal, accessibility and
 host observations. Stage 6 has a field contract and compatibility fixtures.
 The format freeze waits for the candidate. See [implementation status](#implementation-status)
-for shipped capabilities and [validation](docs/VALIDATION.md) for dated results.
+for shipped capabilities, the [session checklist](docs/ACCEPTANCE.md) for
+manual tests and [validation](docs/VALIDATION.md) for dated results.
+
+The [50-ebook sample](docs/VALIDATION.md#gutenberg-citation-sample-on-2026-12-27)
+added 49 authors and 50 dates to opt-in citations. A
+[Windows MCP session](docs/VALIDATION.md#compact-reads-in-a-windows-host-on-2026-12-27)
+delivered compact results inline while the host saved full results to disk.
+Both defaults remain unchanged. The [server comparison](docs/RESEARCH.md#optional-server-review-on-2026-12-27)
+recommends measuring what export cannot do before adding a service.
 
 | Order | Open work | Evidence needed to finish |
 | --- | --- | --- |

@@ -218,8 +218,22 @@ func (f *simulatedInstall) run(_ context.Context, in invocation) reply {
 		return ok(map[string]any{"security_status": "not_scanned", "signatures": map[string]any{"tool": "clamav", "status": "current"}, "capabilities": []map[string]any{
 			{"name": "clamscan", "available": installed}, {"name": "MpCmdRun.exe", "available": installed}, {"name": "7z", "available": installed}, {"name": "ffmpeg", "available": installed}, {"name": "ffprobe", "available": installed}}})
 	case strings.HasSuffix(in.args[1], "eicar.txt"):
-		if f.fault == "scanner removes test file" {
-			_ = os.Remove(in.args[1])
+		input, err := os.ReadFile(in.args[1])
+		if err != nil || string(input) != simulatedDetection {
+			f.t.Fatal("unexpected simulated scanner input", err)
+		}
+		switch f.fault {
+		case "scanner removes test file":
+			if err := os.Remove(in.args[1]); err != nil {
+				f.t.Fatal(err)
+			}
+		case "scanner rewrites test file":
+			input[0] ^= 1
+			if err := os.WriteFile(in.args[1], input, 0o600); err != nil {
+				f.t.Fatal(err)
+			}
+		case "scanner misses detection":
+			return ok(map[string]any{"antivirus": map[string]any{"status": "no_detections_reported", "tool": scanner}})
 		}
 		return fail(map[string]any{"antivirus": map[string]any{"status": "findings", "tool": scanner}})
 	case in.args[0] == "check" && strings.HasSuffix(in.args[1], ".epub"):
@@ -276,6 +290,8 @@ func (f *simulatedInstall) envelope(command string, data any, errText string, co
 	return reply{stdout: b, exit: code}
 }
 
+const simulatedDetection = "Synthetic detection for the simulated scanner. No installed tool runs."
+
 func runSimulatedInstall(t *testing.T, fault string) (*suite, *simulatedInstall) {
 	t.Helper()
 	tools, _ := fakeTools(t)
@@ -288,7 +304,7 @@ func runSimulatedInstall(t *testing.T, fault string) (*suite, *simulatedInstall)
 		t.Fatal(err)
 	}
 	f.sel = sel
-	s.installed(sel)
+	s.installedCases(sel, []byte(simulatedDetection))
 	return s, f
 }
 
@@ -319,20 +335,22 @@ func TestInstalledCasesUseSelectedToolsAndReferenceSamples(t *testing.T) {
 			t.Fatal("tool identity not recorded", tool)
 		}
 	}
-	if r.PCM == nil || len(r.PCM.Ranges) != 2 || r.PCM.TotalSamples != "2000" || s.result.FixtureSHA256["eicar"] != eicarSHA256 {
+	if r.PCM == nil || len(r.PCM.Ranges) != 2 || r.PCM.TotalSamples != "2000" || s.result.FixtureSHA256["eicar"] != hex.EncodeToString(sum([]byte(simulatedDetection))) {
 		t.Fatal(r.PCM, s.result.FixtureSHA256)
 	}
-	if got, err := os.ReadFile(filepath.Join(s.directory, "installed-source", "eicar.txt")); err != nil || !bytes.Equal(got, eicar()) {
+	if got, err := os.ReadFile(filepath.Join(s.directory, "installed-source", "eicar.txt")); err != nil || string(got) != simulatedDetection {
 		t.Fatal("test file not retained", err)
 	}
 }
 
 func TestInstalledFailuresStopLaterWork(t *testing.T) {
 	for fault, last := range map[string]string{
-		"scanner removes test file": "installed-scan-detection",
-		"unchecked member":          "installed-archive-ingest",
-		"other decoder":             "installed-decode-check",
-		"wrong samples":             "installed-pcm-continuation",
+		"scanner removes test file":  "installed-scan-detection",
+		"scanner rewrites test file": "installed-scan-detection",
+		"scanner misses detection":   "installed-scan-detection",
+		"unchecked member":           "installed-archive-ingest",
+		"other decoder":              "installed-decode-check",
+		"wrong samples":              "installed-pcm-continuation",
 	} {
 		s, _ := runSimulatedInstall(t, fault)
 		r := s.result.Installed

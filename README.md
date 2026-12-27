@@ -182,6 +182,7 @@ The [roadmap](ROADMAP.md#current-position-and-next-steps) sets out the order of 
 | [Product](docs/PRODUCT.md) and [roadmap](ROADMAP.md) | Product contract, engineering waves, remaining gates, and [changelog](CHANGELOG.md) |
 | [Architecture](docs/ARCHITECTURE.md) and [invariants](docs/INVARIANTS.md) | Shared application seams, data protection, and subsystem rules |
 | [Validation](docs/VALIDATION.md) and [research](docs/RESEARCH.md) | Measured checks, native receipts, limitations, and primary references |
+| [Session checklist](docs/ACCEPTANCE.md) | How to record mouse, cover, assistive technology, keyboard and agent host observations |
 | [Releases](docs/RELEASING.md) | Packaging, SLSA attestations, checksums, and native validation gates |
 
 ## Contributing and license

@@ -162,6 +162,11 @@ passages use `cross_units: true` with `end_at: "break"`.
 Request `content_units` only when you need the full list. Even one manifest
 can exceed a host's inline response budget on a long book. The `max_bytes`
 parameter bounds the requested text, not the whole MCP result.
+In a [Windows host check](VALIDATION.md#compact-reads-in-a-windows-host-on-2026-12-27)
+the default result went to a file and the host supplied a preview. Both
+compact modes delivered the complete text and continuation inline. If a
+host displays a preview, repeat the read with a compact option before
+concluding that the passage or continuation is missing.
 
 The [EPUB content service and CLI JSON contract](CONTENT-ACCESS.md) now exist,
 including [versioned structured parts and resources](STRUCTURED-EPUB.md).

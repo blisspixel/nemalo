@@ -886,6 +886,96 @@ allocated respectively. These are local results for a synthetic page with
 many short runs. The race test keeps its deadline and exact 879,999-byte
 assertion. Three local race runs of `TestReviewRegressions` passed.
 
+### Gutenberg citation sample on 2026-12-27
+
+On Windows amd64 at [4fa22e1](https://github.com/blisspixel/nemalo/commit/4fa22e1ffb4218105c005893f6553fc13c01ccb2),
+the automated sample used the first 50 ebook records in
+[Foundations](../collections/foundations.json) in manifest order, ending
+at `pg-5001`. For each ID `N` the selected file was `N.epub.noimages` from
+the Gutenberg mirror, limited to 5 MiB per file. The run reused the 1342
+packet above. All 50 receipt records said public domain in the USA. Together
+the files contained 21,531,812 bytes. No book or personal library was added
+to the repository.
+
+After importing each packet into an isolated library, the check compared
+`library citation --json` with `library citation --package --json` on the
+same asset. It also counted OPF declarations with
+`assessment.InspectEPUBMetadata` and compared the provider receipt.
+
+| Observation | Holdings out of 50 |
+| --- | ---: |
+| Verified package and unchanged journal metadata digest | 50 |
+| Exactly one creator, exported as a roleless author | 49 |
+| Explicit creator role | 0 |
+| One publication event, matching the exported and receipt dates | 50 |
+| Publisher declared in the package | 0 |
+| Author or date projected by the journal-only export | 0 |
+
+Record 3283 supplied no creator in either source. Of 49 nonempty names, five
+matched exactly and 39 matched after reversing the two comma-separated
+parts of the receipt for this comparison only. Five required review. Record
+2600 moves a title, and 35, 408, 11030 and 64317 have parenthetical name
+expansions in the receipt. A string mismatch cannot establish that two names
+refer to different people. The application keeps both sources separate.
+
+This is a curated, single-provider sample. It measures availability, not the
+accuracy of treating a roleless creator as an author. Keep the package option
+and the journal default. For [#151](https://github.com/blisspixel/nemalo/issues/151),
+a person still needs to review roles and differences, verify the example and
+record comparable results on 20 permitted Archive and 20 OAPEN EPUBs.
+Evaluate the proposed 70% creator and 5% disagreement thresholds only after
+that review. [Decision 0142](decisions/0142-source-declared-holding-metadata.md)
+already retains packet declarations for display and search. The sample
+does not justify a new holding version or automatic provider projection.
+
+### Same passage in two real EPUB files on 2026-12-27
+
+At the same revision, the CLI located the same 24-byte phrase in unit 1 at
+UTF-8 byte offsets 27231 through 27254 of both Gutenberg 1342 EPUBs under
+`epub-text/2`. The files shared a member path and differed in asset identity.
+
+| File | SHA-256 |
+| --- | --- |
+| `1342.epub.noimages` | `4e071b337675219acf156126b0676b26d4f6332c523c1c0edb2f0678001eea3d` |
+| `1342.epub.images` | `046872ab6d1ca5b8fb78d8e93fa748d58f2e2cc4a098d7f5b9bca005d625d473` |
+
+Eight CLI calls and eight scoped stdio MCP calls passed. In each direction a
+48-byte read with selected units produced a fresh evidence reference. Exact
+replay matched the original result. Using either the reference or continuation
+on the other file returned `stale_reference` with no text, locator, evidence
+or continuation. This tests two variants of one work. The native harness
+separately covers a translated edition and changed metadata. Repeat on the
+candidate before checking off [#63](https://github.com/blisspixel/nemalo/issues/63).
+
+### Compact reads in a Windows host on 2026-12-27
+
+Claude Code 2.1.358 opened the 0.6.4 build from `4fa22e1` over scoped stdio
+MCP. A fresh temporary library held one synthetic 400-unit EPUB. A loopback
+Messages endpoint prescribed five calls with built-in tools disabled, an
+isolated host configuration, no session persistence and no cloud model.
+The first four calls used unit 0 and `max_bytes: 400`. The fifth supplied
+the first continuation and repeated the compact option.
+
+| Mode | Complete result bytes | Inline bytes | Units in complete result |
+| --- | ---: | ---: | ---: |
+| `selected` | 2,531 | 2,531 | 1 |
+| `none` | 2,320 | 2,320 | 0 |
+| Default | 84,110 | 2,310 preview and file notice | 400 |
+| `all` | 84,110 | 2,310 preview and file notice | 400 |
+| `selected` with cursor | 2,531 | 2,531 | 1 |
+
+Both saved results were reopened and parsed. All four initial results had
+the same 199 bytes of text and the same continuation. The fifth returned unit
+1 with a new cursor. Counts are UTF-8 bytes of the tool result text delivered
+to the endpoint or saved by the host, excluding protocol framing. Temporary
+path lengths can change these counts.
+
+Use [compact reads](AGENT-INTEGRATION.md#shared-tool-contract) on every
+continuation. This trial establishes the host's file and preview behavior.
+It cannot tell whether an existing person or workflow depends on the full
+manifest. Keep the default until [#153](https://github.com/blisspixel/nemalo/issues/153)
+has that evidence.
+
 ### Release v0.6.3 attestation and gates on 2026-12-27 UTC
 
 Published [v0.6.3](https://github.com/blisspixel/nemalo/releases/tag/v0.6.3)
