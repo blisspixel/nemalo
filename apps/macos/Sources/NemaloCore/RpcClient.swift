@@ -55,6 +55,7 @@ public final class RpcClient: @unchecked Sendable {
         self.stdinHandle = stdinHandle
         self.stdoutHandle = stdoutHandle
         self.stderrHandle = nil
+        configureRequestPipe()
     }
 
     private init(process: Process, stdinHandle: FileHandle, stdoutHandle: FileHandle, stderrHandle: FileHandle) {
@@ -62,10 +63,19 @@ public final class RpcClient: @unchecked Sendable {
         self.stdinHandle = stdinHandle
         self.stdoutHandle = stdoutHandle
         self.stderrHandle = stderrHandle
+        configureRequestPipe()
         // Discard stderr on its own thread. A FileHandle readabilityHandler
         // that calls read(upToCount:) deadlocks the handle thread, and an
         // undrained stderr pipe fills and stalls the core.
         drainDiscarding(stderrHandle)
+    }
+
+    // Keep broken writes local to this pipe. Never change the host signal handler.
+    private func configureRequestPipe() {
+        let fd = stdinHandle.fileDescriptor
+        if fd < 0 || Darwin.fcntl(fd, F_SETNOSIGPIPE, 1) == -1 {
+            markClosed()
+        }
     }
 
     public static func start(
@@ -227,7 +237,12 @@ public final class RpcClient: @unchecked Sendable {
 
         var lineData = try JSONSerialization.data(withJSONObject: req, options: [])
         lineData.append(0x0A)
-        try stdinHandle.write(contentsOf: lineData)
+        do {
+            try stdinHandle.write(contentsOf: lineData)
+        } catch {
+            markClosed()
+            throw error
+        }
 
         guard let responseLine = try readLineLocked() else {
             markClosed()

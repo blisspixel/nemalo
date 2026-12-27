@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import NemaloCore
@@ -678,10 +679,19 @@ final class NemaloCoreTests: XCTestCase {
 
         let outPipe = Pipe()
         let inPipe = Pipe()
+        guard Darwin.fcntl(outPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
+            return XCTFail("Could not suppress SIGPIPE on the test writer")
+        }
         let client = RpcClient(stdinHandle: inPipe.fileHandleForWriting, stdoutHandle: outPipe.fileHandleForReading)
-        defer { client.close() }
+        let writerGroup = DispatchGroup()
+        defer {
+            client.close()
+            writerGroup.wait()
+        }
         let writerQueue = DispatchQueue(label: "nemalo-wave56-oversize")
+        writerGroup.enter()
         writerQueue.async {
+            defer { writerGroup.leave() }
             let chunk = Data(repeating: 0x61, count: 64 * 1024)
             var sent = 0
             let target = (16 * 1024 * 1024) + 128
@@ -730,11 +740,20 @@ final class NemaloCoreTests: XCTestCase {
     func testWave72OversizedResponseCallsMarkClosedAndClosesStdin() throws {
         let outPipe = Pipe()
         let inPipe = Pipe()
+        guard Darwin.fcntl(outPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
+            return XCTFail("Could not suppress SIGPIPE on the test writer")
+        }
         let client = RpcClient(stdinHandle: inPipe.fileHandleForWriting, stdoutHandle: outPipe.fileHandleForReading)
-        defer { client.close() }
+        let writerGroup = DispatchGroup()
+        defer {
+            client.close()
+            writerGroup.wait()
+        }
 
         let writerThread = DispatchQueue(label: "test.wave72.oversized")
+        writerGroup.enter()
         writerThread.async {
+            defer { writerGroup.leave() }
             let chunk = Data(repeating: 0x61, count: 65536)
             var sent = 0
             while sent < 16 * 1024 * 1024 + 65536 {
@@ -754,6 +773,23 @@ final class NemaloCoreTests: XCTestCase {
         XCTAssertThrowsError(try client.callRaw("speech.status")) { error in
             guard case RpcClientError.closed = error else {
                 XCTFail("expected RpcClientError.closed, got \(error)")
+                return
+            }
+        }
+    }
+
+    func testBrokenPipeWriteMarksClosedWithoutSigpipe() throws {
+        let outPipe = Pipe()
+        let inPipe = Pipe()
+        let client = RpcClient(stdinHandle: inPipe.fileHandleForWriting, stdoutHandle: outPipe.fileHandleForReading)
+        defer { client.close() }
+
+        XCTAssertGreaterThan(Darwin.fcntl(inPipe.fileHandleForWriting.fileDescriptor, F_GETNOSIGPIPE), 0)
+        try inPipe.fileHandleForReading.close()
+        XCTAssertThrowsError(try client.callRaw("speech.status"))
+        XCTAssertThrowsError(try client.callRaw("speech.status")) { error in
+            guard case RpcClientError.closed = error else {
+                XCTFail("expected RpcClientError.closed after broken pipe write, got \(error)")
                 return
             }
         }
