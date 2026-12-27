@@ -679,7 +679,9 @@ final class NemaloCoreTests: XCTestCase {
 
         let outPipe = Pipe()
         let inPipe = Pipe()
-        _ = Darwin.fcntl(outPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        guard Darwin.fcntl(outPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
+            return XCTFail("Could not suppress SIGPIPE on the test writer")
+        }
         let client = RpcClient(stdinHandle: inPipe.fileHandleForWriting, stdoutHandle: outPipe.fileHandleForReading)
         let writerGroup = DispatchGroup()
         defer {
@@ -738,7 +740,9 @@ final class NemaloCoreTests: XCTestCase {
     func testWave72OversizedResponseCallsMarkClosedAndClosesStdin() throws {
         let outPipe = Pipe()
         let inPipe = Pipe()
-        _ = Darwin.fcntl(outPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        guard Darwin.fcntl(outPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
+            return XCTFail("Could not suppress SIGPIPE on the test writer")
+        }
         let client = RpcClient(stdinHandle: inPipe.fileHandleForWriting, stdoutHandle: outPipe.fileHandleForReading)
         let writerGroup = DispatchGroup()
         defer {
@@ -780,6 +784,7 @@ final class NemaloCoreTests: XCTestCase {
         let client = RpcClient(stdinHandle: inPipe.fileHandleForWriting, stdoutHandle: outPipe.fileHandleForReading)
         defer { client.close() }
 
+        XCTAssertGreaterThan(Darwin.fcntl(inPipe.fileHandleForWriting.fileDescriptor, F_GETNOSIGPIPE), 0)
         try inPipe.fileHandleForReading.close()
         XCTAssertThrowsError(try client.callRaw("speech.status"))
         XCTAssertThrowsError(try client.callRaw("speech.status")) { error in

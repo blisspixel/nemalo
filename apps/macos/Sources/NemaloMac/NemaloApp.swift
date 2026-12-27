@@ -1,12 +1,10 @@
 import AppKit
-import Darwin
 import SwiftUI
 
 final class NemaloAppDelegate: NSObject, NSApplicationDelegate {
     var onTerminate: (() -> Void)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        _ = Darwin.signal(SIGPIPE, SIG_IGN)
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }

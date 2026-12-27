@@ -55,7 +55,7 @@ public final class RpcClient: @unchecked Sendable {
         self.stdinHandle = stdinHandle
         self.stdoutHandle = stdoutHandle
         self.stderrHandle = nil
-        Self.suppressSigpipe(on: stdinHandle)
+        configureRequestPipe()
     }
 
     private init(process: Process, stdinHandle: FileHandle, stdoutHandle: FileHandle, stderrHandle: FileHandle) {
@@ -63,18 +63,18 @@ public final class RpcClient: @unchecked Sendable {
         self.stdinHandle = stdinHandle
         self.stdoutHandle = stdoutHandle
         self.stderrHandle = stderrHandle
-        Self.suppressSigpipe(on: stdinHandle)
+        configureRequestPipe()
         // Discard stderr on its own thread. A FileHandle readabilityHandler
         // that calls read(upToCount:) deadlocks the handle thread, and an
         // undrained stderr pipe fills and stalls the core.
         drainDiscarding(stderrHandle)
     }
 
-    private static func suppressSigpipe(on handle: FileHandle) {
-        _ = Darwin.signal(SIGPIPE, SIG_IGN)
-        let fd = handle.fileDescriptor
-        if fd >= 0 {
-            _ = Darwin.fcntl(fd, F_SETNOSIGPIPE, 1)
+    // Keep broken writes local to this pipe. Never change the host signal handler.
+    private func configureRequestPipe() {
+        let fd = stdinHandle.fileDescriptor
+        if fd < 0 || Darwin.fcntl(fd, F_SETNOSIGPIPE, 1) == -1 {
+            markClosed()
         }
     }
 
