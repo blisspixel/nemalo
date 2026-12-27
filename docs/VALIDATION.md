@@ -862,6 +862,41 @@ targets commit `017081ba8372fdd22c51473c69ade45a39d49189` (`go1.27.5`,
   unpinned (`0.6.1`, `017081ba8372fdd22c51473c69ade45a39d49189`), pinned
   `--version 0.6.1`, and `--uninstall`.
 
+### Release v0.6.2 attestation and gates on 2026-12-27 UTC
+
+Published [v0.6.2](https://github.com/blisspixel/nemalo/releases/tag/v0.6.2)
+at 01:02 UTC from `361b48a4601175d6101eb4b915d1a69c0abd415e`
+([Wave 72](https://github.com/blisspixel/nemalo/pull/182)).
+
+- [Main CI 52019403051](https://github.com/blisspixel/nemalo/actions/runs/52019403051)
+  passed all 15 jobs across Linux, macOS and Windows.
+  [CodeQL 52019401870](https://github.com/blisspixel/nemalo/actions/runs/52019401870)
+  passed all five analyses. The repository reported zero open alerts.
+- [Installed tools 52019414087](https://github.com/blisspixel/nemalo/actions/runs/52019414087)
+  passed 3/3. The logs confirmed ClamAV on Linux and macOS, Defender on
+  Windows, and 7-Zip and FFmpeg on all three.
+  [Fuzz 52019417112](https://github.com/blisspixel/nemalo/actions/runs/52019417112)
+  logged `targets=41 failed=0` at two minutes per target.
+- [Tag CI 52029429771](https://github.com/blisspixel/nemalo/actions/runs/52029429771)
+  passed 15/15 before publication.
+  [Release package 52029429830](https://github.com/blisspixel/nemalo/actions/runs/52029429830)
+  ([job 160872052374](https://github.com/blisspixel/nemalo/actions/runs/52029429830/job/160872052374))
+  produced [SLSA attestation 87270293](https://github.com/blisspixel/nemalo/attestations/87270293)
+  for six archives and `SHA256SUMS` (Rekor log index `4595014574`).
+- All six archives, `SHA256SUMS` and `BUILD.txt` matched the local
+  `go run ./cmd/package` output byte for byte after tagging. All six
+  checksums passed. The extracted Linux amd64 binary passed `version --json`
+  and `doctor --json`. Through `go version -m` we confirmed `v0.6.2`,
+  `go1.27.5`, `CGO_ENABLED=0`, the release revision and `vcs.modified=false`.
+- After publication, all eight downloaded assets matched the workflow files.
+  `sha256sum -c SHA256SUMS` passed 6/6. All seven subjects passed
+  `gh attestation verify` against `blisspixel/nemalo`, the `release.yml`
+  workflow, tag and commit. The attestation page returned HTTP 200.
+  With isolated `HOME` and `NEMALO_INSTALL_DIR` on Linux amd64,
+  `scripts/install.sh` selected the release commit both unpinned and with
+  `--version 0.6.2`. Each printed one complete `Installed` line.
+  `--uninstall` removed the executable.
+
 ### Compact MCP response measurements on 2026-12-22
 
 In-process `internal/mcpserver` (`TestMCPCompactReadSizesAndBudgets` and
