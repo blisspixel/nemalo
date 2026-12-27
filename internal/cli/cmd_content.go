@@ -61,7 +61,7 @@ func passageFailureCode(err error, data app.PassageResult) int {
 		return 1
 	}
 	msg := strings.ToLower(err.Error())
-	if strings.Contains(msg, "passage query") || strings.Contains(msg, "passage search") || strings.Contains(msg, "format filter") || strings.Contains(msg, "status filter") || strings.Contains(msg, "holding id") || strings.Contains(msg, "invalid passage continuation") || strings.Contains(msg, "outside this selection") {
+	if strings.Contains(msg, "passage query") || strings.Contains(msg, "passage search") || strings.Contains(msg, "format filter") || strings.Contains(msg, "status filter") || strings.Contains(msg, "language filter") || strings.Contains(msg, "holding id") || strings.Contains(msg, "invalid passage continuation") || strings.Contains(msg, "outside this selection") {
 		return 2
 	}
 	return 1

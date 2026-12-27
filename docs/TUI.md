@@ -206,14 +206,14 @@ item's other files for a new, deliberate review. See
 | Ctrl+N in two-field forms | Switch between fields, including the Gutenberg catalog and the Status source |
 | Ctrl+N in Collections | Cycle collection file, initialized library and absolute outside intake |
 | Ctrl+A in snapshot | Toggle historical health metadata |
-| e in search results | Prepare selected-item evaluation, without requesting it. Archive, Gutenberg, Open Library, OpenAlex, `pmc:`, and `doi:` rows move to Evaluate. A LibriVox project with no Archive item, and a Europe PMC record with no PMCID or DOI, stay on the result and say so. An OpenAlex work prepares `openalex:WORK`, whose evaluation lists its stated locations; `e` on a location naming a PMC article or arXiv paper prepares that `pmc:` or `arxiv:` identifier, and `d` is refused. A Gutenberg catalog row lists no files. An Open Library work lists editions on Enter. e on an edition row selects that edition |
+| e in search results | Prepare selected-item evaluation, without requesting it. Archive, Gutenberg, Open Library, OpenAlex, `pmc:`, and `doi:` rows move to Evaluate. A LibriVox project with no Archive item, and a Europe PMC record with no PMCID or DOI, stay on the result and say so. An OpenAlex work prepares `openalex:WORK`, whose evaluation lists its stated locations; `e` on a location naming a PMC article, arXiv paper, or OAPEN handle prepares that `pmc:`, `arxiv:`, or `oapen:` identifier, and `d` is refused. A Gutenberg catalog row lists no files. An Open Library work lists editions on Enter. e on an edition row selects that edition |
 | d in Evaluate results | Review selected-file acquisition into a new intake directory. An empty Intake field asks for a folder (Ctrl+N) and does not fetch. On a Gutenberg catalog row, d then requests that one bibliographic record and lists EPUB offers. After an Open Library edition names an Archive item, d reviews that Archive file |
 | F9 in Status | Preview moving the source folder's held files to the holding area; Enter applies that exact plan. With a cleanup ID in the source field (set after a cleanup), preview restoring it |
 | Ctrl+P in Status | With a cleanup ID in the source field, preview purging its held copies whose bytes the library holds and verifies; Enter removes exactly those. The library keeps its own copy |
 | t in Holdings results | Show the recording that holds the selected track: order, missing tracks, timing |
 | a in Evaluate results | Review acquiring every track of the recording that holds the selected MP3. An empty Intake field asks for a folder (Ctrl+N) and does not open that review |
 | r in Holdings or local Reading list results | Stage source access; managed holdings and local reading-list entries prefill that library directory as both catalog and root, while snapshot catalogs still require an explicit root |
-| o in managed Holdings results | Open a verified read-only copy in the default application |
+| o in managed Holdings or local Reading list results | Open a verified read-only copy in the default application |
 | Enter in Read results | Retrieve the selected source unit |
 | n / r / u in Read results | Next range / repeat last request / list units |
 | c / g in Read results | List the EPUB's declared contents / declared page labels, such as iv or 42. Enter reads from the selection |

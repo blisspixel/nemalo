@@ -794,6 +794,51 @@ final class NemaloCoreTests: XCTestCase {
             }
         }
     }
+
+    func testReaderSessionStateClearResetsDocumentStatePreservingPreferences() {
+        let chunk = ReaderLoadResult(
+            assetID: "sha256:clear-test",
+            representation: "epub-text/2",
+            representationID: "rep-clear",
+            unit: 0,
+            unitLabel: "Section 1",
+            offset: 0,
+            endOffset: 10,
+            continuation: nil,
+            endOfUnit: true,
+            rangeStatus: "complete",
+            rate: 300,
+            units: [ContentUnit(index: 0, kind: "xhtml", member: "ch1.xhtml", textBytes: 10, pageLabel: nil)],
+            text: "Calm text.",
+            tokens: [
+                ReaderToken(index: 0, kind: "word", text: "Calm", before: "C", focus: "a", after: "lm", unit: 0, offset: 0, pause: nil, dwellMs: 240, join: false, soft: false),
+                ReaderToken(index: 1, kind: "word", text: "text.", before: "te", focus: "x", after: "t.", unit: 0, offset: 5, pause: "sentence", dwellMs: 480, join: false, soft: false),
+            ],
+            utterances: [
+                ReaderUtterance(startIndex: 0, endIndex: 2, startUnit: 0, startOffset: 0, endUnit: 0, endOffset: 10, kind: "word", text: "Calm text."),
+            ]
+        )
+
+        var state = ReaderSessionState()
+        state.load(chunk)
+        state.setMode(.speedRsvp)
+        state.adjustRate(by: 125)
+        let configuredRate = state.rateWpm
+        state.togglePlay()
+        XCTAssertTrue(state.advanceToken())
+        XCTAssertNotNil(state.chunk)
+        XCTAssertGreaterThan(state.tokenIndex, 0)
+
+        state.clear()
+
+        XCTAssertNil(state.chunk)
+        XCTAssertNil(state.currentToken)
+        XCTAssertEqual(state.tokenIndex, 0)
+        XCTAssertFalse(state.isPlaying)
+        XCTAssertEqual(state.rampStep, 0)
+        XCTAssertEqual(state.mode, .speedRsvp)
+        XCTAssertEqual(state.rateWpm, configuredRate)
+    }
 }
 
 private extension Data {

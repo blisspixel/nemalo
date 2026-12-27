@@ -298,6 +298,17 @@ func (s *Store) unfinished() (int, error) {
 			if _, mine := s.jobs[id]; !mine {
 				if lock, lerr := os.OpenFile(s.lockName(fileID(id)), os.O_RDWR|os.O_CREATE, 0o600); lerr == nil {
 					if safeio.TryLock(lock, true) == nil {
+						j2, rerr := s.read(id)
+						if rerr != nil {
+							_ = safeio.Unlock(lock)
+							_ = lock.Close()
+							return 0, rerr
+						}
+						if final(j2.Status) {
+							_ = safeio.Unlock(lock)
+							_ = lock.Close()
+							continue
+						}
 						// Reconcile unlocked dead peer jobs without re-acquiring s.mu.
 						if err := s.append(id, record{Event: "finished", Status: Interrupted, Error: "the process running this job stopped before it finished"}, true); err == nil {
 							_ = safeio.Unlock(lock)

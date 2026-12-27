@@ -117,6 +117,13 @@ func locateNormalized(ctx context.Context, req Request, result Result, units []U
 		return finishStructured(ctx, result)
 	}
 
+	type matchWindow struct {
+		startRune int
+		endRune   int
+		entries   []normEntry
+	}
+
+	qRuneLen := len(qEntries)
 	for i, text := range texts {
 		if err := ctx.Err(); err != nil {
 			result.Status = "cancelled"
@@ -130,8 +137,9 @@ func locateNormalized(ctx context.Context, req Request, result Result, units []U
 		if len(sNorm) < len(qNorm) || !strings.Contains(sNorm, qNorm) {
 			continue
 		}
-		sEntries, sNorm := normalizeForLocate(text)
-		byteCursor, entryIdx := 0, 0
+		var windows []matchWindow
+		limitHit := false
+		byteCursor, runeIdx := 0, 0
 		for at := 0; at <= len(sNorm)-len(qNorm); {
 			if err := ctx.Err(); err != nil {
 				result.Status = "cancelled"
@@ -142,23 +150,111 @@ func locateNormalized(ctx context.Context, req Request, result Result, units []U
 				break
 			}
 			matchByte := at + j
-			for byteCursor < matchByte && entryIdx < len(sEntries) {
+			for byteCursor < matchByte {
 				_, sz := utf8.DecodeRuneInString(sNorm[byteCursor:])
 				byteCursor += sz
-				entryIdx++
+				runeIdx++
 			}
-			startEntry := entryIdx
-			endEntry := startEntry + len(qEntries)
-			if endEntry > len(sEntries) {
+			if len(result.Matches)+len(windows) == maxMatches {
+				limitHit = true
 				break
 			}
-			if len(result.Matches) == maxMatches {
-				result.Status, result.Units = "matches_truncated", nil
-				return finishStructured(ctx, result)
+			windows = append(windows, matchWindow{
+				startRune: runeIdx,
+				endRune:   runeIdx + qRuneLen,
+				entries:   make([]normEntry, 0, qRuneLen),
+			})
+			at = matchByte + max(1, len(qNorm))
+		}
+		sNorm = ""
+		if len(windows) > 0 {
+			wi := 0
+			runeIdx = 0
+			var lastNorm, lastOrig rune
+			hasPrev := false
+			var pendingPre uint8
+			step := 0
+			for pos := 0; pos < len(text) && wi < len(windows); {
+				step++
+				if step&4095 == 0 && ctx.Err() != nil {
+					result.Status = "cancelled"
+					return result, ctx.Err()
+				}
+				r, sz := utf8.DecodeRuneInString(text[pos:])
+				if r == '\u00ad' {
+					pendingPre |= foldSoftHyphen
+					pos += sz
+					continue
+				}
+				if isLineHyphen(r) && hasPrev && lastNorm != ' ' && unicode.IsLetter(lastOrig) {
+					if nextPos, ok := matchLineBreakContinuation(text, pos+sz); ok {
+						pendingPre |= foldLineEndHyphen
+						pos = nextPos
+						continue
+					}
+				}
+				for wi < len(windows) && runeIdx >= windows[wi].endRune {
+					wi++
+				}
+				if wi >= len(windows) {
+					break
+				}
+				if unicode.IsSpace(r) {
+					wsStart := pos
+					pos += sz
+					for pos < len(text) {
+						nr, nsz := utf8.DecodeRuneInString(text[pos:])
+						if nr == '\u00ad' {
+							pendingPre |= foldSoftHyphen
+							pos += nsz
+							continue
+						}
+						if !unicode.IsSpace(nr) {
+							break
+						}
+						pos += nsz
+					}
+					if hasPrev && lastNorm == ' ' {
+						if runeIdx > windows[wi].startRune && runeIdx <= windows[wi].endRune && len(windows[wi].entries) > 0 {
+							windows[wi].entries[len(windows[wi].entries)-1].origEnd = pos
+						}
+						continue
+					}
+					if runeIdx >= windows[wi].startRune && runeIdx < windows[wi].endRune {
+						windows[wi].entries = append(windows[wi].entries, normEntry{
+							normRune:  ' ',
+							origRune:  r,
+							origStart: wsStart,
+							origEnd:   pos,
+							preFolds:  pendingPre,
+						})
+					}
+					hasPrev, lastNorm, lastOrig, pendingPre = true, ' ', r, 0
+					runeIdx++
+					continue
+				}
+				nr := foldRune(r)
+				if runeIdx >= windows[wi].startRune && runeIdx < windows[wi].endRune {
+					windows[wi].entries = append(windows[wi].entries, normEntry{
+						normRune:  nr,
+						origRune:  r,
+						origStart: pos,
+						origEnd:   pos + sz,
+						preFolds:  pendingPre,
+					})
+				}
+				hasPrev, lastNorm, lastOrig, pendingPre = true, nr, r, 0
+				runeIdx++
+				pos += sz
 			}
-			origStart := sEntries[startEntry].origStart
-			origEnd := sEntries[endEntry-1].origEnd
-			folds := collectAppliedFolds(text, qTrim, sEntries[startEntry:endEntry], qEntries)
+		}
+		for _, w := range windows {
+			if len(w.entries) != qRuneLen {
+				continue
+			}
+			origStart := w.entries[0].origStart
+			origEnd := w.entries[qRuneLen-1].origEnd
+			folds := collectAppliedFolds(text, qTrim, w.entries, qEntries)
 			result.Matches = append(result.Matches, Match{
 				Unit:         i,
 				Start:        origStart,
@@ -170,7 +266,10 @@ func locateNormalized(ctx context.Context, req Request, result Result, units []U
 				Cursor:       encodeCursor(cursor{SchemaVersion: 1, AssetID: req.AssetID, Extractor: result.Extractor, RepresentationID: result.RepresentationID, Unit: i, Offset: origStart, Representation: result.Representation}),
 			})
 			result.Status = "matches_found"
-			at = matchByte + max(1, len(qNorm))
+		}
+		if limitHit {
+			result.Status, result.Units = "matches_truncated", nil
+			return finishStructured(ctx, result)
 		}
 	}
 	result.Units = nil

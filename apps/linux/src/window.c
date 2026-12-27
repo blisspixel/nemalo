@@ -1786,6 +1786,13 @@ static void on_bookmark_selected(GtkListBox *box, GtkListBoxRow *row, gpointer u
     gtk_widget_set_sensitive(GTK_WIDGET(st->delete_bookmark_button), valid);
 }
 
+static const char *reader_nav_representation(const char *rep) {
+    if (rep && g_ascii_strncasecmp(rep, "epub-", 5) == 0) {
+        return "epub-text/2";
+    }
+    return (rep && rep[0] != '\0') ? rep : "epub-text/2";
+}
+
 static void resume_bookmark_by_asset(NemaloAppState *st, const char *asset_id) {
     if (!st->rpc || !st->library_path || !asset_id || asset_id[0] == '\0') return;
 
@@ -1824,8 +1831,9 @@ static void resume_bookmark_by_asset(NemaloAppState *st, const char *asset_id) {
     int offset = (int)get_int_member_safe(bm, "offset", 0);
 
     char *aid_dup = g_strdup(aid ? aid : asset_id);
-    char *rep_dup = rep ? g_strdup(rep) : NULL;
-    char *cur_dup = cur ? g_strdup(cur) : NULL;
+    bool normalize_epub = rep && g_ascii_strncasecmp(rep, "epub-", 5) == 0 && g_ascii_strcasecmp(rep, "epub-text/2") != 0;
+    char *rep_dup = normalize_epub ? g_strdup("epub-text/2") : (rep ? g_strdup(rep) : NULL);
+    char *cur_dup = normalize_epub ? NULL : (cur ? g_strdup(cur) : NULL);
     json_node_unref(res);
 
     open_reader_chunk(st, aid_dup, unit, offset, cur_dup, false, rep_dup);
@@ -2302,9 +2310,8 @@ static void on_prev_chapter(GtkButton *btn, gpointer user_data) {
         int unit_index = target->unit;
         int target_offset = target->offset;
         char *aid = g_strdup(st->reader_state.chunk->asset_id);
-        char *rep = st->reader_state.chunk->representation ? g_strdup(st->reader_state.chunk->representation) : NULL;
+        const char *rep = reader_nav_representation(st->reader_state.chunk->representation);
         open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, rep);
-        g_free(rep);
         g_free(aid);
     }
 }
@@ -2319,9 +2326,8 @@ static void on_next_chapter(GtkButton *btn, gpointer user_data) {
         int unit_index = target->unit;
         int target_offset = target->offset;
         char *aid = g_strdup(st->reader_state.chunk->asset_id);
-        char *rep = st->reader_state.chunk->representation ? g_strdup(st->reader_state.chunk->representation) : NULL;
+        const char *rep = reader_nav_representation(st->reader_state.chunk->representation);
         open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, rep);
-        g_free(rep);
         g_free(aid);
     }
 }
@@ -2337,9 +2343,8 @@ static void on_unit_changed(GObject *obj, GParamSpec *pspec, gpointer user_data)
         int unit_index = target->unit;
         int target_offset = target->offset;
         char *aid = g_strdup(st->reader_state.chunk->asset_id);
-        char *rep = st->reader_state.chunk->representation ? g_strdup(st->reader_state.chunk->representation) : NULL;
+        const char *rep = reader_nav_representation(st->reader_state.chunk->representation);
         open_reader_chunk(st, aid, unit_index, target_offset, NULL, false, rep);
-        g_free(rep);
         g_free(aid);
     }
 }
@@ -2381,7 +2386,7 @@ static void on_run_find_in_book(GtkButton *btn, gpointer user_data) {
     JsonObject *params = json_object_new();
     json_object_set_string_member(params, "catalog", st->library_path);
     json_object_set_string_member(params, "asset_id", st->reader_state.chunk->asset_id);
-    json_object_set_string_member(params, "representation", st->reader_state.chunk->representation);
+    json_object_set_string_member(params, "representation", reader_nav_representation(st->reader_state.chunk->representation));
     json_object_set_string_member(params, "text", text);
 
     GError *err = NULL;
@@ -2684,8 +2689,21 @@ static void on_reading_list_path_changed(GtkEditable *editable, gpointer user_da
     (void)editable;
     NemaloAppState *st = (NemaloAppState *)user_data;
     g_clear_pointer(&st->pending_rl_open_id, g_free);
+    st->selected_rl_idx = -1;
+    if (st->reading_list_ids) {
+        g_ptr_array_set_size(st->reading_list_ids, 0);
+    }
+    if (st->reading_list_box) {
+        gtk_list_box_remove_all(st->reading_list_box);
+    }
+    if (st->rl_preview_open_btn) {
+        gtk_widget_set_sensitive(GTK_WIDGET(st->rl_preview_open_btn), FALSE);
+    }
     if (st->rl_confirm_open_btn) {
         gtk_widget_set_sensitive(GTK_WIDGET(st->rl_confirm_open_btn), FALSE);
+    }
+    if (st->rl_remove_btn) {
+        gtk_widget_set_sensitive(GTK_WIDGET(st->rl_remove_btn), FALSE);
     }
 }
 
@@ -2696,6 +2714,21 @@ static void on_notes_input_changed(GtkEditable *editable, gpointer user_data) {
     g_clear_pointer(&st->pending_notes_input, g_free);
     if (st->notes_apply_import_btn) {
         gtk_widget_set_sensitive(GTK_WIDGET(st->notes_apply_import_btn), FALSE);
+    }
+}
+
+static void on_notes_store_path_changed(GtkEditable *editable, gpointer user_data) {
+    on_notes_input_changed(editable, user_data);
+    NemaloAppState *st = (NemaloAppState *)user_data;
+    st->selected_notes_idx = -1;
+    if (st->notes_batch_ids) {
+        g_ptr_array_set_size(st->notes_batch_ids, 0);
+    }
+    if (st->notes_batches_box) {
+        gtk_list_box_remove_all(st->notes_batches_box);
+    }
+    if (st->notes_remove_btn) {
+        gtk_widget_set_sensitive(GTK_WIDGET(st->notes_remove_btn), FALSE);
     }
 }
 
@@ -4556,7 +4589,7 @@ static GtkWidget *build_lists_page(NemaloAppState *st) {
     gtk_entry_set_placeholder_text(st->notes_store_path_entry, "External notes store JSON path...");
     gtk_accessible_update_property(GTK_ACCESSIBLE(st->notes_store_path_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "External reading notes store JSON path", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->notes_store_path_entry), TRUE);
-    g_signal_connect(st->notes_store_path_entry, "changed", G_CALLBACK(on_notes_input_changed), st);
+    g_signal_connect(st->notes_store_path_entry, "changed", G_CALLBACK(on_notes_store_path_changed), st);
     GtkWidget *n_refresh_btn = gtk_button_new_with_label("Refresh Batches");
     g_signal_connect(n_refresh_btn, "clicked", G_CALLBACK(on_notes_refresh), st);
     gtk_box_append(GTK_BOX(n_path_row), GTK_WIDGET(st->notes_store_path_entry));

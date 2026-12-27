@@ -599,9 +599,9 @@ Remaining work, without moving post-1.0 analysis ahead of library delivery:
   `fragmented_lines` / `split_tokens` quality gaps,
   [decision 0138](decisions/0138-pdf-layout-representation-and-quality-gaps.md)),
   and verified `--package` citation metadata remain later work.
-- External MCP hosts beyond Claude Code on Windows
-  ([decision 0014](decisions/0014-read-only-mcp-server.md)) and additional
-  desktop/platform integrations remain to be tested. See
+- External MCP hosts beyond Claude Code, GitHub Copilot CLI, and Codex CLI
+  on Windows amd64 ([decision 0014](decisions/0014-read-only-mcp-server.md)) and
+  additional Linux/macOS desktop/platform integrations remain to be tested. See
   [VALIDATION.md](VALIDATION.md) for current verification receipts across CLI,
   TUI, MCP, RPC, and native desktop shells.
 - External Kilo Rust adapter: named bounded tool with explicit roots; no arbitrary

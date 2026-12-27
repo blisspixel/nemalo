@@ -235,9 +235,9 @@ func (x *extractor) interpretLayout(data []byte, resources pdf.Value, lc *layout
 		case tokArrayEnd:
 			if arrayDepth > 0 {
 				arrayDepth--
-			}
-			if arrayDepth == 0 {
-				operands = append(operands, token{kind: tokArrayStart})
+				if arrayDepth == 0 && len(operands) < 64 {
+					operands = append(operands, token{kind: tokArrayStart})
+				}
 			}
 			continue
 		case tokDictStart, tokDictEnd:

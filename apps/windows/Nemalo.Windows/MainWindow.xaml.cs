@@ -35,10 +35,15 @@ public sealed partial class MainWindow : Window
     private bool _networkAllowed;
     private bool _suppressNetworkEvent;
     private int _coreGeneration;
+    private bool _closed;
     private int _loadGeneration;
+    private int _playbackGeneration;
+    private bool _autoContinuing;
     private bool _focusMode;
     private bool _suppressUnitEvent;
-    private bool _loadingChunk;
+    private string? _previewedReadingListPath;
+    private string? _previewedReadingListEntryId;
+    private int _readingListPreviewGen;
     private ManagedHolding? _selectedHolding;
     private BookmarkEntry? _selectedBookmark;
     private string? _pendingImportPlan;
@@ -104,11 +109,19 @@ public sealed partial class MainWindow : Window
         {
             _pendingNotesImportPlan = null;
             _pendingNotesImportInput = null;
+            _selectedNotesBatch = null;
             ApplyNotesImportButton.IsEnabled = false;
+            RemoveNotesBatchButton.IsEnabled = false;
+            NotesBatchesList.ItemsSource = null;
         };
         ReadingListPathBox.TextChanged += (_, _) =>
         {
+            _readingListPreviewGen++;
+            _previewedReadingListPath = null;
+            _previewedReadingListEntryId = null;
             _selectedReadingListEntry = null;
+            ReadingListListView.ItemsSource = null;
+            ReadingListOpenPreviewText.Text = string.Empty;
             PreviewOpenReadingListButton.IsEnabled = false;
             ConfirmOpenReadingListButton.IsEnabled = false;
             RemoveReadingListButton.IsEnabled = false;
@@ -140,7 +153,7 @@ public sealed partial class MainWindow : Window
             _rpc = null;
             await old.DisposeAsync();
         }
-        if (expectedCoreGen != _coreGeneration)
+        if (expectedCoreGen != _coreGeneration || _closed)
         {
             return;
         }
@@ -148,6 +161,10 @@ public sealed partial class MainWindow : Window
         _coreBinaryPath ??= CoreLocator.ResolveBinary();
         if (string.IsNullOrWhiteSpace(_coreBinaryPath))
         {
+            if (_closed)
+            {
+                return;
+            }
             _networkAllowed = false;
             SyncNetworkToggle();
             UpdateNetworkBadge();
@@ -160,9 +177,15 @@ public sealed partial class MainWindow : Window
         try
         {
             started = RpcClient.Start(_coreBinaryPath, _libraryPath, allowNetwork, _themeMode);
+            if (_closed || expectedCoreGen != _coreGeneration)
+            {
+                _rpc = null;
+                await started.DisposeAsync();
+                return;
+            }
             _rpc = started;
             var hello = await started.CallAsync<HelloResult>("system.hello");
-            if (expectedCoreGen != _coreGeneration)
+            if (expectedCoreGen != _coreGeneration || _closed)
             {
                 return;
             }
@@ -174,7 +197,7 @@ public sealed partial class MainWindow : Window
             try
             {
                 var themeRes = await started.CallAsync<ThemeResult>("theme.spec");
-                if (expectedCoreGen != _coreGeneration)
+                if (expectedCoreGen != _coreGeneration || _closed)
                 {
                     return;
                 }
@@ -188,6 +211,10 @@ public sealed partial class MainWindow : Window
             {
                 // Keep default palette when optional theme.spec query fails.
             }
+            if (_closed || expectedCoreGen != _coreGeneration)
+            {
+                return;
+            }
             ApplyTheme();
 
             if (string.IsNullOrWhiteSpace(_libraryPath) && !string.IsNullOrWhiteSpace(hello.ConfiguredLibrary))
@@ -197,7 +224,7 @@ public sealed partial class MainWindow : Window
             }
 
             await RefreshDoctorAsync();
-            if (expectedCoreGen != _coreGeneration)
+            if (expectedCoreGen != _coreGeneration || _closed)
             {
                 return;
             }
@@ -213,7 +240,7 @@ public sealed partial class MainWindow : Window
                 _rpc = null;
                 await started.DisposeAsync();
             }
-            if (expectedCoreGen == _coreGeneration)
+            if (expectedCoreGen == _coreGeneration && !_closed)
             {
                 _networkAllowed = false;
                 SyncNetworkToggle();
@@ -519,6 +546,12 @@ public sealed partial class MainWindow : Window
         await ResumeBookmarkAsync(_selectedBookmark.AssetId);
     }
 
+    private static string ReaderNavigationRepresentation(string? representation) =>
+        !string.IsNullOrWhiteSpace(representation) &&
+        representation.StartsWith("epub-", StringComparison.OrdinalIgnoreCase)
+            ? "epub-text/2"
+            : (!string.IsNullOrWhiteSpace(representation) ? representation : "epub-text/2");
+
     private async Task ResumeBookmarkAsync(string assetId)
     {
         if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath) || string.IsNullOrWhiteSpace(assetId))
@@ -538,7 +571,15 @@ public sealed partial class MainWindow : Window
                 return;
             }
             var bm = resumed.Bookmark;
-            await OpenReaderChunkAsync(bm.AssetId, bm.Unit, bm.Offset, cursor: bm.Cursor, representation: bm.Representation);
+            var normalizeEpub = !string.IsNullOrWhiteSpace(bm.Representation) &&
+                bm.Representation.StartsWith("epub-", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(bm.Representation, "epub-text/2", StringComparison.OrdinalIgnoreCase);
+            await OpenReaderChunkAsync(
+                bm.AssetId,
+                bm.Unit,
+                bm.Offset,
+                cursor: normalizeEpub ? null : bm.Cursor,
+                representation: normalizeEpub ? "epub-text/2" : bm.Representation);
         }
         catch (Exception ex)
         {
@@ -717,16 +758,16 @@ public sealed partial class MainWindow : Window
         string? representation = null,
         CancellationToken cancellationToken = default)
     {
-        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath) || _loadingChunk)
+        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
         {
             return false;
         }
-        _loadingChunk = true;
         if (!resumePlaybackAfter)
         {
             StopPlayback();
         }
         var expectedGen = ++_loadGeneration;
+        var expectedPlaybackGen = _playbackGeneration;
         try
         {
             var chunk = await _rpc.CallAsync<ReaderLoadResult>("reader.load", new
@@ -740,6 +781,10 @@ public sealed partial class MainWindow : Window
                 rate = _readerState.RateWpm,
             }, CancellationToken.None);
             if (cancellationToken.IsCancellationRequested || _loadGeneration != expectedGen)
+            {
+                return false;
+            }
+            if (resumePlaybackAfter && (_playbackGeneration != expectedPlaybackGen || ReaderPanel.Visibility != Visibility.Visible))
             {
                 return false;
             }
@@ -820,7 +865,7 @@ public sealed partial class MainWindow : Window
             {
                 NavView.SelectedItem = NavView.MenuItems[2];
             }
-            else if (ReaderPanel.Visibility != Visibility.Visible)
+            else if (ReaderPanel.Visibility != Visibility.Visible || _playbackGeneration != expectedPlaybackGen)
             {
                 return false;
             }
@@ -837,13 +882,12 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StopPlayback();
-            ShowBanner($"Cannot open in reader: {ex.Message}", InfoBarSeverity.Error);
+            if (!_closed && _loadGeneration == expectedGen)
+            {
+                StopPlayback();
+                ShowBanner($"Cannot open in reader: {ex.Message}", InfoBarSeverity.Error);
+            }
             return false;
-        }
-        finally
-        {
-            _loadingChunk = false;
         }
     }
 
@@ -855,7 +899,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         var target = _navChoices[UnitPicker.SelectedIndex - 1];
-        await OpenReaderChunkAsync(chunk.AssetId, target.Unit, offset: target.Offset, cursor: null, representation: chunk.Representation);
+        await OpenReaderChunkAsync(chunk.AssetId, target.Unit, offset: target.Offset, cursor: null, representation: ReaderNavigationRepresentation(chunk.Representation));
     }
 
     private async void OnNextChapterClick(object sender, RoutedEventArgs e)
@@ -866,7 +910,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         var target = _navChoices[UnitPicker.SelectedIndex + 1];
-        await OpenReaderChunkAsync(chunk.AssetId, target.Unit, offset: target.Offset, cursor: null, representation: chunk.Representation);
+        await OpenReaderChunkAsync(chunk.AssetId, target.Unit, offset: target.Offset, cursor: null, representation: ReaderNavigationRepresentation(chunk.Representation));
     }
 
     private void OnToggleFindBarClick(object sender, RoutedEventArgs e) => ToggleFindBar();
@@ -909,7 +953,7 @@ public sealed partial class MainWindow : Window
             {
                 catalog = _libraryPath,
                 asset_id = chunk.AssetId,
-                representation = chunk.Representation,
+                representation = ReaderNavigationRepresentation(chunk.Representation),
                 text,
             });
             _locateMatches = res.Matches ?? Array.Empty<LocateMatch>();
@@ -1143,7 +1187,7 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        await OpenReaderChunkAsync(_readerState.Chunk.AssetId, choice.Unit, offset: choice.Offset, cursor: null, representation: _readerState.Chunk.Representation);
+        await OpenReaderChunkAsync(_readerState.Chunk.AssetId, choice.Unit, offset: choice.Offset, cursor: null, representation: ReaderNavigationRepresentation(_readerState.Chunk.Representation));
     }
 
     private async void OnNextChunkClick(object sender, RoutedEventArgs e)
@@ -1181,7 +1225,7 @@ public sealed partial class MainWindow : Window
             ShowBanner("Switch to Guided Highlight, Speed RSVP, or Read Aloud to start paced playback.", InfoBarSeverity.Informational);
             return;
         }
-        if (_readerState.IsPlaying)
+        if (_readerState.IsPlaying || _autoContinuing)
         {
             StopPlayback();
         }
@@ -1194,6 +1238,8 @@ public sealed partial class MainWindow : Window
 
     private void StartPlayback()
     {
+        _playbackGeneration++;
+        _autoContinuing = false;
         _readerState.TogglePlay();
         if (!_readerState.IsPlaying)
         {
@@ -1209,6 +1255,8 @@ public sealed partial class MainWindow : Window
 
     private void StopPlayback()
     {
+        _playbackGeneration++;
+        _autoContinuing = false;
         _loadGeneration++;
         _pacingTimer.Stop();
         _readerState.Pause();
@@ -1252,10 +1300,16 @@ public sealed partial class MainWindow : Window
 
         // Seamless auto-continuation across chunk boundaries within a chapter.
         var chunk = _readerState.Chunk;
+        var expectedPlaybackGen = _playbackGeneration;
         if (chunk is not null && !string.IsNullOrWhiteSpace(chunk.Continuation))
         {
+            _autoContinuing = true;
             var continued = await OpenReaderChunkAsync(chunk.AssetId, chunk.Unit, chunk.EndOffset, cursor: chunk.Continuation, resumePlaybackAfter: true);
-            if (continued && _readerState.IsPlaying)
+            if (_playbackGeneration == expectedPlaybackGen)
+            {
+                _autoContinuing = false;
+            }
+            if (continued && _playbackGeneration == expectedPlaybackGen && _readerState.IsPlaying)
             {
                 ScheduleNextTick();
                 return;
@@ -1266,6 +1320,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RunReadAloudLoopAsync()
     {
+        var expectedPlaybackGen = _playbackGeneration;
         var prev = _speechCts;
         var cts = new CancellationTokenSource();
         _speechCts = cts;
@@ -1281,17 +1336,23 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            while (_readerState.IsPlaying && !token.IsCancellationRequested)
+            while (_readerState.IsPlaying && _playbackGeneration == expectedPlaybackGen && !token.IsCancellationRequested)
             {
                 var utt = _readerState.CurrentUtterance;
                 if (utt is null)
                 {
                     break;
                 }
-                DispatcherQueue.TryEnqueue(RenderReader);
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!_closed)
+                    {
+                        RenderReader();
+                    }
+                });
 
                 var completed = await _speechEngine.SpeakUtteranceAsync(utt.Text, _readerState.RateWpm, token);
-                if (!completed || token.IsCancellationRequested || !_readerState.IsPlaying)
+                if (!completed || token.IsCancellationRequested || _playbackGeneration != expectedPlaybackGen || !_readerState.IsPlaying)
                 {
                     break;
                 }
@@ -1305,11 +1366,12 @@ public sealed partial class MainWindow : Window
                         {
                             try
                             {
-                                if (token.IsCancellationRequested || !ReferenceEquals(_speechCts, cts))
+                                if (_closed || token.IsCancellationRequested || !ReferenceEquals(_speechCts, cts) || _playbackGeneration != expectedPlaybackGen)
                                 {
                                     loaded.TrySetResult(false);
                                     return;
                                 }
+                                _autoContinuing = true;
                                 var ok = await OpenReaderChunkAsync(
                                     chunk.AssetId,
                                     chunk.Unit,
@@ -1317,10 +1379,18 @@ public sealed partial class MainWindow : Window
                                     cursor: chunk.Continuation,
                                     resumePlaybackAfter: true,
                                     cancellationToken: token);
+                                if (_playbackGeneration == expectedPlaybackGen)
+                                {
+                                    _autoContinuing = false;
+                                }
                                 loaded.TrySetResult(ok);
                             }
                             catch
                             {
+                                if (_playbackGeneration == expectedPlaybackGen)
+                                {
+                                    _autoContinuing = false;
+                                }
                                 loaded.TrySetResult(false);
                             }
                         });
@@ -1328,7 +1398,7 @@ public sealed partial class MainWindow : Window
                         {
                             loaded.TrySetResult(false);
                         }
-                        if (await loaded.Task && _readerState.IsPlaying && !token.IsCancellationRequested)
+                        if (await loaded.Task && _readerState.IsPlaying && _playbackGeneration == expectedPlaybackGen && !token.IsCancellationRequested)
                         {
                             continue;
                         }
@@ -1343,13 +1413,19 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DispatcherQueue.TryEnqueue(() => ShowBanner($"Read Aloud stopped: {ex.Message}", InfoBarSeverity.Warning));
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_closed)
+                {
+                    ShowBanner($"Read Aloud stopped: {ex.Message}", InfoBarSeverity.Warning);
+                }
+            });
         }
         finally
         {
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (ReferenceEquals(_speechCts, cts))
+                if (!_closed && ReferenceEquals(_speechCts, cts))
                 {
                     _speechCts = null;
                     _readerState.Pause();
@@ -1364,6 +1440,10 @@ public sealed partial class MainWindow : Window
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (_closed)
+            {
+                return;
+            }
             if (_readerState.Mode == ReaderMode.ReadAloud && _readerState.IsPlaying)
             {
                 if (!string.IsNullOrEmpty(sanitizedText) && start >= 0 && start < sanitizedText.Length)
@@ -1709,6 +1789,10 @@ public sealed partial class MainWindow : Window
             var ratio = (double)_readerState.ActiveParagraphIndex / Math.Max(1, _readerState.TotalParagraphs - 1);
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
+                if (_closed)
+                {
+                    return;
+                }
                 var targetOffset = Math.Clamp(ratio * ProseScrollViewer.ScrollableHeight, 0, ProseScrollViewer.ScrollableHeight);
                 ProseScrollViewer.ChangeView(null, targetOffset, null, disableAnimation: false);
             });
@@ -2156,6 +2240,9 @@ public sealed partial class MainWindow : Window
 
     private void OnReadingListSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        _readingListPreviewGen++;
+        _previewedReadingListPath = null;
+        _previewedReadingListEntryId = null;
         _selectedReadingListEntry = ReadingListListView.SelectedItem as ReadingListEntryStatus;
         var has = _selectedReadingListEntry is not null;
         PreviewOpenReadingListButton.IsEnabled = has;
@@ -2167,40 +2254,61 @@ public sealed partial class MainWindow : Window
     private async void OnPreviewOpenReadingListClick(object sender, RoutedEventArgs e)
     {
         if (_rpc is null || _selectedReadingListEntry is null || string.IsNullOrWhiteSpace(ReadingListPathBox.Text)) return;
+        var previewPath = ReadingListPathBox.Text.Trim();
+        var previewId = _selectedReadingListEntry.Entry.Id;
+        var previewTitle = _selectedReadingListEntry.Entry.Title;
+        var previewGen = ++_readingListPreviewGen;
         try
         {
             var res = await _rpc.CallAsync<ReadingListOpenResult>("reading_list.open", new
             {
-                path = ReadingListPathBox.Text.Trim(),
+                path = previewPath,
                 library = _libraryPath ?? string.Empty,
-                id = _selectedReadingListEntry.Entry.Id,
+                id = previewId,
                 apply = false,
             });
-            ReadingListOpenPreviewText.Text = $"Preview target ({res.Entry.ActionState}): {res.Target ?? "none"}. Click Confirm Open to launch.";
+            if (_closed || _readingListPreviewGen != previewGen ||
+                !string.Equals(ReadingListPathBox.Text.Trim(), previewPath, StringComparison.Ordinal) ||
+                _selectedReadingListEntry?.Entry.Id != previewId)
+            {
+                return;
+            }
+            _previewedReadingListPath = previewPath;
+            _previewedReadingListEntryId = previewId;
+            ReadingListOpenPreviewText.Text = $"Preview target ({res.Entry.ActionState}): {res.Target ?? "none"} ({previewTitle}). Click Confirm Open to launch.";
             ConfirmOpenReadingListButton.IsEnabled = true;
         }
         catch (Exception ex)
         {
-            ReadingListOpenPreviewText.Text = $"Preview failed: {ex.Message}";
-            ConfirmOpenReadingListButton.IsEnabled = false;
+            if (!_closed && _readingListPreviewGen == previewGen)
+            {
+                _previewedReadingListPath = null;
+                _previewedReadingListEntryId = null;
+                ReadingListOpenPreviewText.Text = $"Preview failed: {ex.Message}";
+                ConfirmOpenReadingListButton.IsEnabled = false;
+            }
         }
     }
 
     private async void OnConfirmOpenReadingListClick(object sender, RoutedEventArgs e)
     {
-        if (_rpc is null || _selectedReadingListEntry is null || string.IsNullOrWhiteSpace(ReadingListPathBox.Text)) return;
+        if (_rpc is null || string.IsNullOrWhiteSpace(_previewedReadingListPath) || string.IsNullOrWhiteSpace(_previewedReadingListEntryId)) return;
+        var targetPath = _previewedReadingListPath;
+        var targetId = _previewedReadingListEntryId;
         try
         {
             var res = await _rpc.CallAsync<ReadingListOpenResult>("reading_list.open", new
             {
-                path = ReadingListPathBox.Text.Trim(),
+                path = targetPath,
                 library = _libraryPath ?? string.Empty,
-                id = _selectedReadingListEntry.Entry.Id,
+                id = targetId,
                 apply = true,
             });
+            _previewedReadingListPath = null;
+            _previewedReadingListEntryId = null;
             ConfirmOpenReadingListButton.IsEnabled = false;
             ReadingListOpenPreviewText.Text = $"Opened via {res.Launched ?? "system launcher"}: {res.Target}";
-            ShowBanner($"Opened {_selectedReadingListEntry.Entry.Title}.", InfoBarSeverity.Success);
+            ShowBanner("Opened reading-list item.", InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
@@ -2452,7 +2560,7 @@ public sealed partial class MainWindow : Window
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_themeMode == "system")
+            if (!_closed && _themeMode == "system")
             {
                 ApplyTheme();
                 RenderReader();
@@ -2534,6 +2642,8 @@ public sealed partial class MainWindow : Window
 
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
+        _closed = true;
+        _coreGeneration++;
         StopPlayback();
         SavePreferences();
         _speechEngine.WordBoundaryReached -= OnSpeechWordBoundary;

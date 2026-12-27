@@ -537,9 +537,9 @@ func (x *extractor) interpret(data []byte, resources pdf.Value, st *textState, d
 		case tokArrayEnd:
 			if arrayDepth > 0 {
 				arrayDepth--
-			}
-			if arrayDepth == 0 {
-				operands = append(operands, token{kind: tokArrayStart})
+				if arrayDepth == 0 && len(operands) < 64 {
+					operands = append(operands, token{kind: tokArrayStart})
+				}
 			}
 			continue
 		case tokDictStart, tokDictEnd:

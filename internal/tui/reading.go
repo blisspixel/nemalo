@@ -42,6 +42,10 @@ type readerState struct {
 // remember keeps the location a successful read delivered. A later explicit
 // save can use it. Listing units does not count as a location.
 func (m *model) remember(value content.Result) {
+	m.rememberAt(value, m.reader.last.Catalog, m.reader.last.Root, m.reader.last.Cursor, m.reader.last.Navigation, m.reader.last.Unit)
+}
+
+func (m *model) rememberAt(value content.Result, catalog, root, reqCursor, reqNav string, reqUnit int) {
 	if value.Locator == nil || (value.Status != "partial_range" && value.Status != "complete_range") {
 		return
 	}
@@ -51,19 +55,19 @@ func (m *model) remember(value content.Result) {
 	m.reader.markRepresentation = value.Representation
 	m.reader.markRepresentationID = value.Locator.RepresentationID
 	m.reader.markAsset = value.AssetID
-	m.reader.markCatalog, m.reader.markRoot = m.reader.last.Catalog, m.reader.last.Root
+	m.reader.markCatalog, m.reader.markRoot = catalog, root
 	m.reader.markNav, m.reader.markNavEvidence, m.reader.markNavOrder = false, "", 0
 	if value.Representation == "epub-nav/1" && len(value.Navigation) == 1 && len(value.Navigation[0].Entries) == 1 {
 		m.reader.markNav = true
 		m.reader.markNavEvidence, m.reader.markNavOrder = value.Navigation[0].Evidence, value.Navigation[0].Entries[0].Order
 	}
 	m.reader.markCursor = ""
-	if m.reader.last.Cursor != "" {
-		m.reader.markCursor = m.reader.last.Cursor
+	if reqCursor != "" {
+		m.reader.markCursor = reqCursor
 		return
 	}
-	if value.Representation == "epub-nav/1" && m.reader.last.Navigation != "" {
-		token, err := content.NavigationCursor(value.AssetID, value.Locator.RepresentationID, m.reader.last.Navigation, m.reader.last.Unit, value.Locator.Unit, value.Locator.Start)
+	if value.Representation == "epub-nav/1" && reqNav != "" {
+		token, err := content.NavigationCursor(value.AssetID, value.Locator.RepresentationID, reqNav, reqUnit, value.Locator.Unit, value.Locator.Start)
 		if err == nil {
 			m.reader.markCursor = token
 		}
@@ -95,8 +99,8 @@ func (m *model) startRead(units bool, unit int, cursor string, repeat bool) tea.
 		// Whole frames plus decoder preroll need more than a text page.
 		req.Representation, req.MaxBytes = "mpeg-audio/1", 65536
 	}
-	if m.reader.representation == "pdf-text/1" {
-		req.Representation = "pdf-text/1"
+	if isPDFRepresentation(m.reader.representation) {
+		req.Representation = m.reader.representation
 	}
 	if m.reader.representation == "mp4-audio/1" {
 		if !units && !repeat {
@@ -161,7 +165,7 @@ func (m *model) listPages() tea.Cmd {
 		m.resize()
 		return nil
 	}
-	if m.reader.representation == "mpeg-audio/1" || m.reader.representation == "mp4-audio/1" || m.reader.representation == "pdf-text/1" {
+	if m.reader.representation == "mpeg-audio/1" || m.reader.representation == "mp4-audio/1" || isPDFRepresentation(m.reader.representation) {
 		m.status = "Declared page labels are an EPUB page list. A PDF's printed labels are in its units (u)."
 		m.resize()
 		return nil
@@ -198,7 +202,7 @@ func (m *model) listNavigation() tea.Cmd {
 		m.resize()
 		return nil
 	}
-	if m.reader.representation == "mpeg-audio/1" || m.reader.representation == "mp4-audio/1" || m.reader.representation == "pdf-text/1" {
+	if m.reader.representation == "mpeg-audio/1" || m.reader.representation == "mp4-audio/1" || isPDFRepresentation(m.reader.representation) {
 		m.status = "Declared navigation is an EPUB contents list."
 		m.resize()
 		return nil
@@ -261,8 +265,8 @@ func (m *model) readSelectedKind(speed, guided, aloud bool) tea.Cmd {
 		m.status = "Audio has no text to page. u lists its chapters."
 	default:
 		representation := "epub-text/2"
-		if m.reader.representation == "pdf-text/1" {
-			representation = "pdf-text/1"
+		if isPDFRepresentation(m.reader.representation) {
+			representation = m.reader.representation
 		}
 		catalog, root, asset := m.input.Value(), m.secondary.Value(), m.reader.asset
 		bound := m.reader.boundCatalog == catalog && m.reader.boundRoot == root

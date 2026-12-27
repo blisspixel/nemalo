@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -43,6 +44,9 @@ type Gutenberg struct {
 	Catalog string
 	// FileClient replaces the pinned mirror client. Tests set it.
 	FileClient *http.Client
+
+	clientMu   sync.Mutex
+	cachedFile *http.Client
 }
 
 func NewGutenberg() *Gutenberg { return &Gutenberg{} }

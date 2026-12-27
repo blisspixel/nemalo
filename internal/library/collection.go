@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/blisspixel/nemalo/internal/discovery"
 	"github.com/blisspixel/nemalo/internal/safeio"
@@ -351,11 +352,11 @@ func uniqueKeys(data []byte) error {
 					return err
 				}
 				name, _ := key.(string)
-				lower := strings.ToLower(name)
-				if seen[lower] {
+				folded := canonicalFoldKey(name)
+				if seen[folded] {
 					return fmt.Errorf("key %q appears twice in one object", name)
 				}
-				seen[lower] = true
+				seen[folded] = true
 				if err := walk(depth + 1); err != nil {
 					return err
 				}
@@ -389,4 +390,19 @@ func appendHolding(list []Holding, h Holding) []Holding {
 		}
 	}
 	return append(list, h)
+}
+
+func canonicalFoldKey(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		minR := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			if f < minR {
+				minR = f
+			}
+		}
+		b.WriteRune(minR)
+	}
+	return b.String()
 }

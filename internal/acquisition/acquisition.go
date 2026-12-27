@@ -267,11 +267,10 @@ func acquireOnce(ctx context.Context, provider Provider, request Request) (resul
 	parentPath, base := filepath.Dir(abs), filepath.Base(abs)
 	// A missing parent is created only after the source evaluation succeeds,
 	// so a refused request leaves no new directories behind.
-	parentMissing := false
-	if _, statErr := os.Lstat(parentPath); errors.Is(statErr, os.ErrNotExist) {
-		parentMissing = true
-	} else if err := outputAvailable(parentPath, base); err != nil {
-		return result, err
+	if _, statErr := os.Lstat(parentPath); !errors.Is(statErr, os.ErrNotExist) {
+		if err := outputAvailable(parentPath, base); err != nil {
+			return result, err
+		}
 	}
 	evaluation, err := provider.Evaluate(ctx, request.SourceID)
 	if err != nil {
@@ -284,6 +283,9 @@ func acquireOnce(ctx context.Context, provider Provider, request Request) (resul
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
+	if err := ensureSafeOutputParent(parentPath); err != nil {
+		return result, err
+	}
 	// A download that would not fit is refused before any folder is made.
 	requiredSpace := int64(1 << 20)
 	if file.Bytes != nil && *file.Bytes > 0 {
@@ -292,17 +294,7 @@ func acquireOnce(ctx context.Context, provider Provider, request Request) (resul
 	if err := safeio.EnsureSpace(parentPath, requiredSpace); err != nil {
 		return result, err
 	}
-	if parentMissing {
-		if err := os.MkdirAll(parentPath, 0o755); err != nil {
-			return result, fmt.Errorf("create output parent: %w", err)
-		}
-	}
-	parent, _, err := safeio.OpenResolvedRootChecked(parentPath, func(resolved string) error {
-		if safeio.HasElement(resolved, ".nemalo") {
-			return errors.New("output must be outside a library control directory")
-		}
-		return nil
-	})
+	parent, _, err := ensureSafeDirRoot(parentPath, 0o755, allowOutsideNemalo)
 	if err != nil {
 		return result, err
 	}
@@ -603,6 +595,104 @@ func recordDetection(root *os.Root, result Result, status string, alternatives [
 	return result, errors.Join(ErrDetected, cause)
 }
 
+func allowOutsideNemalo(resolved string) error {
+	if safeio.HasElement(resolved, ".nemalo") {
+		return errors.New("output must be outside a library control directory")
+	}
+	return nil
+}
+
+func allowQuarantineOutsideNemalo(resolved string) error {
+	if safeio.HasElement(resolved, ".nemalo") {
+		return errors.New("quarantine directory must be outside a library control directory")
+	}
+	return nil
+}
+
+// ensureSafeOutputParent verifies that the deepest existing ancestor of dir does
+// not resolve inside a .nemalo control directory before probing free space or creating directories.
+func ensureSafeOutputParent(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	cur := filepath.Clean(abs)
+	for {
+		_, statErr := safeio.Lstat(cur)
+		if statErr == nil {
+			resolved, resErr := safeio.ResolveExistingPath(cur)
+			if resErr != nil {
+				return resErr
+			}
+			return allowOutsideNemalo(resolved)
+		}
+		if !errors.Is(statErr, os.ErrNotExist) {
+			return statErr
+		}
+		next := filepath.Dir(cur)
+		if next == cur {
+			return nil
+		}
+		cur = next
+	}
+}
+
+// ensureSafeDirRoot validates the deepest existing ancestor against allow before
+// creating any missing trailing directories inside an opened capability root.
+func ensureSafeDirRoot(dir string, perm fs.FileMode, allow func(string) error) (*os.Root, string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	cur := filepath.Clean(abs)
+	var missing []string
+	for {
+		_, statErr := safeio.Lstat(cur)
+		if statErr == nil {
+			break
+		}
+		if !errors.Is(statErr, os.ErrNotExist) {
+			return nil, "", statErr
+		}
+		base := filepath.Base(cur)
+		next := filepath.Dir(cur)
+		if next == cur {
+			return nil, "", statErr
+		}
+		missing = append(missing, base)
+		cur = next
+	}
+	root, normalized, err := safeio.OpenResolvedRootChecked(cur, allow)
+	if err != nil {
+		return nil, "", err
+	}
+	for i := len(missing) - 1; i >= 0; i-- {
+		seg := missing[i]
+		if seg == ".nemalo" {
+			_ = root.Close()
+			return nil, "", errors.New("output must be outside a library control directory")
+		}
+		if mkErr := root.Mkdir(seg, perm); mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
+			_ = root.Close()
+			return nil, "", mkErr
+		}
+		nextRoot, openErr := safeio.OpenRootIn(root, seg)
+		_ = root.Close()
+		if openErr != nil {
+			return nil, "", openErr
+		}
+		root = nextRoot
+		normalized = filepath.Join(normalized, seg)
+	}
+	if allow != nil {
+		if err := allow(normalized); err != nil {
+			_ = root.Close()
+			return nil, "", err
+		}
+	}
+	return root, normalized, nil
+}
+
 // quarantine copies the verified packet content, through its open handle, into
 // a new private directory under the quarantine root, named so no reader or
 // thumbnailer treats it as a book. The copy is synced and verified before the
@@ -612,15 +702,7 @@ func quarantine(ctx context.Context, f *os.File, name, directory string, transfe
 	if safeio.HasElement(directory, ".nemalo") {
 		return "", errors.New("quarantine directory must be outside a library control directory")
 	}
-	if err := os.MkdirAll(directory, 0o700); err != nil {
-		return "", err
-	}
-	q, _, err := safeio.OpenResolvedRootChecked(directory, func(resolved string) error {
-		if safeio.HasElement(resolved, ".nemalo") {
-			return errors.New("quarantine directory must be outside a library control directory")
-		}
-		return nil
-	})
+	q, _, err := ensureSafeDirRoot(directory, 0o700, allowQuarantineOutsideNemalo)
 	if err != nil {
 		return "", err
 	}

@@ -9,7 +9,7 @@ import (
 // Check the largest legal continuation offset before issuing any reference.
 // JSON escaping can expand otherwise short source identifiers considerably.
 func referenceFits(part, member, memberHash string) bool {
-	c := cursor{SchemaVersion: 1, AssetID: "sha256:" + strings.Repeat("0", 64), Extractor: structuredExtractor, RepresentationID: "sha256:" + strings.Repeat("0", 64), Unit: maxUnits - 1, Offset: maxText, Part: part, Representation: "epub-structure/1", Member: member, MemberSHA256: memberHash}
+	c := cursor{SchemaVersion: 1, AssetID: "sha256:" + strings.Repeat("0", 64), Extractor: structuredExtractor, RepresentationID: "sha256:" + strings.Repeat("0", 64), Unit: maxUnits - 1, Offset: maxText, Part: part, Representation: "epub-structure/1", Member: member, MemberSHA256: memberHash, MaxBytes: 65536}
 	return len(encodeCursor(c)) <= 2048
 }
 

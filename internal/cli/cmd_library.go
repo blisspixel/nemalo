@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/blisspixel/nemalo/internal/app"
+	"github.com/blisspixel/nemalo/internal/langtag"
 	"github.com/blisspixel/nemalo/internal/library"
 	"github.com/blisspixel/nemalo/internal/present"
 )
@@ -82,6 +83,14 @@ func cmdLibraryList(rc *runCtx) int {
 	if !library.ValidFormatFilter(rc.v.format) {
 		return rc.write(nil, errors.New("format filter must be all, epub, pdf, mp3, m4b, or m4a"), 2)
 	}
+	if !library.ValidStatusFilter(rc.v.holdingStatus) {
+		return rc.write(nil, errors.New("status filter must be all, checked, or review"), 2)
+	}
+	if rc.v.languageFilter != "" {
+		if _, ok := langtag.Base(rc.v.languageFilter); !ok {
+			return rc.write(nil, errors.New("language filter must be a language tag or code, such as en, en-US, or eng"), 2)
+		}
+	}
 	info, statErr := os.Lstat(target)
 	managedDir := (statErr == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0) ||
 		(errors.Is(statErr, os.ErrNotExist) && !strings.HasSuffix(strings.ToLower(target), ".json"))
@@ -133,6 +142,9 @@ func cmdLibraryAudit(rc *runCtx) int {
 	if rc.v.auditRoot == "" {
 		return rc.write(nil, errors.New("library audit requires an explicit --root DIRECTORY"), 2)
 	}
+	if err := validateInventoryLimits(rc.v.limits); err != nil {
+		return rc.write(nil, err, 2)
+	}
 	r, err := rc.service.Audit(rc.ctx, target, rc.v.auditRoot, rc.v.limits)
 	if err != nil {
 		return rc.write(r, err, 1)
@@ -157,6 +169,9 @@ func cmdLibraryCheck(rc *runCtx) int {
 func cmdLibrarySnapshot(rc *runCtx) int {
 	if rc.flags.NArg() != 1 || rc.v.output == "" {
 		return rc.write(nil, errors.New("library snapshot requires DIRECTORY and --output FILE outside its root"), 2)
+	}
+	if err := validateInventoryLimits(rc.v.limits); err != nil {
+		return rc.write(nil, err, 2)
 	}
 	r, err := rc.service.Snapshot(rc.ctx, rc.flags.Arg(0), rc.v.output, rc.v.limits, rc.v.assess)
 	if err != nil {
