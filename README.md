@@ -74,7 +74,13 @@ irm https://raw.githubusercontent.com/blisspixel/nemalo/main/scripts/install.ps1
 ```
 
 Both installers verify the downloaded archive against the published release
-`SHA256SUMS`. See [docs/INSTALLING.md](docs/INSTALLING.md) for version pinning,
+`SHA256SUMS`. You can also check the [SLSA build attestations](docs/RELEASING.md)
+for the archives and checksum file. For releases with an owner signature,
+`nemalo update --trust-bundle FILE` verifies it offline using independently
+supplied ML-DSA keys ([decision 0144](docs/decisions/0144-post-quantum-release-verification-profile.md)).
+The v0.6.2 assets do not include owner signatures.
+
+See [docs/INSTALLING.md](docs/INSTALLING.md) for version pinning,
 uninstalling, `nemalo update`, Go source builds, native desktop shell builds,
 and Claude Code plugin setup.
 
@@ -128,6 +134,23 @@ COMMAND`.
 - **Zero telemetry:** No analytics, crash uploads, reading-progress tracking,
   or required cloud AI services. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
   and [SECURITY.md](SECURITY.md).
+
+## What is next
+
+See the [v0.6.2 release](https://github.com/blisspixel/nemalo/releases/tag/v0.6.2),
+[changes](CHANGELOG.md) and [validation results](docs/VALIDATION.md).
+The [roadmap](ROADMAP.md#current-position-and-next-steps) sets out the order of work.
+
+1. Check mouse navigation and cover images in real terminals so accessibility
+   sessions use the final layout ([#65](https://github.com/blisspixel/nemalo/issues/65), [#70](https://github.com/blisspixel/nemalo/issues/70), [#72](https://github.com/blisspixel/nemalo/issues/72)).
+2. Test screen readers, magnification, keyboard controls and agent hosts in
+   person. Automated tests cannot tell us what a reader hears or whether a host
+   needs the full list of book sections on every read ([#62](https://github.com/blisspixel/nemalo/issues/62), [#153](https://github.com/blisspixel/nemalo/issues/153)).
+3. Apply any fixes, repeat the release checks and audit the docs before
+   freezing formats for the 1.0 release candidate ([#63](https://github.com/blisspixel/nemalo/issues/63)).
+4. Keep research ([#148](https://github.com/blisspixel/nemalo/issues/148)), citation metadata ([#151](https://github.com/blisspixel/nemalo/issues/151)) and an optional server
+   ([#177](https://github.com/blisspixel/nemalo/issues/177)) separate from the freeze. Explaining works and investigating topics
+   ([#37](https://github.com/blisspixel/nemalo/issues/37)) and aggregating sources for other tools ([#38](https://github.com/blisspixel/nemalo/issues/38)) come after 1.0.
 
 ## Documentation
 

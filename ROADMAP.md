@@ -193,7 +193,7 @@ all of these.
 
 ## Current position and next steps
 
-As of 2026-12-25 (source `0.6.0`), stages 1 to 4 are accepted, stage 5 is complete except for
+As of 2026-12-27 UTC (source `0.6.2`), stages 1 to 4 are accepted, stage 5 is complete except for
 person-run checks and the TUI design observations below, and stage 6 is in
 progress. Historically (2026-12-08), PR #115 merged into `main` (closing issues 95, 96, 97, 98, 100, 102,
 103, 104, 107, 109, 110, 111, and 113). Source `v0.1.0` now carries directory
@@ -234,13 +234,13 @@ configuration/init/retry/cancel/path-containment fixes
 [108](https://github.com/blisspixel/nemalo/issues/108),
 [112](https://github.com/blisspixel/nemalo/issues/112)), and replaces
 deprecated `github.com/charmbracelet/x/vt` with `charm.land/cvt` v1.0.0.
-[`v0.6.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.1) is the
-newest published release (`017081ba8372`, `go1.27.5`, `CGO_ENABLED=0`), with
-SLSA build provenance verified on all six published archives and `SHA256SUMS`
-([attestation 87122115](https://github.com/blisspixel/nemalo/attestations/87122115)),
-shipping [PR 179](https://github.com/blisspixel/nemalo/pull/179) and
+[`v0.6.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.1)
+at commit `017081ba8372` (`go1.27.5`, `CGO_ENABLED=0`) shipped
+[PR 179](https://github.com/blisspixel/nemalo/pull/179) and
 [PR 180](https://github.com/blisspixel/nemalo/pull/180).
-It succeeds
+SLSA build provenance covered all six archives and `SHA256SUMS`
+([attestation 87122115](https://github.com/blisspixel/nemalo/attestations/87122115)).
+That release followed
 [`v0.6.0`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.0)
 (`a1ef2f7cdee7`, [attestation 86985859](https://github.com/blisspixel/nemalo/attestations/86985859)),
 which shipped [PR 169](https://github.com/blisspixel/nemalo/pull/169),
@@ -906,7 +906,7 @@ Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
 Earlier alpha milestones (`0.1.0-alpha.24` through `0.1.0-alpha.32`) and
-`v0.1.0` through `v0.6.1` are summarized in [CHANGELOG.md](CHANGELOG.md) and
+`v0.1.0` through `v0.6.2` are summarized in [CHANGELOG.md](CHANGELOG.md) and
 recorded with exact verification receipts in
 [docs/VALIDATION.md](docs/VALIDATION.md). The remaining work before the 1.0
 release candidate needs a person or a host this machine lacks. The observations
@@ -914,41 +914,43 @@ below apply to this layout.
 
 Next, in order, and why:
 
-1. **Finish the TUI wave's observations (65).** Mouse clicks and the wheel in
-   Ghostty, Kitty, WezTerm and Windows Terminal (70) need someone at those
-   terminals: an automated session here can send keys but not clicks. WezTerm
-   covers (72) need a photograph of the image itself. The 2026-12-03 Windows
-   session showed a blank column in WezTerm 20240203, so that build now uses
-   the title card. These come first because the candidate's PTY gates and the
-   sessions in 62 must observe the final layout.
-2. **Person-run accessibility and host checks (62).** Screen reader and
-   magnifier sessions on each OS, a keyboard-only session, the Agent Plugins
-   package in a consuming host, and Claude Code on macOS (offline Windows
-   receipts for Claude Code, GitHub Copilot CLI, and Codex CLI are already
-   recorded in [VALIDATION.md](docs/VALIDATION.md)). They change no format, but
-   1.0 cannot claim accessibility without them.
-3. **Cut the release candidate (63).** Repeat every release gate at the
-   candidate commit, review the documentation against behavior, declare
-   FORMATS.md frozen and choose the candidate label through
-   [RELEASING](docs/RELEASING.md). It is last because freezing formats should
-   follow every change the steps above could cause. The remaining format items
-   are settled ([decision 0098](docs/decisions/0098-settle-remaining-format-items.md))
+1. **Check the final TUI layout in real terminals** ([#65](https://github.com/blisspixel/nemalo/issues/65)).
+   Record clicks and wheel navigation in Ghostty, Kitty, WezTerm and Windows
+   Terminal ([#70](https://github.com/blisspixel/nemalo/issues/70)). Photograph an EPUB cover in an awake, supported WezTerm
+   window ([#72](https://github.com/blisspixel/nemalo/issues/72)). The 2026-12-03 Windows session showed a blank column in
+   WezTerm 20240203, which now uses a title card. Finish these observations
+   first so accessibility sessions and candidate PTY checks use the same layout.
+2. **Observe accessibility and host behavior** ([#62](https://github.com/blisspixel/nemalo/issues/62)).
+   On Linux, macOS and Windows, test with a screen reader (Orca, VoiceOver
+   and NVDA respectively), a magnifier and keyboard alone. Record what users
+   hear and where focus moves. Exercise Claude Code on macOS. The
+   [Windows host results](docs/VALIDATION.md) cover Claude Code, GitHub
+   Copilot CLI and Codex CLI. In a real MCP host, measure how much of the
+   response budget the default `content_read` manifest consumes and check
+   whether clients rely on `units: "all"` ([#153](https://github.com/blisspixel/nemalo/issues/153)). Automated tests cannot
+   establish these behaviors. These observations leave formats unchanged.
+3. **Prepare the 1.0 release candidate** ([#63](https://github.com/blisspixel/nemalo/issues/63)).
+   Resolve findings from the first two steps before freezing any contracts.
+   Rerun every [release gate](#release-gates) at the candidate commit,
+   audit the documentation against behavior, freeze [FORMATS.md](docs/FORMATS.md)
+   and cut the candidate using [RELEASING.md](docs/RELEASING.md).
+   The format decisions are settled ([decision 0098](docs/decisions/0098-settle-remaining-format-items.md))
    and every shipped architecture runs native CI
    ([decision 0099](docs/decisions/0099-native-ci-for-every-shipped-architecture.md)).
+4. **Keep exploratory work separate** so the freeze covers a bounded set of
+   contracts. The research review ([#148](https://github.com/blisspixel/nemalo/issues/148)), measuring how often declared
+   creators and dates improve citations ([#151](https://github.com/blisspixel/nemalo/issues/151)), and evaluating an optional
+   self-hosted OPDS server ([#177](https://github.com/blisspixel/nemalo/issues/177)) have separate decisions. Explaining works
+   and investigating topics ([#37](https://github.com/blisspixel/nemalo/issues/37)) and source-aware aggregation for consumers
+   ([#38](https://github.com/blisspixel/nemalo/issues/38)) stay post-1.0. Deferred work also includes OCR, multi-column PDF
+   reading order, PAR2 repair, multi-segment journal rotation beyond 128 MiB,
+   bit-exact AAC preroll and Merkle proofs for decoded PCM.
 
-The next implementation waves do not gate that candidate. Issue
+Historical receipts include issue
 [92](https://github.com/blisspixel/nemalo/issues/92) shipped in source
 `v0.1.0-alpha.32`: `version` and `doctor` report this release, and `update`
 installs one checksum-checked published archive
 ([decision 0115](docs/decisions/0115-checksum-checked-self-update.md)).
-The bug reports filed after it are the work underway. Person-gated work stays ahead of the
-candidate, in this order: TUI observations
-([65](https://github.com/blisspixel/nemalo/issues/65), including
-[70](https://github.com/blisspixel/nemalo/issues/70) and
-[72](https://github.com/blisspixel/nemalo/issues/72)), then person-run
-checks ([62](https://github.com/blisspixel/nemalo/issues/62)), then the
-candidate
-([63](https://github.com/blisspixel/nemalo/issues/63)) last.
 One OAPEN
 ORIGINAL file through the existing durable acquisition job is implemented
 ([81](https://github.com/blisspixel/nemalo/issues/81),
@@ -1008,15 +1010,15 @@ session with the workspace check in `AGENTS.md`.
 
 Authoritative capability summary reconciled against source `0.6.2` on current
 `main`. The newest published release is
-[`v0.6.1`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.1)
-(`017081ba8372`, [attestation 87122115](https://github.com/blisspixel/nemalo/attestations/87122115)):
+[`v0.6.2`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.2)
+(`361b48a46011`, [attestation 87270293](https://github.com/blisspixel/nemalo/attestations/87270293)):
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
 | Core library, safety, and recovery (M1-M4) | Strict `config.json`, `doctor` (including offline speech and scanner signature freshness), OS locks, content-addressed holdings, source-declared `declared_titles`/`declared_creators`/`declared_dates` packet provenance and query matching (decision 0142), per-journal `journals` headroom (`estimated_remaining`/`>= 90%` warnings), typed `journal_full` (`-32004`) refusal, lossless `library compact` to schema v2 (64 MiB ops, 128 MiB holdings, 50,000+ holdings) with `checkpoint`/`compact_intent` and SHA-256 parse cache (decision 0134), EPUB/PDF/MP3/M4B/M4A checked policies plus bounded `protected_loan_stub_acsm` loan-stub refusal, explicit `write_outcome` preview vs already-held import reporting, ClamAV/Defender scanning and quarantine, ZIP/RAR4/RAR5/7z and nested volume-set staging/proofs (`archive-tree/1..3`, `rar*-frames/1`, `rar*-set/1`, `zip-stream/1`, `zip-segments/1`), recoverable cleanup/restore/purge, read-only `library check --after` past 64 GiB, `inspect --par2` metadata inventory, opt-in read-only `--verify-par2` file verification | Optional PAR2 repair and multi-segment rotation past 128 MiB stay deferred (decision 0134) |
 | Discovery, evaluation, and acquisition (M5, M7, M8) | Open Library works + edition drill-down, Internet Archive items + whole recordings, local Project Gutenberg CSV + `gutenberg.pglaf.org` EPUBs, OpenAlex work search + DOI lookup + allowlisted `doi:`/`openalex:` OA PDF acquisition (decision 0140), keyless LibriVox title search, keyless Europe PMC literature search, explicit arXiv versions, explicit PMC OA/CC PDF versions, PMC DOI/PMID and OAPEN DOI/ISBN holding normalization, explicit OAPEN Library handles, validator-bound download resume, declarative `collection status/diff/acquire` | OpenStax, LibreTexts, and DOAB file APIs stay unverified |
 | Content access, reading, and citations (M7-M9) | `epub-text/1..2` (including large XHTML members past 1,024 elements, decision 0137, and tolerant skipping of missing-manifest spine entries with explicit limits, decision 0143), `epub-structure/1` (up to 16,384 parts per member), `epub-source/1`, `epub-nav/1`, `epub-page-list/1`, `pdf-text/1` + position-grouped `pdf-layout/1` + PDF extraction quality gaps (decision 0138), `mpeg-audio/1`, `mp4-audio/1..2`, explicit `mp4-pcm/1 --decode`, exact and opt-in `--match normalized` `content locate` (decision 0139), single-pass multilingual NFC/grapheme `content search` and bounded 64 MiB LRU + single-flight `DerivationCache` (decision 0130), portable cited evidence (`nemaloevidence2:` plus legacy `nemaloevidence1:`, `stale_binding`, batch `library evidence-check` over 1-100 tokens, decision 0131), CSL-JSON, BibTeX, and RIS `library citation` exports with opt-in `--package` verified EPUB OPF/Accessibility 1.1 and PDF XMP/Info projection (decisions 0132, 0135), explicit bookmarks, local reading list and provider HTTPS handoffs (`nemalo reading-list`), exported Libby and KOReader JSON reading notes import with ISBN/DOI linking (`nemalo notes`, decision 0136), selective-color Light/Dark/System themes, Pages / Guided Highlight / ORP RSVP / offline Read Aloud | OCR and multi-column reading order remain later Milestone 7 work |
-| Interfaces and native desktop shells (M6, Wave 15-26, Wave 32-64) | CLI, JSON, opt-in `--quiet` / `-q` compact notice mode + `notice_ids` (decision 0141), Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC; Home `Journals` headroom line; Read `F2` package toggle `p` and citation format cycle `f`; reader Find `Ctrl+N`/`m` normalized toggle; Status `Ctrl+K` compaction; read-only `Reading list` and `Notes` views), scoped stdio MCP (`nemalo mcp serve`, including `pdf-layout/1`, `match: "normalized"` on `content_locate`, `evidence_check`, `include_package` on `library_citation`, compact `content_read` guidance, `reading_list_status`, `notes_list`, `library_compact_preview`/`apply` under `--allow-write`, `librivox`/`europepmc` in `catalog_search`, durable jobs, and Agent Plugins manifests), local stdio JSON-RPC (`nemalo-rpc/1`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) | Person-gated host observation of MCP `content_read` default (`153`) |
+| Interfaces and native desktop shells (M6, Wave 15-26, Wave 32-72) | CLI, JSON, opt-in `--quiet` / `-q` compact notice mode + `notice_ids` (decision 0141), Bubble Tea v2 TUI (search providers include LibriVox and Europe PMC; Home `Journals` headroom line; Read `F2` package toggle `p` and citation format cycle `f`; reader Find `Ctrl+N`/`m` normalized toggle; Status `Ctrl+K` compaction; read-only `Reading list` and `Notes` views), scoped stdio MCP (`nemalo mcp serve`, including `pdf-layout/1`, `match: "normalized"` on `content_locate`, `evidence_check`, `include_package` on `library_citation`, compact `content_read` guidance, `reading_list_status`, `notes_list`, `library_compact_preview`/`apply` under `--allow-write`, `librivox`/`europepmc` in `catalog_search`, durable jobs, and Agent Plugins manifests), local stdio JSON-RPC (`nemalo-rpc/1`), desktop EPUB contents, and thin native non-web-wrapper desktop UI shells under `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) | Person-gated host observation of MCP `content_read` default (`153`) |
 | Packaging, CI, and 1.0 gates | Six-architecture native CI (`linux/macos/windows` x `amd64/arm64`), 41 fuzz targets (`fuzz.yml`), `installed-tools.yml`, desktop CI (`desktop-windows`/`macos`/`linux`), CodeQL (5 languages), SLSA-attested `release.yml`, checksum-verifying `install.sh`/`install.ps1` and `nemalo update`, opt-in offline `nemalo update --trust-bundle FILE` ML-DSA owner verification (decision 0144) | Person-gated TUI mouse/WezTerm observations (`65`/`70`/`72`), accessibility + macOS Claude Code checks (`62`), and 1.0 RC format freeze (`63`); topic watches and optional knowledge processing (`37`/`38`) stay post-1.0 |
 
 Historical collection-harness validation runs (104 curated resources, 216 assets)
