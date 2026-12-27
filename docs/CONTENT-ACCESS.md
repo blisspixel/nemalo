@@ -57,13 +57,17 @@ An initialized library can be passed as a single path (implying `--root` for
 managed library directories) or as both arguments when they are the same
 absolute non-link directory. `content read` also supports compact and cross-unit
 text options (`--units all|selected|none`, `--cross-units`, `--end-at break`).
-On long books over CLI or MCP, list units once (`content units`) and read with
-`--units selected` or `--units none` (`units: "selected"` / `units: "none"`, or
-`include_units: false`) so repeated chunks omit repeating the entire manifest,
-combining `--cross-units` with `--end-at break` for contiguous multi-unit reads:
+For sequential text, start at unit zero or a known cursor. Request the full
+manifest with `content units` only if you need it. The manifest alone can be
+larger than the passages you want. Repeat `--units selected` on each read for
+just the relevant units, or `--units none` to omit the list. Omitting the
+option restores the full list even on a continuation. The equivalent MCP
+options are `units: "selected"` and `units: "none"` (or `include_units: false`).
+For a passage spanning units, add `--cross-units --end-at break`.
 
 ```sh
-nemalo content read /path/library --root /path/library --asset sha256:HASH --json
+nemalo content read /path/library --asset sha256:HASH --unit 0 --units selected --max-bytes 4096 --json
+nemalo content read /path/library --asset sha256:HASH --cursor TOKEN --units selected --max-bytes 4096 --json
 ```
 
 The terminal reader's `/` dialog adapts the same `content locate` operation

@@ -127,6 +127,8 @@ func press(m *model, keys ...string) {
 		switch k {
 		case "space":
 			msg = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+		case "enter":
+			msg = tea.KeyPressMsg{Code: tea.KeyEnter}
 		case "left":
 			msg = tea.KeyPressMsg{Code: tea.KeyLeft}
 		case "right":

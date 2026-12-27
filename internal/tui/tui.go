@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/term"
 
@@ -70,7 +71,7 @@ type model struct {
 	// filterLine is the filter field's row in the content area (-1 when
 	// none) and filterTop the content area's first row inside the panel.
 	filterLine, filterTop int
-	lastClick             time.Time
+	lastClick             rowClick
 	clock                 func() time.Time
 	// Feedback (decision 0104): when work started, what its service last
 	// reported, the spinner frame, the session log, the current toast and
@@ -202,6 +203,30 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := message.(tick); ok {
 		return m, m.onTick()
 	}
+	// A text commit can spell a named key such as "enter". Route it to
+	// the editor as literal text, never through shortcut dispatch.
+	if key, ok := message.(tea.KeyPressMsg); ok && utf8.RuneCountInString(key.Text) > 1 {
+		message = tea.PasteMsg{Content: key.Text}
+	}
+	if m.tooSmall() {
+		// The size warning hides the form, results and any write review.
+		// Keep cancellation and quitting available.
+		switch msg := message.(type) {
+		case tea.KeyPressMsg:
+			if msg.Keystroke() != "esc" && msg.Keystroke() != "ctrl+c" {
+				return m, nil
+			}
+		case tea.MouseMsg:
+			return m, nil
+		}
+	}
+	if _, ok := message.(tea.PasteMsg); ok {
+		m.lastClick = rowClick{}
+		m.loadMore = 0
+		if m.tooSmall() || m.reviewing() || m.logOpen {
+			return m, nil
+		}
+	}
 	if key, ok := message.(tea.KeyPressMsg); ok {
 		if m.toast != nil && m.toast.outcome == outcomeFailed {
 			m.toast = nil
@@ -294,6 +319,13 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.pagerAuxResult(msg)
 		return m, nil
 	case tea.KeyPressMsg:
+		m.lastClick = rowClick{}
+		// Withdraw the network prompt before any shortcut can hide it,
+		// including actions handled before browserKey.
+		if m.loadMore != 0 && msg.String() != "enter" {
+			m.loadMore = 0
+			m.resize()
+		}
 		if m.readAux != nil {
 			return m, m.readAuxKey(msg)
 		}
@@ -326,6 +358,9 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.covers.protocol, m.covers.off = "", "not drawn with fewer than 256 colours"
 		}
 	case tea.WindowSizeMsg:
+		m.lastClick = rowClick{}
+		m.loadMore = 0
+		m.hits = m.hits[:0]
 		m.width = max(1, msg.Width)
 		m.covers.resized = true
 		m.height = msg.Height
@@ -346,6 +381,7 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.id != m.id {
 			return m, nil
 		}
+		m.lastClick = rowClick{}
 		m.busy = false
 		if m.cancel != nil {
 			m.cancel()
@@ -1039,9 +1075,7 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if m.filter != nil && m.filter.editing {
-		m.filter.input, cmd = m.filter.input.Update(message)
-		m.applyFilter()
-		return m, cmd
+		return m, m.updateFilterInput(message)
 	}
 	if m.resultsFocused {
 		return m, nil

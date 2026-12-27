@@ -55,6 +55,8 @@ type coverState struct {
 	// waiting and ready name the asset and cell of a direct placement whose
 	// settle delay is running or has passed.
 	waiting, ready string
+	// Reopening the same cell still needs a full delay for the new frame.
+	generation uint64
 	// resized deletes and resends the image after a window resize.
 	resized bool
 }
@@ -67,7 +69,10 @@ type coverItem struct {
 }
 
 // coverSettled says a direct placement's settle delay has passed.
-type coverSettled string
+type coverSettled struct {
+	at         string
+	generation uint64
+}
 
 type coverLoaded struct {
 	asset string
@@ -130,7 +135,7 @@ func wezTermWindowsGraphics(version string) bool {
 
 // coverEntry is the holding whose details show a cover column, if any.
 func (m *model) coverEntry() (entry, bool) {
-	if m.plain || !m.details || m.evidence || m.mode != "holdings" || len(m.entries) == 0 || m.preview.Width() < coverMinWidth {
+	if m.tooSmall() || m.plain || !m.details || m.evidence || m.mode != "holdings" || len(m.entries) == 0 || m.preview.Width() < coverMinWidth {
 		return entry{}, false
 	}
 	e := m.entries[m.selected]
@@ -164,7 +169,7 @@ func (m *model) syncCover() tea.Cmd {
 		cmds = append(cmds, tea.Raw(deleteImage(m.covers.sent)))
 		m.covers.sent, m.covers.sentAsset, m.covers.sentRow, m.covers.sentCol = 0, "", 0, 0
 	}
-	if !ok || item == nil || item.thumb == nil || !placed {
+	if !ok || item == nil || item.thumb == nil || !placed || resized {
 		m.covers.waiting, m.covers.ready = "", ""
 	}
 	if ok && item != nil && item.thumb != nil && m.covers.sent == 0 && placed {
@@ -175,7 +180,9 @@ func (m *model) syncCover() tea.Cmd {
 		if at := fmt.Sprintf("%s@%d,%d", want, row, col); m.covers.protocol == "kitty-direct" && m.covers.ready != at {
 			if m.covers.waiting != at {
 				m.covers.waiting = at
-				cmds = append(cmds, tea.Tick(coverSettle, func(time.Time) tea.Msg { return coverSettled(at) }))
+				m.covers.generation++
+				settled := coverSettled{at, m.covers.generation}
+				cmds = append(cmds, tea.Tick(coverSettle, func(time.Time) tea.Msg { return settled }))
 			}
 			return tea.Batch(cmds...)
 		}
@@ -247,9 +254,9 @@ func (m *model) keepCover(asset string, item *coverItem) {
 
 // coverSettled lets the placement it names be sent, if it is still the one
 // awaited.
-func (m *model) coverSettled(at coverSettled) {
-	if string(at) == m.covers.waiting {
-		m.covers.waiting, m.covers.ready = "", string(at)
+func (m *model) coverSettled(msg coverSettled) {
+	if msg.generation == m.covers.generation && msg.at == m.covers.waiting {
+		m.covers.waiting, m.covers.ready = "", msg.at
 	}
 }
 

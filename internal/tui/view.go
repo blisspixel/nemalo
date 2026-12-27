@@ -231,6 +231,9 @@ func (m *model) footer() string {
 	if m.busy {
 		return m.paint("Esc cancel  Ctrl+C quit", muted, false)
 	}
+	if m.loadMore != 0 {
+		return m.paint("Enter load page (network)  Ctrl+C quit", netRole, true)
+	}
 	// The registry's top actions for this focus; whole keys only, and the
 	// last (quit) kept when space is short.
 	keys := m.footerKeys()
@@ -252,8 +255,10 @@ func (m *model) footer() string {
 	return strings.Join(styledParts, "  ")
 }
 
+func (m *model) tooSmall() bool { return m.width < 40 || m.height < 20 }
+
 func (m *model) View() tea.View {
-	if m.width < 40 || m.height < 20 {
+	if m.tooSmall() {
 		lines := strings.Split(lipgloss.Wrap("Nemalo\nTerminal too small. Resize to at least 40 columns and 20 rows.\nCtrl+C quits.", max(1, m.width), " "), "\n")
 		v := tea.NewView(strings.Join(lines[:min(len(lines), max(1, m.height))], "\n"))
 		v.AltScreen = true

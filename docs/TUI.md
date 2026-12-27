@@ -104,11 +104,16 @@ While work runs, Escape cancels it. Ctrl+C quits from anywhere.
 Rows show a title clipped at a whole word, a right-aligned size or format, and a
 dim line of languages, copies and status; the panel title shows the absolute
 position, such as `12 of 340`. With results focused, `/` filters the loaded page
-as you type, offline: Enter keeps the filter, `/` edits it, and Escape restores
-the full page and its selection. Down past the last item continues to the next
+as you type, offline. From details or the full report, `/` brings the list
+back so you can see the filter and cursor. Up and Down select matches.
+Moving the cursor within unchanged text preserves the selection. Enter keeps
+the filter, `/` edits it, and Escape restores the full page and its selection.
+Down past the last item continues to the next
 page and Up past the first to the previous one. Holdings and a local Gutenberg
 catalog load at once; a network provider shows a "Load the next page (network)"
-row, and only Enter on it sends the request
+row. Enter loads the offered page. Opening Actions, switching focus or
+showing a report withdraws the offer. Choosing a network page in Actions
+shows the shortcut to press. Ctrl+Left and Ctrl+Right still page directly
 ([decision 0103](decisions/0103-list-filter-paging-and-mouse.md)).
 
 Finished work reports its outcome in words from the typed result, such as
@@ -125,7 +130,8 @@ and change the busy line at most every five seconds
 The details of a held EPUB show its declared cover in a 14 by 10 column beside
 the card, in Kitty and Ghostty (Kitty graphics with Unicode placeholders) and
 WezTerm (a Kitty graphics placement at the box's cell, lifted while the Actions
-palette, help, the log or a review covers it or the details scroll). On
+palette, help, the log or a review covers it or the details scroll). Closing
+Messages restores the cached cover after the details frame settles. On
 Windows, WezTerm uses that placement only when `TERM_PROGRAM_VERSION` begins
 with a `YYYYMMDD-HHMMSS` stamp at or after `20261120-094646`. The 20240203
 release shows the title card: its bundled ConPTY drops the placement and
@@ -143,8 +149,10 @@ same size stands in, and a `Cover` line says why.
 mode shows neither
 ([decision 0105](decisions/0105-local-epub-covers.md)).
 
-In the panel layout a click selects a row or opens a section or step, the wheel
-moves the selection or scrolls, and a double click is Enter. Plain mode does not
+In the panel layout a click selects a row or opens a section or step. Wheeling
+over a result focuses the list and moves its selection. Two consecutive clicks
+on the same result within half a second act as Enter. Clicking the network
+page prompt never sends a request, even twice. Plain mode does not
 take the mouse, so the terminal keeps its own text selection; most terminals
 also select text with Shift held. Every action stays on the keyboard.
 
@@ -477,8 +485,11 @@ accent reserved for the RSVP pivot grapheme and guided page highlight
 ([decision 0122](decisions/0122-selective-color-themes-and-guided-reading.md)).
 The status line's colour is the operation's outcome, read from its result, never
 from the status wording, and every outcome also has explicit text. `NO_COLOR`
-and `TERM=dumb` disable styling; `TERM=dumb` also selects the plain layout. Minimum size is 40 columns by 20 rows;
-state survives the resize prompt. No image, animation, or color is required for
+and `TERM=dumb` disable styling. `TERM=dumb` also selects the plain layout.
+Below 40 columns or 20 rows, the resize prompt hides the controls and cover.
+You can still cancel with Escape or quit with Ctrl+C. Resize before typing,
+paging or confirming a review. Text pasted or committed as a word such as
+`enter` cannot submit a request. No image, animation, or color is required for
 navigation. Section names stay whole and wrap below 80 columns. Field hints end
 at a whole word with `...`; each step's empty view keeps the full explanation,
 and its standing limit (such as scanner policy or an offline comparison) stays

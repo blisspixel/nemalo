@@ -897,6 +897,28 @@ at 01:02 UTC from `361b48a4601175d6101eb4b915d1a69c0abd415e`
   `--version 0.6.2`. Each printed one complete `Installed` line.
   `--uninstall` removed the executable.
 
+### Sequential MCP reads on 2026-12-27 UTC
+
+On Linux amd64, `TestMCPCompactReplayJourneysUnderByteBudgets` read a
+synthetic 400-unit EPUB in process. A separate `content_units` call cost
+82,946 bytes of MCP `TextContent` before reading any text. To measure a
+sequential read without that cost, the test starts at unit zero and follows
+the returned cursor for nine more reads with `max_bytes: 400`.
+
+| Units requested on every call | Total response bytes for ten reads |
+| --- | ---: |
+| Default (`all`) | 841,682 |
+| `selected` | 25,892 |
+| `none` | 23,782 |
+
+The test compares the decoded results after removing the units list,
+including text, locators, gaps and continuations. Both compact paths must
+stay under 8 KiB per response and 50,000 bytes total on this fixture.
+Path lengths affect the measurements. These are payload bytes, excluding
+transport overhead. A person still needs to observe whether a consuming
+host relies on the full list before changing the default
+([issue 153](https://github.com/blisspixel/nemalo/issues/153)).
+
 ### Compact MCP response measurements on 2026-12-22
 
 In-process `internal/mcpserver` (`TestMCPCompactReadSizesAndBudgets` and

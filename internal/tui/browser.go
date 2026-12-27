@@ -475,6 +475,13 @@ func (m *model) refreshPreview() {
 	}
 }
 
+func (m *model) focusResults() {
+	m.resultsFocused = true
+	m.input.Blur()
+	m.secondary.Blur()
+	m.intake.Blur()
+}
+
 func (m *model) focusForm() tea.Cmd {
 	m.resultsFocused = false
 	m.resize()
@@ -510,18 +517,12 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 		if m.resultsFocused {
 			return true, m.focusForm()
 		}
-		m.resultsFocused = true
-		m.input.Blur()
-		m.secondary.Blur()
-		m.intake.Blur()
+		m.focusResults()
 		m.resize()
 		return true, nil
 	}
 	if !m.resultsFocused {
 		return false, nil
-	}
-	if key != "enter" {
-		m.loadMore = 0
 	}
 	switch key {
 	case "/":

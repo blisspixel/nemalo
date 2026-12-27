@@ -595,10 +595,15 @@ func (m *model) panelView() (string, *tea.Cursor) {
 		m.hits = m.hits[:0]
 		if m.viewport.GetContent() != "" || m.mode == "home" {
 			for r, e := range m.rowEntries {
-				if e >= 0 && contentTop+r < f.height-2 {
+				if (e >= 0 || e == networkRow) && contentTop+r < f.height-2 {
 					y := f.top + 1 + contentTop + r
 					m.hits = append(m.hits, hit{y0: y, y1: y, x0: f.side, x1: f.side + f.mainW - 1, entry: e})
 				}
+			}
+			// The prompt can reflow the last item away from the pointer.
+			// Keep the remaining list space wheel-active, but not clickable.
+			if m.loadMore != 0 {
+				m.hits = append(m.hits, hit{y0: f.top + 1 + contentTop, y1: f.top + f.height - 2, x0: f.side, x1: f.side + f.mainW - 1, entry: -1})
 			}
 		}
 		m.hits = append(m.hits, m.navHits(f)...)
@@ -695,7 +700,7 @@ func (m *model) listRows(width, height int) []string {
 	for i := start; i < min(len(m.entries), start+count); i++ {
 		e := m.entries[i]
 		marker := " "
-		if i == m.selected {
+		if i == m.selected && m.loadMore == 0 {
 			marker = ">"
 		}
 		number := m.offset + i + 1
@@ -718,7 +723,7 @@ func (m *model) listRows(width, height int) []string {
 			row = m.highlight(clip(row, width))
 		}
 		gap := ""
-		if i == m.selected {
+		if i == m.selected && m.loadMore == 0 {
 			if cue := m.nextCue(); cue != "" {
 				gap = m.paint(clip("      "+cue, width), accent, false)
 			}
@@ -757,11 +762,14 @@ func (m *model) resultRows(width, height int) []string {
 	for i := range pad {
 		pad[i] = -1
 	}
+	if m.loadMore < 0 {
+		pad[len(pad)-1] = networkRow
+	}
 	m.rowEntries = append(pad, m.rowEntries...)
 	rows = append(top, rows...)
 	if m.loadMore > 0 {
 		rows = append(rows, m.moreRow(width))
-		m.rowEntries = append(m.rowEntries, -1)
+		m.rowEntries = append(m.rowEntries, networkRow)
 	}
 	return rows
 }

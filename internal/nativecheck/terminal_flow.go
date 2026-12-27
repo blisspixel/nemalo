@@ -65,7 +65,7 @@ type TerminalCursor struct {
 var terminalCoordinate = regexp.MustCompile(`Unit ([0-9]+), byte ([0-9]+)`)
 
 var readerTerminalCases = []string{"pages", "find-open", "find-results", "find-selected", "contents", "contents-selected", "speed-paused", "playing", "help", "help-dwell", "help-return", "page-context", "word-return", "narrow", "wide", "exit"}
-var referenceTerminalCases = []string{"startup", "field-cursor", "holdings", "read-staged", "no-excerpt-refusal", "units", "excerpt", "citation", "citation-sidecar", "citation-return", "evidence", "evidence-sidecar", "replay", "evidence-end", "replay-key", "narrow", "wide", "evidence-return", "continuation", "actions", "actions-citation", "actions-return", "exit"}
+var referenceTerminalCases = []string{"startup", "field-cursor", "field-cursor-left", "holdings", "read-staged", "no-excerpt-refusal", "units", "excerpt", "citation", "citation-sidecar", "citation-return", "evidence", "evidence-sidecar", "replay", "evidence-end", "replay-key", "narrow", "wide", "evidence-return", "continuation", "actions", "actions-citation", "actions-return", "exit"}
 
 func terminalPlace(text string) *TerminalPosition {
 	m := terminalCoordinate.FindStringSubmatch(text)
@@ -394,7 +394,7 @@ func (d *terminalDriver) reference(lib, asset string) {
 	d.send("\x0e") // Ctrl+N changes the field; Tab changes modes.
 	d.send(asset)
 	// The real terminal cursor follows the typed text on the focused field.
-	d.observe("field-cursor", 0, func(f terminalScreen) bool {
+	end := d.observe("field-cursor", 0, func(f terminalScreen) bool {
 		lines := strings.Split(f.text, "\n")
 		if f.cursorHidden || f.cursorY < 0 || f.cursorY >= len(lines) {
 			return false
@@ -411,6 +411,12 @@ func (d *terminalDriver) reference(lib, asset string) {
 			}
 		}
 		return false
+	})
+	// Moving within the visible tail must move the real cursor, even if the
+	// value starts off screen. The following lookup checks the unchanged ID.
+	d.key("field-cursor-left", "\x1b[D", func(f terminalScreen) bool {
+		return !f.cursorHidden && f.cursorY == end.cursorY && f.cursorX == end.cursorX-1 &&
+			strings.Contains(f.text, asset[len(asset)-8:])
 	})
 	d.key("holdings", "\r", containsScreen("Native synthetic fixture"))
 	d.focusResults()

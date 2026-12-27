@@ -71,12 +71,15 @@ described below. Read `nemalo_capabilities` before assuming network is available
 - `content_source` returns bounded raw EPUB XHTML/XML bytes for one unit, and
   `content_resource` returns bounded base64 bytes for one local image via its
   resource cursor.
-- `content_units` lists an EPUB's reading-order documents or a PDF's pages.
-  Those EPUB documents are spine files, not necessarily chapters. For long
-  books, call `content_units` once, then pass `units: "selected"` or `units:
-  "none"` (or `include_units: false`) on `content_read` so repeated reads do not
-  carry the whole manifest; use `cross_units: true` with `end_at: "break"` for
-  longer contiguous reads. `content_navigation` lists the source-declared
+- For sequential EPUB or PDF text, start with `content_read` at `unit: 0` or
+  a known cursor. Pass `units: "selected"` for the units covered by the read
+  or `units: "none"` (also `include_units: false`) to omit the list. Repeat
+  that option when passing the returned `continuation` as `cursor`. Otherwise
+  the default `units: "all"` sends the full list again. For longer passages
+  use `cross_units: true` with `end_at: "break"`.
+- Call `content_units` only when you need the full list of EPUB spine files
+  or PDF pages. A spine file can contain part of a chapter or several chapters.
+  `content_navigation` lists the source-declared
   contents (`epub-nav/1`). To read one entry, call `content_read` with
   representation `epub-nav/1` and `unit` set to that entry's order. When the
   book has both a navigation document and an NCX, pass `navigation` as
