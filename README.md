@@ -78,7 +78,7 @@ Both installers verify the downloaded archive against the published release
 for the archives and checksum file. For releases with an owner signature,
 `nemalo update --trust-bundle FILE` verifies it offline using independently
 supplied ML-DSA keys ([decision 0144](docs/decisions/0144-post-quantum-release-verification-profile.md)).
-The v0.6.2 assets do not include owner signatures.
+The v0.6.3 assets do not include owner signatures.
 
 See [docs/INSTALLING.md](docs/INSTALLING.md) for version pinning,
 uninstalling, `nemalo update`, Go source builds, native desktop shell builds,
@@ -137,7 +137,7 @@ COMMAND`.
 
 ## What is next
 
-See the [v0.6.2 release](https://github.com/blisspixel/nemalo/releases/tag/v0.6.2),
+See the [v0.6.3 release](https://github.com/blisspixel/nemalo/releases/tag/v0.6.3),
 [changes](CHANGELOG.md) and [validation results](docs/VALIDATION.md).
 The [roadmap](ROADMAP.md#current-position-and-next-steps) sets out the order of work.
 

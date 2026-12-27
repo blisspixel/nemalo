@@ -862,6 +862,46 @@ targets commit `017081ba8372fdd22c51473c69ade45a39d49189` (`go1.27.5`,
   unpinned (`0.6.1`, `017081ba8372fdd22c51473c69ade45a39d49189`), pinned
   `--version 0.6.1`, and `--uninstall`.
 
+### Release v0.6.3 attestation and gates on 2026-12-27 UTC
+
+Published [v0.6.3](https://github.com/blisspixel/nemalo/releases/tag/v0.6.3)
+at 12:37 UTC from `cbca80a228e31dd086ca8fdbb366a7180234cf56`
+([PR #185](https://github.com/blisspixel/nemalo/pull/185) and
+[Wave 73 / PR #186](https://github.com/blisspixel/nemalo/pull/186)).
+
+- [Main CI 52094464253](https://github.com/blisspixel/nemalo/actions/runs/52094464253)
+  passed all 15 jobs across Linux, macOS and Windows after rerunning the
+  throttled `native (windows-latest)` job.
+  [CodeQL 52094464144](https://github.com/blisspixel/nemalo/actions/runs/52094464144)
+  passed all five analyses (`Analyze (actions)`, `Analyze (c-cpp)`,
+  `Analyze (csharp)`, `Analyze (go)`, `Analyze (swift)`), and the repository
+  reported zero open alerts.
+- [Installed tools 52094471366](https://github.com/blisspixel/nemalo/actions/runs/52094471366)
+  passed 3/3 across Linux, macOS and Windows.
+  [Fuzz 52094474590](https://github.com/blisspixel/nemalo/actions/runs/52094474590)
+  logged `targets=45 failed=0`.
+- [Tag CI 52106077040](https://github.com/blisspixel/nemalo/actions/runs/52106077040)
+  passed 15/15 before publication.
+  [Release package 52106077041](https://github.com/blisspixel/nemalo/actions/runs/52106077041)
+  ([job 161118022092](https://github.com/blisspixel/nemalo/actions/runs/52106077041/job/161118022092))
+  produced [SLSA attestation 87439456](https://github.com/blisspixel/nemalo/attestations/87439456)
+  for six archives and `SHA256SUMS` (Rekor log index `4596149452`).
+- All six archives, `SHA256SUMS` and `BUILD.txt` from the workflow artifact
+  matched the local `go run ./cmd/package` output byte for byte after tagging.
+  All six archive checksums matched `SHA256SUMS`. The extracted Windows amd64
+  binary passed `version --json` and `doctor --json`; `go version -m` confirmed
+  `v0.6.3`, `go1.27.5`, `CGO_ENABLED=0`, revision
+  `cbca80a228e31dd086ca8fdbb366a7180234cf56` and `vcs.modified=false`.
+- After publication, all eight downloaded release assets matched the local
+  packaged bytes byte for byte, all six archive checksums matched `SHA256SUMS`,
+  and all seven subjects passed `gh attestation verify` against
+  `blisspixel/nemalo`, `release.yml`, tag `v0.6.3` and commit `cbca80a228e3`.
+  The release page, attestation page and all eight asset download URLs
+  returned HTTP 200. With an isolated `-Dir` and `-NoPath` on Windows amd64,
+  `scripts/install.ps1` selected `0.6.3` (`cbca80a228e31dd086ca8fdbb366a7180234cf56`)
+  both unpinned and with `-Version 0.6.3` (verifying `87c687a9d07f43df1154fe9751d0216063465ea1bf678b5e86927c12827ac7ef`),
+  and `-Uninstall` removed `nemalo.exe`.
+
 ### Release v0.6.2 attestation and gates on 2026-12-27 UTC
 
 Published [v0.6.2](https://github.com/blisspixel/nemalo/releases/tag/v0.6.2)
