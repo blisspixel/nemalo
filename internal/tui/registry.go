@@ -296,8 +296,15 @@ func (m *model) lookup(key string) (command, bool) {
 	return command{}, false
 }
 
-// effectOf is the command's effect here: Gutenberg search reads a local catalog.
+// effectOf accounts for the provider and the step that will handle paging.
 func (m *model) effectOf(c command) effect {
+	if c.key == "ctrl+left" || c.key == "ctrl+right" {
+		// Outside a pageable step the palette targets Search.
+		if m.localPages() || (!c.inStep(m.mode) && m.source == "gutenberg") {
+			return local
+		}
+		return network
+	}
 	if c.effect == network && c.key == "enter" && c.inStep("search") && len(c.steps) == 1 && m.source == "gutenberg" {
 		return local
 	}

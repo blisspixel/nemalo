@@ -22,6 +22,40 @@ func browseFixture() discovery.Page {
 	return p
 }
 
+func TestFilterFromDetailsOrReportKeepsSelectionWhileEditing(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		for _, open := range []rune{tea.KeyEnter, tea.KeyF5} {
+			t.Run(fmt.Sprintf("plain=%t/%s", plain, key(open).String()), func(t *testing.T) {
+				m := newModel(context.Background(), app.Service{})
+				m.plain = plain
+				m.Update(tea.WindowSizeMsg{Width: 100, Height: 32})
+				m.Update(result{id: m.id, data: browseFixture()})
+				m.Update(key(tea.KeyF6))
+				m.selectEntry(4)
+				m.Update(key(open))
+				if !m.details && !m.evidence {
+					t.Fatal("expected details or report")
+				}
+				typeText(m, "/story")
+				v := m.View()
+				if v.Cursor == nil || !strings.Contains(strings.Split(v.Content, "\n")[v.Cursor.Y], "> Filter story") {
+					t.Fatalf("filter input is hidden: %s", v.Content)
+				}
+				m.Update(key(tea.KeyDown))
+				m.Update(key(tea.KeyLeft))
+				m.Update(tea.MouseMotionMsg{X: 2, Y: 3})
+				if m.selected != 1 {
+					t.Fatalf("unchanged filter moved selection to %d", m.selected)
+				}
+				m.Update(key(tea.KeyEscape))
+				if m.selected != 4 || m.filter != nil {
+					t.Fatal("Escape did not restore the original selection")
+				}
+			})
+		}
+	}
+}
+
 func TestBrowserFocusSelectionAndEvidence(t *testing.T) {
 	m := newModel(context.Background(), app.Service{})
 	m.Update(key(tea.KeyF5))

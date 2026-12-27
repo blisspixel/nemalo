@@ -231,6 +231,9 @@ func (m *model) footer() string {
 	if m.busy {
 		return m.paint("Esc cancel  Ctrl+C quit", muted, false)
 	}
+	if m.loadMore != 0 {
+		return m.paint("Enter load page (network)  Ctrl+C quit", netRole, true)
+	}
 	// The registry's top actions for this focus; whole keys only, and the
 	// last (quit) kept when space is short.
 	keys := m.footerKeys()

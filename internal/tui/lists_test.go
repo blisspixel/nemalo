@@ -283,8 +283,147 @@ func TestMouseWheelContinuesLocallyAndAsksBeforeNetwork(t *testing.T) {
 	if _, cmd := m.Update(tea.MouseWheelMsg{X: lastHit.x0 + 2, Y: lastHit.y0, Button: tea.MouseWheelDown}); cmd != nil || m.busy || m.loadMore != 1 || calls != 0 {
 		t.Fatalf("network wheel past end fetched or missed row: busy=%v loadMore=%d calls=%d", m.busy, m.loadMore, calls)
 	}
+	// The prompt can move the last entry to a different screen row.
+	m.View()
 	m.Update(tea.MouseWheelMsg{X: lastHit.x0 + 2, Y: lastHit.y0, Button: tea.MouseWheelUp})
 	if m.loadMore != 0 || m.selected != 8 || calls != 0 {
 		t.Fatalf("wheeling back up did not clear network row: loadMore=%d selected=%d calls=%d", m.loadMore, m.selected, calls)
 	}
+}
+
+func listHit(t *testing.T, m *model, entry int) hit {
+	t.Helper()
+	view := m.View()
+	for _, h := range m.hits {
+		if h.entry == entry {
+			return h
+		}
+	}
+	t.Fatalf("no hit for %d:\n%s", entry, view.Content)
+	return hit{}
+}
+
+func TestMouseNetworkPromptNeedsItsOwnEnter(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		item, offset int
+		wheel        tea.MouseButton
+	}{
+		{"next", 9, 20, tea.MouseWheelDown},
+		{"previous", 0, 0, tea.MouseWheelUp},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			m := newModel(context.Background(), app.Service{Providers: map[string]app.Searcher{"openlibrary": pagedSearcher{&calls}}})
+			m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+			m.input.SetValue("verne")
+			m.submittedInput = "verne"
+			m.offset = 10
+			m.Update(result{id: m.id, data: discovery.Page{Offset: 10, Total: 25, Results: make([]discovery.Result, 10)}})
+			m.selectEntry(tc.item)
+			h := listHit(t, m, tc.item)
+			m.Update(tea.MouseWheelMsg{X: h.x0 + 2, Y: h.y0, Button: tc.wheel})
+			prompt := listHit(t, m, networkRow)
+			view := m.View()
+			if !m.resultsFocused || m.input.Focused() || view.Cursor != nil ||
+				!strings.Contains(strings.Split(view.Content, "\n")[prompt.y0], "Load the "+tc.name+" page (network)") ||
+				!strings.Contains(view.Content, "Enter load page (network)") || strings.Contains(view.Content, "Enter details") {
+				t.Fatalf("prompt disagrees with focus or hit region:\n%s", view.Content)
+			}
+			for range 2 {
+				_, cmd := m.Update(tea.MouseClickMsg{X: prompt.x0 + 2, Y: prompt.y0, Button: tea.MouseLeft})
+				if cmd != nil || m.busy || m.loadMore == 0 || calls != 0 {
+					t.Fatal("click activated or dismissed the network prompt")
+				}
+			}
+			_, cmd := m.Update(key(tea.KeyEnter))
+			if cmd == nil || !m.busy || m.offset != tc.offset {
+				t.Fatalf("Enter requested the wrong page: offset=%d busy=%v", m.offset, m.busy)
+			}
+			m.Update(cmd())
+			if calls != 1 {
+				t.Fatalf("requests: %d", calls)
+			}
+		})
+	}
+}
+
+func TestNetworkPromptWithdrawnBeforeShortcuts(t *testing.T) {
+	for _, shortcut := range []string{"f5", "f6", "ctrl+o", "space", "?", ":", "L", "ctrl+t", "ctrl+\\"} {
+		t.Run(shortcut, func(t *testing.T) {
+			calls := 0
+			m := newModel(context.Background(), app.Service{Providers: map[string]app.Searcher{"openlibrary": pagedSearcher{&calls}}})
+			m.input.SetValue("verne")
+			m.submittedInput = "verne"
+			m.Update(result{id: m.id, data: discovery.Page{Total: 25, Results: make([]discovery.Result, 10)}})
+			m.Update(key(tea.KeyF6))
+			m.selectEntry(9)
+			m.Update(key(tea.KeyDown))
+			if m.loadMore != 1 {
+				t.Fatal("missing network prompt")
+			}
+			m.Update(keyPress(shortcut))
+			if m.loadMore != 0 || strings.Contains(m.View().Content, "Load the next page") {
+				t.Fatalf("%s left the network page armed", shortcut)
+			}
+			if m.overlay != nil || m.logOpen {
+				m.Update(key(tea.KeyEscape))
+			}
+			if !m.resultsFocused {
+				m.Update(key(tea.KeyF6))
+			}
+			m.Update(key(tea.KeyEnter))
+			if m.busy || m.offset != 0 || calls != 0 || !m.details {
+				t.Fatal("Enter should open details without a network request")
+			}
+		})
+	}
+}
+
+func TestNetworkPromptVisibleAtMinimumSize(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		m := newModel(context.Background(), app.Service{})
+		m.plain = plain
+		m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
+		m.Update(result{id: m.id, data: discovery.Page{Total: 25, Results: make([]discovery.Result, 10)}})
+		m.Update(key(tea.KeyF6))
+		m.selectEntry(9)
+		m.Update(key(tea.KeyDown))
+		view := m.View().Content
+		if !strings.Contains(view, "Load the next page (network)") || lipgloss.Height(view) > 20 || lipgloss.Width(view) > 40 {
+			t.Fatalf("plain=%t:\n%s", plain, view)
+		}
+		m.Update(tea.WindowSizeMsg{Width: 32, Height: 14})
+		if m.loadMore != 0 {
+			t.Fatal("hidden network prompt survived a resize")
+		}
+	}
+}
+
+func TestDoubleClickRequiresConsecutiveClicksOnTheSameItem(t *testing.T) {
+	m := newModel(context.Background(), app.Service{})
+	m.switchMode("holdings")
+	m.Update(result{id: m.id, data: shelf(3)})
+	now := time.Unix(100, 0)
+	m.clock = func() time.Time { return now }
+	click := func(i int) {
+		t.Helper()
+		h := listHit(t, m, i)
+		m.Update(tea.MouseClickMsg{X: h.x0 + 2, Y: h.y0, Button: tea.MouseLeft})
+		if m.details || m.selected != i {
+			t.Fatalf("single click activated item %d", i)
+		}
+	}
+	click(0)
+	m.Update(key(tea.KeyDown))
+	click(1)
+	h := listHit(t, m, 1)
+	m.Update(tea.MouseWheelMsg{X: h.x0 + 2, Y: h.y0, Button: tea.MouseWheelUp})
+	click(0)
+	m.Update(result{id: m.id, data: shelf(4)})
+	click(0)
+	now = now.Add(-time.Second)
+	click(0)
+	now = now.Add(500 * time.Millisecond)
+	click(0)
 }

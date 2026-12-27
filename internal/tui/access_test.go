@@ -169,6 +169,51 @@ func TestPalettePreparesInsteadOfRunning(t *testing.T) {
 	}
 }
 
+func TestPalettePagingRequiresExplicitRemoteKey(t *testing.T) {
+	calls := 0
+	m := newModel(context.Background(), app.Service{Providers: map[string]app.Searcher{"openlibrary": pagedSearcher{&calls}}})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.input.SetValue("verne")
+	m.submittedInput, m.total = "verne", 25
+	for i, tc := range []struct {
+		query, key string
+		offset     int
+	}{{"next results page", "ctrl+right", 10}, {"previous results page", "ctrl+left", 0}} {
+		before := m.offset
+		m.Update(ctrlO())
+		typeText(m, tc.query)
+		if !strings.Contains(m.View().Content, "results page  network") {
+			t.Fatalf("%s missing network label:\n%s", tc.query, m.View().Content)
+		}
+		m.Update(key(tea.KeyEnter))
+		if m.busy || m.offset != before || calls != i || !strings.Contains(m.status, "Press "+keyLabel(tc.key)) || !strings.Contains(m.status, "network") {
+			t.Fatalf("palette did not prepare %s: busy=%v offset=%d calls=%d status=%q", tc.key, m.busy, m.offset, calls, m.status)
+		}
+		_, cmd := m.Update(keyPress(tc.key))
+		if cmd == nil || !m.busy || m.offset != tc.offset {
+			t.Fatalf("explicit %s did not start page %d", tc.key, tc.offset)
+		}
+		m.Update(cmd())
+		if calls != i+1 {
+			t.Fatalf("calls after %s: %d", tc.key, calls)
+		}
+	}
+	m.source = "gutenberg"
+	m.switchMode("evaluate")
+	m.input.SetValue("openlibrary:OL45804W")
+	m.submittedInput, m.total = m.input.Value(), 25
+	pick(t, m, "next results page")
+	if m.busy || m.offset != 0 || !strings.Contains(m.status, "network") {
+		t.Fatal("Open Library editions need an explicit key even after a local search", m.status)
+	}
+	m.switchMode("search")
+	pick(t, m, "next results page")
+	if !m.busy || m.offset != 10 {
+		t.Fatal("local Gutenberg paging was not run", m.status)
+	}
+	m.Update(key(tea.KeyEscape))
+}
+
 func TestPaletteCannotOpenWhileBusyOrConfirmAReview(t *testing.T) {
 	m := newModel(context.Background(), app.Service{})
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
@@ -327,6 +372,30 @@ func TestRealCursorInTheReaderFindField(t *testing.T) {
 	}
 	if prompt := strings.Index(lines[2], "> "); v.Cursor.X != prompt+2+len("Knowledge") {
 		t.Fatalf("find cursor x %d, line %q", v.Cursor.X, lines[2])
+	}
+}
+
+func TestRealCursorTracksEditsInsideScrolledFields(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		for _, fill := range []string{"a", "文"} {
+			m := newModel(context.Background(), app.Service{})
+			m.plain = plain
+			m.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
+			m.Init()
+			m.input.SetValue(strings.Repeat(fill, 80) + "XYZ")
+			for range 3 {
+				m.Update(key(tea.KeyLeft))
+			}
+			v := m.View()
+			if v.Cursor == nil {
+				t.Fatal("missing scrolled edit cursor")
+			}
+			row := strings.Split(v.Content, "\n")[v.Cursor.Y]
+			before, _, found := strings.Cut(row, "XYZ")
+			if !found || v.Cursor.X != lipgloss.Width(before) {
+				t.Fatalf("plain=%t: expected cursor at X in %q, got column %d", plain, row, v.Cursor.X)
+			}
+		}
 	}
 }
 

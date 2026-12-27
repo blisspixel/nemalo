@@ -426,11 +426,8 @@ func inputCursor(in textinput.Model, x, y, width int) *tea.Cursor {
 	if c == nil {
 		return nil
 	}
-	runes := []rune(in.Value())
-	before := string(runes[:min(len(runes), max(0, in.Position()))])
-	// A value wider than the field scrolls; the edit position then stays at
-	// the field's right edge, where Bubbles also caps it.
-	c.Position.X = min(max(0, width-1), x+min(lipgloss.Width(before), in.Width()))
+	// Bubbles measures cells from the visible start of the scrolled input.
+	c.Position.X = min(max(0, width-1), x+c.Position.X)
 	c.Position.Y = y
 	return c
 }

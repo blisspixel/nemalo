@@ -19,8 +19,9 @@ hosts; see
 Add `--terminal` for actual native PTY/ConPTY sessions after the same 39 cases:
 EPUB/PDF reading and TUI citation/evidence navigation, exact source positions,
 help dwell, resize, continuation and primary-screen restoration on exit. Three
-PDF setup commands and 55 terminal observations have separate receipt fields,
-including the real cursor position and `Ctrl+O` actions
+PDF setup commands and 56 terminal observations have separate receipt fields,
+including the real cursor at the end of a long filter and after pressing
+Left inside it, plus `Ctrl+O` actions
 ([decision 0094](decisions/0094-terminal-keyboard-and-cursor-access.md)), reached by
 name from the searchable palette
 ([decision 0101](decisions/0101-task-sections-and-action-registry.md)).

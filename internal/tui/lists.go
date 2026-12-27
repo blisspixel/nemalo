@@ -28,6 +28,8 @@ type listFilter struct {
 type more int
 
 func (m *model) openFilter() tea.Cmd {
+	// The editor belongs to the list, never behind a detail or report view.
+	m.details, m.evidence = false, false
 	if m.filter == nil {
 		in := textinput.New()
 		in.Prompt = ""
@@ -80,9 +82,17 @@ func (m *model) filterKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return tea.Quit
 	}
+	return m.updateFilterInput(msg)
+}
+
+func (m *model) updateFilterInput(msg tea.Msg) tea.Cmd {
+	f := m.filter
+	before := f.input.Value()
 	var cmd tea.Cmd
 	f.input, cmd = f.input.Update(msg)
-	m.applyFilter()
+	if f.input.Value() != before {
+		m.applyFilter()
+	}
 	return cmd
 }
 
@@ -166,12 +176,10 @@ func (m *model) continuePast(forward bool) tea.Cmd {
 		m.selectLast = !forward
 		return m.turnPage(forward)
 	}
-	m.loadMore = more(-1)
-	word := "previous"
+	m.loadMore = -1
 	if forward {
-		m.loadMore, word = more(1), "next"
+		m.loadMore = 1
 	}
-	m.status = "The " + word + " page comes from the network. Enter loads it; nothing is requested until then."
 	m.resize()
 	return nil
 }
@@ -184,10 +192,17 @@ func (m *model) moreRow(width int) string {
 	return m.paint(clip("> "+text, width), netRole, true)
 }
 
-// hit is a clickable region of the last panel frame.
+type rowClick struct {
+	entry int
+	at    time.Time
+}
+
+const networkRow = -2
+
+// hit is an interactive region of the last panel frame.
 type hit struct {
 	y0, y1, x0, x1 int
-	entry          int    // result index, or -1
+	entry          int    // result index, networkRow, or -1
 	step           string // a step to open
 }
 
@@ -203,40 +218,37 @@ func (m *model) hitAt(x, y int) (hit, bool) {
 // mouse handles clicks and the wheel in the panel layout. Plain mode, the
 // reader and reviews ignore it; every action stays on the keyboard.
 func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
+	previous := m.lastClick
+	m.lastClick = rowClick{}
 	if m.plain || m.pager != nil || m.readAux != nil || m.overlay != nil || m.logOpen || m.reviewing() || m.filter != nil && m.filter.editing {
 		return nil
 	}
 	mouse := msg.Mouse()
 	switch msg.(type) {
 	case tea.MouseWheelMsg:
-		var step int
+		var key string
 		switch mouse.Button {
 		case tea.MouseWheelUp:
-			step = -1
+			key = "up"
 		case tea.MouseWheelDown:
-			step = 1
+			key = "down"
 		default:
 			return nil
 		}
-		if h, ok := m.hitAt(mouse.X, mouse.Y); ok && h.entry >= 0 && !m.details && !m.evidence {
-			if m.selected+step < 0 {
-				if m.busy {
-					return nil
-				}
-				return m.continuePast(false)
+		if h, ok := m.hitAt(mouse.X, mouse.Y); ok && h.step == "" && !m.details && !m.evidence {
+			if m.busy {
+				return nil
 			}
-			if m.selected+step >= len(m.entries) {
-				if m.busy {
-					return nil
-				}
-				return m.continuePast(true)
+			if !m.resultsFocused || m.loadMore != 0 {
+				m.focusResults()
+				m.loadMore = 0
+				m.resize()
 			}
-			m.loadMore = 0
-			m.selectEntry(m.selected + step)
-			return nil
+			_, cmd := m.browserKey(key)
+			return cmd
 		}
 		for range 3 {
-			if step < 0 {
+			if key == "up" {
 				m.viewport.ScrollUp(1)
 				m.preview.ScrollUp(1)
 			} else {
@@ -256,26 +268,26 @@ func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
 		if h.step != "" {
 			return m.switchMode(h.step)
 		}
+		if h.entry == networkRow {
+			// Only a physical Enter may load the offered network page.
+			return nil
+		}
 		if h.entry < 0 || h.entry >= len(m.entries) {
 			return nil
 		}
 		now := m.now()
-		double := m.resultsFocused && h.entry == m.selected && now.Sub(m.lastClick) < 500*time.Millisecond
-		m.lastClick = now
-		if !m.resultsFocused {
-			m.resultsFocused = true
-			m.input.Blur()
-			m.secondary.Blur()
-			m.intake.Blur()
-		}
+		elapsed := now.Sub(previous.at)
+		double := m.resultsFocused && h.entry == m.selected && h.entry == previous.entry &&
+			!previous.at.IsZero() && elapsed >= 0 && elapsed < 500*time.Millisecond
+		m.focusResults()
 		m.loadMore = 0
 		m.selectEntry(h.entry)
 		m.resize()
 		if double {
-			m.lastClick = time.Time{}
 			_, cmd := m.Update(keyPress("enter"))
 			return cmd
 		}
+		m.lastClick = rowClick{entry: h.entry, at: now}
 	}
 	return nil
 }

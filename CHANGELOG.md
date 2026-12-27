@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Terminal results keep mouse and keyboard selection in sync. Opening a
+  report or action menu dismisses a pending network page. Choosing remote
+  paging from Actions shows the explicit key before a request.
+- The real cursor follows edits in long fields. Filtering from details or
+  reports reveals the list. WezTerm restores covers after Messages closes.
+- MCP guidance explains how to start sequential reads without requesting
+  the full manifest. The default response remains unchanged.
+- The macOS desktop client handles broken RPC pipes without changing the
+  host application's signal handler.
+
 ## 0.6.2
 
 - Storage and assessment security hardening (Wave 72): prevented writable

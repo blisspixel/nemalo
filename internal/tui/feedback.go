@@ -239,6 +239,8 @@ func (m *model) logKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "esc", "L", "q":
 		m.logOpen = false
 		m.resize()
+		// Log keys bypass the normal post-update cover synchronization.
+		return m.syncCover()
 	case "up", "k":
 		m.logTop = max(0, m.logTop-1)
 	case "down", "j":

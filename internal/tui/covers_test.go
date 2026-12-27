@@ -269,6 +269,33 @@ func TestWezTermPlacesTheCoverAtItsCell(t *testing.T) {
 	}
 }
 
+func TestWezTermRestoresCoverAfterMessages(t *testing.T) {
+	m, ids := coverModel(t, coverEPUB(t, `<item id="k" href="art.png" media-type="image/png" properties="cover-image"/>`, coverPNG(t, 300, 450)))
+	m.covers.protocol = "kitty-direct"
+	_, cmd := m.Update(key(tea.KeyEnter))
+	collect(m, cmd)
+	item := m.covers.cache[ids[0]]
+	logKey := tea.KeyPressMsg{Code: 'L', Text: "L"}
+	_, cmd = m.Update(logKey)
+	if !m.logOpen || !strings.Contains(collect(m, cmd), "a=d,d=I") {
+		t.Fatal("opening Messages did not lift the image")
+	}
+	_, first := m.Update(key(tea.KeyEscape))
+	if m.logOpen || first == nil || m.covers.waiting == "" {
+		t.Fatal("closing Messages did not schedule the cover")
+	}
+	// Close and reopen the same panel before the first timer fires. Its
+	// stale callback must not place the image over a frame still being drawn.
+	m.Update(logKey)
+	_, second := m.Update(logKey)
+	if raw := collect(m, first); raw != "" || m.covers.sent != 0 {
+		t.Fatal("a stale timer placed the image")
+	}
+	if raw := collect(m, second); !strings.Contains(raw, "a=T") || m.covers.sentAsset != ids[0] || m.covers.cache[ids[0]] != item {
+		t.Fatal("closing Messages did not restore the cached image")
+	}
+}
+
 // Refused or absent covers keep the title card and say why; a terminal
 // without a protocol reads nothing at all.
 func TestCoverRefusalsKeepTheTitleCard(t *testing.T) {
