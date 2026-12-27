@@ -81,6 +81,23 @@ func TestArchivesContainExactExecutableLicenseAndGuide(t *testing.T) {
 			if len(files) != 4 || !bytes.Equal(files[name], binary) || !bytes.Equal(files["LICENSE"], license) || !bytes.Equal(files["THIRD_PARTY_NOTICES.txt"], notices) || !strings.Contains(string(files["USAGE.txt"]), "0.1.0-alpha.1") {
 				t.Fatal("archive contents changed")
 			}
+			guide := string(files["USAGE.txt"])
+			command := "./nemalo"
+			if target.OS == "windows" {
+				command = `.\nemalo.exe`
+			}
+			for _, line := range []string{
+				command + " help",
+				command + " doctor --json",
+				"https://github.com/blisspixel/nemalo/blob/v0.1.0-alpha.1/docs/DEVELOPMENT.md",
+			} {
+				if !strings.Contains(guide, "\n"+line+"\n") {
+					t.Errorf("missing guide line %q", line)
+				}
+			}
+			if strings.Contains(guide, "/blob/main/") || strings.Contains(guide, "early prerelease") {
+				t.Errorf("guide contains stale release information: %q", guide)
+			}
 			if _, err := Archive(dir, "0.1.0-alpha.1", target, binary, license, notices); err == nil {
 				t.Fatal("archive overwritten")
 			}

@@ -848,12 +848,14 @@ CI and updated documentation before moving to the next:
     `docs/CONTENT-ACCESS.md`, and `docs/TUI.md`, and expanded fuzz coverage
     from 41 to 45 targets. Real terminal, assistive technology, and external
     host observations remain open.
-63. **Wave 74 (source `0.6.4`, citations and PDF extraction).** Verified EPUB
+63. **Wave 74 (source `0.6.5`, citations and PDF extraction).** Verified EPUB
     citations now check namespace and role provenance, refuse a truncated
     bibliography and retain full dates in BibTeX. The PDF lexer avoids
     floating-point parsing for operators and copies unescaped runs directly.
     Short single-byte text reuses its input only after the font table confirms
     every character. See the [measurements](docs/VALIDATION.md#citation-and-pdf-checks-on-2026-12-27).
+    The archive guide names the platform commands and links to the tagged
+    documentation. The `v0.6.4` tag remains a test record without a release.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -1067,7 +1069,7 @@ session with the workspace check in `AGENTS.md`.
 
 ## Implementation status
 
-Capability summary for source `0.6.4`. The latest published release with a
+Capability summary for source `0.6.5`. The latest published release with a
 recorded validation receipt is
 [`v0.6.3`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.3)
 (`cbca80a228e3`, [attestation 87439456](https://github.com/blisspixel/nemalo/attestations/87439456)):

@@ -38,10 +38,26 @@ func Archive(directory, version string, target Target, binary, license, notices 
 		return result, errors.New("invalid release version, target, binary, or license")
 	}
 	name := "nemalo"
+	command := "./nemalo"
 	if target.OS == "windows" {
 		name += ".exe"
+		command = `.\nemalo.exe`
 	}
-	usage := []byte(fmt.Sprintf("Nemalo %s\n\nKnowledge is power.\n\nRun ./nemalo help (nemalo.exe help on Windows).\nThis is an early prerelease; see capability limits before handling a library.\nGuide: https://github.com/blisspixel/nemalo/blob/main/docs/DEVELOPMENT.md\nNo downloaded books or personal library data are included.\n", version))
+	usage := []byte(fmt.Sprintf(`Nemalo %[1]s
+
+Knowledge is power.
+
+Nemalo manages a local library of books, ebooks and audiobooks.
+This archive contains no downloaded books or personal library data.
+
+From the extracted directory, list commands and check local tools.
+
+%[2]s help
+%[2]s doctor --json
+
+Read the command guide and capability limits for this version.
+https://github.com/blisspixel/nemalo/blob/v%[1]s/docs/DEVELOPMENT.md
+`, version, command))
 	files := []struct {
 		name string
 		data []byte

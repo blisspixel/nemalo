@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.6.4
+## 0.6.5
+
+- Each release archive now includes commands for its own platform and a link
+  to the command guide at the exact release tag. The changes below were
+  tested at `v0.6.4` and first ship with the corrected guide in `v0.6.5`.
 
 - Verified EPUB citations now distinguish Dublin Core declarations from
   unrelated XML with the same element names. An unsupported or empty creator
