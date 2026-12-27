@@ -382,7 +382,10 @@ func TestNetworkPromptWithdrawnBeforeShortcuts(t *testing.T) {
 
 func TestNetworkPromptVisibleAtMinimumSize(t *testing.T) {
 	for _, plain := range []bool{false, true} {
-		m := newModel(context.Background(), app.Service{})
+		calls := 0
+		m := newModel(context.Background(), app.Service{Providers: map[string]app.Searcher{"openlibrary": pagedSearcher{&calls}}})
+		m.input.SetValue("verne")
+		m.submittedInput = "verne"
 		m.plain = plain
 		m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 		m.Update(result{id: m.id, data: discovery.Page{Total: 25, Results: make([]discovery.Result, 10)}})
@@ -396,6 +399,20 @@ func TestNetworkPromptVisibleAtMinimumSize(t *testing.T) {
 		m.Update(tea.WindowSizeMsg{Width: 32, Height: 14})
 		if m.loadMore != 0 {
 			t.Fatal("hidden network prompt survived a resize")
+		}
+		for _, k := range []string{"down", "enter", "ctrl+right", "f6", "enter"} {
+			if _, cmd := m.Update(keyPress(k)); cmd != nil || m.loadMore != 0 || m.busy || m.offset != 0 || calls != 0 {
+				t.Fatalf("%s acted behind the size warning", k)
+			}
+		}
+		m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
+		m.Update(key(tea.KeyDown))
+		if m.loadMore != 1 {
+			t.Fatal("paging unavailable after restoring size")
+		}
+		m.Update(tea.KeyPressMsg{Code: 'e', Text: "enter"})
+		if m.busy || m.offset != 0 || calls != 0 || m.loadMore != 0 {
+			t.Fatal("committed text activated the network page")
 		}
 	}
 }

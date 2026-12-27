@@ -251,9 +251,16 @@ func TestWezTermPlacesTheCoverAtItsCell(t *testing.T) {
 	if raw := collect(m, cmd); !strings.HasPrefix(raw, want[:len(want)-len("i=16,C=1,c=13,r=10,q=2,")]) || !strings.Contains(raw, "i=17,C=1") {
 		t.Fatalf("after overlay %.90q", raw)
 	}
-	// Scrolling the details lifts it until they are back at the top.
+	// A size warning replaces the details and must not have an image above it.
 	_, cmd = m.Update(tea.WindowSizeMsg{Width: 100, Height: 18})
-	collect(m, cmd)
+	if raw := collect(m, cmd); !strings.Contains(raw, "a=d,d=I") || m.covers.sent != 0 {
+		t.Fatalf("cover left over size warning: %.60q", raw)
+	}
+	_, cmd = m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	if raw := collect(m, cmd); !strings.Contains(raw, "C=1") {
+		t.Fatalf("cover not restored after resize: %.60q", raw)
+	}
+	// Scrolling the visible details lifts it until they are back at the top.
 	_, cmd = m.Update(key(tea.KeyPgDown))
 	collect(m, cmd)
 	if m.preview.YOffset() == 0 || m.covers.sent != 0 {

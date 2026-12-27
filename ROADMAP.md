@@ -799,7 +799,8 @@ CI and updated documentation before moving to the next:
 62. **Wave 73 (in source after v0.6.2):** Keep network paging explicit across
     the mouse, keyboard and Actions palette. Restore the filter and its cursor
     from details and reports, track the real cursor in scrolled fields, and
-    restore WezTerm covers after closing Messages. The native terminal suite
+    restore WezTerm covers after closing Messages. Block hidden input and
+    confirmations while the resize warning is visible. The native terminal suite
     checks a Left key inside a long field. MCP guidance starts sequential
     reads without a full manifest and keeps the compatible `units: "all"`
     default. See the [measured costs](docs/VALIDATION.md#sequential-mcp-reads-on-2026-12-27-utc).

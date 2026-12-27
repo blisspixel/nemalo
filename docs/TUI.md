@@ -485,8 +485,11 @@ accent reserved for the RSVP pivot grapheme and guided page highlight
 ([decision 0122](decisions/0122-selective-color-themes-and-guided-reading.md)).
 The status line's colour is the operation's outcome, read from its result, never
 from the status wording, and every outcome also has explicit text. `NO_COLOR`
-and `TERM=dumb` disable styling; `TERM=dumb` also selects the plain layout. Minimum size is 40 columns by 20 rows;
-state survives the resize prompt. No image, animation, or color is required for
+and `TERM=dumb` disable styling. `TERM=dumb` also selects the plain layout.
+Below 40 columns or 20 rows, the resize prompt hides the controls and cover.
+You can still cancel with Escape or quit with Ctrl+C. Resize before typing,
+paging or confirming a review. Text pasted or committed as a word such as
+`enter` cannot submit a request. No image, animation, or color is required for
 navigation. Section names stay whole and wrap below 80 columns. Field hints end
 at a whole word with `...`; each step's empty view keeps the full explanation,
 and its standing limit (such as scanner policy or an offline comparison) stays

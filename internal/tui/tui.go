@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/term"
 
@@ -201,6 +202,30 @@ func (m *model) Init() tea.Cmd {
 func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := message.(tick); ok {
 		return m, m.onTick()
+	}
+	// A text commit can spell a named key such as "enter". Route it to
+	// the editor as literal text, never through shortcut dispatch.
+	if key, ok := message.(tea.KeyPressMsg); ok && utf8.RuneCountInString(key.Text) > 1 {
+		message = tea.PasteMsg{Content: key.Text}
+	}
+	if m.tooSmall() {
+		// The size warning hides the form, results and any write review.
+		// Keep cancellation and quitting available.
+		switch msg := message.(type) {
+		case tea.KeyPressMsg:
+			if msg.Keystroke() != "esc" && msg.Keystroke() != "ctrl+c" {
+				return m, nil
+			}
+		case tea.MouseMsg:
+			return m, nil
+		}
+	}
+	if _, ok := message.(tea.PasteMsg); ok {
+		m.lastClick = rowClick{}
+		m.loadMore = 0
+		if m.tooSmall() || m.reviewing() || m.logOpen {
+			return m, nil
+		}
 	}
 	if key, ok := message.(tea.KeyPressMsg); ok {
 		if m.toast != nil && m.toast.outcome == outcomeFailed {

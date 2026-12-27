@@ -135,7 +135,7 @@ func wezTermWindowsGraphics(version string) bool {
 
 // coverEntry is the holding whose details show a cover column, if any.
 func (m *model) coverEntry() (entry, bool) {
-	if m.plain || !m.details || m.evidence || m.mode != "holdings" || len(m.entries) == 0 || m.preview.Width() < coverMinWidth {
+	if m.tooSmall() || m.plain || !m.details || m.evidence || m.mode != "holdings" || len(m.entries) == 0 || m.preview.Width() < coverMinWidth {
 		return entry{}, false
 	}
 	e := m.entries[m.selected]
