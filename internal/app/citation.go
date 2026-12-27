@@ -151,6 +151,9 @@ func (s Service) CitationWithOptions(ctx context.Context, directory, asset strin
 	case "epub":
 		pkgMeta, err := assessment.InspectEPUBMetadata(ctx, bytes.NewReader(assetBytes), int64(len(assetBytes)))
 		if err != nil {
+			if errors.Is(err, assessment.ErrLimit) {
+				return out, errors.Join(library.ErrMetadataBudget, err)
+			}
 			return out, err
 		}
 		out.PackageVerified = true

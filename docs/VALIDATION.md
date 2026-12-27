@@ -862,6 +862,30 @@ targets commit `017081ba8372fdd22c51473c69ade45a39d49189` (`go1.27.5`,
   unpinned (`0.6.1`, `017081ba8372fdd22c51473c69ade45a39d49189`), pinned
   `--version 0.6.1`, and `--uninstall`.
 
+### Citation and PDF checks on 2026-12-27
+
+On Windows amd64, the README acquisition of `gutenberg:1342`, file
+`1342.epub.noimages`, produced 611,793 bytes with SHA-256
+`4e071b337675219acf156126b0676b26d4f6332c523c1c0edb2f0678001eea3d`.
+The provider declared 609,138 bytes without a checksum. The acquisition
+recorded the difference and checked the response length. Import preserved
+the file. The packet listed `Austen, Jane`. Verified package export found
+`Jane Austen` without a role, `1998-06-01` and no publisher. On 0.6.3 the
+CSL-JSON and RIS dates included the day while BibTeX kept only year and month.
+The 0.6.4 source build exported `date = {1998-06-01}` alongside both fields.
+This automated check of one edition leaves the person-run provider sample
+in [#151](https://github.com/blisspixel/nemalo/issues/151) open.
+
+The 80,000-line PDF regression previously hit its five-second limit on
+[macOS Intel under race instrumentation](https://github.com/blisspixel/nemalo/actions/runs/52114459183/job/161144734576).
+On Windows amd64 (Ryzen 9 5950X, Go 1.27.5), running
+`go test -run '^$' -bench '^BenchmarkShortTextRuns$' -benchtime=5x -count=3 ./internal/pdftext`
+before and after the lexer and font changes gave median values of 63.90 and
+14.18 ms per page, 880,202 and 240,179 allocations, and 24.01 and 11.21 MB
+allocated respectively. These are local results for a synthetic page with
+many short runs. The race test keeps its deadline and exact 879,999-byte
+assertion. Three local race runs of `TestReviewRegressions` passed.
+
 ### Release v0.6.3 attestation and gates on 2026-12-27 UTC
 
 Published [v0.6.3](https://github.com/blisspixel/nemalo/releases/tag/v0.6.3)

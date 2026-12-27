@@ -95,14 +95,18 @@ func (l *lexer) next() (token, error) {
 		l.pos++
 	}
 	word := string(l.data[start:l.pos])
-	if f, err := strconv.ParseFloat(word, 64); err == nil && finite(f) && (word[0] == '-' || word[0] == '+' || word[0] == '.' || (word[0] >= '0' && word[0] <= '9')) {
-		return token{kind: tokNumber, num: f}, nil
+	// Avoid allocating a parse error for every content-stream operator.
+	if c == '-' || c == '+' || c == '.' || (c >= '0' && c <= '9') {
+		if f, err := strconv.ParseFloat(word, 64); err == nil && finite(f) {
+			return token{kind: tokNumber, num: f}, nil
+		}
 	}
 	return token{kind: tokOperator, text: word}, nil
 }
 
 func (l *lexer) literal() (token, error) {
 	l.pos++ // (
+	start := l.pos
 	var out []byte
 	depth := 1
 	for l.pos < len(l.data) {
@@ -111,14 +115,18 @@ func (l *lexer) literal() (token, error) {
 		switch c {
 		case '(':
 			depth++
-			out = append(out, c)
 		case ')':
 			depth--
 			if depth == 0 {
-				return token{kind: tokString, text: string(out)}, nil
+				tail := l.data[start : l.pos-1]
+				if out == nil {
+					return token{kind: tokString, text: string(tail)}, nil
+				}
+				return token{kind: tokString, text: string(append(out, tail...))}, nil
 			}
-			out = append(out, c)
 		case '\\':
+			// Copy whole runs between escapes, including nested parentheses.
+			out = append(out, l.data[start:l.pos-1]...)
 			if l.pos >= len(l.data) {
 				return token{}, errSyntax
 			}
@@ -152,8 +160,7 @@ func (l *lexer) literal() (token, error) {
 					out = append(out, e)
 				}
 			}
-		default:
-			out = append(out, c)
+			start = l.pos
 		}
 	}
 	return token{}, errSyntax
