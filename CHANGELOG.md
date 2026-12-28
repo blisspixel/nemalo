@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Keep scrolling through results when the pointer lands between rows or
+  below the last item on a shorter page. Empty space ignores clicks.
+
 ## 0.6.5
 
 - Each release archive now includes commands for its own platform and a link

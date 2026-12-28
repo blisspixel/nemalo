@@ -444,3 +444,73 @@ func TestDoubleClickRequiresConsecutiveClicksOnTheSameItem(t *testing.T) {
 	now = now.Add(500 * time.Millisecond)
 	click(0)
 }
+
+func TestWheelOverListGapsAndShortPage(t *testing.T) {
+	for _, width := range []int{80, 120} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			m := newModel(context.Background(), app.Service{})
+			m.Update(tea.WindowSizeMsg{Width: width, Height: 34})
+			m.switchMode("holdings")
+			m.input.SetValue("catalog.json")
+			m.submittedInput = "catalog.json"
+			m.id++
+			page := shelf(50)
+			page.Total = 55
+			m.Update(result{id: m.id, data: page})
+			m.selectEntry(49)
+			last := listHit(t, m, 49)
+			x, y := last.x0+3, last.y0-1
+			for range 2 {
+				m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+			}
+			if m.selected != 49 || m.details || m.busy {
+				t.Fatal("spacer click acted on a result")
+			}
+			down := tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelDown}
+			if _, cmd := m.Update(down); cmd == nil || !m.busy || m.offset != 50 {
+				t.Fatalf("wheel on spacer missed page turn: busy=%v offset=%d", m.busy, m.offset)
+			}
+			page = shelf(5)
+			page.Total = 55
+			page.Offset = 50
+			m.Update(result{id: m.id, data: page})
+			end := listHit(t, m, 4)
+			first := listHit(t, m, 0)
+			m.Update(tea.MouseWheelMsg{X: x, Y: first.y0 - 1, Button: tea.MouseWheelDown})
+			if m.selected != 0 {
+				t.Fatal("wheel on the field above the list moved selection")
+			}
+			down.Y = end.y0 + 4
+			m.Update(tea.MouseClickMsg{X: x, Y: down.Y, Button: tea.MouseLeft})
+			if m.selected != 0 {
+				t.Fatal("blank area selected a result")
+			}
+			m.Update(down)
+			if m.selected != 1 {
+				t.Fatal("wheel below last result did not advance selection")
+			}
+			m.Update(tea.MouseWheelMsg{X: x, Y: down.Y, Button: tea.MouseWheelUp})
+			if m.selected != 0 {
+				t.Fatal("wheel at the same point did not return to the first result")
+			}
+		})
+	}
+}
+
+func TestWheelInNetworkListGapOnlyOffersPage(t *testing.T) {
+	calls := 0
+	m := newModel(context.Background(), app.Service{Providers: map[string]app.Searcher{"openlibrary": pagedSearcher{&calls}}})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 34})
+	m.input.SetValue("verne")
+	m.submittedInput = "verne"
+	m.Update(result{id: m.id, data: discovery.Page{Total: 25, Results: make([]discovery.Result, 3)}})
+	m.selectEntry(2)
+	last := listHit(t, m, 2)
+	for range 2 {
+		_, cmd := m.Update(tea.MouseWheelMsg{X: last.x0 + 3, Y: last.y0 - 1, Button: tea.MouseWheelDown})
+		if cmd != nil || m.busy || m.loadMore != 1 || calls != 0 {
+			t.Fatal("wheel in a gap must only offer the next network page")
+		}
+		listHit(t, m, networkRow)
+	}
+}
