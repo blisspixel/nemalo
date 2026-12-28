@@ -43,6 +43,29 @@ Repeat in Ghostty, Kitty, WezTerm and Windows Terminal for
 3. In plain mode confirm the terminal keeps its normal mouse selection.
    Record differences between the two layouts.
 
+### Crossing a page without moving the pointer
+
+Use a build containing [#190](https://github.com/blisspixel/nemalo/pull/190).
+The published v0.6.5 binary predates this fix. Record the commit from
+`nemalo version --json`. For this check use 55 distinct synthetic EPUBs,
+34 rows, the default page size and no filter. Allow each page to finish
+loading before the next input.
+
+1. In Holdings, focus the results and press End on page one. Check that
+   item 50 is selected. Double-click the blank line immediately above its
+   title inside the list. Selection should stay at 50 with details closed.
+2. Leave the pointer there. Wheel down five steps and back up five steps.
+   For one event per step, expect 51, 52, 53, 54, 55, 54, 53, 52, 51, 50.
+   Record each position and any acceleration or missed events.
+3. Return to 51. Click the empty area below 55 inside the list. Selection
+   should stay at 51. Wheel down there to reach 52, then press Up to return
+   to 51. Wheeling over the catalog field should leave the selection alone.
+
+The [Linux replay](VALIDATION.md#stationary-pointer-replay-on-2026-12-28)
+used simulated input. Record the physical mouse results separately.
+
+### Cover image and fallback
+
 For [#72](https://github.com/blisspixel/nemalo/issues/72), use a visible
 WezTerm window with graphics enabled. On Windows, check the
 [minimum build stamp](decisions/0105-local-epub-covers.md#amendment-2026-12-03-windows-wezterm).
@@ -82,13 +105,39 @@ in-scope read, an out-of-scope refusal, absence of network and write tools,
 and unchanged library files. Use isolated settings and a local test endpoint.
 
 For [#153](https://github.com/blisspixel/nemalo/issues/153), use a long
-synthetic book. First observe an ordinary client reading session. Record
+synthetic book. The [scripted Windows trial](VALIDATION.md#compact-reads-in-a-windows-host-on-2026-12-27)
+measured delivery with prescribed calls. First observe an ordinary client
+reading session without suggesting a tool or a value for `units`. Record
 which calls require a full unit list, what the host displays or saves, and
 whether the caller can continue. Then repeat the same read with the
 [compact options](AGENT-INTEGRATION.md#shared-tool-contract). Compare text,
 locators, gaps, cursor and delivered bytes. Distinguish a successful tool
 call from a complete inline response. Keep the actual client's workflow
 separate from a scripted transport test.
+
+## Cross-edition replay
+
+For [#63](https://github.com/blisspixel/nemalo/issues/63), use the candidate
+build in a disposable library. Import two synthetic editions of one work.
+Repeat a heading in adjacent units. Keep one passage identical across both
+editions, including its byte offset, and edit another. Record both asset IDs.
+Follow the [evidence commands](CONTENT-ACCESS.md) in a fresh CLI session,
+then repeat with `content_read` in a fresh read-only stdio session scoped to
+the library. Set both `catalog` and `root` to its absolute path.
+
+1. Request evidence for a bounded passage that has a continuation. Replay
+   the reference against the same asset, representation, unit, byte offset
+   and byte limit. Compare the text, locator, evidence and continuation.
+2. Keep the reference and change only the asset. Then try the original
+   asset with the other unit under the same heading. Test the continuation
+   on the other asset separately, omitting the unit and offset.
+3. Reverse the editions and repeat. Also check changed holding metadata
+   with the [native harness](../internal/nativecheck/edition.go).
+
+For each mismatch expect `stale_reference` without text, locator, evidence
+or continuation. Record the exact build and each result. The earlier
+[two-file replay](VALIDATION.md#same-passage-in-two-real-epub-files-on-2026-12-27)
+covered two variants of one edition. The candidate needs its own record.
 
 ## Receipt
 
