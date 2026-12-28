@@ -600,10 +600,14 @@ func (m *model) panelView() (string, *tea.Cursor) {
 					m.hits = append(m.hits, hit{y0: y, y1: y, x0: f.side, x1: f.side + f.mainW - 1, entry: e})
 				}
 			}
-			// The prompt can reflow the last item away from the pointer.
-			// Keep the remaining list space wheel-active, but not clickable.
-			if m.loadMore != 0 {
-				m.hits = append(m.hits, hit{y0: f.top + 1 + contentTop, y1: f.top + f.height - 2, x0: f.side, x1: f.side + f.mainW - 1, entry: -1})
+			// A page change can leave the pointer on a spacer or below a
+			// shorter list. Match real rows first, then accept only the wheel
+			// from the first result down, excluding fields and Home's summary.
+			if len(m.hits) > 0 {
+				list := m.hits[0]
+				list.y1 = f.top + f.height - 2
+				list.entry = -1
+				m.hits = append(m.hits, list)
 			}
 		}
 		m.hits = append(m.hits, m.navHits(f)...)

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/blisspixel/nemalo/internal/transfer"
@@ -166,12 +167,19 @@ func (b bodyTrip) RoundTrip(*http.Request) (*http.Response, error) {
 // A body that stops sending ends with a transient timeout once no bytes have
 // arrived for the stall timeout; a steady body is never cut.
 func TestFileBodiesThatStallEndAsTransientTimeouts(t *testing.T) {
+	// Advance time only while the pipe and its writer are blocked. A slow
+	// runner must not turn a scheduled delivery into a silent connection.
+	synctest.Test(t, checkStalledFileBody)
+}
+
+func checkStalledFileBody(t *testing.T) {
 	old := stallTimeout
 	stallTimeout = 150 * time.Millisecond
 	t.Cleanup(func() { stallTimeout = old })
 	r, w := io.Pipe()
 	trip := fileTransport{bodyTrip{r}, func(*url.URL) bool { return true }}
 	req, _ := http.NewRequest("GET", "https://archive.org/download/x/y", nil)
+	start := time.Now()
 	resp, err := trip.RoundTrip(req)
 	if err != nil {
 		t.Fatal(err)
@@ -187,6 +195,10 @@ func TestFileBodiesThatStallEndAsTransientTimeouts(t *testing.T) {
 	var timeout interface{ Timeout() bool }
 	if string(got) != strings.Repeat("abcd", 6) || !errors.As(err, &timeout) || !timeout.Timeout() || !transfer.Transient(err) {
 		t.Fatal(len(got), err)
+	}
+	// The first write is immediate. Only silence after the sixth counts.
+	if elapsed, want := time.Since(start), 5*50*time.Millisecond+stallTimeout; elapsed != want {
+		t.Fatalf("stalled after %v, want %v", elapsed, want)
 	}
 	_ = resp.Body.Close()
 	_ = w.Close()

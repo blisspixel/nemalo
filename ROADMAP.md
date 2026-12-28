@@ -857,6 +857,11 @@ CI and updated documentation before moving to the next:
     The archive guide names the platform commands and links to the tagged
     documentation. The `v0.6.4` tag remains a test record without a release.
 
+64. **List navigation after 0.6.5** ([#70](https://github.com/blisspixel/nemalo/issues/70)).
+    The wheel now moves the selection between rows and below short pages
+    when paging leaves the pointer over empty space. Clicks there do
+    nothing. Network pages still require Enter. Real terminal checks remain open.
+
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
 digests at import, and PAR2/parity repair. Person-gated release observations
