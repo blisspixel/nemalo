@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"slices"
 	"strings"
 	"unicode"
@@ -220,6 +221,24 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 			if elemCount > maxCitationXMLElems || len(stack) >= 64 {
 				return EPUBCitationMetadata{}, errors.Join(ErrLimit, errors.New("OPF XML exceeds element or depth budget"))
 			}
+			// encoding/xml accepts repeated attributes. Never let the last
+			// property, scheme or refines silently change a creator's role.
+			// Fragment targets must also be unique across the whole OPF,
+			// including contributors and manifest items we do not project.
+			attrs := make(map[xml.Name]bool, len(t.Attr))
+			for _, a := range t.Attr {
+				if attrs[a.Name] {
+					return EPUBCitationMetadata{}, errors.New("duplicate OPF attribute")
+				}
+				attrs[a.Name] = true
+				if a.Name.Space == "" && a.Name.Local == "id" {
+					id := strings.TrimSpace(a.Value)
+					if id == "" || seenIDs[id] {
+						return EPUBCitationMetadata{}, errors.New("invalid or duplicate OPF ID")
+					}
+					seenIDs[id] = true
+				}
+			}
 			local := t.Name.Local
 			if len(stack) == 0 {
 				if sawPackage || local != "package" || (t.Name.Space != "" && t.Name.Space != opfNamespace) {
@@ -260,10 +279,9 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 					case "id":
 						if a.Name.Space == "" {
 							activeID, _ = sanitizeCitationToken(a.Value, 200)
-							if activeID == "" || seenIDs[activeID] {
-								return EPUBCitationMetadata{}, errors.New("invalid or duplicate OPF citation ID")
+							if activeID == "" {
+								return EPUBCitationMetadata{}, errors.New("invalid OPF citation ID")
 							}
-							seenIDs[activeID] = true
 						}
 					case "role":
 						if a.Name.Space == "" || a.Name.Space == opfNamespace {
@@ -353,7 +371,13 @@ func ParseEPUBCitationMetadata(opf []byte) (EPUBCitationMetadata, error) {
 				case "meta":
 					switch {
 					case activeProp == "role" && strings.HasPrefix(activeRefines, "#"):
-						targetID, role := activeRefines[1:], strings.ToLower(val)
+						// Match the decoded fragment against the literal XML ID.
+						// An invalid escape must not enable roleless fallback.
+						targetID, err := url.PathUnescape(activeRefines[1:])
+						if id, valid := sanitizeCitationToken(targetID, 200); err != nil || !valid || id != targetID {
+							return EPUBCitationMetadata{}, errors.New("invalid OPF role fragment")
+						}
+						role := strings.ToLower(val)
 						// A declared but unreadable or unsupported role must
 						// never trigger the roleless author fallback.
 						prev, exists := refineRoles[targetID]

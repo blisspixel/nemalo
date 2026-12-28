@@ -25,6 +25,9 @@ type entry struct {
 	// recording is the source ID of a declared recording this holding is a
 	// track of, if any.
 	recording string
+	// sourceUnit is the EPUB spine index or physical PDF page. Filtering a
+	// list changes row positions but leaves this source coordinate intact.
+	sourceUnit int
 	// nav marks one source-declared contents entry. navOrder is its index in
 	// that navigation document, which is not a spine unit.
 	nav                bool
@@ -322,7 +325,7 @@ func (m *model) populate(data any) {
 		} else if p.Status == "units_available" && isPDFRepresentation(p.Representation) {
 			for _, u := range p.Units {
 				label := pageLabel(u.PageLabel)
-				m.entries = append(m.entries, entry{title: fmt.Sprintf("Page %d, label %s", u.Index, label), summary: fmt.Sprintf("%s   %d text bytes   %d gaps", words(u.Extraction), u.TextBytes, u.KnownGaps), detail: fmt.Sprintf("PDF page\n\nPhysical index: %d (zero-based)\nPrinted label: %s\nExtraction: %s\nText bytes: %d; located gaps: %d\n\nText is in content-stream order; columns are not reconstructed and there is no OCR.\nEnter retrieves a bounded range of this page.\nNo reading progress is recorded.", u.Index, label, words(u.Extraction), u.TextBytes, u.KnownGaps)})
+				m.entries = append(m.entries, entry{sourceUnit: u.Index, title: fmt.Sprintf("Page %d, label %s", u.Index, label), summary: fmt.Sprintf("%s   %d text bytes   %d gaps", words(u.Extraction), u.TextBytes, u.KnownGaps), detail: fmt.Sprintf("PDF page\n\nPhysical index: %d (zero-based)\nPrinted label: %s\nExtraction: %s\nText bytes: %d; located gaps: %d\n\nText is in content-stream order; columns are not reconstructed and there is no OCR.\nEnter retrieves a bounded range of this page.\nNo reading progress is recorded.", u.Index, label, words(u.Extraction), u.TextBytes, u.KnownGaps)})
 			}
 		} else if p.Representation == "epub-page-list/1" && (p.Status == "units_available" || p.Status == "no_page_list") {
 			source := "Pagination source: not stated by the package."
@@ -381,7 +384,7 @@ func (m *model) populate(data any) {
 			}
 		} else if p.Status == "units_available" {
 			for _, u := range p.Units {
-				m.entries = append(m.entries, entry{title: fmt.Sprintf("Unit %d: %s", u.Index, line(u.Member)), summary: joinParts(fmt.Sprintf("%d text bytes", u.TextBytes), fmt.Sprintf("%d gaps", u.KnownGaps), line(u.Language)), detail: fmt.Sprintf("Source unit %d\n\n", u.Index) + rows("Member", line(u.Member), "Language", line(u.Language), "Direction", line(u.Direction), "Linear", words(u.Linear)) + fmt.Sprintf("Parts: %d; known text gaps: %d\n\nEnter retrieves a bounded structured-text range.\nNo reading progress is recorded.", u.Parts, u.KnownGaps)})
+				m.entries = append(m.entries, entry{sourceUnit: u.Index, title: fmt.Sprintf("Unit %d: %s", u.Index, line(u.Member)), summary: joinParts(fmt.Sprintf("%d text bytes", u.TextBytes), fmt.Sprintf("%d gaps", u.KnownGaps), line(u.Language)), detail: fmt.Sprintf("Source unit %d\n\n", u.Index) + rows("Member", line(u.Member), "Language", line(u.Language), "Direction", line(u.Direction), "Linear", words(u.Linear)) + fmt.Sprintf("Parts: %d; known text gaps: %d\n\nEnter retrieves a bounded structured-text range.\nNo reading progress is recorded.", u.Parts, u.KnownGaps)})
 			}
 		}
 	}
@@ -583,7 +586,7 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 			return true, m.homeEnter()
 		}
 		if m.mode == "read" && len(m.entries) > 0 {
-			return true, m.startRead(false, m.selected, "", false)
+			return true, m.startRead(false, m.entries[m.selected].sourceUnit, "", false)
 		}
 		if m.mode == "passages" && len(m.entries) > 0 && m.entries[m.selected].passage {
 			return true, m.openPassage()
