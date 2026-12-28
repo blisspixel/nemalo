@@ -963,7 +963,7 @@ struct ContentView: View {
 
                 card {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Evidence Reference Check (nemaloevidence2: / nemaloevidence1:)").font(.headline)
+                        Text("Evidence Reference Check (versions 1, 2 and 3)").font(.headline)
                         HStack(spacing: 8) {
                             TextField("Paste evidence reference token...", text: $vm.evidenceToken)
                                 .textFieldStyle(.roundedBorder)

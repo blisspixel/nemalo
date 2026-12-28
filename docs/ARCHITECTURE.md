@@ -329,8 +329,9 @@ content retrieval. A non-mutating library reader lock holds selected journal
 metadata stable throughout the range retrieval. The portable declaration view is
 bounded to 256 KiB; original stored bytes are independently revalidated. Exact
 quotations/audio payload hashes, typed locators and single-range coverage remain
-separate from caller interpretations. Versioned references (`nemaloevidence2:`
-plus legacy `nemaloevidence1:` replay) compare complete library/holding/metadata
+separate from caller interpretations. Versioned references (`nemaloevidence2:`,
+[`nemaloevidence3:`](decisions/0145-replayable-content-selections.md)
+and legacy `nemaloevidence1:` replay) compare complete library/holding/metadata
 context, retrieval and explicit selection without supplying paths or
 permissions, returning deterministic `stale_binding` diagnostics on mismatch,
 and `library evidence-check` / `evidence_check` / `evidence.check` check 1-100

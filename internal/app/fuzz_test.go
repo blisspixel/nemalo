@@ -30,6 +30,12 @@ func FuzzEvidenceReference(f *testing.F) {
 	})
 	f.Add(v1)
 	f.Add(v2)
+	v3, err := parseEvidenceReference(v2)
+	if err != nil {
+		f.Fatal(err)
+	}
+	v3.SchemaVersion = 3
+	f.Add(encodeEvidenceReference(v3))
 	f.Add(v2 + "==")
 	f.Add(v2[:len(v2)-3])
 	f.Add("nemaloevidence2:{}")
@@ -48,7 +54,7 @@ func FuzzEvidenceReference(f *testing.F) {
 		if first != second {
 			t.Fatalf("non-deterministic struct: %+v vs %+v", first, second)
 		}
-		if first.SchemaVersion != 1 && first.SchemaVersion != 2 {
+		if first.SchemaVersion != 1 && first.SchemaVersion != 2 && first.SchemaVersion != 3 {
 			t.Fatalf("unexpected schema_version %d", first.SchemaVersion)
 		}
 		if roundTrip := encodeEvidenceReference(first); roundTrip != token {

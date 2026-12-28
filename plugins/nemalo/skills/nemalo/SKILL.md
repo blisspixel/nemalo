@@ -166,11 +166,13 @@ conflicting or qualifying ones. Physical PDF page indices and printed labels,
 declared EPUB labels and decoder-output samples retain their different units.
 Audio ranges identify bytes or samples, not spoken words or a transcript.
 
-An evidence reference compares the original retrieval (`nemaloevidence2:`
-references omit the library mount path and survive copying the library; legacy
-`nemaloevidence1:` references remain bound to their original library path).
-Repeat its `selection` parameters explicitly with `evidence_reference`; the
-token supplies neither a path nor permission. A continuation selects the next
+An evidence reference compares the original retrieval. Portable
+`nemaloevidence2:` and `nemaloevidence3:` references survive copying the library.
+Legacy `nemaloevidence1:` references remain bound to their original library path.
+Repeat the returned `selection` with `evidence_reference`, including `units`,
+`cross_units`, `end_at` and `max_bytes` when present. For older references
+repeat the original request, preserving omitted bounds. The token grants
+no access. A continuation selects the next
 range, not the quotation just returned. Decoded evidence still requires an
 explicit decoded-audio request and `content_decode_read`. A `stale_reference`
 result names the exact changed binding in `stale_binding` (`asset`, `library`,

@@ -47,7 +47,8 @@ telemetry.
   (`units: "selected"` / `"none"` for compact sequential reads, exact or opt-in
   `--match normalized` quotation locate), retaining source identities, source-declared
   packet titles/creators/dates (`library list --query`, decision 0142), byte
-  offsets, gaps, and unknown fields with portable `nemaloevidence2:`
+  offsets, gaps, and unknown fields with portable `nemaloevidence2:` and
+  [`nemaloevidence3:`](docs/decisions/0145-replayable-content-selections.md)
   references, batch `library evidence-check`, and CSL-JSON, BibTeX, and RIS
   `library citation` exports (plus opt-in `--package` verified EPUB
   Accessibility 1.1 / OPF and PDF XMP/Info bibliographic projection). Use

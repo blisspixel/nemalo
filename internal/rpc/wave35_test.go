@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -69,6 +70,25 @@ func TestRPCEvidenceCheckAndLibraryStatusSequences(t *testing.T) {
 	_ = json.Unmarshal(raw, &readRes)
 	if readRes.Evidence == nil || !strings.HasPrefix(readRes.Evidence.Reference, "nemaloevidence2:") {
 		t.Fatalf("expected nemaloevidence2 token, got %+v", readRes.Evidence)
+	}
+
+	// The desktop RPC request uses units_mode for selection.units.
+	params := map[string]any{"catalog": libDir, "root": libDir, "asset_id": preview.AssetID,
+		"max_bytes": 64, "units_mode": "none", "evidence": true}
+	raw, rpcErr = callRPC(t, srv, "content.read", params)
+	var compact content.Result
+	if rpcErr != nil || json.Unmarshal(raw, &compact) != nil || compact.Evidence == nil ||
+		!strings.HasPrefix(compact.Evidence.Reference, "nemaloevidence3:") || compact.Evidence.Selection.UnitsMode != "none" {
+		t.Fatalf("missing compact selection: %s (%v)", raw, rpcErr)
+	}
+	delete(params, "evidence")
+	params["units_mode"] = compact.Evidence.Selection.UnitsMode
+	params["max_bytes"] = compact.Evidence.Selection.MaxBytes
+	params["evidence_reference"] = compact.Evidence.Reference
+	raw, rpcErr = callRPC(t, srv, "content.read", params)
+	var replay content.Result
+	if rpcErr != nil || json.Unmarshal(raw, &replay) != nil || !reflect.DeepEqual(compact, replay) {
+		t.Fatalf("compact replay changed: %s (%v)", raw, rpcErr)
 	}
 
 	raw, rpcErr = callRPC(t, srv, "evidence.check", map[string]any{

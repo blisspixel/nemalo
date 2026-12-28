@@ -1334,7 +1334,9 @@ internal/content.Result evidence.representation_id string
 internal/content.Result evidence.retrieval_sha256 string
 internal/content.Result evidence.schema string
 internal/content.Result evidence.selection ReadSelection
+internal/content.Result evidence.selection.cross_units bool ,omitempty
 internal/content.Result evidence.selection.cursor string ,omitempty
+internal/content.Result evidence.selection.end_at string ,omitempty
 internal/content.Result evidence.selection.label string ,omitempty
 internal/content.Result evidence.selection.max_bytes int
 internal/content.Result evidence.selection.navigation string ,omitempty
@@ -1345,6 +1347,7 @@ internal/content.Result evidence.selection.representation string ,omitempty
 internal/content.Result evidence.selection.sample int64 ,omitempty
 internal/content.Result evidence.selection.text_offset int ,omitempty
 internal/content.Result evidence.selection.unit int ,omitempty
+internal/content.Result evidence.selection.units string ,omitempty
 internal/content.Result extractor string
 internal/content.Result gaps []Gap ,omitempty
 internal/content.Result gaps[].count int ,omitempty

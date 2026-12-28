@@ -161,7 +161,8 @@ decision records in `docs/decisions/` remain authoritative.
   extractor-bound references, explicit unsupported units, no silent continuation
   skips, and no inferred consumption. `content.DerivationCache` (decision 0130)
   reuses immutable derived extraction structures only after verifying stored
-  file bytes and SHA-256 on every request. Portable `nemaloevidence2:` tokens
+  file bytes and SHA-256 on every request. Portable `nemaloevidence2:` and
+  [`nemaloevidence3:`](decisions/0145-replayable-content-selections.md) tokens
   retain backward-compatible `nemaloevidence1:` verification, deterministic
   `stale_binding` failures, and offline batch `evidence_check` without opening
   bodies (decision 0131). Opt-in `library citation --package` /

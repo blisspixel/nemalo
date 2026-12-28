@@ -66,8 +66,9 @@ three hosted OSes. See
 `content read`, `content locate`, `content search`, `content source`, `content resource`, `content capabilities`,
 `read`, `mcp serve`, `rpc`, `jobs`, and `tui` are implemented.
 Managed `content read` can add `--evidence`, or compare the same explicit
-selection with `--evidence-reference TOKEN` (using portable `nemaloevidence2:`
-or legacy `nemaloevidence1:` tokens, returning `stale_binding` on mismatch).
+selection with `--evidence-reference TOKEN` (portable `nemaloevidence2:`
+and [`nemaloevidence3:`](decisions/0145-replayable-content-selections.md)
+or legacy `nemaloevidence1:`, returning `stale_binding` on mismatch).
 `library evidence-check LIBRARY --ref TOKEN [...] --json` checks 1-100 tokens
 against committed journals without opening stored content. `library citation
 LIBRARY --asset ID [--package] [--format csl|bibtex|ris]` exports recorded

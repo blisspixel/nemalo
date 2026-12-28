@@ -257,6 +257,8 @@ func (m *model) readSelectedKind(speed, guided, aloud bool) tea.Cmd {
 		return cmd
 	}
 	switch {
+	case m.filter != nil && len(m.entries) == 0:
+		m.status = "No matching items. Edit the filter with / or press Esc to restore the list."
 	case m.reader.asset == "" || m.input.Value() == "" || m.secondary.Value() == "":
 		m.status = "Select an asset in Holdings with r and enter its explicit root."
 	case m.reader.representation == "mpeg-audio/1":
@@ -289,7 +291,7 @@ func (m *model) readSelectedKind(speed, guided, aloud bool) tea.Cmd {
 		// A listing on screen is a deliberate choice; it comes before the
 		// last excerpt.
 		if bound && len(m.entries) > 0 {
-			return finish(m.openPager(catalog, root, asset, representation, reader.Position{Unit: m.selected}, speed, reader.DefaultRate))
+			return finish(m.openPager(catalog, root, asset, representation, reader.Position{Unit: m.entries[m.selected].sourceUnit}, speed, reader.DefaultRate))
 		}
 		at, ok := m.handoff(representation)
 		switch {

@@ -16,10 +16,40 @@ type ReadSelection struct {
 	PCMSample      *int64 `json:"pcm_sample,omitempty"`
 	Navigation     string `json:"navigation,omitempty"`
 	Label          string `json:"label,omitempty"`
+	UnitsMode      string `json:"units,omitempty"`
+	CrossUnits     bool   `json:"cross_units,omitempty"`
+	EndAt          string `json:"end_at,omitempty"`
 }
 
-func Selection(r Request) ReadSelection {
+// LegacySelection preserves the request projection used by v1 and v2 tokens,
+// including the adapter's byte limit before cursor inheritance.
+func LegacySelection(r Request) ReadSelection {
 	return ReadSelection{Representation: r.Representation, Unit: r.Unit, Offset: r.Offset, MaxBytes: r.MaxBytes, Cursor: r.Cursor, Part: r.Part, Sample: r.Sample, Packet: r.Packet, PCMSample: r.PCMSample, Navigation: r.Navigation, Label: r.Label}
+}
+
+// Selection reports the effective bounds for an explicit replay. Leave the
+// cursor intact: repeating its unit or offset alongside it would be invalid.
+func Selection(r Request) ReadSelection {
+	boundedCursor := false
+	if r.Cursor != "" {
+		if c, err := parseCursor(r.Cursor); err == nil {
+			switch c.Representation {
+			case "", "epub-text/1", "epub-text/2", "epub-structure/1", "pdf-text/1", "pdf-layout/1":
+				applyCursorOptions(&r, c)
+				boundedCursor = c.MaxBytes > 0
+			}
+		}
+	}
+	s := LegacySelection(r)
+	if r.UnitsMode == "none" || r.UnitsMode == "selected" {
+		s.UnitsMode = r.UnitsMode
+	} else if boundedCursor {
+		// Include the default on both inherited and explicit cursor reads.
+		// Repeating the effective bound must produce the same v3 selection.
+		s.UnitsMode = "all"
+	}
+	s.CrossUnits, s.EndAt = r.CrossUnits, r.EndAt
+	return s
 }
 
 // Evidence describes this returned range, not a reader's interpretation or

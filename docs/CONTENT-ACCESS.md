@@ -137,12 +137,20 @@ nemalo library citation /path/library --asset sha256:HASH --package --format csl
 ```
 
 `REFERENCE` is the earlier result's `evidence.reference`, not its continuation.
-Newly minted tokens use `nemaloevidence2:` (omitting the library mount directory
-so references remain valid when a library is copied or moved); legacy
+Ordinary reads use `nemaloevidence2:`. Extended selections use
+[`nemaloevidence3:`](decisions/0145-replayable-content-selections.md) for
+compact manifests, cross-unit reads, break-aware endings and text cursors
+carrying a byte limit. Both versions omit the library mount directory.
+Programs through v0.6.5 cannot verify v3 references. Legacy
 `nemaloevidence1:` tokens stay accepted at their original path and report
 `stale_binding: retrieval` when moved ([decision 0131](decisions/0131-portable-evidence-and-stale-bindings.md)).
 Repeat the original `evidence.selection` explicitly, including representation,
-range selector or original cursor, and max-bytes. A different requested bound
+range selector or original cursor, and max-bytes. For example, a first read
+with `--units none --max-bytes 400` needs both options on replay. A subsequent
+read that inherits its limit from a cursor reports the effective limit.
+Repeat `--cross-units` and `--end-at break` when the selection includes them.
+For v1 and v2 tokens keep the original request, including any omitted byte
+limit, because earlier selections could omit options. A different requested bound
 fails even when it would produce identical bytes. The token contains no paths,
 selectors or decoder authority. It compares asset/library, the full selected
 holding and portable metadata digests, extractor, representation ID and a
@@ -218,7 +226,10 @@ Citation exports never open arbitrary receipt paths or contact providers. See
 The EPUB export recognizes creator, date and publisher in the Dublin Core
 elements namespace. A roleless creator can supply the author when there is no
 explicit author. A creator with an empty, unsupported or conflicting role
-cannot. An EPUB 2 publication event takes precedence over conversion dates.
+cannot. Each local role fragment is percent-decoded once before matching
+its target. Duplicate attributes, ambiguous IDs across the package document
+and malformed role fragments stop the export. An EPUB 2 publication event
+takes precedence over conversion dates.
 For an ebook, the date can be the release of that edition. It does not
 establish when the original work appeared.
 

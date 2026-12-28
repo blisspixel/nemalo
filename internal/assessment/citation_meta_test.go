@@ -35,6 +35,26 @@ func TestCitationNamespacesAndRefinements(t *testing.T) {
 	}
 }
 
+func TestCitationRoleFragments(t *testing.T) {
+	opf := `<package xmlns="http://www.idpf.org/2007/opf" xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:x="urn:other">
+	<metadata>
+		<meta refines="#%C3%A9d" property="role">edt</meta>
+		<d:creator id="éd" x:id="a">Editor</d:creator>
+		<d:creator id="a">Translator</d:creator>
+		<meta refines="#%61" property="role">trl</meta>
+		<d:creator id="b">Conflict</d:creator>
+		<meta refines="#b" property="role">aut</meta>
+		<meta refines="#%62" property="role">ill</meta>
+		<d:creator id="c">Unrefined</d:creator>
+		<meta refines="other.opf#c" property="role">edt</meta>
+	</metadata></package>`
+	got, err := ParseEPUBCitationMetadata([]byte(opf))
+	want := []EPUBCreator{{"Editor", "edt"}, {"Translator", "trl"}, {"Conflict", "conflicting"}, {"Unrefined", ""}}
+	if err != nil || !slices.Equal(got.Creators, want) {
+		t.Fatalf("got %+v, %v", got.Creators, err)
+	}
+}
+
 func TestCitationRefusesPartialDeclarations(t *testing.T) {
 	const start = `<package xmlns="http://www.idpf.org/2007/opf" xmlns:d="http://purl.org/dc/elements/1.1/"><metadata>`
 	const end = `</metadata></package>`
@@ -44,6 +64,14 @@ func TestCitationRefusesPartialDeclarations(t *testing.T) {
 	}{
 		{"nested", "<d:creator>One<meta/>Two</d:creator>", false},
 		{"duplicate target", `<d:creator id="a">A</d:creator><d:creator id="a">B</d:creator>`, false},
+		{"contributor collision", `<d:contributor id="a">A</d:contributor><d:creator id="a">B</d:creator><meta refines="#a" property="role">aut</meta>`, false},
+		{"manifest collision", `<d:creator id="a">A</d:creator></metadata><manifest><item id="a"/></manifest><metadata>`, false},
+		{"duplicate id attribute", `<d:creator id="a" id="b">A</d:creator><meta refines="#a" property="role">trl</meta>`, false},
+		{"duplicate refines", `<d:creator id="a">A</d:creator><meta refines="#a" refines="#b" property="role">trl</meta>`, false},
+		{"duplicate property", `<d:creator id="a">A</d:creator><meta refines="#a" property="role" property="display-seq">trl</meta>`, false},
+		{"duplicate scheme", `<d:creator id="a">A</d:creator><meta refines="#a" property="role" scheme="custom" scheme="marc:relators">aut</meta>`, false},
+		{"bad escape", `<d:creator id="a">A</d:creator><meta refines="#%a" property="role">trl</meta>`, false},
+		{"encoded control", `<d:creator id="a">A</d:creator><meta refines="#a%00" property="role">trl</meta>`, false},
 		{"extra document", end + start, false},
 		{"invalid event", `<d:date event="">1998</d:date>`, false},
 		{"invalid characters", "<d:date>1998\u202e</d:date>", false},

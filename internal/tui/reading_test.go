@@ -300,3 +300,64 @@ func TestHoldingsReadsAPDFByPageAndLabel(t *testing.T) {
 		t.Fatal("page text", m.status, m.report)
 	}
 }
+
+// A filter changes the row number, never the EPUB spine position or the
+// physical PDF page. Both direct retrieval and the reader use the source unit.
+func TestFilteredReadUsesSourceUnit(t *testing.T) {
+	catalog, root, asset := handoffBook(t)
+	lib := t.TempDir()
+	if _, err := library.Initialize(t.Context(), lib); err != nil {
+		t.Fatal(err)
+	}
+	pdf := holdTUIBook(t, t.Context(), lib, "book.pdf", pdftest.Pages("", "First page.", "Second page."))
+	for _, tc := range []struct {
+		rep, catalog, root, asset, query, excerpt string
+	}{
+		{"epub-structure/1", catalog, root, asset, "b.xhtml", "續0"},
+		{"pdf-text/1", lib, lib, pdf.AssetID, "Page 1,", "Second page."},
+	} {
+		for _, plain := range []bool{false, true} {
+			m := readModel(t, tc.catalog, tc.root, tc.asset)
+			m.plain = plain
+			m.reader.representation = tc.rep
+			m.Update(m.startRead(true, 0, "", false)())
+			run(m, pick(t, m, "Browse the results"))
+			press(m, "/")
+			typeText(m, tc.query)
+			press(m, "enter")
+			if len(m.entries) != 1 || m.selected != 0 || !strings.Contains(m.entries[0].title, tc.query) {
+				t.Fatalf("%s plain=%t: failed to select second unit: %+v", tc.rep, plain, m.entries)
+			}
+			for _, action := range []string{"p", "w", "s", "a"} {
+				press(m, action)
+				if m.pager == nil || m.pager.start.Unit != 1 || firstWord(t, m).Pos.Unit != 1 {
+					t.Errorf("%s plain=%t: %s did not open unit 1", tc.rep, plain, action)
+				}
+				press(m, "q")
+			}
+			run(m, pick(t, m, "Retrieve the selected unit"))
+			if m.reader.last.Unit != 1 || !strings.Contains(m.report, tc.excerpt) {
+				t.Errorf("%s plain=%t: read unit %d, want second unit and its text", tc.rep, plain, m.reader.last.Unit)
+			}
+		}
+	}
+}
+
+func TestEmptyReadFilterDoesNotOpenUnselectedText(t *testing.T) {
+	catalog, root, asset := handoffBook(t)
+	m := readModel(t, catalog, root, asset)
+	m.Update(m.startRead(true, 0, "", false)())
+	run(m, pick(t, m, "Browse the results"))
+	press(m, "/")
+	typeText(m, "missing.xhtml")
+	press(m, "enter")
+	for _, action := range []string{"p", "w", "s", "a"} {
+		if _, cmd := m.Update(keyPress(action)); cmd != nil || m.pager != nil || !strings.Contains(m.status, "No matching") {
+			t.Fatalf("%s opened an empty selection or gave no guidance: %s", action, m.status)
+		}
+	}
+	press(m, "esc", "p")
+	if m.pager == nil || firstWord(t, m).Pos.Unit != 0 {
+		t.Fatal("Escape did not restore reading from the selection")
+	}
+}
