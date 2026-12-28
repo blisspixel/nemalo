@@ -138,7 +138,7 @@ func clonePageLists(lists []PageList) []PageList {
 	return out
 }
 
-func getPageListWithCache(ctx context.Context, req Request, result Result, cache *DerivationCache) (Result, error) {
+func getPageListWithCache(ctx context.Context, req Request, result Result, opts Options) (Result, error) {
 	result.Extractor, result.Representation = PageListExtractor, "epub-page-list/1"
 	result.Limitations[1] = "Page labels are the EPUB's declared page markers. They are not screen pages, chapters, or proof of a match to a print edition."
 	var saved cursor
@@ -166,7 +166,7 @@ func getPageListWithCache(ctx context.Context, req Request, result Result, cache
 		result.Status = "unsupported_extraction"
 		return result, errUnsupported
 	}
-	plv, err := obtainPageListView(ctx, data, asset, cache)
+	plv, err := obtainPageListView(ctx, data, asset, opts.Cache)
 	if err != nil {
 		var de derivedError
 		if errors.As(err, &de) {
@@ -242,6 +242,9 @@ func getPageListWithCache(ctx context.Context, req Request, result Result, cache
 			// reference; none is chosen.
 			result.Status = "ambiguous_label"
 			result.PageLists = []PageList{{Path: list.Path, Hidden: list.Hidden, Entries: matches}}
+			if !opts.PreserveNavigationManifest && (req.UnitsMode == "selected" || req.UnitsMode == "none") {
+				result.Units = nil // No spine unit has been selected.
+			}
 			return finishStructured(ctx, result)
 		}
 	}

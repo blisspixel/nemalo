@@ -514,3 +514,46 @@ func TestWheelInNetworkListGapOnlyOffersPage(t *testing.T) {
 		listHit(t, m, networkRow)
 	}
 }
+
+func TestEmptyFilterHintsFollowFocus(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		for _, width := range []int{40, 80, 120} {
+			t.Run(fmt.Sprintf("plain=%t/width=%d", plain, width), func(t *testing.T) {
+				m := newModel(t.Context(), app.Service{})
+				m.plain = plain
+				m.Update(tea.WindowSizeMsg{Width: width, Height: 20})
+				m.switchMode("holdings")
+				m.Update(result{id: m.id, data: shelf(3)})
+				m.Update(key(tea.KeyF6))
+				m.Update(keyPress("/"))
+				typeText(m, "book 1x")
+				check := func(want string) {
+					t.Helper()
+					view := m.View().Content
+					if !strings.Contains(view, "No matching items") || !strings.Contains(view, want) || (strings.Contains(view, "Backspace") != m.filter.editing) {
+						t.Fatalf("want empty filter hint %q:\n%s", want, view)
+					}
+				}
+				check("Backspace edits. Esc restores.")
+				m.Update(key(tea.KeyEnter))
+				check("/ edits. Esc restores.")
+				m.Update(key(tea.KeyF5))
+				if view := m.View().Content; strings.Contains(view, "No matching items") {
+					t.Fatalf("filter hint leaked into the full report:\n%s", view)
+				}
+				m.Update(key(tea.KeyF5))
+				check("/ edits. Esc restores.")
+				m.Update(key(tea.KeyF6))
+				check("F6 returns to the list.")
+				m.Update(key(tea.KeyF6))
+				check("/ edits. Esc restores.")
+				m.Update(keyPress("/"))
+				check("Backspace edits. Esc restores.")
+				m.Update(key(tea.KeyBackspace))
+				if len(m.entries) != 1 || !strings.Contains(m.entries[0].title, "book 1 ") {
+					t.Fatal("editing the filter did not restore the matching book")
+				}
+			})
+		}
+	}
+}

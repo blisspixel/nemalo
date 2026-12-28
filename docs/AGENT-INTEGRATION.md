@@ -161,8 +161,12 @@ omit the list. Repeat the option on every call, including when passing
 `continuation` back as `cursor`. The cursor carries the reading position,
 but omitting both options restores the default `units: "all"`. For longer
 passages use `cross_units: true` with `end_at: "break"`.
-These manifest options apply to sequential text reads. A read of a
-navigation entry with `epub-nav/1` still returns the full unit list.
+For ordinary `epub-nav/1` reads, `selected` returns the spine document
+supplying this passage. Its position can differ from the navigation entry
+number. On an ambiguous EPUB page label, either compact mode keeps every
+candidate and omits the unit list. Navigation evidence retains the full list
+for exact replay. Ambiguous labels in evidence mode keep the full list
+and issue no evidence reference.
 
 Request `content_units` only when you need the full list. Even one manifest
 can exceed a host's inline response budget on a long book. The `max_bytes`

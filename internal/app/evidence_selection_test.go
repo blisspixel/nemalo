@@ -27,6 +27,7 @@ func replaySelection(t *testing.T, req content.Request, got content.Result) cont
 	replay := content.Request{
 		SchemaVersion: 1, Root: req.Root, Catalog: req.Catalog, AssetID: req.AssetID,
 		Representation: s.Representation, Unit: s.Unit, Offset: s.Offset, Cursor: s.Cursor,
+		Navigation: s.Navigation, Label: s.Label,
 		MaxBytes: s.MaxBytes, MaxBytesExplicit: true, UnitsMode: s.UnitsMode,
 		CrossUnits: s.CrossUnits, EndAt: s.EndAt, EvidenceReference: got.Evidence.Reference,
 	}
@@ -142,5 +143,45 @@ func TestEvidenceCrossUnitReplayAndLegacyProjection(t *testing.T) {
 		if item.Status != "current" {
 			t.Fatal(item.Status)
 		}
+	}
+}
+
+func TestNavigationEvidenceKeepsOriginalManifest(t *testing.T) {
+	req, _ := evidenceHolding(t, "nav.epub", evidenceBook(t))
+	req.Representation, req.Navigation, req.MaxBytes = "epub-nav/1", "nav-doc", 8
+	s := Service{}
+	for i := range 2 {
+		full := req
+		full.Evidence = false
+		prior, err := s.Content(t.Context(), full)
+		if err != nil || len(prior.Units) != 3 || prior.Continuation == "" {
+			t.Fatalf("navigation fixture at step %d: %s %v", i, prior.Status, err)
+		}
+		for _, mode := range []string{"selected", "none"} {
+			compact := req
+			compact.UnitsMode = mode
+			got, err := s.Content(t.Context(), compact)
+			if err != nil || got.Evidence == nil {
+				t.Fatal("navigation evidence", mode, err)
+			}
+			// Reconstruct the pre-fix v3 digest from a full navigation read.
+			digest, err := retrievalDigestV3(prior, content.Selection(compact))
+			if err != nil || got.Evidence.RetrievalSHA256 != digest {
+				t.Fatal("changed navigation evidence digest", mode, err)
+			}
+			replay := replaySelection(t, compact, got)
+			// The full manifests match, but the requested modes differ.
+			replay.UnitsMode = "selected"
+			if mode == "selected" {
+				replay.UnitsMode = "none"
+			}
+			failed, err := s.Content(t.Context(), replay)
+			noEvidencePayload(t, failed, err)
+			got.Evidence = nil
+			if !reflect.DeepEqual(got, prior) {
+				t.Fatal("changed navigation evidence payload", mode)
+			}
+		}
+		req.Cursor, req.Representation, req.Navigation = prior.Continuation, "", ""
 	}
 }

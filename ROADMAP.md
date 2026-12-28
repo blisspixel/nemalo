@@ -870,6 +870,13 @@ CI and updated documentation before moving to the next:
     Older releases cannot verify v3 references. The manifest default remains
     unchanged while [#153](https://github.com/blisspixel/nemalo/issues/153)
     awaits an ordinary client session.
+66. **Compact navigation and empty filters.** Ordinary EPUB navigation
+    reads can return just the current spine document or omit the list.
+    Navigation evidence keeps the original list for exact replay. Empty
+    filters show recovery keys for the current focus. The [citation review
+    cases](docs/VALIDATION.md#gutenberg-credit-review-on-2026-12-28)
+    identify five names to compare with the original packages and receipts
+    before deciding whether to project author credits in [#151](https://github.com/blisspixel/nemalo/issues/151).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
