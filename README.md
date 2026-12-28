@@ -160,7 +160,9 @@ text extraction. See the [changelog](CHANGELOG.md) and
 [release checks](docs/VALIDATION.md#release-v065-attestation-and-gates-on-2026-12-28-utc).
 The [roadmap](ROADMAP.md#current-position-and-next-steps) sets out the order of work.
 
-On `main`, filtered reading keeps the selected book position. Ordinary EPUB
+On `main`, filtered reading keeps the selected book position and prompts
+you to reload after changing the catalog or root. [Citation exports](docs/CONTENT-ACCESS.md#citation-limitations)
+retain declared translators in CSL-JSON, BibTeX and RIS. Ordinary EPUB
 navigation reads can [omit the document list](docs/CONTENT-ACCESS.md).
 Navigation evidence keeps the full list for replay. Use a build from
 `main` to verify new v3 references. Version 0.6.5 cannot verify them.

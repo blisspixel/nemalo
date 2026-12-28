@@ -49,6 +49,11 @@ func (m *model) saveBookmark() tea.Cmd {
 	} else if m.input.Value() == "" || m.input.Value() != m.secondary.Value() {
 		m.bookmarkStatus("Bookmarks belong to an initialized library. Use that directory as both catalog and root.")
 		return nil
+	} else if ok && (m.reader.markCatalog != dir || m.reader.markRoot != dir) {
+		// Identical bytes can belong to independent libraries. Editing
+		// both fields must not transfer the last delivered location.
+		m.bookmarkStatus("Inputs changed. Retrieve a location in this library first. Nothing was saved.")
+		return nil
 	}
 	if !ok || asset == "" || representation == "" || representationID == "" {
 		m.bookmarkStatus("Retrieve a source location, then press m to save it. Nothing was saved.")

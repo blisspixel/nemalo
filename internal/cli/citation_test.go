@@ -207,7 +207,62 @@ func TestWave40CitationCLIPDFAndAccessibility(t *testing.T) {
 	}
 }
 
+func TestCitationCLITranslatorExports(t *testing.T) {
+	for _, tc := range []struct{ version, credits string }{
+		{"2.0", `<dc:creator opf:role="trl">Ink and Tide</dc:creator><dc:date opf:event="publication">2012-02-29</dc:date>`},
+		{"3.0", `<dc:creator id="team">Ink and Tide</dc:creator><meta refines="#team" property="role" scheme="marc:relators">trl</meta><dc:date>2012-02-29</dc:date>`},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			root, state := t.TempDir(), t.TempDir()
+			if _, err := library.Initialize(t.Context(), root); err != nil {
+				t.Fatal(err)
+			}
+			opf := `<package xmlns="http://www.idpf.org/2007/opf" version="` + tc.version + `" unique-identifier="book">
+				<metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+				<dc:identifier id="book">urn:example:tide</dc:identifier><dc:title>City Harbor</dc:title><dc:language>en</dc:language>` + tc.credits + `
+				</metadata><manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`
+			service := app.Service{Scanner: citationScanner{t}}
+			source := writeCLICitationEPUB(t, t.TempDir(), opf)
+			imported, err := service.Import(t.Context(), library.ImportRequest{Library: root, Source: source, Apply: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := func(flags ...string) string {
+				t.Helper()
+				var out, stderr bytes.Buffer
+				args := append([]string{"library", "citation", root, "--asset", imported.AssetID, "--package"}, flags...)
+				code := Execute(t.Context(), args, &out, &stderr, service, func(string) string { return "" }, func() (config.Paths, error) {
+					return config.Paths{Config: filepath.Join(state, "missing"), State: state}, nil
+				}, nil)
+				if code != 0 {
+					t.Fatalf("citation %v: %s %s", flags, out.String(), stderr.String())
+				}
+				return out.String()
+			}
+			var env struct{ Data app.CitationResult }
+			if err := json.Unmarshal([]byte(run("--json")), &env); err != nil || len(env.Data.CSLJSON) != 1 {
+				t.Fatalf("CSL result: %+v, %v", env.Data, err)
+			}
+			item := env.Data.CSLJSON[0]
+			if len(item.Author) != 0 || len(item.Translator) != 1 || item.Translator[0].Literal != "Ink and Tide" || item.Issued == nil || !reflect.DeepEqual(item.Issued.DateParts, [][]int{{2012, 2, 29}}) {
+				t.Errorf("CSL role/date: %+v", item)
+			}
+			if bib := run("--format", "bibtex"); !strings.Contains(bib, "translator = {{Ink and Tide}}") || strings.Contains(bib, "author =") || !strings.Contains(bib, "date = {2012-02-29}") {
+				t.Errorf("BibTeX role/date: %s", bib)
+			}
+			if ris := run("--format", "ris"); !strings.Contains(ris, "Translator: Ink and Tide") || strings.Contains(ris, "\nAU  - ") || !strings.Contains(ris, "DA  - 2012/02/29/") {
+				t.Errorf("RIS role/date: %s", ris)
+			}
+		})
+	}
+}
+
 func writeCLIEPUBWithCreator(t *testing.T, dir string) string {
+	t.Helper()
+	return writeCLICitationEPUB(t, dir, `<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Pride and Prejudice</dc:title><dc:language>en</dc:language><dc:creator opf:role="aut">Jane Austen</dc:creator><dc:date opf:event="publication">1813</dc:date><dc:publisher>T. Egerton</dc:publisher></metadata><manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`)
+}
+
+func writeCLICitationEPUB(t *testing.T, dir, opf string) string {
 	t.Helper()
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
@@ -218,7 +273,7 @@ func writeCLIEPUBWithCreator(t *testing.T, dir string) string {
 	}{
 		{"mimetype", "application/epub+zip", true},
 		{"META-INF/container.xml", `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`, false},
-		{"book.opf", `<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Pride and Prejudice</dc:title><dc:language>en</dc:language><dc:creator opf:role="aut">Jane Austen</dc:creator><dc:date opf:event="publication">1813</dc:date><dc:publisher>T. Egerton</dc:publisher></metadata><manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`, false},
+		{"book.opf", opf, false},
 		{"chapter.xhtml", `<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hello</p></body></html>`, false},
 	} {
 		method := zip.Deflate

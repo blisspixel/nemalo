@@ -41,7 +41,9 @@ func (m *model) switchMode(name string) tea.Cmd {
 		return nil
 	}
 	if m.filter != nil {
-		m.entries, m.selected, m.filter = m.filter.all, m.filter.before, nil
+		// A filtered item's details must not follow the restored selection.
+		m.details = false
+		m.clearFilter()
 	}
 	m.loadMore = 0
 	m.drafts[m.mode] = draft{input: m.input.Value(), second: m.secondary.Value(), intake: m.intake.Value(), content: m.report, status: m.status, submittedInput: m.submittedInput, submittedSecond: m.submittedSecond, offset: m.offset, total: m.total, entries: m.entries, selected: m.selected, details: m.details, evidence: m.evidence, passage: m.passageNext}

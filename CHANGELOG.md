@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.6.6
 
+- After editing the catalog or root in Read, reload the list before using
+  an old selection. Leaving filtered details restores the original list.
+- Read refuses to save a previous library's position after changing both
+  fields, even if the new library holds an identical copy of the book.
+- Covers fall back to a title card on a colour downgrade, even during loading.
+  A delayed or failed cover lookup stays with the library that requested it.
+  WezTerm detection respects its Windows build check with inherited Kitty settings.
+- BibTeX and RIS retain declared translators. BibTeX keeps names containing
+  the word "and" together as one credit.
 - Opening a filtered EPUB unit or PDF page now uses its position in the
   book. When nothing matches, reading shortcuts stop and the list shows
   how to edit or clear the filter for the current keyboard focus.

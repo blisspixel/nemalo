@@ -82,20 +82,9 @@ func CitationBibTeX(r app.CitationResult) string {
 	var b strings.Builder
 	b.WriteString("% Recorded Nemalo declarations only; unknown fields omitted.\n")
 	fmt.Fprintf(&b, "@misc{%s,\n", bibtexKey(item.ID))
-	if len(item.Author) > 0 {
-		names := make([]string, 0, len(item.Author))
-		for _, a := range item.Author {
-			names = append(names, bibtexEscape(a.Literal))
-		}
-		fmt.Fprintf(&b, "  author = {%s},\n", strings.Join(names, " and "))
-	}
-	if len(item.Editor) > 0 {
-		names := make([]string, 0, len(item.Editor))
-		for _, e := range item.Editor {
-			names = append(names, bibtexEscape(e.Literal))
-		}
-		fmt.Fprintf(&b, "  editor = {%s},\n", strings.Join(names, " and "))
-	}
+	writeBibTeXNames(&b, "author", item.Author)
+	writeBibTeXNames(&b, "editor", item.Editor)
+	writeBibTeXNames(&b, "translator", item.Translator)
 	if item.Title != "" {
 		fmt.Fprintf(&b, "  title = {%s},\n", bibtexEscape(item.Title))
 	}
@@ -133,6 +122,23 @@ func CitationBibTeX(r app.CitationResult) string {
 	fmt.Fprintf(&b, "  note = {%s}\n", bibtexEscape(note))
 	b.WriteString("}\n")
 	return b.String()
+}
+
+func writeBibTeXNames(b *strings.Builder, field string, names []app.CSLName) {
+	if len(names) == 0 {
+		return
+	}
+	parts := make([]string, len(names))
+	for i, name := range names {
+		part := bibtexEscape(name.Literal)
+		// Protect literal names containing the BibTeX name separator.
+		// Escape source braces before adding the grouping braces.
+		if strings.Contains(" "+strings.ToLower(part)+" ", " and ") {
+			part = "{" + part + "}"
+		}
+		parts[i] = part
+	}
+	fmt.Fprintf(b, "  %s = {%s},\n", field, strings.Join(parts, " and "))
 }
 
 // CitationRIS formats only unambiguous recorded declarations from r.CSLJSON as
@@ -180,15 +186,22 @@ func CitationRIS(r app.CitationResult) string {
 	if item.DOI != "" {
 		fmt.Fprintf(&b, "DO  - %s\n", Line(item.DOI))
 	}
-	note := "Recorded Nemalo declarations only"
+	b.WriteString("N1  - Recorded Nemalo declarations only")
+	// Keep the role explicit in the generic RIS record without assigning
+	// authorship or editorship to a translator.
+	for _, translator := range item.Translator {
+		b.WriteString("; Translator: ")
+		b.WriteString(Line(translator.Literal))
+	}
 	if r.MetadataSHA256 != "" {
-		note += "; metadata sha256 " + r.MetadataSHA256
+		b.WriteString("; metadata sha256 ")
+		b.WriteString(Line(r.MetadataSHA256))
 	}
 	if len(r.UnknownFields) > 0 {
-		note += "; unknown fields: " + strings.Join(r.UnknownFields, ", ")
+		b.WriteString("; unknown fields: ")
+		b.WriteString(Line(strings.Join(r.UnknownFields, ", ")))
 	}
-	fmt.Fprintf(&b, "N1  - %s\n", Line(note))
-	b.WriteString("ER  - \n")
+	b.WriteString("\nER  - \n")
 	return b.String()
 }
 

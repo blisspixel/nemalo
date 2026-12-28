@@ -355,6 +355,9 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		if m.covers.protocol != "" && profile != "ANSI256" && profile != "TrueColor" {
 			// Placeholder cells carry the image number as a 256-colour foreground.
 			m.covers.protocol, m.covers.off = "", "not drawn with fewer than 256 colours"
+			// Drop pending and cached thumbnails. Keep the sent ID until
+			// syncCover deletes the placement and restores the title card.
+			m.covers.cache, m.covers.order = nil, nil
 		}
 	case tea.WindowSizeMsg:
 		m.lastClick = rowClick{}

@@ -101,6 +101,11 @@ actions and record anything unreachable.
    Accept the filter, open that match and compare its source position with
    the unfiltered list. Repeat with a query that matches nothing. Pressing
    `p` should keep the empty list visible until you change or clear the filter.
+   With a match selected, use Ctrl+O to return to the fields. Edit the
+   root, then return to results. Enter and `p` should prompt you to reload
+   without opening a passage. Restore the field and check that `p` opens
+   the selected passage. Switch steps from filtered Holdings details and
+   return. Check that the original list selection and title agree.
 5. Open an initialization review for the separate empty directory. Verify
    the target, pending action and confirmation key are perceptible. Cancel
    with Escape and confirm the directory remains empty.

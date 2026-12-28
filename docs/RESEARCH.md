@@ -37,8 +37,10 @@ their cursors. To replay the original evidence, both readers needed the
 original library identity, which survived copying the stopped library.
 The scoped clients could not retrieve a private sibling book. Keep the
 local design. Before reconsidering a service, demonstrate a concrete
-unmet need and test metadata-only records, notes, overlapping writes and
-interruption during a request. Local directory scopes provide no evidence
+unmet need and test metadata-only records, notes and interruption during
+a request. A [local import test](../internal/app/evidence_writer_test.go)
+now checks that two readers with cached evidence receive a busy error
+under the writer lock and can retry afterwards. Local directory scopes provide no evidence
 of remote authentication or revocation.
 
 ## Native terminal resize and scrolling regions

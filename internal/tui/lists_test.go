@@ -557,3 +557,27 @@ func TestEmptyFilterHintsFollowFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestSwitchAwayFromFilteredDetailsRestoresList(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		m := newModel(t.Context(), app.Service{})
+		m.plain = plain
+		m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+		m.switchMode("holdings")
+		m.Update(result{id: m.id, data: shelf(5)})
+		m.Update(key(tea.KeyF6))
+		m.Update(key(tea.KeyEnd))
+		press(m, "/")
+		typeText(m, "book 1")
+		press(m, "enter", "enter")
+		if !m.details || len(m.entries) != 1 {
+			t.Fatal("did not open filtered item details")
+		}
+		m.Update(key(tea.KeyTab))
+		m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
+		m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+		if m.mode != "holdings" || m.filter != nil || m.details || m.selected != 4 || strings.Contains(m.status, "Filter kept") {
+			t.Fatalf("plain=%t: returning to Holdings kept stale filter details:\n%s", plain, m.View().Content)
+		}
+	}
+}

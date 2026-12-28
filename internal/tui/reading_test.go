@@ -361,3 +361,42 @@ func TestEmptyReadFilterDoesNotOpenUnselectedText(t *testing.T) {
 		t.Fatal("Escape did not restore reading from the selection")
 	}
 }
+
+func TestReadSelectionRequiresListedInputs(t *testing.T) {
+	catalog, root, asset := handoffBook(t)
+	for _, plain := range []bool{false, true} {
+		for _, field := range []string{"root", "catalog"} {
+			m := readModel(t, catalog, root, asset)
+			m.plain = plain
+			m.Update(m.startRead(true, 0, "", false)())
+			m.Update(key(tea.KeyF6))
+			press(m, "/")
+			typeText(m, "b.xhtml")
+			press(m, "enter")
+			m.Update(key(tea.KeyF6))
+			if field == "root" {
+				m.Update(keyPress("ctrl+n"))
+			}
+			typeText(m, "x")
+			m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
+			m.Update(key(tea.KeyF6))
+			if len(m.entries) != 1 || m.entries[m.selected].sourceUnit != 1 {
+				t.Fatal("lost the filtered second unit")
+			}
+			for _, action := range []string{"p", "w", "s", "a", "enter"} {
+				if _, cmd := m.Update(keyPress(action)); cmd != nil || m.pager != nil || m.busy || !strings.Contains(m.status, "Inputs changed") {
+					t.Fatalf("plain=%t %s: %s used an outdated listing: %s", plain, field, action, m.status)
+				}
+			}
+			m.Update(key(tea.KeyF6))
+			m.Update(key(tea.KeyBackspace))
+			m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+			m.Update(key(tea.KeyF6))
+			press(m, "p")
+			if firstWord(t, m).Pos.Unit != 1 {
+				t.Fatal("restoring the inputs lost the selection")
+			}
+			press(m, "q")
+		}
+	}
+}

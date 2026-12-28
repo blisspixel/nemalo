@@ -244,7 +244,7 @@ func contentSpecs() []cmdSpec {
 				"sample", "packet", "decode", "pcm-sample", "evidence", "evidence-reference",
 				"library", "config", "json", "quiet",
 			),
-			notes: "Default representation is epub-text/2. A cursor carries its representation, chunk size, and reading mode. Explicit --decode is required for mp4-pcm/1.",
+			notes: "Default representation is epub-text/2. Repeat --units on each read. Navigation and page marker cursors do not carry a byte limit. Explicit --decode is required for mp4-pcm/1.",
 		},
 		{
 			command: "content", action: "locate", needsConfig: true, run: cmdContentAccess,

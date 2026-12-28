@@ -80,7 +80,8 @@ projecting `/CreationDate`/`/ModDate`), or renders deterministic BibTeX
 (`@misc`) or RIS (`TY  - GEN`) presentation exports without inventing unknown
 fields (JSON output always uses `nemalo-citation/1`). BibTeX includes
 `date = {YYYY-MM-DD}` for day-precision dates alongside the classic year and
-month fields. See [citation limits](CONTENT-ACCESS.md#citation-limitations).
+month fields. Declared translators appear in the BibLaTeX `translator`
+field and the RIS `N1` note. See [citation limits](CONTENT-ACCESS.md#citation-limitations).
 `library compact [LIBRARY] [--apply --plan DIGEST]` previews or atomically
 compacts committed journals (deduplicating `holdings.jsonl`, upgrading
 `journal.jsonl` to schema version 2 with 64 MiB operations and 128 MiB holdings

@@ -862,6 +862,36 @@ targets commit `017081ba8372fdd22c51473c69ade45a39d49189` (`go1.27.5`,
   unpinned (`0.6.1`, `017081ba8372fdd22c51473c69ade45a39d49189`), pinned
   `--version 0.6.1`, and `--uninstall`.
 
+### Compact evidence across interfaces on 2026-12-28
+
+On Linux amd64 at [f1f0ea7](https://github.com/blisspixel/nemalo/commit/f1f0ea787c758dd74e3448a06ae1cc2179dbe843),
+the JSON CLI handler, in-memory MCP Go SDK and newline-delimited RPC
+server each minted 21 v3 results from a synthetic single-document EPUB.
+Each interface replayed all 63 serialized selections, including those
+produced by the other two. The client translated parameter names as
+specified in [decision 0145](decisions/0145-replayable-content-selections.md).
+
+| Operation | CLI | MCP | RPC |
+| --- | ---: | ---: | ---: |
+| Obtain a page marker cursor | 0 | 1 | 0 |
+| Mint a reference | 21 | 21 | 21 |
+| Replay with identical decoded result data | 63 | 63 | 63 |
+| Reject a byte limit changed by one | 63 | 63 | 63 |
+| Reject a cursor combined with a unit, offset or label | 135 | 135 | 135 |
+
+The seven starts requested five bytes and selected units. They used the
+default EPUB representation, text v1, text v2 at offset 2 with cross-unit
+and break-aware reading, structured text, a `nav-doc` entry, the page
+label `ⅳ & 前言` and its marker cursor. For each start, two calls reused
+its continuation without a representation. One omitted the byte limit and
+unit list. The other requested seven bytes and selected units.
+
+Across 847 calls, all 189 exact replays matched. CLI and MCP refusals
+returned no text, locator, continuation or evidence. RPC errors carried
+no result. These checks cover adapter agreement. They do not exercise
+native clients, actual transitions between documents, legacy references,
+PDF or audio, or establish a preferred manifest default for [#153](https://github.com/blisspixel/nemalo/issues/153).
+
 ### Offline export and two readers on 2026-12-28
 
 On Linux amd64 at [0d9917c](https://github.com/blisspixel/nemalo/commit/0d9917cf96662d1c21a77eaacb537550033686c7),

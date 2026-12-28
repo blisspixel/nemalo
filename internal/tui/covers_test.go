@@ -116,6 +116,10 @@ func TestCoverProtocolComesFromTheEnvironmentOnly(t *testing.T) {
 		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261119-235959-abcdef01"}, windows: true, offReason: "Windows ConPTY"},
 		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261120-094645-abcdef01"}, windows: true, offReason: "Windows ConPTY"},
 		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "not-a-stamp"}, windows: true, offReason: "Windows ConPTY"},
+		{env: map[string]string{"TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20270229-094646"}, windows: true, offReason: "Windows ConPTY"},
+		{env: map[string]string{"TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261201-245959"}, windows: true, offReason: "Windows ConPTY"},
+		{env: map[string]string{"TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20280229-235959", "KITTY_WINDOW_ID": "1"}, windows: true, protocol: "kitty-direct"},
+		{env: map[string]string{"TERM_PROGRAM": "WezTerm", "TERM": "xterm-kitty"}, windows: true, offReason: "Windows ConPTY"},
 		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261120-094646"}, windows: true, protocol: "kitty-direct"},
 		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261120-094646-630ba680"}, windows: true, protocol: "kitty-direct"},
 		{env: map[string]string{"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "TERM_PROGRAM_VERSION": "20261121-000000-abcdef01"}, windows: true, protocol: "kitty-direct"},
@@ -406,5 +410,64 @@ func TestRendererKeepsPlaceholderCells(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "38;5;16m") {
 		t.Fatal("image number colour lost")
+	}
+}
+
+func TestCoverProfileDowngradeKeepsTitleCard(t *testing.T) {
+	book := coverEPUB(t, `<item id="k" href="art.png" media-type="image/png" properties="cover-image"/>`, coverPNG(t, 300, 450))
+	for _, protocol := range []string{"kitty", "kitty-direct"} {
+		for _, pending := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/pending=%v", protocol, pending), func(t *testing.T) {
+				m, ids := coverModel(t, book)
+				m.covers.protocol = protocol
+				_, load := m.Update(key(tea.KeyEnter))
+				if !pending && !strings.Contains(collect(m, load), "a=T") {
+					t.Fatal("expected initial image")
+				}
+				_, cmd := m.Update(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
+				raw := collect(m, cmd)
+				if pending {
+					raw += collect(m, load)
+				}
+				if strings.Contains(raw, "a=T") || strings.Contains(raw, "a=d") == pending || m.covers.sent != 0 {
+					t.Fatalf("unexpected graphics after profile change: %.70q", raw)
+				}
+				item := m.covers.cache[ids[0]]
+				card := m.preview.GetContent()
+				if item == nil || item.thumb != nil || item.status != "off" || !strings.Contains(card, "╭") || !strings.Contains(card, "256 colours") || strings.ContainsRune(card, kitty.Placeholder) {
+					t.Fatalf("missing fallback: %s", card)
+				}
+			})
+		}
+	}
+}
+
+func TestCoverCacheFollowsTheLibrary(t *testing.T) {
+	book := coverEPUB(t, `<item id="k" href="art.png" media-type="image/png" properties="cover-image"/>`, coverPNG(t, 300, 450))
+	for _, pending := range []bool{false, true} {
+		m, ids := coverModel(t, book)
+		valid := m.submittedInput
+		m.submittedInput = t.TempDir()
+		if _, err := library.Initialize(t.Context(), m.submittedInput); err != nil {
+			t.Fatal(err)
+		}
+		_, old := m.Update(key(tea.KeyEnter))
+		if !pending {
+			collect(m, old)
+			if m.covers.cache[ids[0]].status != "failed" {
+				t.Fatal("expected missing book")
+			}
+		}
+		m.submittedInput = valid
+		raw := collect(m, m.syncCover())
+		if !strings.Contains(raw, "a=T") {
+			t.Fatalf("pending=%v: old library blocked the new cover", pending)
+		}
+		if pending && collect(m, old) != "" {
+			t.Fatal("a late failure removed the new image")
+		}
+		if item := m.covers.cache[ids[0]]; item == nil || item.status != "shown" {
+			t.Fatal("lost the current cover")
+		}
 	}
 }

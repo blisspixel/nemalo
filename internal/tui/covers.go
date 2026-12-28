@@ -44,6 +44,7 @@ type coverState struct {
 	// protocol is "kitty" where placeholders are drawn, "kitty-direct" where
 	// the image is placed at a screen cell, and "" with off saying why not.
 	protocol, off string
+	library       string
 	cache         map[string]*coverItem
 	order         []string
 	next          int
@@ -75,8 +76,8 @@ type coverSettled struct {
 }
 
 type coverLoaded struct {
-	asset string
-	item  *coverItem
+	asset         string
+	pending, item *coverItem
 }
 
 // wezTermWindowsGraphicsStamp is the first WezTerm nightly a public report
@@ -98,13 +99,15 @@ func coverProtocol(getenv func(string) string, plain, off, windows bool) (string
 		return "", "not drawn inside tmux or screen"
 	case getenv("NO_COLOR") != "":
 		return "", "not drawn without colour"
-	case term == "xterm-kitty" || getenv("KITTY_WINDOW_ID") != "" || term == "xterm-ghostty" || getenv("TERM_PROGRAM") == "ghostty":
-		return "kitty", ""
 	case getenv("TERM_PROGRAM") == "WezTerm":
+		// An inherited Kitty window ID or TERM must not bypass the
+		// Windows build check or select placeholders in WezTerm.
 		if windows && !wezTermWindowsGraphics(getenv("TERM_PROGRAM_VERSION")) {
 			return "", "not drawn through this Windows ConPTY"
 		}
 		return "kitty-direct", ""
+	case term == "xterm-kitty" || getenv("KITTY_WINDOW_ID") != "" || term == "xterm-ghostty" || getenv("TERM_PROGRAM") == "ghostty":
+		return "kitty", ""
 	}
 	return "", "this terminal has no supported graphics protocol"
 }
@@ -118,19 +121,8 @@ func wezTermWindowsGraphics(version string) bool {
 		return false
 	}
 	stamp := version[:stampLen]
-	for i := 0; i < stampLen; i++ {
-		c := stamp[i]
-		if i == 8 {
-			if c != '-' {
-				return false
-			}
-			continue
-		}
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return stamp >= wezTermWindowsGraphicsStamp
+	_, err := time.Parse("20060102-150405", stamp)
+	return err == nil && stamp >= wezTermWindowsGraphicsStamp
 }
 
 // coverEntry is the holding whose details show a cover column, if any.
@@ -149,6 +141,12 @@ func (m *model) syncCover() tea.Cmd {
 	want := ""
 	if ok {
 		want = e.sourceID
+		if m.covers.library != m.submittedInput {
+			// Each library must supply its own verified copy, even for
+			// the same asset. A missing file is local to that library too.
+			m.covers.library = m.submittedInput
+			m.covers.cache, m.covers.order = nil, nil
+		}
 	}
 	var cmds []tea.Cmd
 	resized := m.covers.resized
@@ -208,10 +206,11 @@ func (m *model) loadCover(e entry) tea.Cmd {
 		m.keepCover(e.sourceID, &coverItem{status: "off", note: "not shown: " + m.covers.off})
 		return nil
 	}
-	m.keepCover(e.sourceID, &coverItem{status: "reading", note: "reading the declared cover"})
+	pending := &coverItem{status: "reading", note: "reading the declared cover"}
+	m.keepCover(e.sourceID, pending)
 	library, asset, service, ctx := m.submittedInput, e.sourceID, m.service, m.ctx
 	return func() tea.Msg {
-		return coverLoaded{asset: asset, item: readCover(ctx, service.Cover, library, asset)}
+		return coverLoaded{asset: asset, pending: pending, item: readCover(ctx, service.Cover, library, asset)}
 	}
 }
 
@@ -261,7 +260,8 @@ func (m *model) coverSettled(msg coverSettled) {
 }
 
 func (m *model) coverLoaded(msg coverLoaded) {
-	if m.covers.cache[msg.asset] == nil {
+	// Eviction, a library change or a colour downgrade retires this load.
+	if msg.pending == nil || m.covers.cache[msg.asset] != msg.pending {
 		return
 	}
 	m.keepCover(msg.asset, msg.item)
