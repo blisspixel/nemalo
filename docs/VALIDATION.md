@@ -1184,6 +1184,92 @@ It cannot tell whether an existing person or workflow depends on the full
 manifest. Keep the default until [#153](https://github.com/blisspixel/nemalo/issues/153)
 has that evidence.
 
+### Release v0.6.6 attestation and gates on 2026-12-28 UTC
+
+Published [v0.6.6](https://github.com/blisspixel/nemalo/releases/tag/v0.6.6)
+at 23:53 UTC from [c9e671c](https://github.com/blisspixel/nemalo/commit/c9e671c361d357c70e04ea4230f1037c4be4226c).
+[PR #190](https://github.com/blisspixel/nemalo/pull/190) fixed wheel handling,
+[#193](https://github.com/blisspixel/nemalo/pull/193) preserved filtered
+positions and evidence selections, [#194](https://github.com/blisspixel/nemalo/pull/194)
+added compact navigation and [#196](https://github.com/blisspixel/nemalo/pull/196)
+kept bookmarks and covers within their library and retained translator credits.
+[Recovery tests](https://github.com/blisspixel/nemalo/pull/195) also exercise
+replay after restoring a stopped copy.
+
+| Gate on the release commit | Result |
+| --- | --- |
+| [Main CI](https://github.com/blisspixel/nemalo/actions/runs/52389967005) and [CodeQL](https://github.com/blisspixel/nemalo/actions/runs/52389966061) | 15/15 CI jobs and 5/5 analyses passed. No open code scanning alerts. Linux amd64 local verification measured 85.74% aggregate statement coverage. Race, executable, terminal, cross-edition and RPC checks passed. |
+| [Installed tools](https://github.com/blisspixel/nemalo/actions/runs/52390012389) | 13 cases passed per OS. ClamAV signatures on Linux and macOS and Defender signatures on Windows were current. Detection, archive ingest, missing tools, decoding and PCM continuation passed. |
+| [Fuzz](https://github.com/blisspixel/nemalo/actions/runs/52390006936) | Two minutes per target, `targets=45 failed=0`. |
+| [Tag CI](https://github.com/blisspixel/nemalo/actions/runs/52405110767) and [package](https://github.com/blisspixel/nemalo/actions/runs/52405110766/job/162103008239) | 15/15 tag jobs passed before publication. [Attestation 88096259](https://github.com/blisspixel/nemalo/attestations/88096259) covers the six archives and `SHA256SUMS`. |
+
+After pushing the tag, `go run ./cmd/package` produced eight files that
+matched the workflow download, uploaded digests and public download byte
+for byte. For each download all six checksums passed. All seven attested
+subjects verified against the repository, release workflow, tag and full
+revision. The separate `BUILD.txt` matched. Each archive contained the
+license, notices and platform commands linked to the tagged guide.
+All six binaries recorded v0.6.6, Go 1.27.5, the expected OS and CPU,
+`CGO_ENABLED=0` and the clean release revision. The extracted Linux amd64
+build passed help, version and doctor. The eight public assets, release,
+attestation and both linked guides returned HTTP 200.
+
+In a private Linux amd64 directory, `scripts/install.sh` selected 0.6.6
+unpinned and with `--version 0.6.6`. The binaries matched the extracted
+archive and uninstall removed the executable. A separate update from
+0.6.5 produced the same binary, doctor passed and `update --check` found
+no newer release. Rollback restored the exact prior bytes.
+
+**Cross-edition and citation checks.** A clean Linux amd64 build made
+46 CLI and 46 scoped stdio MCP content calls across two synthetic editions.
+The initial 80 calls included 16 cross-interface v3 replays and 40 expected
+refusals without content. Twelve more calls tested a second source path
+for identical bytes. Only the affected holding's old references failed
+with binding `holding`. Fresh evidence replayed exactly. Both unscanned
+editions remained in review.
+
+Sixteen offline citation calls compared CSL, BibTeX, RIS and JSON twice
+each with and without package declarations. The synthetic EPUB supplied
+an explicit author, editor, translator, publisher and leap date 2024-02-29.
+The roleless creator did not displace the explicit author. Repeat outputs
+matched and file hashes stayed unchanged. These checks do not establish
+the accuracy of credits in a provider's catalog.
+
+### Keyboard walkthrough on 2026-12-28
+
+On the v0.6.6 Linux amd64 release commit, private tmux 3.8 sessions used
+scripted input at 120 by 34 in panels and 80 by 34 in plain mode. Colour,
+covers and motion were off. Without function keys, Ctrl+O reached local
+Gutenberg search, identifier order, the full report for `gutenberg:11`,
+format changes, results focus, citation, evidence, Jobs and budget changes.
+In the evidence report `r` replayed the passage. Escape canceled initialization,
+import, cleanup and collection acquisition reviews. All eight source and
+library file hashes stayed unchanged. Initialization and intake folders
+remained empty.
+
+Both layouts and standalone Read found Beacon 017 at unit 17, bytes 0 to
+10 exclusive. The CLI returned the same passage at offset zero. In a
+separate resize check down to 40 by 20, changing either input's spelling
+blocked Enter, `p`, `w`, `s` and `a` on the old selection. Restoring the
+path or reloading with `u` and selecting the match again reached document
+18 of 400. Returning from filtered details restored the original row.
+Physical input, screen readers and magnifiers still need [separate sessions](ACCEPTANCE.md).
+
+### Scoped notes on 2026-12-28
+
+At the same release commit, two rounds of three Linux amd64 stdio clients
+ran `notes_list` on isolated synthetic Libby-style notes. Two readers shared
+the public directory scope. A third had only the private directory.
+All 18 allowed calls and 52 refusals behaved as expected. Paths outside
+scope, file and directory links and parent traversal returned no entries
+or batch counts. Private and missing controls matched after normalizing
+the supplied path. No private title, quote, annotation, URL, library ID,
+batch ID or source digest appeared in public results. Text and structured
+results agreed across all 70 calls. Six file hashes were unchanged.
+The notes were unmatched. This checks separate directory scopes only.
+Per-note permissions, device access and revocation remain outside this
+trial for [#177](https://github.com/blisspixel/nemalo/issues/177).
+
 ### Release v0.6.5 attestation and gates on 2026-12-28 UTC
 
 Published [v0.6.5](https://github.com/blisspixel/nemalo/releases/tag/v0.6.5)

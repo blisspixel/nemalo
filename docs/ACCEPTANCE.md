@@ -35,8 +35,10 @@ Repeat in Ghostty, Kitty, WezTerm and Windows Terminal for
 80 and 120 columns.
 
 1. Open Library and list holdings. Click a row other than the first. Record
-   the selected title, position and details. Wheel down, use Up, then wheel
-   up and use Down. Check all three indicators after each input.
+   the selected title and position. Wheel down, use Up, then wheel up and
+   use Down. Compare the title and position after each input with the
+   side panel where visible. At 80 columns press Enter to inspect details,
+   then Escape to return to the selected row.
 2. Press `/`, narrow the list, accept the filter, then click a
    matching result and press Escape. Check the restored selection. Double-click to
    open details. Resize and verify the same book remains selected.
@@ -45,8 +47,9 @@ Repeat in Ghostty, Kitty, WezTerm and Windows Terminal for
 
 ### Crossing a page without moving the pointer
 
-Use a build containing [#190](https://github.com/blisspixel/nemalo/pull/190).
-The published v0.6.5 binary predates this fix. Record the commit from
+Use [v0.6.6](https://github.com/blisspixel/nemalo/releases/tag/v0.6.6) or
+a newer build containing [#190](https://github.com/blisspixel/nemalo/pull/190).
+Record the commit from
 `nemalo version --json`. For this check use 55 distinct synthetic EPUBs,
 34 rows, the default page size and no filter. Allow each page to finish
 loading before the next input.
@@ -87,7 +90,9 @@ For [#62](https://github.com/blisspixel/nemalo/issues/62), run a screen reader
 and magnifier on each OS. Examples include Orca on Linux, VoiceOver and Zoom
 on macOS, NVDA and Magnifier on Windows. Repeat with keyboard alone on a
 terminal where function keys are awkward. Use `Ctrl+O` for function-key
-actions and record anything unreachable.
+actions in the main form and list. Find the [named actions](TUI.md) for
+F2 through F10. In the evidence report use `r` to replay instead of F3.
+Record anything unreachable. Compare with the [scripted walkthrough](VALIDATION.md#keyboard-walkthrough-on-2026-12-28).
 
 1. Search the local catalog. Edit a long field, move the cursor and clear the
    query. Record the actual announcement, caret and magnifier position.

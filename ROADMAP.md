@@ -1006,7 +1006,7 @@ Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
 Earlier alpha milestones (`0.1.0-alpha.24` through `0.1.0-alpha.32`) and
-releases through `v0.6.5` are summarized in [CHANGELOG.md](CHANGELOG.md) and
+releases through `v0.6.6` are summarized in [CHANGELOG.md](CHANGELOG.md) and
 recorded with exact verification receipts in
 [docs/VALIDATION.md](docs/VALIDATION.md). The remaining work before the 1.0
 release candidate needs a person or a host this machine lacks. The observations
@@ -1051,8 +1051,9 @@ Next, in order, and why:
    in person. Repeat the comparison on 20 permitted Internet Archive EPUBs and 20
    OAPEN EPUBs. For [#177](https://github.com/blisspixel/nemalo/issues/177),
    keep the [local design](docs/RESEARCH.md#optional-server-review-on-2026-12-27).
-   The offline comparison leaves metadata-only access, private notes and
-   interruptions during active requests to evaluate. Explaining works
+   The [scoped notes trial](docs/VALIDATION.md#scoped-notes-on-2026-12-28)
+   checked separate directories. Metadata-only access, per-note permissions and
+   interruptions during active requests remain untested. Explaining works
    and investigating topics ([#37](https://github.com/blisspixel/nemalo/issues/37)) and source-aware aggregation for consumers
    ([#38](https://github.com/blisspixel/nemalo/issues/38)) stay post-1.0. Deferred work also includes OCR, multi-column PDF
    reading order, PAR2 repair, multi-segment journal rotation beyond 128 MiB,
@@ -1121,11 +1122,10 @@ session with the workspace check in `AGENTS.md`.
 ## Implementation status
 
 The latest published release is
-[`v0.6.5`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.5)
-at `bd8357bb5a9e`. See the
-[validation record](docs/VALIDATION.md#release-v065-attestation-and-gates-on-2026-12-28-utc)
-and [build attestation](https://github.com/blisspixel/nemalo/attestations/87626139).
-The [changelog](CHANGELOG.md) separates later work on `main` from this release.
+[`v0.6.6`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.6)
+at `c9e671c361d3`. See the [changelog](CHANGELOG.md),
+[validation record](docs/VALIDATION.md#release-v066-attestation-and-gates-on-2026-12-28-utc)
+and [build attestation](https://github.com/blisspixel/nemalo/attestations/88096259).
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
@@ -1491,9 +1491,9 @@ Acceptance:
 
 ## Milestone 6: local agent integration
 
-Status: implemented across CLI, JSON, TUI, and scoped stdio MCP (remaining host
-validation is macOS Claude Code plus person-run Agent Plugins host checks in
-issue 62). A read-only stdio MCP server exposes library status, holdings,
+Status: implemented across CLI, JSON, TUI, and scoped stdio MCP. The remaining
+host check for [#62](https://github.com/blisspixel/nemalo/issues/62) is
+Claude Code on macOS. A read-only stdio MCP server exposes library status, holdings,
 audits, file checks, passage search (`content_search`), OAPEN evaluation and
 acquisition, and source-bound retrieval over the shared services.
 Catalog tools are on unless `--no-network` or config `"network": false`;
