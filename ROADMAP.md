@@ -857,6 +857,11 @@ CI and updated documentation before moving to the next:
     The archive guide names the platform commands and links to the tagged
     documentation. The `v0.6.4` tag remains a test record without a release.
 
+64. **List navigation after 0.6.5** ([#70](https://github.com/blisspixel/nemalo/issues/70)).
+    The wheel now moves the selection between rows and below short pages
+    when paging leaves the pointer over empty space. Clicks there do
+    nothing. Network pages still require Enter. Real terminal checks remain open.
+
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
 digests at import, and PAR2/parity repair. Person-gated release observations
@@ -977,7 +982,10 @@ Next, in order, and why:
 
 1. **Check the final TUI layout in real terminals** ([#65](https://github.com/blisspixel/nemalo/issues/65)).
    Record clicks and wheel navigation in Ghostty, Kitty, WezTerm and Windows
-   Terminal ([#70](https://github.com/blisspixel/nemalo/issues/70)). Photograph an EPUB cover in an awake, supported WezTerm
+   Terminal ([#70](https://github.com/blisspixel/nemalo/issues/70)). Repeat the
+   [stationary pointer check](docs/ACCEPTANCE.md#crossing-a-page-without-moving-the-pointer)
+   with the fix from [#190](https://github.com/blisspixel/nemalo/pull/190).
+   Capture an EPUB cover in an awake, supported WezTerm
    window ([#72](https://github.com/blisspixel/nemalo/issues/72)). The 2026-12-03 Windows session showed a blank column in
    WezTerm 20240203, which now uses a title card. Finish these observations
    first so accessibility sessions and candidate PTY checks use the same layout.
@@ -986,22 +994,30 @@ Next, in order, and why:
    and NVDA respectively), a magnifier and keyboard alone. Record what users
    hear and where focus moves. Exercise Claude Code on macOS. The
    [Windows host results](docs/VALIDATION.md) cover Claude Code, GitHub
-   Copilot CLI and Codex CLI. In a real MCP host, measure how much of the
-   response budget the default `content_read` manifest consumes and check
-   whether clients rely on `units: "all"` ([#153](https://github.com/blisspixel/nemalo/issues/153)). Automated tests cannot
-   establish these behaviors. These observations leave formats unchanged.
+   Copilot CLI and Codex CLI. The [scripted Windows trial](docs/VALIDATION.md#compact-reads-in-a-windows-host-on-2026-12-27)
+   measured how the host saved large results. Observe an ordinary reading
+   session to learn which calls rely on `units: "all"`
+   ([#153](https://github.com/blisspixel/nemalo/issues/153)) before considering
+   any change to the default.
 3. **Prepare the 1.0 release candidate** ([#63](https://github.com/blisspixel/nemalo/issues/63)).
    Resolve findings from the first two steps before freezing any contracts.
-   Rerun every [release gate](#release-gates) at the candidate commit,
+   Repeat the [cross-edition replay](docs/ACCEPTANCE.md#cross-edition-replay)
+   and every [release gate](#release-gates) at the candidate commit,
    audit the documentation against behavior, freeze [FORMATS.md](docs/FORMATS.md)
    and cut the candidate using [RELEASING.md](docs/RELEASING.md).
    The format decisions are settled ([decision 0098](docs/decisions/0098-settle-remaining-format-items.md))
    and every shipped architecture runs native CI
    ([decision 0099](docs/decisions/0099-native-ci-for-every-shipped-architecture.md)).
 4. **Keep exploratory work separate** so the freeze covers a bounded set of
-   contracts. The research review ([#148](https://github.com/blisspixel/nemalo/issues/148)), measuring how often declared
-   creators and dates improve citations ([#151](https://github.com/blisspixel/nemalo/issues/151)), and evaluating an optional
-   self-hosted OPDS server ([#177](https://github.com/blisspixel/nemalo/issues/177)) have separate decisions. Explaining works
+   contracts. The research review ([#148](https://github.com/blisspixel/nemalo/issues/148))
+   tracks citation quality and client behavior. For [#151](https://github.com/blisspixel/nemalo/issues/151),
+   review the five name differences and roleless authors in the
+   [Gutenberg sample](docs/VALIDATION.md#gutenberg-citation-sample-on-2026-12-27).
+   Check the [1342 export](docs/VALIDATION.md#citation-and-pdf-checks-on-2026-12-27)
+   in person. Repeat the comparison on 20 permitted Internet Archive EPUBs and 20
+   OAPEN EPUBs. For [#177](https://github.com/blisspixel/nemalo/issues/177),
+   compare verified export with two local readers before considering a
+   [server](docs/RESEARCH.md#optional-server-review-on-2026-12-27). Explaining works
    and investigating topics ([#37](https://github.com/blisspixel/nemalo/issues/37)) and source-aware aggregation for consumers
    ([#38](https://github.com/blisspixel/nemalo/issues/38)) stay post-1.0. Deferred work also includes OCR, multi-column PDF
    reading order, PAR2 repair, multi-segment journal rotation beyond 128 MiB,

@@ -159,8 +159,9 @@ text extraction. See the [changelog](CHANGELOG.md) and
 [release checks](docs/VALIDATION.md#release-v065-attestation-and-gates-on-2026-12-28-utc).
 The [roadmap](ROADMAP.md#current-position-and-next-steps) sets out the order of work.
 
-1. Check mouse navigation and cover images in real terminals so accessibility
-   sessions use the final layout ([#65](https://github.com/blisspixel/nemalo/issues/65), [#70](https://github.com/blisspixel/nemalo/issues/70), [#72](https://github.com/blisspixel/nemalo/issues/72)).
+1. [Check mouse navigation and covers](docs/ACCEPTANCE.md#mouse-and-cover-checks)
+   in real terminals. Test scrolling across pages without moving the pointer.
+   Resolve layout problems before accessibility sessions ([#65](https://github.com/blisspixel/nemalo/issues/65), [#70](https://github.com/blisspixel/nemalo/issues/70), [#72](https://github.com/blisspixel/nemalo/issues/72)).
 2. Test screen readers, magnification, keyboard controls and agent hosts in
    person. Automated tests cannot tell us what a reader hears or whether a host
    needs the full list of book sections on every read ([#62](https://github.com/blisspixel/nemalo/issues/62), [#153](https://github.com/blisspixel/nemalo/issues/153)).

@@ -150,7 +150,9 @@ mode shows neither
 ([decision 0105](decisions/0105-local-epub-covers.md)).
 
 In the panel layout a click selects a row or opens a section or step. Wheeling
-over a result focuses the list and moves its selection. Two consecutive clicks
+over a result focuses the list and moves its selection. The wheel keeps
+working between results and below the last row of a short page. Clicking
+those spaces leaves the selection alone. Two consecutive clicks
 on the same result within half a second act as Enter. Clicking the network
 page prompt never sends a request, even twice. Plain mode does not
 take the mouse, so the terminal keeps its own text selection; most terminals
