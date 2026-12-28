@@ -976,6 +976,51 @@ It cannot tell whether an existing person or workflow depends on the full
 manifest. Keep the default until [#153](https://github.com/blisspixel/nemalo/issues/153)
 has that evidence.
 
+### Release v0.6.5 attestation and gates on 2026-12-28 UTC
+
+Published [v0.6.5](https://github.com/blisspixel/nemalo/releases/tag/v0.6.5)
+at 02:09 UTC from [bd8357b](https://github.com/blisspixel/nemalo/commit/bd8357bb5a9e4de80c652c23d633ae7335b7246e).
+[PR #188](https://github.com/blisspixel/nemalo/pull/188) changed EPUB
+citations and PDF extraction. The Gutenberg sample, two-file replay and
+compact host reads above were repeated on its merged commit `86985fe`.
+Inspection of the package found that its usage guide still described every
+build as a prerelease and linked to `main`. The
+[v0.6.4 tag](https://github.com/blisspixel/nemalo/tree/v0.6.4)
+remains a test record. [PR #189](https://github.com/blisspixel/nemalo/pull/189)
+corrected the guide before publication.
+
+- [Main CI](https://github.com/blisspixel/nemalo/actions/runs/52181153490)
+  passed 15/15 across six native targets, six installers and three desktop
+  shells. [CodeQL](https://github.com/blisspixel/nemalo/actions/runs/52181153357)
+  passed 5/5 with zero open alerts. On Windows amd64, `go run ./cmd/verify`
+  passed with 85.68% aggregate statement coverage. Race, reparse-point,
+  private decoder and native executable checks passed on the same commit.
+- [Installed tools](https://github.com/blisspixel/nemalo/actions/runs/52181157657)
+  passed 13 cases on each of Linux, macOS and Windows. Scanner signatures
+  were current. ClamAV and Defender detected the test file. The cases also
+  covered 7-Zip, FFmpeg, missing tools and PCM continuation.
+  [Fuzz](https://github.com/blisspixel/nemalo/actions/runs/52181160855)
+  logged `targets=45 failed=0`.
+- [Tag CI](https://github.com/blisspixel/nemalo/actions/runs/52195955007)
+  passed 15/15 before publication. The [packaging job](https://github.com/blisspixel/nemalo/actions/runs/52195954915/job/161406349624)
+  produced [SLSA attestation 87626139](https://github.com/blisspixel/nemalo/attestations/87626139)
+  for the six archives and `SHA256SUMS` (Rekor log index `4606249047`).
+  Both the workflow download and the published download matched all eight
+  local `go run ./cmd/package` files, including `BUILD.txt`. All six
+  checksums and seven attestations verified in both downloads against the
+  expected files, repository, workflow, tag and source revision.
+- Each archive had the correct platform commands and tagged guide URL.
+  The extracted Windows amd64 executable passed `help`, `doctor --json`
+  and `version --json`. Embedded metadata matched `v0.6.5`, `go1.27.5`,
+  `CGO_ENABLED=0`, the full commit above and `vcs.modified=false`.
+  The guide, release, attestation and eight asset URLs returned HTTP 200.
+- After publication, `scripts/install.ps1` in an isolated directory with
+  `-NoPath` selected 0.6.5 unpinned and with `-Version 0.6.5`. Both checked
+  archive SHA-256 `e2a0bcab2e99b5e851f8c3c816aea4506be93c1a35f66bdea5ccf694b2cd0f04`.
+  Uninstall removed the executable. A separate `nemalo update` from 0.6.3
+  installed the same binary and kept the rollback copy. Doctor passed and
+  the update check reported no newer release.
+
 ### Release v0.6.3 attestation and gates on 2026-12-27 UTC
 
 Published [v0.6.3](https://github.com/blisspixel/nemalo/releases/tag/v0.6.3)

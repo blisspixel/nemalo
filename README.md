@@ -78,7 +78,9 @@ Both installers verify the downloaded archive against the published release
 for the archives and checksum file. For releases with an owner signature,
 `nemalo update --trust-bundle FILE` verifies it offline using independently
 supplied ML-DSA keys ([decision 0144](docs/decisions/0144-post-quantum-release-verification-profile.md)).
-The v0.6.3 assets do not include owner signatures.
+The [v0.6.5 assets](https://github.com/blisspixel/nemalo/releases/tag/v0.6.5)
+have [build provenance](https://github.com/blisspixel/nemalo/attestations/87626139)
+and no separate owner signatures.
 
 See [docs/INSTALLING.md](docs/INSTALLING.md) for version pinning,
 uninstalling, `nemalo update`, Go source builds, native desktop shell builds,
@@ -151,8 +153,10 @@ COMMAND`.
 
 ## What is next
 
-See the [v0.6.3 release](https://github.com/blisspixel/nemalo/releases/tag/v0.6.3),
-[changes](CHANGELOG.md) and [validation results](docs/VALIDATION.md).
+[v0.6.5](https://github.com/blisspixel/nemalo/releases/tag/v0.6.5) improves EPUB
+citations, retains full dates in BibTeX and reduces allocations during PDF
+text extraction. See the [changelog](CHANGELOG.md) and
+[release checks](docs/VALIDATION.md#release-v065-attestation-and-gates-on-2026-12-28-utc).
 The [roadmap](ROADMAP.md#current-position-and-next-steps) sets out the order of work.
 
 1. Check mouse navigation and cover images in real terminals so accessibility
