@@ -249,3 +249,43 @@ func epubBytes(t *testing.T, files map[string]string, order []string) []byte {
 	}
 	return buf.Bytes()
 }
+
+func TestBookmarkSaveRequiresTheLibraryThatDeliveredTheExcerpt(t *testing.T) {
+	ctx := t.Context()
+	original, other := t.TempDir(), t.TempDir()
+	book := plainEPUB(t, "The same bytes are held separately.")
+	var asset string
+	for _, dir := range []string{original, other} {
+		if _, err := library.Initialize(ctx, dir); err != nil {
+			t.Fatal(err)
+		}
+		asset = holdTUIBook(t, ctx, dir, "shared.epub", book).AssetID
+		if _, err := library.EnableBookmarks(ctx, dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := readModel(t, original, original, asset)
+	run(m, m.startRead(false, 0, "", false))
+	if !m.reader.markOK || m.reader.markCatalog != original {
+		t.Fatal("missing source location", m.status)
+	}
+	m.focusResults()
+	m.input.SetValue(other)
+	m.secondary.SetValue(other)
+	journal := filepath.Join(other, ".nemalo", "bookmarks.jsonl")
+	before := mustRead(t, journal)
+	press(m, "m")
+	if !bytes.Equal(before, mustRead(t, journal)) || !strings.Contains(m.status, "Nothing was saved") {
+		t.Fatalf("bookmark crossed library boundary: %s", m.status)
+	}
+	run(m, m.startRead(false, 0, "", false))
+	m.focusResults()
+	press(m, "m")
+	if bytes.Equal(before, mustRead(t, journal)) || !strings.Contains(m.status, "Saved unit") {
+		t.Fatal("fresh read could not be saved", m.status)
+	}
+	first, err := library.ListBookmarks(ctx, original)
+	if err != nil || len(first.Bookmarks) != 0 {
+		t.Fatal("changed original library", err)
+	}
+}

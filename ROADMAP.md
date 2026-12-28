@@ -881,6 +881,20 @@ CI and updated documentation before moving to the next:
     quiescent copies with two editions. A regression test checks that
     evidence readers withhold passages during a torn journal write and
     replay the original selection after writer recovery.
+68. **Read selections and cover fallback.** Changing a catalog or root
+    invalidates the displayed selection until the inputs match again or
+    the reader reloads. Switching steps restores the unfiltered list.
+    A late thumbnail cannot replace the title card after graphics turn off.
+    A visible WezTerm session is still needed for [#72](https://github.com/blisspixel/nemalo/issues/72).
+69. **Credit and replay checks.** BibTeX and RIS preserve translator credits
+    from package metadata. A [cross-interface check](docs/VALIDATION.md#compact-evidence-across-interfaces-on-2026-12-28)
+    verified exact selections across CLI, MCP and RPC. Client preferences
+    and the accuracy of source declarations still need human review.
+70. **Library boundaries in 0.6.6.** A bookmark save from a delivered
+    excerpt checks both original inputs, even for the same asset in two
+    libraries. Two local readers with cached passages refuse replay during
+    an import and replay exactly after the writer finishes. These checks
+    cover local operations only ([#177](https://github.com/blisspixel/nemalo/issues/177)).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -1038,7 +1052,7 @@ Next, in order, and why:
    OAPEN EPUBs. For [#177](https://github.com/blisspixel/nemalo/issues/177),
    keep the [local design](docs/RESEARCH.md#optional-server-review-on-2026-12-27).
    The offline comparison leaves metadata-only access, private notes and
-   overlapping reads and writes to evaluate. Explaining works
+   interruptions during active requests to evaluate. Explaining works
    and investigating topics ([#37](https://github.com/blisspixel/nemalo/issues/37)) and source-aware aggregation for consumers
    ([#38](https://github.com/blisspixel/nemalo/issues/38)) stay post-1.0. Deferred work also includes OCR, multi-column PDF
    reading order, PAR2 repair, multi-segment journal rotation beyond 128 MiB,

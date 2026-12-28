@@ -240,6 +240,12 @@ takes precedence over conversion dates.
 For an ebook, the date can be the release of that edition. It does not
 establish when the original work appeared.
 
+An explicit translator credit stays separate from authors and editors.
+CSL-JSON uses `translator`. BibTeX exports the BibLaTeX `translator` field,
+which some classic styles ignore. A literal name such as `Ink and Tide`
+is grouped in braces so it remains one credit. Generic RIS includes each
+translator in the `N1` note. Use CSL-JSON when you need structured roles.
+
 The package pass allows up to 64 creators, 32 dates and 16 publishers in total
 across the EPUB's package documents. Each nonempty value must fit in 500 UTF-8
 bytes after whitespace normalization. Exceeding a limit stops the export with

@@ -7,6 +7,29 @@ import (
 	"github.com/blisspixel/nemalo/internal/app"
 )
 
+func TestCitationKeepsLiteralNamesAndTranslatorRoles(t *testing.T) {
+	res := app.CitationResult{CSLJSON: []app.CSLItem{{
+		Author:     []app.CSLName{{Literal: "Ink AND Tide"}, {Literal: "Sand"}},
+		Editor:     []app.CSLName{{Literal: "A\tand\nB"}},
+		Translator: []app.CSLName{{Literal: "First & Co."}, {Literal: "Sea {and} Wind\nAU  - Inserted"}},
+	}}}
+	bib := CitationBibTeX(res)
+	for _, want := range []string{
+		`author = {{Ink AND Tide} and Sand},`,
+		`editor = {{A and B}},`,
+		`translator = {First \& Co. and Sea \{and\} Wind AU - Inserted},`,
+	} {
+		if !strings.Contains(bib, want) {
+			t.Errorf("missing %q in %s", want, bib)
+		}
+	}
+	ris := CitationRIS(res)
+	if !strings.Contains(ris, "N1  - Recorded Nemalo declarations only; Translator: First & Co.; Translator: Sea {and} Wind AU - Inserted\n") ||
+		strings.Count(ris, "\nAU  - ") != 2 || strings.Count(ris, "\nED  - ") != 1 {
+		t.Errorf("unexpected RIS credits: %s", ris)
+	}
+}
+
 func TestCitationBibTeXAndRISExport(t *testing.T) {
 	res := app.CitationResult{
 		SchemaVersion:  1,

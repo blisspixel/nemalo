@@ -175,12 +175,13 @@ repeat the original request, preserving omitted bounds. The token grants
 no access. A continuation selects the next
 range, not the quotation just returned. Decoded evidence still requires an
 explicit decoded-audio request and `content_decode_read`. A `stale_reference`
-result names the exact changed binding in `stale_binding` (`asset`, `library`,
+result can name the changed binding in `stale_binding` (`asset`, `library`,
 `holding`, `metadata`, `extractor`, `representation`, or `retrieval`) without
 returning any quotation, range, or continuation: for instance, rescan
 promotion or importing a second copy updates the holding record (`holding`), a
 moved library invalidates legacy `nemaloevidence1:` (`retrieval`), and an
-updated book or extractor changes `representation` or `extractor`. To avoid
+updated book or extractor changes `representation` or `extractor`.
+A stale cursor can fail without a binding. To avoid
 unnecessary whole-book replays across sessions, check `library_status`
 (`operations_sequence` and `narration_sequence`) or batch-check up to 100
 tokens with `evidence_check` (noting `byte_status: "not_revalidated"`). On any

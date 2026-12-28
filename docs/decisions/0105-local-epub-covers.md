@@ -151,6 +151,19 @@ the title card and the Cover line says why. Linux and macOS WezTerm stay on
 the 2026-10-28 placement. Nemalo has not photographed a cover in the newer
 Windows nightly. Issue 72 stays open until a WezTerm window shows the image.
 
+## Clarification on 2026-12-28
+
+An explicit WezTerm program name takes precedence over inherited Kitty
+settings. Validate the calendar date and clock time before applying the
+Windows build threshold. When a colour profile update disables graphics,
+delete any sent image, discard cached thumbnails and ignore late completions.
+Otherwise a delayed thumbnail can replace the title card after graphics
+have been disabled.
+
+Keep the in-memory cache scoped to one submitted library. Match a load
+completion to its pending cache entry so an earlier request cannot
+overwrite the current result after a library change or eviction.
+
 ## Verification
 
 Tests cover both cover declarations, remote and missing declarations, media

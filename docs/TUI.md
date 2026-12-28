@@ -112,7 +112,11 @@ In Read, selecting a filtered EPUB unit or PDF page opens its original
 position in the book. An empty match list blocks reading shortcuts until
 you change or clear the filter. If no items match, Backspace edits while
 typing. After Enter, press `/` to edit again or Escape to clear. If the
-form has focus, F6 returns to the list.
+form has focus, F6 returns to the list. If you change the Read catalog or
+root, the old selection cannot open against the new inputs. In results,
+press `u` to reload the units or restore both fields to use the selection.
+Leaving a filtered step clears its filter and closes the filtered details.
+Returning shows the previous selection in the full list.
 Down past the last item continues to the next
 page and Up past the first to the previous one. Holdings and a local Gutenberg
 catalog load at once; a network provider shows a "Load the next page (network)"
@@ -138,18 +142,23 @@ WezTerm (a Kitty graphics placement at the box's cell, lifted while the Actions
 palette, help, the log or a review covers it or the details scroll). Closing
 Messages restores the cached cover after the details frame settles. On
 Windows, WezTerm uses that placement only when `TERM_PROGRAM_VERSION` begins
-with a `YYYYMMDD-HHMMSS` stamp at or after `20261120-094646`. The 20240203
-release shows the title card: its bundled ConPTY drops the placement and
-leaves a blank column. The cover is read only when the details open, from the
-EPUB's own `cover-image` or
-EPUB 2 cover declaration, never from a provider and never by guessing a file.
+with a valid `YYYYMMDD-HHMMSS` stamp at or after `20261120-094646`.
+`TERM_PROGRAM=WezTerm` takes precedence over inherited Kitty settings.
+The 20240203 Windows release shows the title card because its bundled
+ConPTY drops image placements. Nemalo reads the cover only when details
+open, using the book's own `cover-image` or EPUB 2 cover declaration.
+It never fetches a cover from a provider or guesses a filename.
 Only JPEG, PNG and GIF are decoded, and images over 4096 pixels a side or 8
 megapixels are refused from their header. Thumbnails stay in memory for the
-session, and the image is removed from the terminal when the details close, the
+current library session. Changing libraries discards cached thumbnails
+and ignores outstanding loads from the previous library. The image is
+removed from the terminal when the details close, the
 step changes, the window resizes and at exit. Everywhere else, including
 iTerm2, foot, Windows Terminal, tmux, screen, `NO_COLOR`, fewer than 256
 colours, and a Windows WezTerm build before that stamp, a title card of the
 same size stands in, and a `Cover` line says why.
+If the terminal reports fewer than 256 colours after details open, Nemalo
+removes the image and ignores any thumbnail still loading.
 `"covers": "off"` in config.json or `NEMALO_COVERS=off` turns covers off; plain
 mode shows neither
 ([decision 0105](decisions/0105-local-epub-covers.md)).
@@ -332,6 +341,8 @@ fresh units request before continuation. Switching operations preserves the
 session's report and references. Nothing records reading or acknowledgement.
 `m` saves a bookmark in an initialized library, and `'` restores it. Neither
 runs on its own, and closing does not save. A catalog snapshot writes nothing.
+After changing libraries, retrieve a passage there before saving a position.
+An identical file in two libraries can have separate bookmarks.
 The excerpt report exposes note references; the full-screen reader below follows
 supported EPUB links and notes. Neither view renders image pixels or plays audio.
 The CLI also exposes original source and bounded resource bytes. Unsupported

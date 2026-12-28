@@ -74,6 +74,12 @@ func (m *model) rememberAt(value content.Result, catalog, root, reqCursor, reqNa
 	}
 }
 
+const reloadReadUnits = "Inputs changed. Press u in results to list units for these inputs."
+
+func (m *model) readInputsChanged() bool {
+	return m.reader.boundCatalog != m.input.Value() || m.reader.boundRoot != m.secondary.Value()
+}
+
 func (m *model) startRead(units bool, unit int, cursor string, repeat bool) tea.Cmd {
 	if m.busy {
 		return nil
@@ -84,9 +90,9 @@ func (m *model) startRead(units bool, unit int, cursor string, repeat bool) tea.
 		return nil
 	}
 	repeatScopeChanged := !m.reader.hasLast || m.reader.last.Catalog != m.input.Value() || m.reader.last.Root != m.secondary.Value()
-	nextScopeChanged := m.reader.boundCatalog != m.input.Value() || m.reader.boundRoot != m.secondary.Value()
-	if (repeat && repeatScopeChanged) || (cursor != "" && nextScopeChanged) {
-		m.status = "Inputs changed. Enter lists units for this root before continuing."
+	fromListing := !units && !repeat && len(m.entries) > 0
+	if (repeat && repeatScopeChanged) || ((cursor != "" || fromListing) && m.readInputsChanged()) {
+		m.status = reloadReadUnits
 		m.resize()
 		return nil
 	}
@@ -261,6 +267,8 @@ func (m *model) readSelectedKind(speed, guided, aloud bool) tea.Cmd {
 		m.status = "No matching items. Edit the filter with / or press Esc to restore the list."
 	case m.reader.asset == "" || m.input.Value() == "" || m.secondary.Value() == "":
 		m.status = "Select an asset in Holdings with r and enter its explicit root."
+	case len(m.entries) > 0 && m.readInputsChanged():
+		m.status = reloadReadUnits
 	case m.reader.representation == "mpeg-audio/1":
 		m.status = "Audio has no text to page. Enter retrieves frame ranges."
 	case m.reader.representation == "mp4-audio/1":
@@ -271,8 +279,7 @@ func (m *model) readSelectedKind(speed, guided, aloud bool) tea.Cmd {
 			representation = m.reader.representation
 		}
 		catalog, root, asset := m.input.Value(), m.secondary.Value(), m.reader.asset
-		bound := m.reader.boundCatalog == catalog && m.reader.boundRoot == root
-		if bound && len(m.entries) > 0 && m.entries[m.selected].page {
+		if len(m.entries) > 0 && m.entries[m.selected].page {
 			e := m.entries[m.selected]
 			if e.pageRef == "" {
 				m.status = "This page label has no resolved location in the book."
@@ -280,7 +287,7 @@ func (m *model) readSelectedKind(speed, guided, aloud bool) tea.Cmd {
 			}
 			return finish(m.openPager(catalog, root, asset, representation, reader.Position{Unit: e.pageUnit, Offset: e.pageOffset}, speed, reader.DefaultRate))
 		}
-		if bound && len(m.entries) > 0 && m.entries[m.selected].nav {
+		if len(m.entries) > 0 && m.entries[m.selected].nav {
 			e := m.entries[m.selected]
 			if !e.navResolved {
 				m.status = "This declared entry has no resolved location in the book."
@@ -290,7 +297,7 @@ func (m *model) readSelectedKind(speed, guided, aloud bool) tea.Cmd {
 		}
 		// A listing on screen is a deliberate choice; it comes before the
 		// last excerpt.
-		if bound && len(m.entries) > 0 {
+		if len(m.entries) > 0 {
 			return finish(m.openPager(catalog, root, asset, representation, reader.Position{Unit: m.entries[m.selected].sourceUnit}, speed, reader.DefaultRate))
 		}
 		at, ok := m.handoff(representation)

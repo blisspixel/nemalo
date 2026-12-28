@@ -723,7 +723,7 @@ type contentInput struct {
 	MaxBytes          int    `json:"max_bytes,omitempty" jsonschema:"bytes to return, 4-65536, default 4096"`
 	Cursor            string `json:"cursor,omitempty" jsonschema:"continuation or reference cursor exactly as returned; not combinable with unit or text_offset"`
 	Units             string `json:"units,omitempty" jsonschema:"units manifest in read responses: all (default), selected, or none"`
-	IncludeUnits      *bool  `json:"include_units,omitempty" jsonschema:"set false to omit the units manifest from read responses (same as units=none)"`
+	IncludeUnits      *bool  `json:"include_units,omitempty" jsonschema:"false requests units=none. Navigation evidence and ambiguous page labels in evidence mode keep the full list"`
 	CrossUnits        bool   `json:"cross_units,omitempty" jsonschema:"continue a text read across consecutive readable units up to max_bytes"`
 	EndAt             string `json:"end_at,omitempty" jsonschema:"set to break to stop a mid-unit chunk at the last structural break or whitespace boundary that fits"`
 	Part              string `json:"part,omitempty" jsonschema:"exact structured part ID such as id:note-1; structured and source reads only"`
