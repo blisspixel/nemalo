@@ -11,7 +11,7 @@ evidence for Nemalo.
 
 [#177](https://github.com/blisspixel/nemalo/issues/177) asks whether a
 private library server would help readers and agents share an exact edition.
-The current recommendation is to keep 1.0 local and compare export with an
+The initial recommendation was to keep 1.0 local and compare export with an
 offline two-client prototype first. No server, credentials, remote storage
 or deployment are part of this review.
 
@@ -29,8 +29,17 @@ bytes and latency. Check that restricted titles, counts, notes, URLs, cursors
 and even error details cannot reveal the canary. Stop on leakage, a silent
 edition change or loss of local access. Defer networking, writes and identity
 infrastructure until there is a demonstrated use case and a separate design
-review. These are proposed checks. The local cross-edition replay in
-[validation](VALIDATION.md) only covers asset binding.
+review.
+
+The [offline comparison](VALIDATION.md#offline-export-and-two-readers-on-2026-12-28)
+on 2026-12-28 found that export and reimport preserved both editions and
+their cursors. To replay the original evidence, both readers needed the
+original library identity, which survived copying the stopped library.
+The scoped clients could not retrieve a private sibling book. Keep the
+local design. Before reconsidering a service, demonstrate a concrete
+unmet need and test metadata-only records, notes, overlapping writes and
+interruption during a request. Local directory scopes provide no evidence
+of remote authentication or revocation.
 
 ## Native terminal resize and scrolling regions
 

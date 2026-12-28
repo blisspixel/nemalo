@@ -212,7 +212,7 @@ recommends measuring what export cannot do before adding a service.
 | 2 | [#62](https://github.com/blisspixel/nemalo/issues/62) | Compare panel, plain and linear reading with a screen reader and magnifier per OS. Record keyboard-only access through Ctrl+O and scoped Claude Code calls on macOS. |
 | 3 | [#63](https://github.com/blisspixel/nemalo/issues/63) | Resolve session findings, replay citations against a second edition, review docs and freeze formats at one candidate commit. Run all [release gates](#release-gates) there and verify the published installers. |
 | Parallel research | [#151](https://github.com/blisspixel/nemalo/issues/151) and [#153](https://github.com/blisspixel/nemalo/issues/153) feed [#148](https://github.com/blisspixel/nemalo/issues/148) | Count real EPUB declarations and receipt disagreements by provider. Observe whether a live MCP host depends on a full manifest per read. Keep journal and MCP defaults until each decision has evidence. |
-| Separate proposal | [#177](https://github.com/blisspixel/nemalo/issues/177) | Compare authorized export with an offline two-client fixture before considering a server. No deployment is planned for the candidate. |
+| Separate proposal | [#177](https://github.com/blisspixel/nemalo/issues/177) | [Two local readers](docs/VALIDATION.md#offline-export-and-two-readers-on-2026-12-28) retained evidence after a full library copy. Export preserved book bytes and reading positions. Establish an unmet need before considering a service. |
 | After existing roadmap work | [#37](https://github.com/blisspixel/nemalo/issues/37) and [#38](https://github.com/blisspixel/nemalo/issues/38) | Evaluate explanations against exact passages before consumer handoff. Track revisions, corrections and incomplete coverage separately in the [post-1.0 plan](#post-10-topic-watches-and-optional-knowledge-processing). |
 
 ### Earlier releases
@@ -877,6 +877,10 @@ CI and updated documentation before moving to the next:
     cases](docs/VALIDATION.md#gutenberg-credit-review-on-2026-12-28)
     identify five names to compare with the original packages and receipts
     before deciding whether to project author credits in [#151](https://github.com/blisspixel/nemalo/issues/151).
+67. **Offline evidence recovery.** Verified export, scoped reads and
+    quiescent copies with two editions. A regression test checks that
+    evidence readers withhold passages during a torn journal write and
+    replay the original selection after writer recovery.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source
@@ -1032,8 +1036,9 @@ Next, in order, and why:
    Check the [1342 export](docs/VALIDATION.md#citation-and-pdf-checks-on-2026-12-27)
    in person. Repeat the comparison on 20 permitted Internet Archive EPUBs and 20
    OAPEN EPUBs. For [#177](https://github.com/blisspixel/nemalo/issues/177),
-   compare verified export with two local readers before considering a
-   [server](docs/RESEARCH.md#optional-server-review-on-2026-12-27). Explaining works
+   keep the [local design](docs/RESEARCH.md#optional-server-review-on-2026-12-27).
+   The offline comparison leaves metadata-only access, private notes and
+   overlapping reads and writes to evaluate. Explaining works
    and investigating topics ([#37](https://github.com/blisspixel/nemalo/issues/37)) and source-aware aggregation for consumers
    ([#38](https://github.com/blisspixel/nemalo/issues/38)) stay post-1.0. Deferred work also includes OCR, multi-column PDF
    reading order, PAR2 repair, multi-segment journal rotation beyond 128 MiB,

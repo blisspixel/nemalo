@@ -174,7 +174,10 @@ Navigation evidence keeps the full list for replay. Use a build from
 3. Apply any fixes, repeat the release checks and audit the docs before
    freezing formats for the 1.0 release candidate ([#63](https://github.com/blisspixel/nemalo/issues/63)).
 4. Keep research ([#148](https://github.com/blisspixel/nemalo/issues/148)), citation metadata ([#151](https://github.com/blisspixel/nemalo/issues/151)) and an optional server
-   ([#177](https://github.com/blisspixel/nemalo/issues/177)) separate from the freeze. Explaining works and investigating topics
+   ([#177](https://github.com/blisspixel/nemalo/issues/177)) separate from the freeze.
+   In the [offline comparison](docs/VALIDATION.md#offline-export-and-two-readers-on-2026-12-28),
+   export preserved reading positions and a full library copy preserved evidence.
+   Explaining works and investigating topics
    ([#37](https://github.com/blisspixel/nemalo/issues/37)) and aggregating sources for other tools ([#38](https://github.com/blisspixel/nemalo/issues/38)) come after 1.0.
 
 ## Documentation

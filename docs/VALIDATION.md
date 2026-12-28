@@ -862,6 +862,78 @@ targets commit `017081ba8372fdd22c51473c69ade45a39d49189` (`go1.27.5`,
   unpinned (`0.6.1`, `017081ba8372fdd22c51473c69ade45a39d49189`), pinned
   `--version 0.6.1`, and `--uninstall`.
 
+### Offline export and two readers on 2026-12-28
+
+On Linux amd64 at [0d9917c](https://github.com/blisspixel/nemalo/commit/0d9917cf96662d1c21a77eaacb537550033686c7),
+two synthetic Harbor Notes EPUBs shared the heading Beacon 017. In unit 17
+the bell rang twice in the original and thrice in the revision. Unit 18
+had identical text. The comparison used local processes, no network and
+`GOMAXPROCS=2`. Both books stayed unscanned and in review.
+
+**Verified export.** Five rounds each exported the original then the
+revision with `library export LIB --asset ID --output DEST --json`.
+Each round used a new directory. All ten copies matched the source bytes.
+The table includes CLI startup, with wall and child CPU medians and
+maximum resident memory across the five processes per edition.
+
+| Edition (SHA-256 prefix) | Bytes | Wall ms (range) | CPU ms | Peak KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Original `cb1eace9` | 133,071 | 170 (53 to 450) | 30.7 | 14,792 |
+| Revision `2e423ffa` | 133,180 | 108 (58 to 842) | 28.0 | 15,048 |
+
+After moving the source paths away, a new library ingested the exported
+pair. With the export directory also disconnected, both libraries verified
+both files. In the new library each original cursor resumed unit 17 at
+bytes 128 to 256 (exclusive end), preserving the text and locator. Swapping
+assets failed. Both original evidence references returned `stale_reference`
+with binding `library` and no passage. Fresh references replayed exactly.
+Moving the original library preserved its references.
+
+**Scoped reads.** Two Go SDK clients each started a separate
+`nemalo mcp serve --scope LIB --no-network` over stdio. Each read one
+edition with `epub-text/2`, selected units, 128-byte passages and evidence.
+The first pair made 19 calls each. One process exited normally and the
+other was stopped between calls. Two new processes made five calls each.
+In each of three trials:
+
+- Four passages distinguished both editions by reference, even where text
+  matched. Twelve wrong-edition or wrong-position checks rejected a
+  reference or cursor. After restart all four passages and four continuations
+  replayed.
+- All four listings showed only the pair. Requests for a private sibling
+  library and an absent path gave equivalent denials after accounting for
+  the supplied path. A private asset and an absent ID both returned
+  `unavailable` with the requested ID. Private cursors and references failed.
+  No private title, body or URL appeared.
+- The restart used the unchanged library, a complete stopped copy restored
+  at the same path, then a complete stopped copy at a new path in successive
+  trials. The relocated result changed only `data.library`.
+
+The first trial on a busy machine measured the following. CPU sums both
+child processes and excludes the clients. Each text result had an equally
+large re-encoded structured result. Byte totals exclude protocol framing.
+The workloads differ from export and do not support a speed ranking.
+
+| Phase | Calls | Wall s | CPU s | Peak KiB per process | Text bytes |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Initial pair | 38 | 3.358 | 1.203 | 40,144 and 40,376 | 63,436 |
+| Restart | 10 | 1.622 | 1.088 | 42,288 and 40,424 | 52,936 |
+
+**Interrupted append.** A separate stopped copy contained only the original.
+An unterminated final line in its operations journal produced
+`interrupted_journal_write` in `library check`. Two concurrent CLI evidence
+reads reported `needs_review` with no payload. Control file hashes stayed
+unchanged. A preview followed by an applied ingest of the revision recovered
+the tail. The check then verified two holdings with zero journal issues.
+Both readers replayed the original v3 result apart from the library path.
+
+For [#177](https://github.com/blisspixel/nemalo/issues/177), use verified
+export for independent copies and retain the complete library when evidence
+identity matters. This comparison gives no reason to deploy a service.
+It did not test live backups, overlapping reads and writes, process death
+during a request, private notes, metadata-only records, independent devices,
+remote identity or network permissions.
+
 ### Filtered reading and compact navigation on 2026-12-28
 
 In a private Linux tmux session on [9700229](https://github.com/blisspixel/nemalo/commit/970022976d86cd62ebcc818e4f39f799c09e4988),
