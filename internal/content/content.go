@@ -329,6 +329,9 @@ func encodeCursor(c cursor) string {
 type Options struct {
 	Decoder PCMDecoder
 	Cache   *DerivationCache
+	// Navigation evidence binds the original full manifest, even when
+	// the selection requested a compact response. Keep its digest stable.
+	PreserveNavigationManifest bool
 }
 
 // Get changes no selected source or persistent state, and makes no network calls,
@@ -440,10 +443,13 @@ func GetWithOptions(ctx context.Context, req Request, opts Options) (result Resu
 		if req.Part != "" || req.Resource || req.Find != "" {
 			return result, errors.New("part, resource, and find are unavailable for epub-page-list/1")
 		}
-		return getPageListWithCache(ctx, req, result, opts.Cache)
+		return getPageListWithCache(ctx, req, result, opts)
 	case "epub-nav/1":
 		if req.Part != "" || req.Resource || req.Find != "" || req.Sample != 0 {
 			return result, errors.New("epub-nav/1 reads a declared entry by --unit, or continues with its cursor")
+		}
+		if opts.PreserveNavigationManifest {
+			req.UnitsMode = "all"
 		}
 		return getNavigationWithCache(ctx, req, result, opts.Cache)
 	default:

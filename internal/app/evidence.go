@@ -195,7 +195,9 @@ func (s Service) contentEvidence(ctx context.Context, req content.Request) (out 
 		}
 		read := req
 		read.Evidence, read.EvidenceReference = false, ""
-		out, err = content.GetWithOptions(ctx, read, content.Options{Decoder: s.PCMDecoder, Cache: s.DerivationCache})
+		out, err = content.GetWithOptions(ctx, read, content.Options{
+			Decoder: s.PCMDecoder, Cache: s.DerivationCache, PreserveNavigationManifest: true,
+		})
 		if err != nil {
 			return err
 		}

@@ -862,6 +862,35 @@ targets commit `017081ba8372fdd22c51473c69ade45a39d49189` (`go1.27.5`,
   unpinned (`0.6.1`, `017081ba8372fdd22c51473c69ade45a39d49189`), pinned
   `--version 0.6.1`, and `--uninstall`.
 
+### Filtered reading and compact navigation on 2026-12-28
+
+In a private Linux tmux session on [9700229](https://github.com/blisspixel/nemalo/commit/970022976d86cd62ebcc818e4f39f799c09e4988),
+the panel layout at 120 by 34 filtered the synthetic Harbor Notes EPUB
+to `p017.xhtml`. Browse, Enter and `p` reached Beacon 017, document 18 of
+400. Retrieve returned unit 17, bytes 0 to 607. In the plain layout at
+80 by 34 the PDF filter `Page 1,` opened Second pier, page 2 of 2.
+Retrieve returned unit 1, bytes 0 to 41. An unmatched filter blocked
+`p` and Escape restored the list. All 60 library file hashes were unchanged.
+These scripted keystrokes do not measure assistive technology or usability.
+
+With the compact navigation change, the Go MCP SDK called `content_read`
+over stdio in a scoped offline library. The first call used `epub-nav/1`,
+unit 0 and `max_bytes: 400` on the 400-document EPUB. The second used its
+cursor. Counts below are bytes in **one** MCP text result. The re-encoded
+structured result matched it on each of the eight calls.
+
+| Text bytes, end exclusive | all | selected | none | include_units=false |
+| --- | ---: | ---: | ---: | ---: |
+| 0 to 400 | 83,083 | 3,391 | 3,183 | 3,183 |
+| 400 to 607 | 82,439 | 2,747 | 2,539 | 2,539 |
+
+The calls returned 400, 1, 0 and 0 units respectively. Everything outside
+`data.units` matched across each row, including the cursor. The second
+read finished the entry. Separately, four CLI navigation evidence results
+from `9700229` replayed byte for byte (v2 full, v3 selected, v3 none and
+v3 continuation). An ordinary client session is still needed to learn
+when readers use the full manifest ([#153](https://github.com/blisspixel/nemalo/issues/153)).
+
 ### Ghostty mouse and keyboard replay on 2026-12-28
 
 On Linux amd64, Ghostty 1.4.0+omarchy.2 ran a build from the
@@ -976,6 +1005,34 @@ Evaluate the proposed 70% creator and 5% disagreement thresholds only after
 that review. [Decision 0142](decisions/0142-source-declared-holding-metadata.md)
 already retains packet declarations for display and search. The sample
 does not justify a new holding version or automatic provider projection.
+
+### Gutenberg credit review on 2026-12-28
+
+`TestCuratedManifest` compares all 80 ebook credit lists, in order and
+including bracketed roles, with the [catalog subset](../collections/gutenberg-catalog.csv).
+Both files share a source. Agreement checks transcription only.
+The first 50 ebooks above have 75 catalog credits. Across 23 books, 26
+credits specify roles (18 translators, four illustrators, three editors
+and one introduction author). Record 3283 credits only a translator.
+Treating its first credit as an author would introduce a false attribution.
+
+For the five unresolved comparisons in [#151](https://github.com/blisspixel/nemalo/issues/151),
+match the receipt and OPF to the same `N.epub.noimages` asset hash.
+Record identity and role separately. Positions count ebooks from one.
+The catalog issue date helps identify the record and does not establish
+the work's original publication date.
+
+| Position | Gutenberg ID | Issued | What to check |
+| ---: | ---: | --- | --- |
+| 11 | 2600 | 2001-04-01 | Check the placement of `graf` in Tolstoy's name. Keep Aylmer and Louise Maude as translators. |
+| 18 | 64317 | 2021-01-17 | Compare F. Scott Fitzgerald with the expansion Francis Scott. |
+| 22 | 35 | 2004-10-02 | Check both initials in H. G. Wells against Herbert George. |
+| 46 | 408 | 1996-01-01 | Preserve the compound surname Du Bois when comparing W. E. B. with William Edward Burghardt. |
+| 47 | 11030 | 2004-02-01 | Compare Harriet A. Jacobs with Harriet Ann Jacobs. Keep Lydia Maria Child as editor. |
+
+As a control, position 2 (1342) has `Austen, Jane, 1775-1817` in the
+catalog, `Austen, Jane` in the packet and `Jane Austen` in the package.
+Keep those source strings intact when recording the comparison.
 
 ### Same passage in two real EPUB files on 2026-12-27
 

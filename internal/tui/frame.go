@@ -757,8 +757,20 @@ func (m *model) resultRows(width, height int) []string {
 	var rows []string
 	if m.filter != nil && len(m.entries) == 0 {
 		m.rowEntries = m.rowEntries[:0]
-		rows = []string{m.paint(clipWords("No matching items on this page. Backspace edits or Esc restores the full page.", width), muted, false)}
-		m.rowEntries = append(m.rowEntries, -1)
+		hint := "/ edits. Esc restores."
+		switch {
+		case m.filter.editing:
+			hint = "Backspace edits. Esc restores."
+		case !m.resultsFocused:
+			hint = "F6 returns to the list."
+		}
+		rows = []string{m.paint(clipWords("No matching items on this page.", width), muted, false)}
+		if room > 1 {
+			rows = append(rows, m.paint(clipWords(hint, width), muted, false))
+		}
+		for range rows {
+			m.rowEntries = append(m.rowEntries, -1)
+		}
 	} else {
 		rows = m.listRows(width, max(1, room))
 	}

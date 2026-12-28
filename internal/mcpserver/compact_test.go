@@ -412,3 +412,40 @@ func TestMCPExtendedCompactListAndSearchBudgets(t *testing.T) {
 	t.Logf("EXTENDED BUDGETS: library_list_p1=%d library_list_p2=%d content_search_mixed=%d hit_selected_read=%d",
 		listBytes, listPage2Bytes, searchBytes, readBytes)
 }
+
+func TestCompactNavigationMCP(t *testing.T) {
+	lib, _ := managedLibrary(t)
+	path := repeatedHeadingsMCPEPUB(t, t.TempDir(), "nav.epub", "Repeated", "en", "9780000000001", "First.", "Second section with a continuation.")
+	service := app.Service{Scanner: noScanner{t}}
+	book, err := service.Import(t.Context(), library.ImportRequest{Library: lib, Source: path, Apply: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := connect(t, service, Options{Scopes: []string{lib}})
+	args := map[string]any{"catalog": lib, "root": lib, "asset": book.AssetID, "representation": "epub-nav/1", "unit": 1, "max_bytes": 8}
+	read := func(want int) map[string]any {
+		t.Helper()
+		res, env := call(t, session, "content_read", args)
+		data, ok := env["data"].(map[string]any)
+		units, _ := data["units"].([]any)
+		if res.IsError || !ok || len(units) != want || data["text"] == nil || data["continuation"] == nil {
+			t.Fatalf("expected navigation passage and %d units, got %v", want, env)
+		}
+		delete(data, "units")
+		return data
+	}
+	full := read(2)
+	args["units"] = "selected"
+	if !reflect.DeepEqual(read(1), full) {
+		t.Fatal("selected changed navigation result beyond units")
+	}
+	delete(args, "units")
+	args["include_units"] = false
+	if !reflect.DeepEqual(read(0), full) {
+		t.Fatal("include_units=false changed navigation result beyond units")
+	}
+	args["evidence"] = true
+	if read(2)["evidence"] == nil {
+		t.Fatal("missing navigation evidence")
+	}
+}

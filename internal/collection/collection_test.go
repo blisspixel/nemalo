@@ -398,19 +398,35 @@ func TestCuratedManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	textIDs := map[string]bool{}
+	if len(rows) == 0 || len(rows[0]) <= 5 || rows[0][0] != "Text#" || rows[0][5] != "Authors" {
+		t.Fatal("missing Gutenberg text number or credit column")
+	}
+	credits := map[string]string{}
 	for _, row := range rows[1:] {
 		if row[1] != "Text" {
 			t.Fatalf("selected ebook is not cataloged text: %v", row[:2])
 		}
-		textIDs["pg-"+row[0]] = true
+		id := "pg-" + row[0]
+		if _, exists := credits[id]; exists {
+			t.Fatalf("duplicate catalog record: %s", id)
+		}
+		credits[id] = row[5]
 	}
-	if len(textIDs) != 80 {
-		t.Fatalf("catalog subset count: %d", len(textIDs))
+	if len(credits) != 80 {
+		t.Fatalf("catalog subset count: %d", len(credits))
 	}
 	for _, r := range m.Resources {
-		if r.Type == "ebook" && !textIDs[r.ID] {
+		if r.Type != "ebook" {
+			continue
+		}
+		want, ok := credits[r.ID]
+		if !ok {
 			t.Fatalf("ebook has no text catalog evidence: %s", r.ID)
+		}
+		// This is a catalog transcription check. Preserve roles such as
+		// [Translator] even when there is no separate author credit.
+		if got := strings.Join(r.Authors, "; "); got != want {
+			t.Errorf("%s: manifest credits %q differ from catalog %q", r.ID, got, want)
 		}
 	}
 }

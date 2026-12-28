@@ -160,6 +160,11 @@ text extraction. See the [changelog](CHANGELOG.md) and
 [release checks](docs/VALIDATION.md#release-v065-attestation-and-gates-on-2026-12-28-utc).
 The [roadmap](ROADMAP.md#current-position-and-next-steps) sets out the order of work.
 
+On `main`, filtered reading keeps the selected book position. Ordinary EPUB
+navigation reads can [omit the document list](docs/CONTENT-ACCESS.md).
+Navigation evidence keeps the full list for replay. Use a build from
+`main` to verify new v3 references. Version 0.6.5 cannot verify them.
+
 1. [Check mouse navigation and covers](docs/ACCEPTANCE.md#mouse-and-cover-checks)
    in real terminals. Test scrolling across pages without moving the pointer.
    Resolve layout problems before accessibility sessions ([#65](https://github.com/blisspixel/nemalo/issues/65), [#70](https://github.com/blisspixel/nemalo/issues/70), [#72](https://github.com/blisspixel/nemalo/issues/72)).

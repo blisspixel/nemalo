@@ -110,7 +110,9 @@ Moving the cursor within unchanged text preserves the selection. Enter keeps
 the filter, `/` edits it, and Escape restores the full page and its selection.
 In Read, selecting a filtered EPUB unit or PDF page opens its original
 position in the book. An empty match list blocks reading shortcuts until
-you change or clear the filter.
+you change or clear the filter. If no items match, Backspace edits while
+typing. After Enter, press `/` to edit again or Escape to clear. If the
+form has focus, F6 returns to the list.
 Down past the last item continues to the next
 page and Up past the first to the previous one. Holdings and a local Gutenberg
 catalog load at once; a network provider shows a "Load the next page (network)"

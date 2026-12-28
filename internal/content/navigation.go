@@ -502,6 +502,9 @@ func readNavRange(ctx context.Context, req Request, result Result, entry NavEntr
 			result.EndOfSource = span.EndAtSource && result.EndOfUnit && unit == len(texts)-1
 		}
 	}
+	// The entry order and the spine unit actually read can differ.
+	// Resolve the end member against the full manifest before filtering.
+	applyUnitsMode(&result, req.UnitsMode, unit, unit)
 	return finishStructured(ctx, result)
 }
 

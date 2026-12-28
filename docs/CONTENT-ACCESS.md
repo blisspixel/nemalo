@@ -65,6 +65,13 @@ option restores the full list even on a continuation. The equivalent MCP
 options are `units: "selected"` and `units: "none"` (or `include_units: false`).
 For a passage spanning units, add `--cross-units --end-at break`.
 
+On an ordinary `epub-nav/1` read, `--units selected` follows the spine
+document supplying the text, even when a chapter continues into another
+document. If an EPUB page label has several matches, both compact modes
+return all candidates without a unit list. Navigation evidence retains the
+full list for exact replay. In evidence mode an ambiguous page label keeps
+the full list but issues no evidence reference. Choose a candidate first.
+
 ```sh
 nemalo content read /path/library --asset sha256:HASH --unit 0 --units selected --max-bytes 4096 --json
 nemalo content read /path/library --asset sha256:HASH --cursor TOKEN --units selected --max-bytes 4096 --json
