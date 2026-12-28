@@ -3663,7 +3663,7 @@ static void on_verify_evidence(GtkButton *btn, gpointer user_data) {
     g_strstrip(token);
     if (token[0] == '\0') {
         g_free(token);
-        show_banner(st, "Paste a nemaloevidence2: reference to verify.");
+        show_banner(st, "Paste an evidence reference to verify.");
         return;
     }
 
@@ -4696,7 +4696,7 @@ static GtkWidget *build_health_page(NemaloAppState *st) {
 
     GtkWidget *ev_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     st->evidence_token_entry = GTK_ENTRY(gtk_entry_new());
-    gtk_entry_set_placeholder_text(st->evidence_token_entry, "Paste nemaloevidence2: reference...");
+    gtk_entry_set_placeholder_text(st->evidence_token_entry, "Paste an evidence reference (v1, v2 or v3)");
     gtk_accessible_update_property(GTK_ACCESSIBLE(st->evidence_token_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Evidence reference token", -1);
     gtk_widget_set_hexpand(GTK_WIDGET(st->evidence_token_entry), TRUE);
     GtkWidget *ev_btn = gtk_button_new_with_label("Verify Reference");

@@ -61,6 +61,10 @@ loading before the next input.
    should stay at 51. Wheel down there to reach 52, then press Up to return
    to 51. Wheeling over the catalog field should leave the selection alone.
 
+For comparison, the [Ghostty replay](VALIDATION.md#ghostty-mouse-and-keyboard-replay-on-2026-12-28)
+used one report per wheel step. Record the terminal's configured multiplier
+alongside any differences.
+
 The [Linux replay](VALIDATION.md#stationary-pointer-replay-on-2026-12-28)
 used simulated input. Record the physical mouse results separately.
 
@@ -93,7 +97,11 @@ actions and record anything unreachable.
    location and focus after Escape. Repeat in standalone `nemalo read`.
    Compare the same unit and byte offset with `nemalo content read` using
    `--unit` and `--text-offset`. Repeat the TUI steps in plain mode.
-4. Open an initialization review for the separate empty directory. Verify
+4. In Read, filter the unit list to one later EPUB unit or PDF page.
+   Accept the filter, open that match and compare its source position with
+   the unfiltered list. Repeat with a query that matches nothing. Pressing
+   `p` should keep the empty list visible until you change or clear the filter.
+5. Open an initialization review for the separate empty directory. Verify
    the target, pending action and confirmation key are perceptible. Cancel
    with Escape and confirm the directory remains empty.
 

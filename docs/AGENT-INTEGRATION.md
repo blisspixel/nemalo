@@ -55,7 +55,7 @@ or audio ID3 tags;
 [decision 0132](decisions/0132-opt-in-package-citation-declarations.md),
 [decision 0135](decisions/0135-epub-accessibility-and-pdf-package-citations.md)).
 By default it opens neither stored bodies nor acquisition receipt paths.
-`evidence_check` checks 1-100 `nemaloevidence2:` or `nemaloevidence1:`
+`evidence_check` checks 1-100 `nemaloevidence3:`, `nemaloevidence2:` or `nemaloevidence1:`
 references against committed journals without reopening stored content
 ([decision 0131](decisions/0131-portable-evidence-and-stale-bindings.md)).
 `library_status` also exposes `operations_sequence`, `narration_sequence`, and
@@ -63,8 +63,11 @@ per-journal `journals` capacity headroom including `estimated_remaining`
 ([decision 0133](decisions/0133-journal-headroom-and-typed-capacity-refusal.md)). `content_read`
 and independently enabled `content_decode_read` accept optional `evidence: true`
 or `evidence_reference` for a managed read. Repeat all original `selection`
-parameters explicitly when comparing a reference; it supplies no paths or decoder
-permission. Evidence names the exact returned range and metadata, reports gaps
+parameters explicitly when comparing a reference. For v3 this includes the
+effective byte limit and any returned `units`, `cross_units` and `end_at`.
+For legacy tokens repeat the original request with omitted options left
+out. References supply no paths or decoder permission.
+Evidence names the exact returned range and metadata, reports gaps
 and bounds, and contains no generated interpretation or consumption record.
 Other operations reject these options. The shared portable skill covers
 question-led structural reading, qualification and explicit unread coverage.
@@ -158,6 +161,8 @@ omit the list. Repeat the option on every call, including when passing
 `continuation` back as `cursor`. The cursor carries the reading position,
 but omitting both options restores the default `units: "all"`. For longer
 passages use `cross_units: true` with `end_at: "break"`.
+These manifest options apply to sequential text reads. A read of a
+navigation entry with `epub-nav/1` still returns the full unit list.
 
 Request `content_units` only when you need the full list. Even one manifest
 can exceed a host's inline response budget on a long book. The `max_bytes`

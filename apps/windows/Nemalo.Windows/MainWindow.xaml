@@ -930,7 +930,7 @@
 
                         <Border x:Name="EvidenceCard" CornerRadius="8" BorderThickness="1" Padding="18">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Evidence Reference Check (nemaloevidence2: / nemaloevidence1:)" FontSize="16" FontWeight="SemiBold" />
+                                <TextBlock Text="Evidence Reference Check (versions 1, 2 and 3)" FontSize="16" FontWeight="SemiBold" />
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -939,7 +939,7 @@
                                     <TextBox
                                         x:Name="EvidenceTokenBox"
                                         Grid.Column="0"
-                                        PlaceholderText="Paste nemaloevidence2:... or nemaloevidence1:... token..."
+                                        PlaceholderText="Paste an evidence reference"
                                         AutomationProperties.Name="Portable evidence reference token" />
                                     <Button Grid.Column="1" Content="Verify Token" Click="OnVerifyEvidenceClick" />
                                 </Grid>

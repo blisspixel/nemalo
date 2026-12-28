@@ -20,6 +20,7 @@ import (
 const (
 	evidencePrefix   = "nemaloevidence1:"
 	evidencePrefixV2 = "nemaloevidence2:"
+	evidencePrefixV3 = "nemaloevidence3:"
 )
 
 var errEvidenceStale = errors.New("evidence reference does not match the selected metadata, content or bounded range")
@@ -55,6 +56,9 @@ func parseEvidenceReference(token string) (evidenceReference, error) {
 	var wantSchema int
 	var raw string
 	switch {
+	case strings.HasPrefix(token, evidencePrefixV3):
+		wantSchema = 3
+		raw = strings.TrimPrefix(token, evidencePrefixV3)
 	case strings.HasPrefix(token, evidencePrefixV2):
 		wantSchema = 2
 		raw = strings.TrimPrefix(token, evidencePrefixV2)
@@ -83,6 +87,8 @@ func encodeEvidenceReference(ref evidenceReference) string {
 	prefix := evidencePrefixV2
 	if ref.SchemaVersion == 1 {
 		prefix = evidencePrefix
+	} else if ref.SchemaVersion == 3 {
+		prefix = evidencePrefixV3
 	}
 	return prefix + base64.RawURLEncoding.EncodeToString(b)
 }
@@ -101,6 +107,15 @@ func retrievalDigestV2(result content.Result, selection content.ReadSelection) (
 		Result    content.Result        `json:"result"`
 		Selection content.ReadSelection `json:"selection"`
 	}{result, selection})
+}
+
+func retrievalDigestV3(result content.Result, selection content.ReadSelection) (string, error) {
+	result.Evidence, result.Limitations, result.SourcePath, result.CatalogID, result.Library = nil, nil, "", "", ""
+	return canonicalDigest(struct {
+		Version   int                   `json:"version"`
+		Result    content.Result        `json:"result"`
+		Selection content.ReadSelection `json:"selection"`
+	}{3, result, selection})
 }
 
 func (s Service) contentEvidence(ctx context.Context, req content.Request) (out content.Result, err error) {
@@ -157,6 +172,11 @@ func (s Service) contentEvidence(ctx context.Context, req content.Request) (out 
 		return out, errors.New("evidence requires the same managed library as catalog and explicit root")
 	}
 	selection := content.Selection(req)
+	legacy := content.LegacySelection(req)
+	version := 2
+	if selection != legacy {
+		version = 3
+	}
 	out.Status = "unavailable"
 	err = library.WithHoldingMetadata(ctx, catalog, req.AssetID, func(metadata library.HoldingMetadata) error {
 		metadataHash, err := canonicalDigest(metadata)
@@ -182,29 +202,40 @@ func (s Service) contentEvidence(ctx context.Context, req content.Request) (out 
 		if out.CatalogID != metadata.LibraryID {
 			return evidenceStaleError{binding: "library"}
 		}
-		digestV2, err := retrievalDigestV2(out, selection)
+		digestFn := retrievalDigestV2
+		if version == 3 {
+			digestFn = retrievalDigestV3
+		}
+		digest, err := digestFn(out, selection)
 		if err != nil {
 			return err
 		}
 		if req.EvidenceReference != "" {
-			expectedDigest := digestV2
-			if expected.SchemaVersion == 1 {
-				expectedDigest, err = retrievalDigest(out, selection)
-				if err != nil {
-					return err
+			// Verify only the supplied version's rules. A failed current
+			// comparison must never fall back to a legacy projection.
+			expectedDigest := digest
+			switch expected.SchemaVersion {
+			case 1:
+				expectedDigest, err = retrievalDigest(out, legacy)
+			case 2:
+				if version == 3 {
+					expectedDigest, err = retrievalDigestV2(out, legacy)
 				}
+			}
+			if err != nil {
+				return err
 			}
 			switch {
 			case expected.Extractor != out.Extractor:
 				return evidenceStaleError{binding: "extractor"}
 			case expected.RepresentationID != out.RepresentationID:
 				return evidenceStaleError{binding: "representation"}
-			case expected.RetrievalSHA256 != expectedDigest:
+			case expected.SchemaVersion > version || expected.RetrievalSHA256 != expectedDigest:
 				return evidenceStaleError{binding: "retrieval"}
 			}
 		}
-		ref := evidenceReference{SchemaVersion: 2, AssetID: req.AssetID, LibraryID: metadata.LibraryID, HoldingSHA256: metadata.HoldingSHA256, MetadataSHA256: metadataHash, Extractor: out.Extractor, RepresentationID: out.RepresentationID, RetrievalSHA256: digestV2}
-		evidence := &content.Evidence{Schema: "nemalo-evidence/1", Kind: "unsupported", Metadata: metadata, MetadataSHA256: metadataHash, Extractor: out.Extractor, Representation: out.Representation, RepresentationID: out.RepresentationID, Selection: selection, RetrievalSHA256: digestV2, Coverage: content.EvidenceCoverage{Scope: "single_returned_range", ReturnedUnits: []int{}, UnsupportedUnits: append([]int{}, out.UnsupportedUnits...), Gaps: append([]content.Gap{}, out.Gaps...), Extraction: out.Coverage, HasContinuation: out.Continuation != "", EndOfUnit: out.EndOfUnit, EndOfSource: out.EndOfSource, RangeStatus: out.RangeStatus}, Limitations: []string{
+		ref := evidenceReference{SchemaVersion: version, AssetID: req.AssetID, LibraryID: metadata.LibraryID, HoldingSHA256: metadata.HoldingSHA256, MetadataSHA256: metadataHash, Extractor: out.Extractor, RepresentationID: out.RepresentationID, RetrievalSHA256: digest}
+		evidence := &content.Evidence{Schema: "nemalo-evidence/1", Kind: "unsupported", Metadata: metadata, MetadataSHA256: metadataHash, Extractor: out.Extractor, Representation: out.Representation, RepresentationID: out.RepresentationID, Selection: selection, RetrievalSHA256: digest, Coverage: content.EvidenceCoverage{Scope: "single_returned_range", ReturnedUnits: []int{}, UnsupportedUnits: append([]int{}, out.UnsupportedUnits...), Gaps: append([]content.Gap{}, out.Gaps...), Extraction: out.Coverage, HasContinuation: out.Continuation != "", EndOfUnit: out.EndOfUnit, EndOfSource: out.EndOfSource, RangeStatus: out.RangeStatus}, Limitations: []string{
 			"Source retrieval only. Caller interpretations are separate and are neither accepted nor stored. Audio bytes are not a transcript.",
 			"Returned units identify this range only. Other listed units are inventory, not proof they were read. End markers do not establish whole-work coverage or understanding.",
 			"Metadata is recorded declaration evidence; retrieved bytes are revalidated independently. Rights, safety and semantic completeness remain unknown.",

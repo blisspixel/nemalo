@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -38,8 +39,21 @@ func TestMCPEvidenceCheckAndLibraryStatusSequences(t *testing.T) {
 	dataBytes, _ := json.Marshal(env["data"])
 	var readRes content.Result
 	_ = json.Unmarshal(dataBytes, &readRes)
-	if readRes.Evidence == nil || !strings.HasPrefix(readRes.Evidence.Reference, "nemaloevidence2:") {
-		t.Fatalf("expected nemaloevidence2 token, got %+v", readRes.Evidence)
+	if readRes.Evidence == nil || !strings.HasPrefix(readRes.Evidence.Reference, "nemaloevidence3:") || readRes.Evidence.Selection.UnitsMode != "none" {
+		t.Fatalf("expected compact v3 selection, got %+v", readRes.Evidence)
+	}
+	original := env["data"].(map[string]any)
+	replay := original["evidence"].(map[string]any)["selection"].(map[string]any)
+	params := map[string]any{"catalog": lib, "root": lib, "asset": asset, "evidence_reference": readRes.Evidence.Reference}
+	for k, v := range replay {
+		params[k] = v
+	}
+	if r, e := call(t, s, "content_read", params); r.IsError || !reflect.DeepEqual(e["data"], original) {
+		t.Fatal("repeating the advertised selection must replay the compact read")
+	}
+	if r, e := call(t, s, "content_read", map[string]any{"catalog": lib, "root": lib, "asset": asset, "max_bytes": 64, "evidence": true}); r.IsError ||
+		!strings.HasPrefix(e["data"].(map[string]any)["evidence"].(map[string]any)["reference"].(string), "nemaloevidence2:") {
+		t.Fatal("default manifest reads must still issue portable v2 references")
 	}
 
 	// Batch check over MCP.
@@ -92,7 +106,7 @@ func TestMCPInstructionsAndSkillSyncedWithStaleBindings(t *testing.T) {
 
 	required := []string{
 		"asset", "library", "holding", "metadata", "extractor", "representation", "retrieval",
-		"stale_binding", "nemaloevidence2:", "evidence_check", "operations_sequence", "narration_sequence",
+		"stale_binding", "nemaloevidence2:", "nemaloevidence3:", "evidence_check", "operations_sequence", "narration_sequence",
 	}
 	for _, needle := range required {
 		if !strings.Contains(skill, needle) {

@@ -403,7 +403,7 @@ func TestEvidenceReferenceStrictCanonicalShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	encoded, _ := json.Marshal(ref)
-	for _, name := range []string{"prefix", "oversize", "padding", "whitespace", "duplicate", "extra", "schema", "prefix_v1_schema_2", "prefix_v2_schema_1", "hash", "library", "asset", "representation", "extractor", "json"} {
+	for _, name := range []string{"prefix", "oversize", "padding", "whitespace", "duplicate", "extra", "schema", "prefix_v1_schema_2", "prefix_v2_schema_1", "prefix_v2_schema_3", "prefix_v3_schema_2", "hash", "library", "asset", "representation", "extractor", "json"} {
 		t.Run(name, func(t *testing.T) {
 			token := valid
 			other := ref
@@ -421,7 +421,7 @@ func TestEvidenceReferenceStrictCanonicalShape(t *testing.T) {
 			case "extra":
 				token = evidencePrefixV2 + base64.RawURLEncoding.EncodeToString([]byte(`{"path":"/tmp/book",`+string(encoded[1:])))
 			case "schema":
-				other.SchemaVersion = 3
+				other.SchemaVersion = 4
 				token = encodeEvidenceReference(other)
 			case "prefix_v1_schema_2":
 				other.SchemaVersion = 2
@@ -431,6 +431,12 @@ func TestEvidenceReferenceStrictCanonicalShape(t *testing.T) {
 				other.SchemaVersion = 1
 				b, _ := json.Marshal(other)
 				token = evidencePrefixV2 + base64.RawURLEncoding.EncodeToString(b)
+			case "prefix_v2_schema_3":
+				other.SchemaVersion = 3
+				b, _ := json.Marshal(other)
+				token = evidencePrefixV2 + base64.RawURLEncoding.EncodeToString(b)
+			case "prefix_v3_schema_2":
+				token = evidencePrefixV3 + base64.RawURLEncoding.EncodeToString(encoded)
 			case "hash":
 				other.RetrievalSHA256 = strings.Repeat("A", 64)
 				token = encodeEvidenceReference(other)

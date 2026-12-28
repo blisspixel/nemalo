@@ -108,6 +108,9 @@ as you type, offline. From details or the full report, `/` brings the list
 back so you can see the filter and cursor. Up and Down select matches.
 Moving the cursor within unchanged text preserves the selection. Enter keeps
 the filter, `/` edits it, and Escape restores the full page and its selection.
+In Read, selecting a filtered EPUB unit or PDF page opens its original
+position in the book. An empty match list blocks reading shortcuts until
+you change or clear the filter.
 Down past the last item continues to the next
 page and Up past the first to the previous one. Holdings and a local Gutenberg
 catalog load at once; a network provider shows a "Load the next page (network)"

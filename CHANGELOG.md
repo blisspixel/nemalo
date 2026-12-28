@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Opening a filtered EPUB unit or PDF page now uses its position in the
+  book. Reading shortcuts stop when the filter has no matches.
+- EPUB package citations reject ambiguous role targets and duplicate XML
+  attributes. Percent-encoded local role references resolve to their actual IDs.
+- Compact and cross-unit evidence reads now report the options needed for
+  replay, including inherited text byte limits. Extended selections use
+  portable v3 references. Earlier references retain their original rules.
+
 - Keep scrolling through results when the pointer lands between rows or
   below the last item on a shorter page. Empty space ignores clicks.
 

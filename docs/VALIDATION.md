@@ -862,6 +862,29 @@ targets commit `017081ba8372fdd22c51473c69ade45a39d49189` (`go1.27.5`,
   unpinned (`0.6.1`, `017081ba8372fdd22c51473c69ade45a39d49189`), pinned
   `--version 0.6.1`, and `--uninstall`.
 
+### Ghostty mouse and keyboard replay on 2026-12-28
+
+On Linux amd64, Ghostty 1.4.0+omarchy.2 ran a build from the
+[4fbba02 source tree](https://github.com/blisspixel/nemalo/commit/4fbba02a43894e0364360ff2bb51b42382368f0c)
+in a private headless Sway session. A local library contained 55 synthetic
+EPUBs and one PDF. Holdings listed the 55 EPUBs. A Wayland virtual pointer
+and keyboard delivered events to Ghostty. The terminal generated the mouse
+reports. A PTY recorder captured the input, and screenshots captured the
+position indicator after each step.
+
+| Window | Click item 2, wheel down, Up, wheel up, Down | Stationary pointer after End | Wheel down five times, then up five times |
+| --- | --- | --- | --- |
+| 80 by 34 | 2, 3, 2, 1, 2 | Column 18, row 15 | 51, 52, 53, 54, 55, 54, 53, 52, 51, 50 |
+| 120 by 34 | 2, 3, 2, 1, 2 | Column 40, row 16 | 51, 52, 53, 54, 55, 54, 53, 52, 51, 50 |
+
+The first probe with the default discrete scroll multiplier moved from
+1 to 4 in one step. The table uses `mouse-scroll-multiplier=discrete:1`.
+Both virtual devices stayed present during the recorded click sequence.
+Without a keyboard on the virtual seat, the initial clicks did not reach
+the PTY. This exercise covers one graphical terminal with scripted input.
+The [physical mouse and cover checks](ACCEPTANCE.md#mouse-and-cover-checks)
+remain open.
+
 ### Stationary pointer replay on 2026-12-28
 
 On Linux amd64 a private tmux session listed 55 synthetic EPUBs. At 80
