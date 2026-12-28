@@ -862,6 +862,32 @@ targets commit `017081ba8372fdd22c51473c69ade45a39d49189` (`go1.27.5`,
   unpinned (`0.6.1`, `017081ba8372fdd22c51473c69ade45a39d49189`), pinned
   `--version 0.6.1`, and `--uninstall`.
 
+### Stationary pointer replay on 2026-12-28
+
+On Linux amd64 a private tmux session listed 55 synthetic EPUBs. At 80
+columns and 34 rows, the locally packaged v0.6.5 binary stayed at item 50
+through five downward wheel events at column 18, row 15. This was the
+spacer just above item 50. One row lower, the wheel loaded item 51.
+
+With [766c956](https://github.com/blisspixel/nemalo/commit/766c956a8f00e2222c09cdbb4ad410a14cc43e4c)
+from [#190](https://github.com/blisspixel/nemalo/pull/190), the same
+sequence and its reverse produced the following positions. Coordinates
+are one-based. The pointer stayed still throughout each sequence.
+
+| Window | Column, row | Five wheel events down | Five wheel events up |
+| --- | --- | --- | --- |
+| 80 by 34 | 18, 15 | 51, 52, 53, 54, 55 | 54, 53, 52, 51, 50 |
+| 120 by 34 | 40, 16 | 51, 52, 53, 54, 55 | 54, 53, 52, 51, 50 |
+
+The [model tests](../internal/tui/lists_test.go) also cover empty space
+below a short page, clicks, the field above the list and a network prompt
+that still requires Enter. [CI](https://github.com/blisspixel/nemalo/actions/runs/52210997066)
+passed all 15 jobs after a test-only change to the download stall fixture.
+The terminal replay injected mouse reports into a pseudoterminal.
+Keep [#70](https://github.com/blisspixel/nemalo/issues/70) open for
+[physical mouse checks](ACCEPTANCE.md#crossing-a-page-without-moving-the-pointer)
+in all four terminals.
+
 ### Citation and PDF checks on 2026-12-27
 
 On Windows amd64, the README acquisition of `gutenberg:1342`, file
