@@ -41,7 +41,7 @@ func (m *model) openFilter() tea.Cmd {
 	}
 	m.filter.editing = true
 	m.loadMore = 0
-	m.status = "Filtering this page locally; nothing is requested. Enter keeps the filter; Esc restores the list."
+	m.status = "Filter this page offline. Enter keeps it. Esc restores the list."
 	m.resize()
 	return m.filter.input.Focus()
 }
@@ -67,7 +67,7 @@ func (m *model) filterKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		f.editing = false
 		f.input.Blur()
-		m.status = fmt.Sprintf("Filter kept: %d of %d on this page. / edits it; Esc restores the list.", len(m.entries), len(f.all))
+		m.status = fmt.Sprintf("Filter kept: %d of %d on this page. / edits. Esc restores.", len(m.entries), len(f.all))
 		m.resize()
 		return nil
 	case "up":

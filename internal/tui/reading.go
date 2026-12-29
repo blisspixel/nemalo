@@ -264,7 +264,7 @@ func (m *model) readSelectedKind(speed, guided, aloud bool) tea.Cmd {
 	}
 	switch {
 	case m.filter != nil && len(m.entries) == 0:
-		m.status = "No matching items. Edit the filter with / or press Esc to restore the list."
+		m.status = "No matching items. Edit with / or press Esc to restore the list."
 	case m.reader.asset == "" || m.input.Value() == "" || m.secondary.Value() == "":
 		m.status = "Select an asset in Holdings with r and enter its explicit root."
 	case len(m.entries) > 0 && m.readInputsChanged():

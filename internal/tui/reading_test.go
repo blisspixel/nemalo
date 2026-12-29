@@ -355,6 +355,9 @@ func TestEmptyReadFilterDoesNotOpenUnselectedText(t *testing.T) {
 		if _, cmd := m.Update(keyPress(action)); cmd != nil || m.pager != nil || !strings.Contains(m.status, "No matching") {
 			t.Fatalf("%s opened an empty selection or gave no guidance: %s", action, m.status)
 		}
+		if !fitsStatus(m.status) || !strings.Contains(m.status, "/") || !strings.Contains(m.status, "Esc") {
+			t.Fatalf("%s hid the filter recovery keys: %s", action, m.status)
+		}
 	}
 	press(m, "esc", "p")
 	if m.pager == nil || firstWord(t, m).Pos.Unit != 0 {
