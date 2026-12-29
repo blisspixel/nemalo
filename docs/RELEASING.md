@@ -91,7 +91,7 @@ clean cgo-free executable and commit. The harness exercises 39 CLI lifecycle
 cases in a new outside-checkout workspace: previews and changed-plan refusals,
 import/source preservation, content and evidence, explicit bookmarks, export,
 ZIP ingest, integrity, cleanup, conflicting raw restore and fresh purge. It
-then runs 56 current-screen observations in real PTY or ConPTY sessions
+then runs 122 current-screen observations in real PTY or ConPTY sessions
 ([decision 0092](decisions/0092-native-terminal-acceptance.md),
 [0094](decisions/0094-terminal-keyboard-and-cursor-access.md)), 17 CLI + 9
 stdio MCP cross-edition citation replay cases over an original repeated-headings

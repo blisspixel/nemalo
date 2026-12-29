@@ -163,7 +163,8 @@ See the [changelog](CHANGELOG.md), [release checks](docs/VALIDATION.md#release-v
 and [roadmap](ROADMAP.md#current-position-and-next-steps).
 
 1. [Check mouse navigation and covers](docs/ACCEPTANCE.md#mouse-and-cover-checks)
-   in real terminals. Test scrolling across pages without moving the pointer.
+   in real terminals. Compare the [automated replay](docs/ACCEPTANCE.md#replay-the-terminal-checks)
+   with scrolling across pages without moving the pointer.
    Resolve layout problems before accessibility sessions ([#65](https://github.com/blisspixel/nemalo/issues/65), [#70](https://github.com/blisspixel/nemalo/issues/70), [#72](https://github.com/blisspixel/nemalo/issues/72)).
 2. Test screen readers, magnification, keyboard controls and agent hosts in
    person. Automated tests cannot tell us what a reader hears or whether a host

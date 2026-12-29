@@ -198,6 +198,10 @@ host observations. Stage 6 has a field contract and compatibility fixtures.
 The format freeze waits for the candidate. See [implementation status](#implementation-status)
 for shipped capabilities, the [session checklist](docs/ACCEPTANCE.md) for
 manual tests and [validation](docs/VALIDATION.md) for dated results.
+The [automated terminal replay](docs/ACCEPTANCE.md#replay-the-terminal-checks)
+checks selection across page boundaries, filter recovery at 40 columns and
+real cursor movement in both readers. Compare its saved frames with the
+interactive runs below to separate input handling from terminal settings.
 
 The [50-ebook sample](docs/VALIDATION.md#gutenberg-citation-sample-on-2026-12-27)
 added 49 authors and 50 dates to opt-in citations. A
@@ -1791,7 +1795,7 @@ and dependency requirements. Do not claim hosted CI passed without an actual run
 
 Where each gate is enforced today: formatting, vet, Staticcheck, coverage and
 govulncheck in the verifier on all three OSes; race tests on all three; the
-cgo-free executable smoke, the 39-case lifecycle harness and 56 terminal cases
+cgo-free executable smoke, the 39-case lifecycle harness and 122 terminal cases
 in native CI; installers against the published release; hostile archive,
 scanner skip/timeout and cleanup crash/fault tests in the ordinary suites.
 Parser fuzzing covers every `Fuzz*` test (45 targets across container, text, citation, notes, RPC, and recovery parsers). Ordinary tests

@@ -28,6 +28,41 @@ versions, window size in cells, locale, multiplexer, and any overrides for
 colour, motion or covers. Remove private paths, content and credentials from
 reports and images.
 
+## Replay the terminal checks
+
+From a clean checkout, build the native executable and run the same terminal
+checks as CI. On Windows use `bin/nemalo.exe` and set `CGO_ENABLED=0` for
+the build in your shell.
+
+```sh
+CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/nemalo
+go run ./cmd/nativecheck --binary bin/nemalo --commit "$(git rev-parse HEAD)" --terminal
+```
+
+The receipt names a private workspace. Look under `terminal/` for the saved
+screens. The four sessions contain 122 observations.
+
+| Session | Cases | What to compare |
+| --- | ---: | --- |
+| `epub-reader`, `pdf-reader` | 18 each | Find shows the cursor after the query. Left moves it one cell. Enter returns the same byte range and opening the match hides the cursor. |
+| `tui-reference` | 33 | At 40 columns, try an empty filter, recover the list, switch focus twice with Ctrl+O and open the excerpt. |
+| `tui-mouse` | 53 | At 80 and 120 columns, compare the marked title and position after clicks, arrow keys, filtering and each wheel event. Check the wide details panel too. |
+
+The mouse session creates 55 unscanned synthetic EPUB holdings in review.
+It sends [xterm SGR mouse reports](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h2-Mouse-Tracking)
+directly to the child terminal. It reads no desktop input. The saved
+`80-down-51.txt` and `120-up-50.txt` show opposite page crossings. A click
+on empty space or wheel over Catalog should have no visible effect, so the
+test checks the next selection change. For a physical run, use the same
+`mouse-library` directory in that workspace as `LIBRARY` below. Compare
+one detent at a time before testing acceleration.
+
+For covers, run `go test -run '^TestWezTermPlacementFollowsRenderedDetails$' ./internal/tui`.
+This checks the placement commands against blank cells in the rendered
+details panel across resize, focus and overlays. Use the visible window
+check below to judge the image. For accessibility, compare the saved cursor
+positions with where the screen reader starts speaking during Find.
+
 ## Mouse and cover checks
 
 Repeat in Ghostty, Kitty, WezTerm and Windows Terminal for
