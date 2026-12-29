@@ -92,16 +92,12 @@ func InspectCitationMetadata(ctx context.Context, data []byte) (meta CitationMet
 		meta.XMPCreators = parsed.XMPCreators
 		meta.XMPPublishers = parsed.XMPPublishers
 		meta.XMPDates = parsed.XMPDates
-		meta.Omitted += parsed.Omitted
 	}
 
 	if info := r.Trailer().Key("Info"); info.Kind() == pdf.Dict {
 		if author := info.Key("Author"); author.Kind() == pdf.String {
-			raw := author.Text()
-			if clean, ok := sanitizePDFCitationValue(raw, maxPDFCitationValueBytes); ok {
-				meta.InfoAuthors = append(meta.InfoAuthors, clean)
-			} else if strings.TrimSpace(raw) != "" {
-				meta.Omitted++
+			if err := appendCitationValue(&meta.InfoAuthors, 1, author.Text()); err != nil {
+				return CitationMetadata{}, err
 			}
 		}
 	}
@@ -127,47 +123,12 @@ func ParsePDFXMPMetadata(xmp []byte) (CitationMetadata, error) {
 	if len(xmp) == 0 || len(xmp) > maxPDFXMPBytes {
 		return out, fmt.Errorf("%w: XMP metadata size outside limits", ErrMalformed)
 	}
-	dec := xml.NewDecoder(bytes.NewReader(xmp))
+	dec := xml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(xmp, []byte("\xef\xbb\xbf"))))
 	var stack []xml.Name
-	elemCount := 0
-	sawElement := false
-	dcField := ""
-	dcDepth := 0
-	sawLI := false
-	inLI := false
-	liDepth := 0
-	var directBuf, liBuf strings.Builder
-
-	recordField := func(field, raw string) {
-		val, ok := sanitizePDFCitationValue(raw, maxPDFCitationValueBytes)
-		if !ok {
-			if strings.TrimSpace(raw) != "" {
-				out.Omitted++
-			}
-			return
-		}
-		switch field {
-		case "creator":
-			if len(out.XMPCreators) < maxPDFCitationCreators {
-				out.XMPCreators = append(out.XMPCreators, val)
-			} else {
-				out.Omitted++
-			}
-		case "publisher":
-			if len(out.XMPPublishers) < maxPDFCitationPublishers {
-				out.XMPPublishers = append(out.XMPPublishers, val)
-			} else {
-				out.Omitted++
-			}
-		case "date":
-			if len(out.XMPDates) < maxPDFCitationDates {
-				out.XMPDates = append(out.XMPDates, val)
-			} else {
-				out.Omitted++
-			}
-		}
-	}
-
+	var text strings.Builder
+	var field string
+	var elements, fieldDepth int
+	var list bool
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -178,82 +139,133 @@ func ParsePDFXMPMetadata(xmp []byte) (CitationMetadata, error) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			elemCount++
-			if elemCount > maxPDFXMPElements || len(stack) >= maxPDFXMPDepth {
+			if len(stack) == 0 && elements != 0 {
+				return CitationMetadata{}, fmt.Errorf("%w: multiple XMP roots", ErrMalformed)
+			}
+			elements++
+			if elements > maxPDFXMPElements || len(stack) >= maxPDFXMPDepth {
 				return CitationMetadata{}, ErrBudget
 			}
-			sawElement = true
 			stack = append(stack, t.Name)
-			// Shorthand dc:creator / dc:publisher / dc:date attributes on rdf:Description.
-			if (t.Name.Space == rdfNamespace && t.Name.Local == "Description") || t.Name.Local == "Description" {
-				for _, a := range t.Attr {
-					if a.Name.Space == dcNamespace {
-						switch a.Name.Local {
-						case "creator", "publisher", "date":
-							recordField(a.Name.Local, a.Value)
-						}
+			// Match expanded names. A nested resource's creator does not
+			// describe the PDF itself, even with the Dublin Core namespace.
+			description := documentDescription(stack)
+			if field != "" {
+				switch len(stack) - fieldDepth {
+				case 1:
+					container := t.Name.Space == rdfNamespace && (t.Name.Local == "Seq" || t.Name.Local == "Bag" || t.Name.Local == "Alt")
+					if list || !container || strings.TrimSpace(text.String()) != "" {
+						return CitationMetadata{}, fmt.Errorf("%w: expected one XMP citation list", ErrMalformed)
+					}
+					text.Reset()
+					list = true
+				case 2:
+					if t.Name.Space != rdfNamespace || t.Name.Local != "li" {
+						return CitationMetadata{}, fmt.Errorf("%w: expected an RDF list item", ErrMalformed)
+					}
+				default:
+					return CitationMetadata{}, fmt.Errorf("%w: nested XMP citation item", ErrMalformed)
+				}
+			} else if documentDescription(stack[:len(stack)-1]) && citationProperty(t.Name) {
+				field, fieldDepth = t.Name.Local, len(stack)
+			}
+			seen := make(map[xml.Name]bool, len(t.Attr))
+			for _, a := range t.Attr {
+				if seen[a.Name] {
+					return CitationMetadata{}, fmt.Errorf("%w: duplicate XMP attribute", ErrMalformed)
+				}
+				seen[a.Name] = true
+				if field != "" && a.Name.Space == rdfNamespace {
+					switch a.Name.Local {
+					case "resource", "nodeID", "parseType":
+						return CitationMetadata{}, fmt.Errorf("%w: unsupported XMP citation resource", ErrMalformed)
+					}
+				}
+				if description && citationProperty(a.Name) {
+					if err := out.recordXMP(a.Name.Local, a.Value); err != nil {
+						return CitationMetadata{}, err
 					}
 				}
 			}
-			switch {
-			case dcField == "" && t.Name.Space == dcNamespace && (t.Name.Local == "creator" || t.Name.Local == "publisher" || t.Name.Local == "date"):
-				dcField = t.Name.Local
-				dcDepth = len(stack)
-				sawLI = false
-				directBuf.Reset()
-			case dcField != "" && !inLI && len(stack) > dcDepth && t.Name.Local == "li" && (t.Name.Space == "" || t.Name.Space == rdfNamespace):
-				inLI = true
-				liDepth = len(stack)
-				sawLI = true
-				liBuf.Reset()
-			}
 		case xml.CharData:
 			switch {
-			case inLI && liBuf.Len() < maxPDFCitationValueBytes*4:
-				liBuf.Write(t)
-			case dcField != "" && !inLI && len(stack) == dcDepth && directBuf.Len() < maxPDFCitationValueBytes*4:
-				directBuf.Write(t)
+			case len(stack) == 0:
+				if len(bytes.TrimSpace(t)) > 0 {
+					return CitationMetadata{}, fmt.Errorf("%w: text outside XMP root", ErrMalformed)
+				}
+			case field != "" && list && len(stack) < fieldDepth+2:
+				if len(bytes.TrimSpace(t)) > 0 {
+					return CitationMetadata{}, fmt.Errorf("%w: unexpected text around XMP list items", ErrMalformed)
+				}
+			case field != "":
+				// The entire packet is bounded. Validate the complete value,
+				// including suffixes following comments or CDATA boundaries.
+				text.Write(t)
 			}
 		case xml.EndElement:
-			if inLI && len(stack) == liDepth {
-				recordField(dcField, liBuf.String())
-				inLI = false
-				liDepth = 0
-				liBuf.Reset()
-			}
-			if dcField != "" && len(stack) == dcDepth {
-				if !sawLI {
-					recordField(dcField, directBuf.String())
+			if field != "" {
+				if !list || len(stack) == fieldDepth+2 {
+					if err := out.recordXMP(field, text.String()); err != nil {
+						return CitationMetadata{}, err
+					}
+					text.Reset()
 				}
-				dcField = ""
-				dcDepth = 0
-				sawLI = false
-				directBuf.Reset()
+				if len(stack) == fieldDepth {
+					field, list = "", false
+				}
 			}
-			if len(stack) > 0 {
-				stack = stack[:len(stack)-1]
-			}
+			stack = stack[:len(stack)-1]
 		}
 	}
-	if !sawElement {
+	if elements == 0 {
 		return CitationMetadata{}, fmt.Errorf("%w: empty XMP metadata XML", ErrMalformed)
 	}
 	out.XMPPresent = true
 	return out, nil
 }
 
-func sanitizePDFCitationValue(raw string, maxBytes int) (string, bool) {
+// documentDescription accepts bare RDF and XMP-wrapped RDF packets.
+func documentDescription(path []xml.Name) bool {
+	if len(path) == 3 && path[0].Space == "adobe:ns:meta/" && (path[0].Local == "xmpmeta" || path[0].Local == "xapmeta") {
+		path = path[1:]
+	}
+	return len(path) == 2 && path[0].Space == rdfNamespace && path[0].Local == "RDF" &&
+		path[1].Space == rdfNamespace && path[1].Local == "Description"
+}
+
+func citationProperty(name xml.Name) bool {
+	return name.Space == dcNamespace && (name.Local == "creator" || name.Local == "publisher" || name.Local == "date")
+}
+
+func (m *CitationMetadata) recordXMP(field, raw string) error {
+	switch field {
+	case "creator":
+		return appendCitationValue(&m.XMPCreators, maxPDFCitationCreators, raw)
+	case "publisher":
+		return appendCitationValue(&m.XMPPublishers, maxPDFCitationPublishers, raw)
+	case "date":
+		return appendCitationValue(&m.XMPDates, maxPDFCitationDates, raw)
+	}
+	return ErrMalformed
+}
+
+// Dropping one declaration could make a conflict appear unambiguous.
+func appendCitationValue(dst *[]string, limit int, raw string) error {
 	if !utf8.ValidString(raw) {
-		return "", false
+		return ErrMalformed
 	}
 	for _, r := range raw {
-		if r == 0 || (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0x7f || (r >= 0x80 && r <= 0x9f) || unicode.Is(unicode.Cf, r) {
-			return "", false
+		if (unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r') || unicode.Is(unicode.Cf, r) {
+			return fmt.Errorf("%w: invalid PDF citation character", ErrMalformed)
 		}
 	}
-	collapsed := strings.Join(strings.Fields(raw), " ")
-	if collapsed == "" || len(collapsed) > maxBytes {
-		return "", false
+	value := strings.Join(strings.Fields(raw), " ")
+	if value == "" {
+		return nil
 	}
-	return collapsed, true
+	if len(value) > maxPDFCitationValueBytes || len(*dst) >= limit {
+		return ErrBudget
+	}
+	*dst = append(*dst, value)
+	return nil
 }

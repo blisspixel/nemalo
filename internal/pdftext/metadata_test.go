@@ -110,3 +110,92 @@ func TestParsePDFXMPMetadataBudgetsAndSanitization(t *testing.T) {
 		t.Fatalf("expected ErrBudget on XMP element flood, got %v", err)
 	}
 }
+
+func xmpPacket(body string) string {
+	return `<r:RDF xmlns:r="` + rdfNamespace + `" xmlns:d="` + dcNamespace + `" xmlns:f="urn:other">` + body + `</r:RDF>`
+}
+
+func TestCitationXMPOnlyDocumentProperties(t *testing.T) {
+	body := `<f:Description d:creator="Foreign"><d:date>1910</d:date></f:Description>
+		<r:Description d:publisher="Press">
+			<f:resource><r:Description d:creator="Resource"><d:date>1900</d:date></r:Description></f:resource>
+			<d:creator><r:Seq><r:li>First</r:li><r:li>Second</r:li></r:Seq></d:creator>
+			<d:date>2001</d:date>
+		</r:Description>`
+	meta, err := ParsePDFXMPMetadata([]byte(xmpPacket(body)))
+	if err != nil || !slices.Equal(meta.XMPCreators, []string{"First", "Second"}) ||
+		!slices.Equal(meta.XMPPublishers, []string{"Press"}) || !slices.Equal(meta.XMPDates, []string{"2001"}) {
+		t.Fatalf("unexpected document properties: %+v, %v", meta, err)
+	}
+}
+
+func TestCitationXMPRejectsAmbiguousStructure(t *testing.T) {
+	valid := xmpPacket(`<r:Description d:creator="First"/>`)
+	for name, raw := range map[string]string{
+		"two roots":                valid + valid,
+		"resource instead of text": xmpPacket(`<r:Description d:creator="First"><d:creator r:resource="urn:other"/></r:Description>`),
+		"trailing mixed list":      xmpPacket(`<r:Description><d:creator><r:Seq><r:li>First</r:li></r:Seq>Other</d:creator></r:Description>`),
+		"trailing text":            valid + " extra",
+		"repeated attribute":       xmpPacket(`<r:Description xmlns:c="` + dcNamespace + `" d:creator="First" c:creator="Second"/>`),
+		"foreign list":             xmpPacket(`<r:Description><d:creator><f:Seq><r:li>Other</r:li></f:Seq></d:creator></r:Description>`),
+		"unqualified item":         xmpPacket(`<r:Description><d:creator><r:Seq><li>Other</li></r:Seq></d:creator></r:Description>`),
+		"mixed list":               xmpPacket(`<r:Description><d:creator>First<r:Seq><r:li>Other</r:li></r:Seq></d:creator></r:Description>`),
+		"nested item":              xmpPacket(`<r:Description><d:creator><r:Seq><r:li>First<f:name>Other</f:name></r:li></r:Seq></d:creator></r:Description>`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := ParsePDFXMPMetadata([]byte(raw))
+			if !errors.Is(err, ErrMalformed) || got.XMPPresent || len(got.XMPCreators) != 0 {
+				t.Fatalf("expected malformed with no declarations, got %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestCitationRejectsPartialPDFBibliography(t *testing.T) {
+	good := `<r:Description d:publisher="Press" d:creator="First"/>`
+	for _, tc := range []struct {
+		name, fields, info string
+		want               error
+	}{
+		{"unsafe second creator", `<d:creator>Second&#x202e;</d:creator>`, "", ErrMalformed},
+		{"split long creator", `<d:creator>First` + strings.Repeat(" ", 2000) + `<![CDATA[` + strings.Repeat("x", 501) + `]]></d:creator>`, "", ErrBudget},
+		{"overlong Info", "", "<< /Author (" + strings.Repeat("a", 501) + ") >>", ErrBudget},
+		{"too many publishers", strings.Repeat("<d:publisher>Press</d:publisher>", maxPDFCitationPublishers-1) + "<d:publisher>Other</d:publisher>", "", ErrBudget},
+		{"too many dates", strings.Repeat("<d:date>2000</d:date>", maxPDFCitationDates) + "<d:date>2001</d:date>", "", ErrBudget},
+		{"too many creators", strings.Repeat("<d:creator>First</d:creator>", maxPDFCitationCreators-1) + "<d:creator>Second</d:creator>", "", ErrBudget},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := buildPDFWithInfoAndXMP(xmpPacket(good+"<r:Description>"+tc.fields+"</r:Description>"), tc.info)
+			got, err := InspectCitationMetadata(t.Context(), data)
+			if !errors.Is(err, tc.want) || got.XMPPresent || len(got.XMPCreators)+len(got.XMPPublishers)+len(got.XMPDates)+len(got.InfoAuthors) != 0 {
+				t.Fatalf("expected %v with no declarations, got %+v, %v", tc.want, got, err)
+			}
+		})
+	}
+}
+
+func TestCitationXMPValidatesWholeSplitValue(t *testing.T) {
+	split := "First" + strings.Repeat(" ", 2100) + "<![CDATA[Last]]>"
+	packet := xmpPacket(`<r:Description><d:creator><r:Seq><r:li>` + split + `</r:li></r:Seq></d:creator>
+	<d:publisher>` + split + `</d:publisher></r:Description>`)
+	meta, err := ParsePDFXMPMetadata([]byte(packet))
+	if err != nil || !slices.Equal(meta.XMPCreators, []string{"First Last"}) || !slices.Equal(meta.XMPPublishers, []string{"First Last"}) {
+		t.Fatalf("split value lost its suffix: %+v, %v", meta, err)
+	}
+}
+
+func TestCitationXMPAcceptsExactBudgets(t *testing.T) {
+	name := strings.Repeat("é", maxPDFCitationValueBytes/2)
+	body := "<r:Description><d:creator><r:Seq>" +
+		strings.Repeat("<r:li>"+name+"</r:li>", maxPDFCitationCreators) +
+		"</r:Seq></d:creator><d:publisher><r:Alt>" +
+		strings.Repeat("<r:li>Press</r:li>", maxPDFCitationPublishers) +
+		"</r:Alt></d:publisher>" +
+		strings.Repeat("<d:date>2001</d:date>", maxPDFCitationDates) +
+		"</r:Description>"
+	packet := "\ufeff" + xmpPacket(body)
+	got, err := ParsePDFXMPMetadata([]byte(packet))
+	if err != nil || len(got.XMPCreators) != maxPDFCitationCreators || got.XMPCreators[0] != name || len(got.XMPPublishers) != maxPDFCitationPublishers || len(got.XMPDates) != maxPDFCitationDates {
+		t.Fatalf("exact citation limits: %v, counts %d, %d, %d", err, len(got.XMPCreators), len(got.XMPPublishers), len(got.XMPDates))
+	}
+}
