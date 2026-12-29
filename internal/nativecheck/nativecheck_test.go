@@ -44,15 +44,14 @@ func testSuite(t *testing.T, run runner) *suite {
 	return newSuite(context.Background(), work.root, work.directory, run)
 }
 
-func TestLifecycleThroughRealCLIWithOfflineAdapters(t *testing.T) {
+func offlineCLISuite(t *testing.T, scans *int) *suite {
+	t.Helper()
 	// Execute's injected configuration reader does not replace os/exec lookups.
 	// Hide tools in this test process too; no installed adapter may be selected.
 	tools := filepath.Join(t.TempDir(), "empty-tools")
 	for _, key := range []string{"PATH", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "ALLUSERSPROFILE"} {
 		t.Setenv(key, tools)
 	}
-	var names []string
-	scans := 0
 	s := testSuite(t, func(ctx context.Context, in invocation) reply {
 		if _, ok := ctx.Deadline(); !ok {
 			t.Error("lifecycle caller has no deadline")
@@ -63,7 +62,7 @@ func TestLifecycleThroughRealCLIWithOfflineAdapters(t *testing.T) {
 			env[k] = v
 		}
 		var stdout, stderr bytes.Buffer
-		service := app.Service{Scanner: missingScanner{&scans}, PCMDecoder: func(context.Context, string, string, int64, decode.PCMRequest) (decode.PCMRange, error) {
+		service := app.Service{Scanner: missingScanner{scans}, PCMDecoder: func(context.Context, string, string, int64, decode.PCMRequest) (decode.PCMRange, error) {
 			t.Fatal("native lifecycle decoded audio")
 			return decode.PCMRange{}, errors.New("unexpected decoder")
 		}}
@@ -75,9 +74,16 @@ func TestLifecycleThroughRealCLIWithOfflineAdapters(t *testing.T) {
 		})
 		return reply{stdout: stdout.Bytes(), stderr: stderr.Bytes(), exit: code}
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
 	s.ctx = ctx
+	return s
+}
+
+func TestLifecycleThroughRealCLIWithOfflineAdapters(t *testing.T) {
+	var names []string
+	scans := 0
+	s := offlineCLISuite(t, &scans)
 	s.lifecycle()
 	if s.err != nil {
 		t.Fatal(s.err)
@@ -106,6 +112,16 @@ func TestLifecycleThroughRealCLIWithOfflineAdapters(t *testing.T) {
 	}
 	if err = json.Unmarshal(b, &health); err != nil || !health.Data.Healthy || health.Data.Checked != 0 || health.Data.Verified != 2 {
 		t.Fatal("fixture bytes became checked", health, err)
+	}
+}
+
+func TestPDFStreamsThroughRealCLIWithOfflineAdapters(t *testing.T) {
+	scans := 0
+	s := offlineCLISuite(t, &scans)
+	s.write("config.json", []byte("{}\n"))
+	s.pdfStreams()
+	if s.err != nil || len(s.result.PDFStreams) != 34 || scans != 0 {
+		t.Fatalf("PDF stream acceptance: %v, %d commands, %d scanner calls", s.err, len(s.result.PDFStreams), scans)
 	}
 }
 

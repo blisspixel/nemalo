@@ -86,7 +86,7 @@ Downloaded content, validation libraries, personal metadata, and scanner logs mu
 never enter release assets or Git.
 
 After its existing executable smoke, each native CI job also runs
-`go run ./cmd/nativecheck --terminal --cross-edition --rpc` against that exact
+`go run ./cmd/nativecheck --terminal --cross-edition --rpc --pdf-streams` against that exact
 clean cgo-free executable and commit. The harness exercises 39 CLI lifecycle
 cases in a new outside-checkout workspace: previews and changed-plan refusals,
 import/source preservation, content and evidence, explicit bookmarks, export,
@@ -95,7 +95,8 @@ then runs 173 current-screen observations in real PTY or ConPTY sessions
 ([decision 0092](decisions/0092-native-terminal-acceptance.md),
 [0094](decisions/0094-terminal-keyboard-and-cursor-access.md)), 21 CLI + 16
 stdio MCP cross-edition citation replay cases over an original repeated-headings
-EPUB and a nearby translated edition, and live `nemalo-rpc/1` stdio bridge
+EPUB and a nearby translated edition, 34 PDF stream checks against the
+[exact synthetic cases](../internal/nativecheck/testdata/pdf/README.md), and live `nemalo-rpc/1` stdio bridge
 verification ([decision 0124](decisions/0124-local-stdio-rpc-bridge.md)).
 Separate `desktop-windows`, `desktop-macos`, and `desktop-linux` CI jobs test
 each native desktop shell's core library, live `nemalo rpc` stdio round-trips,
