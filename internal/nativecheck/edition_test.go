@@ -69,7 +69,7 @@ func TestCrossEditionThroughRealCLIAndInMemoryMCP(t *testing.T) {
 	if r == nil || r.Status != "passed" || r.Schema != "nemalo-cross-edition-check/1" || r.OriginalAssetID == "" || r.TranslatedAssetID == "" || r.OriginalAssetID == r.TranslatedAssetID {
 		t.Fatalf("unexpected cross-edition report: %+v", r)
 	}
-	if len(r.CLICommands) != 17 || len(r.MCPCalls) != 9 || scans != 0 {
+	if len(r.CLICommands) != 21 || len(r.MCPCalls) != 16 || scans != 0 {
 		t.Fatalf("unexpected counts: cli=%d mcp=%d scans=%d", len(r.CLICommands), len(r.MCPCalls), scans)
 	}
 	for _, c := range r.CLICommands {

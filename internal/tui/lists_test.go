@@ -584,3 +584,67 @@ func TestSwitchAwayFromFilteredDetailsRestoresList(t *testing.T) {
 		}
 	}
 }
+
+func TestBackwardPagingSelectionBelongsToOneRequest(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		for _, network := range []bool{false, true} {
+			t.Run(fmt.Sprintf("plain=%t/network=%t", plain, network), func(t *testing.T) {
+				m := newModel(t.Context(), app.Service{})
+				m.plain = plain
+				m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+				var first, second any
+				size := 50
+				if network {
+					size = 10
+					first = discovery.Page{Total: 15, Results: make([]discovery.Result, size)}
+					second = discovery.Page{Offset: size, Total: 15, Results: make([]discovery.Result, 5)}
+				} else {
+					m.switchMode("holdings")
+					a, b := shelf(size), shelf(5)
+					a.Total, b.Total, b.Offset = 55, 55, size
+					first, second = a, b
+				}
+				m.input.SetValue("synthetic")
+				m.submittedInput = m.input.Value()
+				m.Update(key(tea.KeyF6))
+				previous := func() int {
+					t.Helper()
+					m.offset = size
+					m.Update(result{id: m.id, data: second})
+					_, cmd := m.Update(key(tea.KeyUp))
+					if network {
+						if m.busy || m.loadMore != -1 {
+							t.Fatal("previous network page was not offered")
+						}
+						_, cmd = m.Update(key(tea.KeyEnter))
+					}
+					if cmd == nil || !m.busy || m.offset != 0 {
+						t.Fatal("previous page did not start")
+					}
+					return m.id
+				}
+				cancelled := previous()
+				m.Update(key(tea.KeyEscape))
+				m.Update(key(tea.KeyF6))
+				m.Update(key(tea.KeyEnter))
+				if !m.busy || m.id == cancelled {
+					t.Fatal("fresh query did not start")
+				}
+				m.Update(result{id: cancelled, data: first})
+				if !m.busy || len(m.entries) != 0 {
+					t.Fatal("late previous page replaced fresh query")
+				}
+				m.Update(result{id: m.id, data: first})
+				if m.selected != 0 {
+					t.Errorf("cancelled page changed fresh selection to row %d", m.selected+1)
+				}
+				m.Update(key(tea.KeyF6))
+				current := previous()
+				m.Update(result{id: current, data: first})
+				if m.selected != size-1 {
+					t.Fatalf("previous page landed on row %d", m.selected+1)
+				}
+			})
+		}
+	}
+}

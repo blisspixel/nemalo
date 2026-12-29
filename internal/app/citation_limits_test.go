@@ -26,3 +26,19 @@ func TestCitationBudgetDoesNotProjectPartialPackage(t *testing.T) {
 		t.Fatalf("journal-only citation: %+v, %v", journal, err)
 	}
 }
+
+func TestPDFCitationBudgetPreservesJournalOnlyFallback(t *testing.T) {
+	xmp := `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">
+ <rdf:Description dc:creator="Declared Author"><dc:publisher>Press</dc:publisher><dc:publisher>` + strings.Repeat("x", 501) + `</dc:publisher></rdf:Description></rdf:RDF>`
+	root, imp := importCitationBytes(t, ".pdf", buildCitationPDF(xmp, "<< /Author (Declared Author) >>", "budget"))
+	svc := Service{Scanner: citationNoScan{t}}
+	got, err := svc.CitationWithOptions(t.Context(), root, imp.AssetID, CitationOptions{IncludePackage: true})
+	if !errors.Is(err, library.ErrMetadataBudget) || got.Status != "budget_exceeded" || got.PackageVerified || got.PackageStatus != "" ||
+		got.Metadata != nil || got.MetadataSHA256 != "" || len(got.CSLJSON)+len(got.Fields)+len(got.UnknownFields) != 0 {
+		t.Fatalf("partial PDF citation: %+v, %v", got, err)
+	}
+	journal, err := svc.Citation(t.Context(), root, imp.AssetID)
+	if err != nil || len(journal.CSLJSON) != 1 || len(journal.CSLJSON[0].Author) != 0 || journal.CSLJSON[0].Publisher != "" || journal.PackageVerified {
+		t.Fatalf("journal-only PDF citation: %+v, %v", journal, err)
+	}
+}

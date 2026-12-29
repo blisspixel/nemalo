@@ -173,8 +173,7 @@ func (m *model) continuePast(forward bool) tea.Cmd {
 		return nil
 	}
 	if m.localPages() {
-		m.selectLast = !forward
-		return m.turnPage(forward)
+		return m.continuePage(forward)
 	}
 	m.loadMore = -1
 	if forward {
@@ -182,6 +181,16 @@ func (m *model) continuePast(forward bool) tea.Cmd {
 	}
 	m.resize()
 	return nil
+}
+
+// Crossing the first row selects the previous page's last row. A cancelled
+// or refused turn must not change the selection of a later query.
+func (m *model) continuePage(forward bool) tea.Cmd {
+	cmd := m.turnPage(forward)
+	if !forward && cmd != nil {
+		m.selectLastID = m.id
+	}
+	return cmd
 }
 
 func (m *model) moreRow(width int) string {
@@ -197,12 +206,16 @@ type rowClick struct {
 	at    time.Time
 }
 
-const networkRow = -2
+const (
+	networkRow    = -2
+	previewRegion = -3
+	reportRegion  = -4
+)
 
 // hit is an interactive region of the last panel frame.
 type hit struct {
 	y0, y1, x0, x1 int
-	entry          int    // result index, networkRow, or -1
+	entry          int    // result index, negative region code, or -1
 	step           string // a step to open
 }
 
@@ -235,8 +248,23 @@ func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
 		default:
 			return nil
 		}
-		if h, ok := m.hitAt(mouse.X, mouse.Y); ok && h.step == "" && !m.details && !m.evidence {
-			if m.busy {
+		h, ok := m.hitAt(mouse.X, mouse.Y)
+		if !ok || h.step != "" || m.busy {
+			return nil
+		}
+		switch h.entry {
+		case previewRegion, reportRegion:
+			view := &m.preview
+			if h.entry == reportRegion {
+				view = &m.viewport
+			}
+			if key == "up" {
+				view.ScrollUp(3)
+			} else {
+				view.ScrollDown(3)
+			}
+		default:
+			if m.details || m.evidence {
 				return nil
 			}
 			if !m.resultsFocused || m.loadMore != 0 {
@@ -246,15 +274,6 @@ func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
 			}
 			_, cmd := m.browserKey(key)
 			return cmd
-		}
-		for range 3 {
-			if key == "up" {
-				m.viewport.ScrollUp(1)
-				m.preview.ScrollUp(1)
-			} else {
-				m.viewport.ScrollDown(1)
-				m.preview.ScrollDown(1)
-			}
 		}
 		return nil
 	case tea.MouseClickMsg:

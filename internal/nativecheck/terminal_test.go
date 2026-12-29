@@ -338,3 +338,17 @@ func TestTerminalProfileAndSeparateCommandDiagnostics(t *testing.T) {
 		t.Fatal("additional setup replaced original commands or diagnostics", s.err, s.result.Commands, setup)
 	}
 }
+
+func TestTerminalRejectsKeystrokesInWorkspacePath(t *testing.T) {
+	for _, suffix := range []string{"\r", "\n", "\x1b6", "\x0f", "\x7f", "\xff"} {
+		s := testSuite(t, func(context.Context, invocation) reply {
+			t.Fatal("unexpected child invocation")
+			return reply{}
+		})
+		s.directory += suffix
+		s.terminals()
+		if s.err == nil || !strings.Contains(s.err.Error(), "terminal workspace path") || len(s.result.Terminal.Setup) != 0 || len(s.result.Terminal.Runs) != 0 {
+			t.Fatalf("path suffix %q reached terminal setup: %v", suffix, s.err)
+		}
+	}
+}

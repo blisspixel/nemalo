@@ -109,6 +109,12 @@ type terminalDriver struct {
 func (s *suite) terminals() {
 	r := &TerminalReport{Schema: "nemalo-terminal-check/1", Status: "failed", Profile: "xterm-256color; NO_COLOR=1", Setup: []Command{}, Runs: []TerminalRun{}}
 	s.result.Terminal = r
+	// Workspace paths are typed into forms. A control character could
+	// submit a form or change focus instead of becoming part of the path.
+	if !utf8.ValidString(s.directory) || strings.IndexFunc(s.directory, unicode.IsControl) >= 0 {
+		s.fail(errors.New("terminal workspace path must be valid UTF-8 without control characters"))
+		return
+	}
 	s.mkdir("terminal")
 	s.mkdir("terminal-pdf-library")
 	s.mkdir("terminal-pdf-source")
@@ -126,8 +132,9 @@ func (s *suite) terminals() {
 		return
 	}
 	s.mouseFixtures()
+	s.mkdir("plain-empty")
 	before := map[string]map[string]fileFact{}
-	for _, name := range []string{"library", "source", "intake", "config", "state", "cache", "terminal-pdf-library", "terminal-pdf-source", "mouse-books", "mouse-library"} {
+	for _, name := range []string{"library", "source", "intake", "config", "state", "cache", "terminal-pdf-library", "terminal-pdf-source", "mouse-books", "mouse-library", "plain-empty"} {
 		before[name] = s.snapshot(name)
 	}
 	asset := "sha256:" + s.result.FixtureSHA256["book"]
@@ -135,6 +142,7 @@ func (s *suite) terminals() {
 	s.terminalRun("pdf-reader", []string{"read", pdfLib, "--root", pdfLib, "--asset", held.AssetID}, func(d *terminalDriver) { d.reader(true) })
 	s.terminalRun("tui-reference", []string{"tui"}, func(d *terminalDriver) { d.reference(lib, asset) })
 	s.terminalRun("tui-mouse", []string{"tui"}, func(d *terminalDriver) { d.mouse(s.path("mouse-library")) })
+	s.terminalRun("tui-plain", []string{"tui", "--plain"}, func(d *terminalDriver) { d.plain(s.path("plain-empty")) })
 	for name, facts := range before {
 		s.unchanged(name, facts)
 	}
@@ -206,6 +214,8 @@ func (s *suite) terminalRun(name string, args []string, flow func(*terminalDrive
 			want = referenceTerminalCases
 		} else if name == "tui-mouse" {
 			want = mouseTerminalCases
+		} else if name == "tui-plain" {
+			want = plainTerminalCases
 		}
 		got := make([]string, len(r.Cases))
 		for i, c := range r.Cases {

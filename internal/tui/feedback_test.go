@@ -214,3 +214,17 @@ func TestLongStatusPointsToMessagesWithoutInventingAnError(t *testing.T) {
 		}
 	}
 }
+
+func TestTruncatedGuidanceDoesNotAnnounceCompletion(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		m := newModel(t.Context(), app.Service{})
+		m.plain = plain
+		m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
+		m.status = "Enter the library folder, then press Enter to list its holdings. Use F6 to move to the results."
+		m.outcome = outcomeNone
+		m.resize()
+		if view := m.View().Content; !strings.Contains(view, "Full status in Messages.") || strings.Contains(view, "Done. More in Messages.") {
+			t.Fatalf("plain=%t, neutral instructions labelled as complete: %q", plain, m.statusText())
+		}
+	}
+}

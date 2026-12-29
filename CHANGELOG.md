@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Cancelling a backward page turn no longer changes the next search selection.
+  Wheeling over a field no longer scrolls hidden details or hides a cover.
+  Long instructions point to Messages without reporting a completed action.
+- PDF citation export ignores creators of nested resources and refuses partial
+  bibliographies when a declaration is malformed or exceeds its limits.
 - Narrow terminals show how to recover an empty filter. Long statuses point
   to Messages and no longer describe successful operations as errors.
 

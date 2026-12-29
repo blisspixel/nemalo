@@ -48,7 +48,7 @@ This does not copy an upstream implementation or change an OS/application policy
 
 Run the exact private executable under a fixed `xterm-256color` profile, no color,
 with an isolated environment. Keep HOME unchanged. Bound each session to one
-minute, at most four sessions, 120 by 40 cells, 2 MiB raw output and 64 KiB input;
+minute, at most five sessions, 120 by 40 cells, 2 MiB raw output and 64 KiB input;
 raw diagnostics also count toward the existing shared 8 MiB output allowance.
 Read only current cells, clear exposed scrollback and bound saved frames. The
 pinned emulator retains at most 10,000 internal lines per screen; history is
@@ -98,3 +98,13 @@ Only the checked executable handles the input reports. The per-session and
 shared byte, time and geometry limits stay unchanged. The current
 [case list](../ACCEPTANCE.md#replay-the-terminal-checks) also includes Find
 cursor movement and keyboard recovery from an empty list.
+
+## Amendment for plain terminal reviews
+
+Use a fifth session for the actual `--plain` startup mode. Reuse the synthetic
+holdings and lifecycle fixtures. Include the empty initialization target in
+the unchanged check. Run named actions through Ctrl+O, stop at each review
+and return with Escape. The harness types workspace paths into forms, so it
+rejects invalid UTF-8 and control characters before starting a terminal.
+Per-session and aggregate limits stay unchanged. No provider request,
+confirmation of a write or desktop input capture is part of this session.

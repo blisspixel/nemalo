@@ -162,6 +162,11 @@ translators. Ordinary EPUB navigation can omit the document list. Use
 See the [changelog](CHANGELOG.md), [release checks](docs/VALIDATION.md#release-v066-attestation-and-gates-on-2026-12-28-utc)
 and [roadmap](ROADMAP.md#current-position-and-next-steps).
 
+PDF citations on main now reject oversized declarations instead of choosing
+from a partial list. [Terminal checks](docs/ACCEPTANCE.md#replay-the-terminal-checks)
+exercise Ctrl+O actions in plain mode and keep the selected book through
+mouse navigation and window resizing.
+
 1. [Check mouse navigation and covers](docs/ACCEPTANCE.md#mouse-and-cover-checks)
    in real terminals. Compare the [automated replay](docs/ACCEPTANCE.md#replay-the-terminal-checks)
    with scrolling across pages without moving the pointer.

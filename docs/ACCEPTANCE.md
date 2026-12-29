@@ -40,13 +40,14 @@ go run ./cmd/nativecheck --binary bin/nemalo --commit "$(git rev-parse HEAD)" --
 ```
 
 The receipt names a private workspace. Look under `terminal/` for the saved
-screens. The four sessions contain 130 observations.
+screens. The five sessions contain 173 observations.
 
 | Session | Cases | What to compare |
 | --- | ---: | --- |
 | `epub-reader`, `pdf-reader` | 18 each | Find shows the cursor after the query. Left moves it one cell. Enter returns the same byte range and opening the match hides the cursor. |
 | `tui-reference` | 33 | At 40 columns, try an empty filter, recover the list, switch focus twice with Ctrl+O and open the excerpt. |
-| `tui-mouse` | 61 | At 80 and 120 columns, compare the marked title and position after clicks, arrow keys, filtering and each wheel event. Check the wide details panel too. |
+| `tui-mouse` | 69 | At 80 and 120 columns, compare the marked title and position after clicks, arrow keys, filtering and each wheel event. Double-click the third title. Check that it stays selected across both widths and on return to the list. |
+| `tui-plain` | 35 | Use Ctrl+O to invoke F2 through F10 by name. Check the selected action and real cursor, then cancel the initialization, import and cleanup reviews. |
 
 The mouse session creates 55 unscanned synthetic EPUB holdings in review.
 It sends [xterm SGR mouse reports](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h2-Mouse-Tracking)
@@ -152,6 +153,14 @@ Record anything unreachable. Compare with the [scripted walkthrough](VALIDATION.
    with Escape and confirm the directory remains empty.
 
 ## Host checks
+
+For an offline comparison, run the [terminal command](#replay-the-terminal-checks)
+with `--cross-edition` added. In the receipt, compare `cross_edition.cli_commands`
+and `cross_edition.mcp_calls`. The same cursor is read with the default manifest,
+`selected`, `none` and `include_units: false`. The CLI must replay a compact MCP
+reference exactly and refuse a different manifest. A second source for the
+original book makes both its v2 and v3 references stale. The translation
+remains current. The batch check alone does not verify the stored bytes.
 
 Repeat the [scoped plugin procedure](VALIDATION.md#claude-code-host-acceptance)
 in Claude Code on macOS. Record installed and advertised versions, an

@@ -58,7 +58,8 @@ var mouseTerminalCases = func() []string {
 	ids := []string{"startup", "holdings"}
 	for _, width := range []string{"80-", "120-"} {
 		for _, step := range []string{
-			"layout", "click", "wheel-down", "key-up", "wheel-up", "key-down", "filter", "filtered-click", "unfilter", "end",
+			"layout", "click", "wheel-down", "key-up", "wheel-up", "key-down", "filter", "filtered-click", "unfilter",
+			"double-click", "details-resize", "details-back", "list-return", "end",
 			"down-51", "down-52", "down-53", "down-54", "down-55", "up-54", "up-53", "up-52", "up-51", "up-50",
 			"return", "catalog-up", "catalog-return", "blank-key", "blank-return", "empty", "restore", "previous", "home",
 		} {
@@ -109,7 +110,31 @@ func (d *terminalDriver) mouseLayout(width int) {
 	d.key(prefix+"key-down", "\x1b[B", selectedHolding(2))
 	f = d.key(prefix+"filter", "/Pointer 1\r", containsScreen("Filter kept: 10 of 50", ">  1  Pointer 10", " 2  Pointer 11"))
 	d.key(prefix+"filtered-click", click(d.mouseCell(f, " 2  Pointer 11 ", 0)), containsScreen(">  2  Pointer 11", "10 of 50"))
-	d.key(prefix+"unfilter", "\x1b", selectedHolding(2))
+	f = d.key(prefix+"unfilter", "\x1b", selectedHolding(2))
+	// Deliver both clicks in a single write. The row is initially unselected.
+	details := containsScreen(": details", "Pointer 03", "Review: unscanned", "Identity")
+	d.key(prefix+"double-click", strings.Repeat(click(d.mouseCell(f, " 3  Pointer 03 ", 0)), 2), details)
+	other := 120
+	if width == 120 {
+		other = 80
+	}
+	for _, size := range []struct {
+		id string
+		w  int
+	}{{"details-resize", other}, {"details-back", width}} {
+		if !d.suite.guard() {
+			return
+		}
+		before, err := d.session.resize(size.w, 34)
+		if err != nil {
+			d.save(prefix+size.id, d.session.screen(), err)
+			return
+		}
+		d.observe(prefix+size.id, before, func(f terminalScreen) bool {
+			return f.width == size.w && f.height == 34 && details(f)
+		})
+	}
+	d.key(prefix+"list-return", "\x1b", selectedHolding(3))
 	f = d.key(prefix+"end", "\x1b[F", selectedHolding(50))
 	cell = d.mouseCell(f, "50  Pointer 50 ", -1)
 	// A blank double click must leave the list ready for the next wheel.

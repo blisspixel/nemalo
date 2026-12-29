@@ -162,6 +162,9 @@ func (s Service) CitationWithOptions(ctx context.Context, directory, asset strin
 		applyPackageCitation(&items[0], &fields, &unknown, pkgMeta)
 	case "pdf":
 		pdfMeta, err := pdftext.InspectCitationMetadata(ctx, assetBytes)
+		if errors.Is(err, pdftext.ErrBudget) {
+			return out, errors.Join(library.ErrMetadataBudget, err)
+		}
 		if err != nil {
 			return out, err
 		}

@@ -579,8 +579,7 @@ func (m *model) browserKey(key string) (bool, tea.Cmd) {
 		if m.loadMore != 0 {
 			forward := m.loadMore > 0
 			m.loadMore = 0
-			m.selectLast = !forward
-			return true, m.turnPage(forward)
+			return true, m.continuePage(forward)
 		}
 		if m.mode == "home" && len(m.entries) > 0 && !m.details && !m.evidence && (m.entries[m.selected].step != "" || m.entries[m.selected].bookmark != nil) {
 			return true, m.homeEnter()

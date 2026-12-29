@@ -547,3 +547,49 @@ func TestCoverCacheFollowsTheLibrary(t *testing.T) {
 		}
 	}
 }
+
+func TestWheelOnlyScrollsVisibleCoverDetails(t *testing.T) {
+	m, _ := coverModel(t, coverEPUB(t, `<item id="k" href="art.png" media-type="image/png" properties="cover-image"/>`, coverPNG(t, 40, 100)))
+	m.covers.protocol = "kitty-direct"
+	m.entries[0].detail += strings.Repeat("\nMore detail", 30)
+	m.setReport(strings.Repeat("Report line\n", 30))
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	first := listHit(t, m, 0)
+	wheel := func(y int, button tea.MouseButton) string {
+		m.View()
+		_, cmd := m.Update(tea.MouseWheelMsg{X: first.x0 + 3, Y: y, Button: button})
+		return collect(m, cmd)
+	}
+	wheel(first.y0-1, tea.MouseWheelDown)
+	if m.preview.YOffset() != 0 || m.viewport.YOffset() != 0 {
+		t.Errorf("field scrolled hidden views: details=%d report=%d", m.preview.YOffset(), m.viewport.YOffset())
+	}
+	_, cmd := m.Update(key(tea.KeyEnter))
+	if raw := collect(m, cmd); !strings.Contains(raw, "C=1") {
+		t.Fatalf("cover missing after field wheel: %.70q", raw)
+	}
+	if raw := wheel(first.y0, tea.MouseWheelDown); !strings.Contains(raw, "a=d,d=I") || m.preview.YOffset() == 0 || m.viewport.YOffset() != 0 {
+		t.Fatal("visible details wheel did not lift just the cover")
+	}
+	if raw := wheel(first.y0, tea.MouseWheelUp); !strings.Contains(raw, "C=1") {
+		t.Fatal("cover did not return at top")
+	}
+	_, cmd = m.Update(key(tea.KeyF5))
+	collect(m, cmd)
+	wheel(first.y0, tea.MouseWheelDown)
+	if m.viewport.YOffset() == 0 || m.preview.YOffset() != 0 {
+		t.Fatal("report wheel changed hidden details")
+	}
+	m.Update(key(tea.KeyEscape))
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	first = listHit(t, m, 0)
+	report := m.viewport.YOffset()
+	wheel(first.y0-1, tea.MouseWheelDown)
+	if m.preview.YOffset() != 0 || m.viewport.YOffset() != report {
+		t.Fatal("field wheel scrolled a pane in split layout")
+	}
+	m.Update(tea.MouseWheelMsg{X: m.width - 4, Y: first.y0 - 1, Button: tea.MouseWheelDown})
+	if m.preview.YOffset() == 0 || m.viewport.YOffset() != report || m.selected != 0 {
+		t.Fatal("side pane wheel did not scroll only the side pane")
+	}
+}

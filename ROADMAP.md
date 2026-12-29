@@ -200,14 +200,19 @@ for shipped capabilities, the [session checklist](docs/ACCEPTANCE.md) for
 manual tests and [validation](docs/VALIDATION.md) for dated results.
 The [automated terminal replay](docs/ACCEPTANCE.md#replay-the-terminal-checks)
 checks selection across page boundaries, filter recovery at 40 columns and
-real cursor movement in both readers. Compare its saved frames with the
-interactive runs below to separate input handling from terminal settings.
+real cursor movement in both readers. Plain mode exercises named actions
+for F2 through F10, including cancellation of three write reviews. Compare
+its saved frames with interactive runs to separate input handling
+from terminal settings.
 
 The [50-ebook sample](docs/VALIDATION.md#gutenberg-citation-sample-on-2026-12-27)
 added 49 authors and 50 dates to opt-in citations. A
 [Windows MCP session](docs/VALIDATION.md#compact-reads-in-a-windows-host-on-2026-12-27)
 delivered compact results inline while the host saved full results to disk.
-Both defaults remain unchanged. The [server comparison](docs/RESEARCH.md#optional-server-review-on-2026-12-27)
+Offline checks compare compact MCP results with CLI replay and verify
+which references become stale after a second source is added. PDF citation
+checks now distinguish document authors from creators of nested resources.
+Journal-only citations and full manifests remain the defaults. The [server comparison](docs/RESEARCH.md#optional-server-review-on-2026-12-27)
 recommends measuring what export cannot do before adding a service.
 
 | Order | Open work | Evidence needed to finish |
@@ -1795,7 +1800,7 @@ and dependency requirements. Do not claim hosted CI passed without an actual run
 
 Where each gate is enforced today: formatting, vet, Staticcheck, coverage and
 govulncheck in the verifier on all three OSes; race tests on all three; the
-cgo-free executable smoke, the 39-case lifecycle harness and 130 terminal cases
+cgo-free executable smoke, the 39-case lifecycle harness and 173 terminal cases
 in native CI; installers against the published release; hostile archive,
 scanner skip/timeout and cleanup crash/fault tests in the ordinary suites.
 Parser fuzzing covers every `Fuzz*` test (45 targets across container, text, citation, notes, RPC, and recovery parsers). Ordinary tests

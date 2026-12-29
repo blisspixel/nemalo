@@ -230,6 +230,16 @@ Citation exports never open arbitrary receipt paths or contact providers. See
 
 ### Citation limitations
 
+For PDF citations, Nemalo reads Dublin Core properties directly on top-level
+RDF descriptions in the XMP packet. It accepts attribute values, simple text
+and literal items in RDF sequences, bags and alternatives. A nested resource
+does not supply the book author. Invalid or mixed citation markup stops the
+package export. The XMP limits are 64 creators, 32 dates and 16 publishers.
+Each value, including the separate Info author, may use up to 500 UTF-8 bytes
+after whitespace normalization. Exceeding these limits returns
+`budget_exceeded` without a partial bibliography. Journal-only export
+remains available.
+
 The EPUB export recognizes creator, date and publisher in the Dublin Core
 elements namespace. A roleless creator can supply the author when there is no
 explicit author. A creator with an empty, unsupported or conflicting role
