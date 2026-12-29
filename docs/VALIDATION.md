@@ -1019,7 +1019,26 @@ The catalog descriptions for [2600](https://www.gutenberg.org/ebooks/2600),
 [408](https://www.gutenberg.org/ebooks/408) and [11030](https://www.gutenberg.org/ebooks/11030)
 support the author identities in the [five comparisons](#gutenberg-citation-sample-on-2026-12-27).
 The differences concern title placement or initials and expanded names.
-Compare each packet directly with the matching OPF before counting agreement.
+On Linux amd64, v0.6.6 acquired five fresh `N.epub.noimages` packets
+with a 5 MiB limit per file. For each file, the SHA-256 matched its transfer
+receipt and the receipt creator matched the package's `opf:file-as` exactly.
+The publication date matched the receipt and the exported date. On the same
+imported files, v0.6.6 and the v0.6.7 release commit returned identical
+`library citation --package --json` results. Journal-only citations on the
+release commit supplied neither author nor date.
+
+| ID | Receipt and sorting name | Exported name | EPUB SHA-256 |
+| --- | --- | --- | --- |
+| 2600 | Tolstoy, Leo, graf | graf Leo Tolstoy | `5d361cf994b5846958aed0f0ee3edcaa732dfc26670a483545b8129aceadc19e` |
+| 64317 | Fitzgerald, F. Scott (Francis Scott) | F. Scott Fitzgerald | `94e5cdf31a8f4e85c72ddf9dd8c7132f9137d307a9a24dcc164a179875bf62da` |
+| 35 | Wells, H. G. (Herbert George) | H. G. Wells | `9b453c2a14fe9490b866105dd9ef8a1e475911c4e83218cbe62ec648c9ef82de` |
+| 408 | Du Bois, W. E. B. (William Edward Burghardt) | W. E. B. Du Bois | `3a4520ec133954543b9d9ccf6d837f6cf03d2a77216e2f3c9742b4488ec00858` |
+| 11030 | Jacobs, Harriet A. (Harriet Ann) | Harriet A. Jacobs | `d67b70a3a42a1cd32229c81e2f719688110d2f309914be1dff2b0e0ede57cf77` |
+
+All five creators lack an explicit role. The OPF separately credits both
+Maudes as translators and Lydia Maria Child as editor. These fresh files
+explain the name differences without establishing the hashes of the earlier
+Windows sample or justifying automatic author projection in [#151](https://github.com/blisspixel/nemalo/issues/151).
 
 For four available no-images controls, each EPUB hash matched its transfer
 receipt. The author in the receipt matched `opf:file-as` exactly and the
@@ -1245,6 +1264,41 @@ continuation. This trial establishes the host's file and preview behavior.
 It cannot tell whether an existing person or workflow depends on the full
 manifest. Keep the default until [#153](https://github.com/blisspixel/nemalo/issues/153)
 has that evidence.
+
+### Release v0.6.7 attestation and gates on 2026-12-29 UTC
+
+Published [v0.6.7](https://github.com/blisspixel/nemalo/releases/tag/v0.6.7)
+at 22:08 UTC from [4b46b88](https://github.com/blisspixel/nemalo/commit/4b46b88796fcd0fb807f14eb4fb96e3386d1eeb3).
+[PR #201](https://github.com/blisspixel/nemalo/pull/201) corrected PDF streams
+after the terminal and citation changes in [#198](https://github.com/blisspixel/nemalo/pull/198)
+and [#199](https://github.com/blisspixel/nemalo/pull/199).
+
+| Release check | Observed result |
+| --- | --- |
+| [Main CI](https://github.com/blisspixel/nemalo/actions/runs/52572301537) and [CodeQL](https://github.com/blisspixel/nemalo/actions/runs/52572298682) | 15/15 jobs and 5/5 analyses passed. No open code scanning alerts. Local Linux amd64 verification passed with 85.36% aggregate coverage, race detection, 173 terminal cases, cross-edition, RPC and 34 PDF cases. |
+| [Installed tools](https://github.com/blisspixel/nemalo/actions/runs/52572338053) | 13 cases per OS passed, including detection, archive ingest, missing tools and PCM continuation. ClamAV signatures on Linux and macOS and Defender signatures on Windows were current. |
+| [Fuzz](https://github.com/blisspixel/nemalo/actions/runs/52572333722) | Two minutes per target, `targets=46 failed=0`. FuzzPDFASCII85 ran 2,708,310 executions. |
+| [Tag CI](https://github.com/blisspixel/nemalo/actions/runs/52598045469) and [package](https://github.com/blisspixel/nemalo/actions/runs/52598045501) | All 15 tag jobs passed before publication. [Attestation 88548863](https://github.com/blisspixel/nemalo/attestations/88548863) covers six archives and SHA256SUMS. |
+
+After pushing the tag, the local package matched all eight workflow files,
+uploaded digests and public downloads, including BUILD.txt. Both downloads
+passed all six checksums and seven attestation checks against the release
+workflow, repository, tag and revision. All executables recorded the expected
+OS, CPU, clean commit and disabled cgo. Each archive included the license,
+notices and a guide linked to the tag.
+
+The extracted Linux amd64 executable passed help, version, doctor and the
+[offline PDF comparison](#pdf-stream-reproduction-on-2026-12-29). Both views
+passed 16 reads, 16 replays, 12 continuations and five refusals in total.
+Private state stayed unchanged. Deepr 2.51.18 lacks `expert retain-nemalo`.
+Verify downstream quotations, page locators and zero writes for rejected
+inputs on a compatible client before closing #200.
+
+In a private directory, scripts/install.sh selected 0.6.7 both unpinned
+and with `--version 0.6.7`. Each executable matched the extracted binary
+and uninstall removed it. Updating from 0.6.6 produced the same bytes.
+Doctor passed, `update --check` found no newer release and rollback restored
+the original 0.6.6 bytes.
 
 ### Release v0.6.6 attestation and gates on 2026-12-28 UTC
 
