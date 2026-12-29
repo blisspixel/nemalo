@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.8
+
+- Both PDF views stop when decoding a font map would exceed the document
+  budget. Previously an ASCII85 map could silently fall back to a different
+  character.
+- PDF package citations refuse conflicting XMP subjects so a cover artist
+  cannot be combined with the book author. Journal-only citations still work.
+- Pending terminal reviews keep their confirmation controls visible. The
+  message log labels guidance as Info and reserves Done for completed actions.
+
 ## 0.6.7
 
 - Both PDF readers decode ASCII85 streams with a PDF end marker, including

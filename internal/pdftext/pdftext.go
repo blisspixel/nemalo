@@ -345,6 +345,11 @@ func (x *extractor) pageTree(root pdf.Value) ([]leaf, error) {
 	return leaves, nil
 }
 
+// A font may skip an oversized ToUnicode map, but never exhaustion of a
+// document-wide read or stream budget. Decoders can refuse a stage before
+// charging bytes, so the byte count alone cannot distinguish the two.
+var errDocumentBudget = fmt.Errorf("%w: document read or stream limit", ErrBudget)
+
 // stream decodes one stream within the per-stream and total budgets.
 func (x *extractor) stream(v pdf.Value) ([]byte, error) {
 	return x.streamMax(v, x.limits.StreamBytes)
@@ -371,7 +376,7 @@ func (x *extractor) streamMax(v pdf.Value, maxBytes int64) ([]byte, error) {
 		return nil, ErrBudget
 	}
 	if x.streamed += int64(len(data)); x.streamed > x.limits.TotalStreamBytes {
-		return nil, ErrBudget
+		return nil, errDocumentBudget
 	}
 	return data, nil
 }
@@ -775,13 +780,10 @@ func (x *extractor) font(resources pdf.Value, name string) *font {
 				x.limitErr = x.ctx.Err()
 				return f
 			}
-			if errors.Is(err, ErrBudget) {
-				if x.streamed > x.limits.TotalStreamBytes {
-					x.limitErr = ErrBudget
-					return f
-				}
-				// Single CMap exceeding maxCMapBytes is skipped without failing the PDF,
-				// matching prior behavior, unless total stream budget is exhausted.
+			// A single oversized CMap may be skipped. Document limits are fatal.
+			if errors.Is(err, errDocumentBudget) {
+				x.limitErr = ErrBudget
+				return f
 			}
 		} else {
 			f.cmap = parseCMap(data)

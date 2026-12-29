@@ -133,6 +133,9 @@ with a `~>` end marker, alone or combined with Flate in either order.
 Malformed endings and unsupported combinations leave a located
 `unreadable_content` gap. A completed range can still have extraction gaps.
 Check `coverage`, `gaps` and the actual quotation before citing the page.
+If decoding a font's Unicode map would exceed the document's aggregate
+stream budget, both views stop. Falling back to a different encoding could
+silently change a quotation.
 
 If a previous read changes from a gap to text or the reverse, the
 representation ID changes for the entire document. Reopen the original
@@ -245,7 +248,11 @@ Citation exports never open arbitrary receipt paths or contact providers. See
 ### Citation limitations
 
 For PDF citations, Nemalo reads Dublin Core properties directly on top-level
-RDF descriptions in the XMP packet. It accepts attribute values, simple text
+RDF descriptions in the XMP packet. Split descriptions must agree on
+`rdf:about` exactly. An omitted value and an empty string both identify
+the default subject. Conflicting subjects, blank node identifiers and
+description-local base overrides stop package export. Nemalo compares
+identifiers locally without opening them. It accepts attribute values, simple text
 and literal items in RDF sequences, bags and alternatives. A nested resource
 does not supply the book author. Invalid or mixed citation markup stops the
 package export. The XMP limits are 64 creators, 32 dates and 16 publishers.
