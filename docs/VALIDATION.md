@@ -993,6 +993,28 @@ from `9700229` replayed byte for byte (v2 full, v3 selected, v3 none and
 v3 continuation). An ordinary client session is still needed to learn
 when readers use the full manifest ([#153](https://github.com/blisspixel/nemalo/issues/153)).
 
+### Linux terminal accessibility tree on 2026-12-28
+
+On Linux amd64, the [clean UI build](https://github.com/blisspixel/nemalo/commit/c5429b40f0b42a669809c882610888008b026ba1)
+ran in Ghostty 1.4.0+omarchy.2 with GTK 4.24.2 and AT-SPI2 2.62.2.
+Each 1200 by 820 headless Sway 1.12 session had a new home directory,
+a private D-Bus session and accessibility bus, and `GTK_A11Y=atspi`.
+Screenshots confirmed that Home was visible in panel and plain layouts.
+
+In both layouts, walking `GetChildren` from the Ghostty application root
+found 35 objects including the root. None advertised the terminal role or
+[AT-SPI Text](https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Text.html).
+A terminal showing a line echoed by `cat` gave the same result. As a
+positive control, opening Ghostty's own search field with Ctrl+Shift+F
+exposed an editable text object. `GetText(0,6)` returned `nemalo` in both
+layouts after typing it. The search labels read `0/6` and `0/3` respectively.
+
+This observation concerns the installed terminal build. See the
+[upstream discussion](https://github.com/ghostty-org/ghostty/discussions/13746).
+For the next Linux session, confirm that the terminal exposes a known line
+and caret before comparing Orca output for a passage in the CLI and the
+two layouts. Speech and magnifier tracking remain unmeasured.
+
 ### Ghostty mouse and keyboard replay on 2026-12-28
 
 On Linux amd64, Ghostty 1.4.0+omarchy.2 ran a build from the

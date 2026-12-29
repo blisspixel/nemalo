@@ -1795,7 +1795,7 @@ and dependency requirements. Do not claim hosted CI passed without an actual run
 
 Where each gate is enforced today: formatting, vet, Staticcheck, coverage and
 govulncheck in the verifier on all three OSes; race tests on all three; the
-cgo-free executable smoke, the 39-case lifecycle harness and 122 terminal cases
+cgo-free executable smoke, the 39-case lifecycle harness and 130 terminal cases
 in native CI; installers against the published release; hostile archive,
 scanner skip/timeout and cleanup crash/fault tests in the ordinary suites.
 Parser fuzzing covers every `Fuzz*` test (45 targets across container, text, citation, notes, RPC, and recovery parsers). Ordinary tests

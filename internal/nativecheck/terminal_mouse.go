@@ -60,7 +60,7 @@ var mouseTerminalCases = func() []string {
 		for _, step := range []string{
 			"layout", "click", "wheel-down", "key-up", "wheel-up", "key-down", "filter", "filtered-click", "unfilter", "end",
 			"down-51", "down-52", "down-53", "down-54", "down-55", "up-54", "up-53", "up-52", "up-51", "up-50",
-			"return", "empty", "restore", "previous", "home",
+			"return", "catalog-up", "catalog-return", "blank-key", "blank-return", "empty", "restore", "previous", "home",
 		} {
 			ids = append(ids, width+step)
 		}
@@ -121,9 +121,14 @@ func (d *terminalDriver) mouseLayout(width int) {
 		d.key(fmt.Sprintf("%sup-%d", prefix, i), up(cell), selectedHolding(i))
 	}
 	f = d.key(prefix+"return", down(cell), selectedHolding(51))
+	d.send(down(d.mouseCell(f, "Catalog ", 0)))
+	// A catalog wheel must not substitute for the later blank-area wheel.
+	d.key(prefix+"catalog-up", "\x1b[A", selectedHolding(50))
+	f = d.key(prefix+"catalog-return", "\x1b[B", selectedHolding(51))
 	cell = d.mouseCell(f, "55  Pointer 55 ", 3)
 	d.send(click(cell))
-	d.send(down(d.mouseCell(f, "Catalog ", 0)))
+	d.key(prefix+"blank-key", "\x1b[B", selectedHolding(52))
+	d.key(prefix+"blank-return", "\x1b[A", selectedHolding(51))
 	d.key(prefix+"empty", down(cell), selectedHolding(52))
 	d.key(prefix+"restore", "\x1b[A", selectedHolding(51))
 	d.key(prefix+"previous", up(cell), selectedHolding(50))
