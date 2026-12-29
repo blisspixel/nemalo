@@ -79,8 +79,8 @@ Both installers verify the downloaded archive against the published release
 for the archives and checksum file. For releases with an owner signature,
 `nemalo update --trust-bundle FILE` verifies it offline using independently
 supplied ML-DSA keys ([decision 0144](docs/decisions/0144-post-quantum-release-verification-profile.md)).
-The [v0.6.5 assets](https://github.com/blisspixel/nemalo/releases/tag/v0.6.5)
-have [build provenance](https://github.com/blisspixel/nemalo/attestations/87626139)
+The [v0.6.6 assets](https://github.com/blisspixel/nemalo/releases/tag/v0.6.6)
+have [build provenance](https://github.com/blisspixel/nemalo/attestations/88096259)
 and no separate owner signatures.
 
 See [docs/INSTALLING.md](docs/INSTALLING.md) for version pinning,
@@ -154,18 +154,13 @@ COMMAND`.
 
 ## What is next
 
-[v0.6.5](https://github.com/blisspixel/nemalo/releases/tag/v0.6.5) improves EPUB
-citations, retains full dates in BibTeX and reduces allocations during PDF
-text extraction. See the [changelog](CHANGELOG.md) and
-[release checks](docs/VALIDATION.md#release-v065-attestation-and-gates-on-2026-12-28-utc).
-The [roadmap](ROADMAP.md#current-position-and-next-steps) sets out the order of work.
-
-On `main`, filtered reading keeps the selected book position and prompts
-you to reload after changing the catalog or root. [Citation exports](docs/CONTENT-ACCESS.md#citation-limitations)
-retain declared translators in CSL-JSON, BibTeX and RIS. Ordinary EPUB
-navigation reads can [omit the document list](docs/CONTENT-ACCESS.md).
-Navigation evidence keeps the full list for replay. Use a build from
-`main` to verify new v3 references. Version 0.6.5 cannot verify them.
+[v0.6.6](https://github.com/blisspixel/nemalo/releases/tag/v0.6.6) keeps
+filtered reading positions and bookmarks tied to the selected library.
+[Citation exports](docs/CONTENT-ACCESS.md#citation-limitations) retain declared
+translators. Ordinary EPUB navigation can omit the document list. Use
+0.6.6 or later to verify new [v3 evidence references](docs/CONTENT-ACCESS.md#evidence-and-citation-export).
+See the [changelog](CHANGELOG.md), [release checks](docs/VALIDATION.md#release-v066-attestation-and-gates-on-2026-12-28-utc)
+and [roadmap](ROADMAP.md#current-position-and-next-steps).
 
 1. [Check mouse navigation and covers](docs/ACCEPTANCE.md#mouse-and-cover-checks)
    in real terminals. Test scrolling across pages without moving the pointer.
