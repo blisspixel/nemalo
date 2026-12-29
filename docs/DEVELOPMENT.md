@@ -19,20 +19,24 @@ hosts; see
 Add `--terminal` for actual native PTY/ConPTY sessions after the same 39 cases:
 EPUB/PDF reading and TUI citation/evidence navigation, exact source positions,
 help dwell, resize, continuation and primary-screen restoration on exit. Three
-PDF setup commands and 130 terminal observations have separate receipt fields,
+PDF setup commands and 173 terminal observations have separate receipt fields,
 including the real cursor at the end of a long filter and after pressing
 Left inside it, plus `Ctrl+O` actions
 ([decision 0094](decisions/0094-terminal-keyboard-and-cursor-access.md)), reached by
 name from the searchable palette
 ([decision 0101](decisions/0101-task-sections-and-action-registry.md)).
+The plain session checks named actions for F2 through F10 and leaves
+initialization, import and cleanup reviews with Escape. Use a workspace
+path with valid UTF-8 and no control characters.
 The tool records bounded raw output and current-screen frames, with unchanged
 source/library snapshots. This fixed terminal profile does not establish every
 graphical terminal, assistive technology or host integration. See
 [decision 0092](decisions/0092-native-terminal-acceptance.md). Add
 `--cross-edition` to also exercise the clean executable across CLI and stdio
-MCP with an original repeated-headings EPUB and a nearby translated edition
-(exact replay, wrong-edition and wrong-cursor refusals, changed-metadata
-invalidation, and fresh immutable identities), and add `--rpc` to exercise live
+MCP with an original repeated-headings EPUB and a nearby translated edition.
+The 21 CLI and 16 MCP cases check wrong-edition and cursor refusals, compact
+replay, and batch status before and after a provenance change. Text blocks
+and structured MCP results must agree, including refusals. Add `--rpc` to exercise live
 `nemalo-rpc/1` stdio sessions (`system.hello`, `theme.spec`, `doctor.report`,
 offline refusals, `reader.load`, `content.navigation`, `content.pages`, covers,
 passage search, `library.ingest`/`library.rescan` previews, export, and bookmarks).

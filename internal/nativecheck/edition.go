@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"reflect"
 	"strings"
 	"time"
 
@@ -95,6 +96,19 @@ func (s *suite) mcpCall(report *CrossEditionReport, session *mcp.ClientSession, 
 	}
 	_ = json.Unmarshal(env.Data, &statusHolder)
 	report.MCPCalls = append(report.MCPCalls, MCPCall{Name: name, Tool: tool, ExpectedError: wantErr, IsError: res.IsError, Status: statusHolder.Status, Duration: dur})
+	// Hosts may consume only the text block. Check refusals as well as
+	// successful reads so neither representation leaks extra content.
+	if len(res.Content) != 1 {
+		s.fail(fmt.Errorf("%s: expected one MCP text block", name))
+		return
+	}
+	block, ok := res.Content[0].(*mcp.TextContent)
+	var text, structured any
+	if !ok || block == nil || json.Unmarshal([]byte(block.Text), &text) != nil ||
+		json.Unmarshal(raw, &structured) != nil || !reflect.DeepEqual(text, structured) {
+		s.fail(fmt.Errorf("%s: MCP text and structured results disagree", name))
+		return
+	}
 	if env.SchemaVersion != 1 || env.Tool != tool {
 		s.fail(fmt.Errorf("%s (%s): unexpected MCP envelope schema=%d tool=%q", name, tool, env.SchemaVersion, env.Tool))
 		return
@@ -115,7 +129,9 @@ func (s *suite) mcpCall(report *CrossEditionReport, session *mcp.ClientSession, 
 }
 
 func (s *suite) requireNoEvidenceLeak(name string, got content.Result) {
-	s.require(got.Status == "stale_reference" && got.Text == "" && got.Locator == nil && got.Evidence == nil && got.Resource == nil && got.Continuation == "", name+": refused evidence read leaked payload or wrong status")
+	s.require(got.Status == "stale_reference" && got.Text == "" && got.Locator == nil && got.Evidence == nil &&
+		got.Resource == nil && got.Continuation == "" && len(got.Units) == 0 && len(got.Navigation) == 0 &&
+		len(got.Ranges) == 0 && len(got.Parts) == 0, name+": refused evidence read leaked payload or wrong status")
 }
 
 // crossEdition exercises the issue 63 cross-edition citation replay contract
@@ -261,6 +277,7 @@ func (s *suite) crossEdition() {
 		}
 	}
 
+	var compactRef string
 	session := openMCP()
 	if session != nil {
 		var mcpOrig, mcpReplay, mcpWrongEd, mcpWrongCur, mcpWrongNav, mcpTrans, mcpTransReplay content.Result
@@ -291,6 +308,8 @@ func (s *suite) crossEdition() {
 		s.mcpCall(r, session, "edition-mcp-trans-fresh-replay", "content_read", false, &mcpTransReplay, map[string]any{"catalog": lib, "root": lib, "asset": transHeld.AssetID, "representation": "epub-text/2", "unit": 1, "max_bytes": 48, "evidence_reference": transText.Evidence.Reference})
 		s.require(mcpTransReplay.Evidence != nil && mcpTransReplay.Evidence.Reference == transText.Evidence.Reference, "MCP fresh translated replay failed")
 
+		compactRef = s.compactContinuation(r, session, lib, origText.Continuation)
+		s.editionBatch(r, session, lib, origRef, compactRef, transText.Evidence.Reference, false)
 		closeMCP(session)
 	}
 	s.unchanged("edition-library", beforeReads)
@@ -313,6 +332,7 @@ func (s *suite) crossEdition() {
 		var mcpStaleMeta content.Result
 		s.mcpCall(r, session2, "edition-mcp-changed-metadata-refused", "content_read", true, &mcpStaleMeta, map[string]any{"catalog": lib, "root": lib, "asset": origHeld.AssetID, "representation": "epub-text/2", "unit": 1, "max_bytes": 48, "evidence_reference": origRef})
 		s.requireNoEvidenceLeak("edition-mcp-changed-metadata-refused", mcpStaleMeta)
+		s.editionBatch(r, session2, lib, origRef, compactRef, transText.Evidence.Reference, true)
 		closeMCP(session2)
 	}
 
@@ -324,8 +344,8 @@ func (s *suite) crossEdition() {
 	s.unchanged("edition-library", afterMeta)
 
 	if s.guard() {
-		if len(r.CLICommands) == 0 || len(r.MCPCalls) == 0 {
-			s.fail(errors.New("cross-edition check recorded no CLI or MCP calls"))
+		if len(r.CLICommands) != 21 || len(r.MCPCalls) != 16 {
+			s.fail(errors.New("cross-edition check recorded an incomplete CLI or MCP sequence"))
 			return
 		}
 		r.Status = "passed"
