@@ -202,6 +202,8 @@ func open(ctx context.Context, data []byte) (*pdf.Reader, *budgetReader, error) 
 		}
 		return nil, nil, fmt.Errorf("%w: %v", ErrMalformed, err)
 	}
+	encrypt := r.Trailer().Key("Encrypt")
+	src.encrypted = encrypt.Err() != nil || !encrypt.IsNull()
 	return r, src, nil
 }
 
@@ -210,10 +212,11 @@ var errReadBudget = errors.New("PDF read budget exhausted")
 // budgetReader serves the in-memory file to the object parser, checking for
 // cancellation and bounding total bytes read, since the parser has no context.
 type budgetReader struct {
-	ctx  context.Context
-	data []byte
-	left int64
-	err  error
+	encrypted bool
+	ctx       context.Context
+	data      []byte
+	left      int64
+	err       error
 }
 
 func (b *budgetReader) ReadAt(p []byte, off int64) (int, error) {
@@ -352,6 +355,9 @@ func (x *extractor) streamMax(v pdf.Value, maxBytes int64) ([]byte, error) {
 		return nil, errors.New("not a stream")
 	}
 	limit := min(x.limits.StreamBytes, maxBytes)
+	if data, handled, err := x.ascii85Stream(v, limit); handled {
+		return data, err
+	}
 	rc := v.Reader()
 	defer rc.Close()
 	data, err := io.ReadAll(io.LimitReader(rc, limit+1))
