@@ -26,6 +26,7 @@ type Request struct {
 	Binary, Commit, Output, Checkout string
 	Terminal                         bool
 	CrossEdition                     bool
+	PDFStreams                       bool
 	RPC                              bool
 	Installed                        *InstalledTools
 }
@@ -51,6 +52,7 @@ type Result struct {
 	LastOutput    *CommandOutput      `json:"last_command_output,omitempty"`
 	Terminal      *TerminalReport     `json:"terminal,omitempty"`
 	CrossEdition  *CrossEditionReport `json:"cross_edition,omitempty"`
+	PDFStreams    []Command           `json:"pdf_streams,omitempty"`
 	RPC           *RPCReport          `json:"rpc,omitempty"`
 	Installed     *InstalledReport    `json:"installed_tools,omitempty"`
 	Limitations   []string            `json:"limitations"`
@@ -141,6 +143,9 @@ func Run(ctx context.Context, request Request) (out Result, err error) {
 	}
 	if request.CrossEdition && s.guard() {
 		s.crossEdition()
+	}
+	if request.PDFStreams && s.guard() {
+		s.pdfStreams()
 	}
 	if request.RPC && s.guard() {
 		s.rpcBridge()

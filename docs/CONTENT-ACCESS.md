@@ -126,6 +126,20 @@ refused; `os.Root` confines traversal. Source reads write nothing and never
 execute content. Only an explicit resource read returns local embedded bytes;
 it never fetches links or renders those bytes.
 
+### PDF stream decoding
+
+Starting with 0.6.7, both PDF views read unencrypted ASCII85 page streams
+with a `~>` end marker, alone or combined with Flate in either order.
+Malformed endings and unsupported combinations leave a located
+`unreadable_content` gap. A completed range can still have extraction gaps.
+Check `coverage`, `gaps` and the actual quotation before citing the page.
+
+If a previous read changes from a gap to text or the reverse, the
+representation ID changes for the entire document. Reopen the original
+asset at the page index, inspect the new passage and save a new reference.
+Keep the previous reference with the original record. The source PDF stays
+unchanged. See [decision 0146](decisions/0146-pdf-ascii85.md).
+
 ## Evidence and citation export
 
 Managed `content read` supports optional `--evidence` through the shared

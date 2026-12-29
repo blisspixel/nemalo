@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.6.7
 
+- Both PDF readers decode ASCII85 streams with a PDF end marker, including
+  chains with Flate in either order. Missing or damaged markers leave an
+  extraction gap. Reopen the page if its previous text or gaps changed.
+  Saved references and cursors for changed representations become stale.
 - Cancelling a backward page turn no longer changes the next search selection.
   Wheeling over a field no longer scrolls hidden details or hides a cover.
   Long instructions point to Messages without reporting a completed action.
