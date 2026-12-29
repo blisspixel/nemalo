@@ -993,6 +993,46 @@ from `9700229` replayed byte for byte (v2 full, v3 selected, v3 none and
 v3 continuation). An ordinary client session is still needed to learn
 when readers use the full manifest ([#153](https://github.com/blisspixel/nemalo/issues/153)).
 
+### PDF stream reproduction on 2026-12-29
+
+The native Linux amd64 build from the v0.6.6 tag had the same executable
+SHA-256 as the published Linux amd64 archive member,
+`1d04662b30cdb82b9be4f11c8a733df79eadc598aea1effe2b23ccaf2f39b52e`.
+The [two fixtures](../internal/nativecheck/testdata/pdf/README.md) matched
+the original SHA-256 values in [#200](https://github.com/blisspixel/nemalo/issues/200).
+The old CLI returned 14 bytes for matrix pages 0 and 5. It reported
+`unreadable_content` on minimal page 0 and matrix pages 1 through 4 and 6.
+Matrix page 5 lacks a mandatory end marker. Its previous text was an error.
+
+The corrected Linux development build returned `Range probe 17` at bytes
+0 through 13 on minimal page 0 and matrix pages 0 through 3 in both PDF
+views. Matrix pages 4 through 6 had a zero-length range and an explicit gap.
+The offline comparison checked 16 exact replays, 12 continuations and
+refusals for changed selections and assets. Library and source snapshots
+stayed unchanged. The installed downstream client lacked the Nemalo command.
+A downstream retention test still needs a client with that integration.
+
+### Gutenberg citation comparison on 2026-12-29
+
+The catalog descriptions for [2600](https://www.gutenberg.org/ebooks/2600),
+[64317](https://www.gutenberg.org/ebooks/64317), [35](https://www.gutenberg.org/ebooks/35),
+[408](https://www.gutenberg.org/ebooks/408) and [11030](https://www.gutenberg.org/ebooks/11030)
+support the author identities in the [five comparisons](#gutenberg-citation-sample-on-2026-12-27).
+The differences concern title placement or initials and expanded names.
+Compare each packet directly with the matching OPF before counting agreement.
+
+For four available no-images controls, each EPUB hash matched its transfer
+receipt. The author in the receipt matched `opf:file-as` exactly and the
+publication dates agreed. The 1342 file here is an older edition of the
+packet. These checks do not increase the 50-book sample.
+
+| Gutenberg ID | Receipt author | OPF display name | Publication date | SHA-256 prefix |
+| --- | --- | --- | --- | --- |
+| 1342 | Austen, Jane | Jane Austen | 1998-06-01 | `e59e58747272` |
+| 3420 | Wollstonecraft, Mary | Mary Wollstonecraft | 2002-09-01 | `6c11e12aa246` |
+| 3600 | Montaigne, Michel de | Michel de Montaigne | 2004-10-26 | `627526d9cfa7` |
+| 84 | Shelley, Mary Wollstonecraft | Mary Wollstonecraft Shelley | 1993-10-01 | `a00288a3ae76` |
+
 ### Linux terminal accessibility tree on 2026-12-28
 
 On Linux amd64, the [clean UI build](https://github.com/blisspixel/nemalo/commit/c5429b40f0b42a669809c882610888008b026ba1)

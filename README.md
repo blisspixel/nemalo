@@ -162,6 +162,12 @@ translators. Ordinary EPUB navigation can omit the document list. Use
 See the [changelog](CHANGELOG.md), [release checks](docs/VALIDATION.md#release-v066-attestation-and-gates-on-2026-12-28-utc)
 and [roadmap](ROADMAP.md#current-position-and-next-steps).
 
+For [#200](https://github.com/blisspixel/nemalo/issues/200), the
+[PDF stream checks](internal/nativecheck/testdata/pdf/README.md) distinguish
+valid ASCII85 text from damaged streams. If an earlier page was empty,
+[reopen and verify the passage](docs/CONTENT-ACCESS.md#pdf-stream-decoding)
+before citing it.
+
 PDF citations on main now reject oversized declarations instead of choosing
 from a partial list. [Terminal checks](docs/ACCEPTANCE.md#replay-the-terminal-checks)
 exercise Ctrl+O actions in plain mode and keep the selected book through

@@ -339,7 +339,7 @@ func (s *Server) defaultLibrary(explicit string) string {
 func (s *Server) releaseIdentity() buildinfo.Identity {
 	v := s.opts.Version
 	if v == "" {
-		v = "0.6.6"
+		v = "0.6.7"
 	}
 	return buildinfo.Current(v)
 }
