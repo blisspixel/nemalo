@@ -79,8 +79,8 @@ Both installers verify the downloaded archive against the published release
 for the archives and checksum file. For releases with an owner signature,
 `nemalo update --trust-bundle FILE` verifies it offline using independently
 supplied ML-DSA keys ([decision 0144](docs/decisions/0144-post-quantum-release-verification-profile.md)).
-The [v0.6.6 assets](https://github.com/blisspixel/nemalo/releases/tag/v0.6.6)
-have [build provenance](https://github.com/blisspixel/nemalo/attestations/88096259)
+The [v0.6.7 assets](https://github.com/blisspixel/nemalo/releases/tag/v0.6.7)
+have [build provenance](https://github.com/blisspixel/nemalo/attestations/88548863)
 and no separate owner signatures.
 
 See [docs/INSTALLING.md](docs/INSTALLING.md) for version pinning,
@@ -154,22 +154,22 @@ COMMAND`.
 
 ## What is next
 
-[v0.6.6](https://github.com/blisspixel/nemalo/releases/tag/v0.6.6) keeps
-filtered reading positions and bookmarks tied to the selected library.
-[Citation exports](docs/CONTENT-ACCESS.md#citation-limitations) retain declared
-translators. Ordinary EPUB navigation can omit the document list. Use
-0.6.6 or later to verify new [v3 evidence references](docs/CONTENT-ACCESS.md#evidence-and-citation-export).
-See the [changelog](CHANGELOG.md), [release checks](docs/VALIDATION.md#release-v066-attestation-and-gates-on-2026-12-28-utc)
+[v0.6.7](https://github.com/blisspixel/nemalo/releases/tag/v0.6.7) restores
+text from valid ASCII85 PDF streams in both reading views. Damaged endings
+leave an explicit gap. PDF citations exclude authors of nested resources
+and reject oversized declarations. Cancelling a backward page turn keeps
+the current search selection.
+See the [changelog](CHANGELOG.md), [release checks](docs/VALIDATION.md#release-v067-attestation-and-gates-on-2026-12-29-utc)
 and [roadmap](ROADMAP.md#current-position-and-next-steps).
 
 For [#200](https://github.com/blisspixel/nemalo/issues/200), the
 [PDF stream checks](internal/nativecheck/testdata/pdf/README.md) distinguish
 valid ASCII85 text from damaged streams. If an earlier page was empty,
 [reopen and verify the passage](docs/CONTENT-ACCESS.md#pdf-stream-decoding)
-before citing it.
+before citing it. The remaining test checks whether Deepr retains the
+correct page and quotation and leaves its store untouched on rejection.
 
-PDF citations on main now reject oversized declarations instead of choosing
-from a partial list. [Terminal checks](docs/ACCEPTANCE.md#replay-the-terminal-checks)
+[Terminal checks](docs/ACCEPTANCE.md#replay-the-terminal-checks)
 exercise Ctrl+O actions in plain mode and keep the selected book through
 mouse navigation and window resizing.
 

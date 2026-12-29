@@ -217,7 +217,7 @@ recommends measuring what export cannot do before adding a service.
 
 | Order | Open work | Evidence needed to finish |
 | --- | --- | --- |
-| Fix verification | [#200](https://github.com/blisspixel/nemalo/issues/200) | Run the [exact PDF cases](internal/nativecheck/testdata/pdf/README.md) with `nativecheck --pdf-streams`. In a downstream client with Nemalo support, compare all five valid quotations and their page locators. Check that all three malformed streams and wrong selectors create no retained evidence. |
+| Fix verification | [#200](https://github.com/blisspixel/nemalo/issues/200) | The [34 native PDF cases](internal/nativecheck/testdata/pdf/README.md) passed on the release commit. In an isolated Deepr expert with `retain-nemalo`, compare all five valid quotations and their page locators. Check that all three malformed streams and wrong selectors create no retained evidence. |
 | 1 | [#70](https://github.com/blisspixel/nemalo/issues/70) and [#72](https://github.com/blisspixel/nemalo/issues/72) feed [#65](https://github.com/blisspixel/nemalo/issues/65) | Record click, wheel and keyboard selection in Ghostty, Kitty, WezTerm and Windows Terminal. Capture a declared cover in a supported WezTerm window. Retest after layout changes. |
 | 2 | [#62](https://github.com/blisspixel/nemalo/issues/62) | Compare panel, plain and linear reading with a screen reader and magnifier per OS. Record keyboard-only access through Ctrl+O and scoped Claude Code calls on macOS. |
 | 3 | [#63](https://github.com/blisspixel/nemalo/issues/63) | Resolve session findings, replay citations against a second edition, review docs and freeze formats at one candidate commit. Run all [release gates](#release-gates) there and verify the published installers. |
@@ -1016,7 +1016,7 @@ Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
 Earlier alpha milestones (`0.1.0-alpha.24` through `0.1.0-alpha.32`) and
-releases through `v0.6.6` are summarized in [CHANGELOG.md](CHANGELOG.md) and
+releases through `v0.6.7` are summarized in [CHANGELOG.md](CHANGELOG.md) and
 recorded with exact verification receipts in
 [docs/VALIDATION.md](docs/VALIDATION.md). The remaining work before the 1.0
 release candidate needs a person or a host this machine lacks. The observations
@@ -1055,7 +1055,8 @@ Next, in order, and why:
 4. **Keep exploratory work separate** so the freeze covers a bounded set of
    contracts. The research review ([#148](https://github.com/blisspixel/nemalo/issues/148))
    tracks citation quality and client behavior. For [#151](https://github.com/blisspixel/nemalo/issues/151),
-   review the five name differences and roleless authors in the
+   the [five sorting names](docs/VALIDATION.md#gutenberg-citation-comparison-on-2026-12-29)
+   match fresh receipts. Review author roles in the
    [Gutenberg sample](docs/VALIDATION.md#gutenberg-citation-sample-on-2026-12-27).
    Check the [1342 export](docs/VALIDATION.md#citation-and-pdf-checks-on-2026-12-27)
    in person. Repeat the comparison on 20 permitted Internet Archive EPUBs and 20
@@ -1132,10 +1133,10 @@ session with the workspace check in `AGENTS.md`.
 ## Implementation status
 
 The latest published release is
-[`v0.6.6`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.6)
-at `c9e671c361d3`. See the [changelog](CHANGELOG.md),
-[validation record](docs/VALIDATION.md#release-v066-attestation-and-gates-on-2026-12-28-utc)
-and [build attestation](https://github.com/blisspixel/nemalo/attestations/88096259).
+[`v0.6.7`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.7)
+at `4b46b88796fc`. See the [changelog](CHANGELOG.md),
+[validation record](docs/VALIDATION.md#release-v067-attestation-and-gates-on-2026-12-29-utc)
+and [build attestation](https://github.com/blisspixel/nemalo/attestations/88548863).
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
