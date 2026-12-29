@@ -405,8 +405,8 @@ func (m *model) statusText() string {
 		// Guidance and successful results can wrap too. Messages keeps
 		// the complete status, even when there is no report.
 		notice := "Full status in Messages."
-		if word := outcomeWord(m.outcome); word != "" {
-			notice = word + ". More in Messages."
+		if m.outcome != outcomeNone {
+			notice = outcomeWord(m.outcome) + ". More in Messages."
 		}
 		return lines[0] + "\n" + notice
 	}

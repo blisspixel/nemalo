@@ -167,6 +167,11 @@ removes the image and ignores any thumbnail still loading.
 mode shows neither
 ([decision 0105](decisions/0105-local-epub-covers.md)).
 
+Cancelling a backward page turn leaves the next query at its first result.
+The wheel scrolls the visible details or report under the pointer. Wheeling
+over a field leaves the hidden panes at their current position, so opening
+a book still shows its cover when available.
+
 In the panel layout a click selects a row or opens a section or step. Wheeling
 over a result focuses the list and moves its selection. The wheel keeps
 working between results and below the last row of a short page. Clicking

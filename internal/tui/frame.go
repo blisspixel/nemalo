@@ -610,6 +610,18 @@ func (m *model) panelView() (string, *tea.Cursor) {
 				m.hits = append(m.hits, list)
 			}
 		}
+		// Wheel events belong only to the visible pane under the pointer.
+		// Scrolling a hidden preview would suppress its cover on opening.
+		bottom := f.top + f.height - 2
+		if f.detailW > 0 {
+			m.hits = append(m.hits, hit{x0: f.side + f.mainW + 1, x1: m.width - 2, y0: f.top + 1, y1: bottom, entry: previewRegion})
+		} else if m.details || m.evidence || (len(m.entries) == 0 && m.filter == nil && m.report != "") {
+			region := reportRegion
+			if m.details {
+				region = previewRegion
+			}
+			m.hits = append(m.hits, hit{x0: f.side + 1, x1: f.side + f.mainW - 2, y0: f.top + 1 + contentTop, y1: bottom, entry: region})
+		}
 		m.hits = append(m.hits, m.navHits(f)...)
 		focused := true
 		panels = m.box(title, right, lines, f.mainW, f.height, focused, tone)

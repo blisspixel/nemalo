@@ -60,13 +60,13 @@ type model struct {
 	// finished the selection or the query changed.
 	passageNext string
 	// List interaction (decision 0103): a local filter, a pending network
-	// page, the page end to select after a local page loads, and the last
+	// page, the request that should land on the last row, and the last
 	// frame's click regions.
-	filter     *listFilter
-	loadMore   more
-	selectLast bool
-	hits       []hit
-	rowEntries []int
+	filter       *listFilter
+	loadMore     more
+	selectLastID int
+	hits         []hit
+	rowEntries   []int
 	// filterLine is the filter field's row in the content area (-1 when
 	// none) and filterTop the content area's first row inside the panel.
 	filterLine, filterTop int
@@ -627,10 +627,10 @@ func (m *model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.populate(msg.data)
-		if m.selectLast && len(m.entries) > 0 {
+		if m.selectLastID != 0 && m.selectLastID == msg.id && len(m.entries) > 0 {
 			m.selectEntry(len(m.entries) - 1)
 		}
-		m.selectLast = false
+		m.selectLastID = 0
 		if msg.err != nil {
 			m.populate(nil)
 			m.evidence = true
