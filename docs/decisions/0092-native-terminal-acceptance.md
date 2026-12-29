@@ -48,7 +48,7 @@ This does not copy an upstream implementation or change an OS/application policy
 
 Run the exact private executable under a fixed `xterm-256color` profile, no color,
 with an isolated environment. Keep HOME unchanged. Bound each session to one
-minute, at most three sessions, 120 by 40 cells, 2 MiB raw output and 64 KiB input;
+minute, at most four sessions, 120 by 40 cells, 2 MiB raw output and 64 KiB input;
 raw diagnostics also count toward the existing shared 8 MiB output allowance.
 Read only current cells, clear exposed scrollback and bound saved frames. The
 pinned emulator retains at most 10,000 internal lines per screen; history is
@@ -88,3 +88,13 @@ fixtures. Normal tests invoke no installed tools or network. Require final local
 canonical/native-race checks and exact hosted terminal execution on all three
 OSes, in addition to every existing verifier, recovery, boundary and installer
 gate. Implementation or a cross-build is not native acceptance.
+
+## Amendment for terminal input replay
+
+The fourth session isolates mouse input from the existing reference session
+and its field history. The harness builds a private 55-book fixture through
+the library preview and apply path, then snapshots both source and library.
+Only the checked executable handles the input reports. The per-session and
+shared byte, time and geometry limits stay unchanged. The current
+[case list](../ACCEPTANCE.md#replay-the-terminal-checks) also includes Find
+cursor movement and keyboard recovery from an empty list.

@@ -530,6 +530,9 @@ func TestEmptyFilterHintsFollowFocus(t *testing.T) {
 				check := func(want string) {
 					t.Helper()
 					view := m.View().Content
+					if !fitsStatus(m.status) || !strings.Contains(m.statusText(), "Esc restores") {
+						t.Fatalf("filter controls hidden by a truncated status: %q", m.statusText())
+					}
 					if !strings.Contains(view, "No matching items") || !strings.Contains(view, want) || (strings.Contains(view, "Backspace") != m.filter.editing) {
 						t.Fatalf("want empty filter hint %q:\n%s", want, view)
 					}

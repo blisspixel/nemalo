@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Narrow terminals show how to recover an empty filter. Long statuses point
+  to Messages and no longer describe successful operations as errors.
+
 ## 0.6.6
 
 - After editing the catalog or root in Read, reload the list before using

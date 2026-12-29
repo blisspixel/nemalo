@@ -189,3 +189,28 @@ func TestBusyLinesFormatsTrackProgressAsTracks(t *testing.T) {
 		t.Fatalf("unexpected unknown-total track progress output:\n%s", linesUnknown)
 	}
 }
+
+func TestLongStatusPointsToMessagesWithoutInventingAnError(t *testing.T) {
+	for _, plain := range []bool{false, true} {
+		m := newModel(t.Context(), app.Service{})
+		m.plain = plain
+		m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
+		m.Update(result{id: m.id, data: library.ImportResult{
+			Applied: true, Titles: []string{strings.Repeat("Long title ", 8) + "Final words"}, Status: "checked",
+		}})
+		status := m.statusText()
+		if !strings.Contains(status, "Messages") || !strings.Contains(status, "Imported") || strings.Contains(status, "error") || strings.Count(status, "\n") != 1 {
+			t.Fatalf("plain=%t, long success status: %q", plain, status)
+		}
+		m.Update(key(tea.KeyF6))
+		m.Update(keyPress("L"))
+		if !m.logOpen || !strings.Contains(m.View().Content, "Final words") {
+			t.Fatalf("plain=%t, full status missing from Messages:\n%s", plain, m.View().Content)
+		}
+		m.Update(key(tea.KeyEscape))
+		m.Update(result{id: m.id, err: errors.New(strings.Repeat("missing book ", 10))})
+		if got := m.statusText(); !strings.Contains(got, "Failed") || !strings.Contains(got, "Messages") || strings.Count(got, "\n") != 1 {
+			t.Fatalf("plain=%t, long failure status: %q", plain, got)
+		}
+	}
+}

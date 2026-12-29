@@ -280,6 +280,82 @@ func TestWezTermPlacesTheCoverAtItsCell(t *testing.T) {
 	}
 }
 
+func TestWezTermPlacementFollowsRenderedDetails(t *testing.T) {
+	// This portrait leaves three cells on each side of the image.
+	m, ids := coverModel(t, coverEPUB(t, `<item id="k" href="art.png" media-type="image/png" properties="cover-image"/>`, coverPNG(t, 40, 100)))
+	m.covers.protocol = "kitty-direct"
+	update := func(msg tea.Msg) string {
+		t.Helper()
+		old := m.covers.sent
+		_, cmd := m.Update(msg)
+		raw := collect(m, cmd)
+		if old != 0 && old != m.covers.sent && !strings.HasPrefix(raw, deleteImage(old)) {
+			t.Fatalf("missing deletion of image %d before moving or hiding it", old)
+		}
+		return raw
+	}
+	check := func(raw string) {
+		t.Helper()
+		item := m.covers.cache[ids[0]]
+		if item == nil || item.thumb == nil || m.covers.sent == 0 {
+			t.Fatalf("missing placement at %dx%d", m.width, m.height)
+		}
+		// Locate the title card in the actual frame, independently of
+		// coverAnchor and layout. Keep the text beside it unchanged.
+		shown := strings.Split(ansi.Strip(m.View().Content), "\n")
+		card := *item
+		card.thumb = nil
+		m.covers.cache[ids[0]] = &card
+		m.refreshPreview()
+		lines := strings.Split(ansi.Strip(m.View().Content), "\n")
+		m.covers.cache[ids[0]] = item
+		m.refreshPreview()
+		for y, line := range lines {
+			at := strings.Index(line, "╭────────────╮")
+			if at < 0 {
+				continue
+			}
+			x := lipgloss.Width(line[:at])
+			if y+10 > len(shown) || y+10 > len(lines) || ansi.Cut(lines[y+9], x, x+14) != "╰────────────╯" {
+				t.Fatalf("clipped card at %dx%d", m.width, m.height)
+			}
+			for _, row := range shown[y : y+10] {
+				if ansi.Cut(row, x, x+14) != strings.Repeat(" ", 14) {
+					t.Fatalf("placement overlaps text at %dx%d: %q", m.width, m.height, row)
+				}
+			}
+			want := fmt.Sprintf("\x1b7\x1b[%d;%dH\x1b_Ga=T,f=100,t=d,i=%d,C=1,c=8,r=10,q=2,", y+1, x+4, m.covers.sent)
+			if !strings.Contains(raw, want) {
+				t.Fatalf("at %dx%d got %.100q, want %q", m.width, m.height, raw, want)
+			}
+			return
+		}
+		t.Fatalf("no title card at %dx%d", m.width, m.height)
+	}
+	check(update(key(tea.KeyEnter)))
+	check(update(keyPress("ctrl+\\"))) // Hide the sidebar without resizing.
+	update(key(tea.KeyF6))
+	if m.resultsFocused {
+		t.Fatal("expected catalog focus")
+	}
+	check(update(tea.WindowSizeMsg{Width: 64, Height: 20}))
+	update(tea.WindowSizeMsg{Width: 63, Height: 20})
+	if m.covers.sent != 0 {
+		t.Fatal("image survived below the minimum details width")
+	}
+	check(update(tea.WindowSizeMsg{Width: 99, Height: 24}))
+	update(key(tea.KeyF6))
+	update(keyPress("?"))
+	if m.overlay == nil || m.covers.sent != 0 {
+		t.Fatal("opening help did not lift the cover")
+	}
+	if raw := update(tea.WindowSizeMsg{Width: 132, Height: 36}); raw != "" || m.covers.sent != 0 {
+		t.Fatal("resize placed a cover over help")
+	}
+	check(update(key(tea.KeyEscape)))
+	check(update(keyPress("ctrl+\\"))) // Restore the sidebar.
+}
+
 func TestWezTermRestoresCoverAfterMessages(t *testing.T) {
 	m, ids := coverModel(t, coverEPUB(t, `<item id="k" href="art.png" media-type="image/png" properties="cover-image"/>`, coverPNG(t, 300, 450)))
 	m.covers.protocol = "kitty-direct"

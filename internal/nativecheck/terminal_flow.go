@@ -64,8 +64,8 @@ type TerminalCursor struct {
 
 var terminalCoordinate = regexp.MustCompile(`Unit ([0-9]+), byte ([0-9]+)`)
 
-var readerTerminalCases = []string{"pages", "find-open", "find-results", "find-selected", "contents", "contents-selected", "speed-paused", "playing", "help", "help-dwell", "help-return", "page-context", "word-return", "narrow", "wide", "exit"}
-var referenceTerminalCases = []string{"startup", "field-cursor", "field-cursor-left", "holdings", "read-staged", "no-excerpt-refusal", "units", "excerpt", "citation", "citation-sidecar", "citation-return", "evidence", "evidence-sidecar", "replay", "evidence-end", "replay-key", "narrow", "wide", "evidence-return", "continuation", "actions", "actions-citation", "actions-return", "exit"}
+var readerTerminalCases = []string{"pages", "find-open", "find-cursor", "find-cursor-left", "find-results", "find-selected", "contents", "contents-selected", "speed-paused", "playing", "help", "help-dwell", "help-return", "page-context", "word-return", "narrow", "wide", "exit"}
+var referenceTerminalCases = []string{"startup", "field-cursor", "field-cursor-left", "holdings", "read-staged", "no-excerpt-refusal", "units", "excerpt", "citation", "citation-sidecar", "citation-return", "evidence", "evidence-sidecar", "replay", "evidence-end", "replay-key", "narrow", "wide", "evidence-return", "continuation", "actions", "actions-citation", "actions-return", "keyboard-units", "keyboard-narrow", "filter-empty", "filter-kept", "filter-blocked", "filter-restored", "keyboard-fields", "keyboard-browse", "keyboard-excerpt", "exit"}
 
 func terminalPlace(text string) *TerminalPosition {
 	m := terminalCoordinate.FindStringSubmatch(text)
@@ -125,14 +125,16 @@ func (s *suite) terminals() {
 	if !s.guard() {
 		return
 	}
+	s.mouseFixtures()
 	before := map[string]map[string]fileFact{}
-	for _, name := range []string{"library", "source", "intake", "config", "state", "cache", "terminal-pdf-library", "terminal-pdf-source"} {
+	for _, name := range []string{"library", "source", "intake", "config", "state", "cache", "terminal-pdf-library", "terminal-pdf-source", "mouse-books", "mouse-library"} {
 		before[name] = s.snapshot(name)
 	}
 	asset := "sha256:" + s.result.FixtureSHA256["book"]
 	s.terminalRun("epub-reader", []string{"read", lib, "--root", lib, "--asset", asset}, func(d *terminalDriver) { d.reader(false) })
 	s.terminalRun("pdf-reader", []string{"read", pdfLib, "--root", pdfLib, "--asset", held.AssetID}, func(d *terminalDriver) { d.reader(true) })
 	s.terminalRun("tui-reference", []string{"tui"}, func(d *terminalDriver) { d.reference(lib, asset) })
+	s.terminalRun("tui-mouse", []string{"tui"}, func(d *terminalDriver) { d.mouse(s.path("mouse-library")) })
 	for name, facts := range before {
 		s.unchanged(name, facts)
 	}
@@ -202,6 +204,8 @@ func (s *suite) terminalRun(name string, args []string, flow func(*terminalDrive
 		want := readerTerminalCases
 		if name == "tui-reference" {
 			want = referenceTerminalCases
+		} else if name == "tui-mouse" {
+			want = mouseTerminalCases
 		}
 		got := make([]string, len(r.Cases))
 		for i, c := range r.Cases {
@@ -299,9 +303,24 @@ func (d *terminalDriver) reader(pdf bool) {
 	}
 	d.observe("pages", 0, containsScreen("Nemalo reader", text))
 	d.key("find-open", "/", containsScreen("Find exact text in the whole book"))
-	d.send(query)
-	d.key("find-results", "\r", containsScreen("Query:", "Unit 0, bytes"))
-	d.key("find-selected", "\r", containsScreen("Nemalo reader", text, "Opened an exact whole-book match"))
+	// The find prompt and fixture queries are ASCII, one cell per character.
+	end := d.key("find-cursor", query, func(f terminalScreen) bool {
+		lines := strings.Split(f.text, "\n")
+		if f.cursorHidden || f.cursorY < 0 || f.cursorY >= len(lines) {
+			return false
+		}
+		prompt := "> " + query
+		at := strings.Index(lines[f.cursorY], prompt)
+		return at >= 0 && f.cursorX == at+len(prompt)
+	})
+	d.key("find-cursor-left", "\x1b[D", func(f terminalScreen) bool {
+		return !f.cursorHidden && f.cursorY == end.cursorY && f.cursorX == end.cursorX-1 &&
+			f.text == end.text
+	})
+	d.key("find-results", "\r", containsScreen("Query: "+strconv.Quote(query), fmt.Sprintf("Unit 0, bytes 0..%d", len(query))))
+	d.key("find-selected", "\r", func(f terminalScreen) bool {
+		return f.cursorHidden && containsScreen("Nemalo reader", text, "Opened an exact whole-book match")(f)
+	})
 	d.key("contents", "c", containsScreen("Contents and source pages", choice))
 	if pdf {
 		d.send("j")
@@ -457,5 +476,6 @@ func (d *terminalDriver) reference(lib, asset string) {
 	d.send("citation")
 	d.key("actions-citation", "\r", containsScreen("Nemalo | Recorded citation metadata", "Unknown fields"))
 	d.key("actions-return", "\x1b", containsScreen("Bounded range delivered", "bytes 4096..8192"))
+	d.keyboard()
 	d.send("\x03")
 }

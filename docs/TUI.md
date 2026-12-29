@@ -82,6 +82,10 @@ content, in that order. For linear reading with a screen reader,
 `nemalo content read` without `--json` prints a located passage and its next
 step as plain lines.
 
+At 40 columns, an empty Read filter still shows the keys to edit or clear it.
+If a status needs more than two lines, open Messages with `L` from the results
+to read the full text.
+
 ## Browse and inspect
 
 Search and holdings show a selectable list, with an adjacent Details panel in

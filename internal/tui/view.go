@@ -402,7 +402,13 @@ func hardWrap(text string, width int) string {
 func (m *model) statusText() string {
 	lines := strings.Split(lipgloss.Wrap(m.status, max(1, m.width-2), " "), "\n")
 	if len(lines) > 2 {
-		return lines[0] + "\n" + "Full error is in results."
+		// Guidance and successful results can wrap too. Messages keeps
+		// the complete status, even when there is no report.
+		notice := "Full status in Messages."
+		if word := outcomeWord(m.outcome); word != "" {
+			notice = word + ". More in Messages."
+		}
+		return lines[0] + "\n" + notice
 	}
 	return strings.Join(lines, "\n")
 }
