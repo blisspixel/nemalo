@@ -100,7 +100,9 @@ while preserving all stored assets and receipts ([decision 0134](decisions/0134-
 citation export opens no stored bodies without `--package`, and evidence keeps
 each representation's existing retrieval and decoder boundaries. `library compact`
 is read-only on preview and atomically updates control journals on
-`--apply --plan DIGEST`.
+`--apply --plan DIGEST`. If a plan becomes stale, preview the same operation
+again and review the new plan. Compaction can reorder holdings. Restart
+passage searches that report `stale_selection` after compaction.
 TUI Read exposes citation metadata with F2 and evidence for its last successful
 bounded excerpt with F4. A separate report provides explicit F3 replay and Escape
 return without replacing ordinary navigation or bookmarks

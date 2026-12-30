@@ -3,6 +3,8 @@
 Use this checklist with [the roadmap](../ROADMAP.md#current-position-and-next-steps).
 Record observations in [validation](VALIDATION.md) with a link from the relevant
 issue. A failed attempt is useful. Leave an unobserved step open.
+Use the [open issue test plan](OPEN-ISSUES.md) to choose controls for
+terminal input, accessibility, host discovery and downstream retention.
 
 ## Set up a private session
 

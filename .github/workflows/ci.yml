@@ -77,22 +77,25 @@ jobs:
         run: |
           set -eu
           dir="$RUNNER_TEMP/nemalo-bin"
-          # data is a string through 0.1.0-alpha.31 and an object after that.
-          # This job installs the newest published release, which can be either.
+          # Latest and its matching pin must report the same native build.
           read_version() {
-            raw=$("$1" version --json)
-            parsed=$(printf '%s\n' "$raw" | sed -n 's/.*"data":"\([^"]*\)".*/\1/p')
-            if [ -z "$parsed" ]; then
-              parsed=$(printf '%s\n' "$raw" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
-            fi
-            printf '%s' "$parsed"
+            raw=$1
+            printf '%s\n' "$raw" >&2
+            case "$RUNNER_OS" in Linux) os=linux ;; macOS) os=darwin ;; *) exit 1 ;; esac
+            case "$RUNNER_ARCH" in X64) arch=amd64 ;; ARM64) arch=arm64 ;; *) exit 1 ;; esac
+            printf '%s\n' "$raw" | grep -Fq "\"platform\":\"$os/$arch\"" || exit 1
+            printf '%s\n' "$raw" | grep -Eq '"commit":"[0-9a-f]{40}"' || exit 1
+            printf '%s\n' "$raw" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'
           }
           GITHUB_TOKEN="$INSTALLER_TOKEN" sh scripts/install.sh --dir "$dir"
           "$dir/nemalo" version
-          current_version="$(read_version "$dir/nemalo")"
+          installed=$("$dir/nemalo" version --json)
+          current_version="$(read_version "$installed")"
           test -n "$current_version"
           GITHUB_TOKEN="$INSTALLER_TOKEN" sh scripts/install.sh --dir "$dir" --version "$current_version"
-          test "$(read_version "$dir/nemalo")" = "$current_version"
+          pinned=$("$dir/nemalo" version --json)
+          test "$(read_version "$pinned")" = "$current_version"
+          test "$pinned" = "$installed"
           GITHUB_TOKEN="$INSTALLER_TOKEN" sh scripts/install.sh --dir "$dir" --version 0.1.0-alpha.1
           test "$("$dir/nemalo" version)" = "0.1.0-alpha.1"
           sh scripts/install.sh --dir "$dir" --uninstall
@@ -117,13 +120,17 @@ jobs:
               Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
             }
             & $exe version
-            # data is a string through 0.1.0-alpha.31 and an object after that.
-            function Read-NemaloVersion([string]$Path) {
-              $payload = (& $Path version --json | ConvertFrom-Json).data
-              if ($payload -is [string]) { return [string]$payload }
+            function Read-NemaloVersion([string]$Raw) {
+              $payload = ($Raw | ConvertFrom-Json).data
+              Write-Host ($payload | ConvertTo-Json -Compress)
+              $arch = switch ($env:RUNNER_ARCH) { 'X64' { 'amd64' } 'ARM64' { 'arm64' } default { throw 'Unknown runner architecture' } }
+              if ($payload.platform -ne "windows/$arch" -or $payload.commit -cnotmatch '^[0-9a-f]{40}$') {
+                throw "$host_ unexpected platform or missing revision"
+              }
               return [string]$payload.version
             }
-            $currentVersion = Read-NemaloVersion $exe
+            $installed = & $exe version --json
+            $currentVersion = Read-NemaloVersion $installed
             if (-not $currentVersion) { throw "$host_ version was empty" }
             $env:GITHUB_TOKEN = $env:INSTALLER_TOKEN
             try {
@@ -132,7 +139,9 @@ jobs:
             } finally {
               Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
             }
-            if ((Read-NemaloVersion $exe) -ne $currentVersion) { throw "$host_ current version not installed" }
+            $pinned = & $exe version --json
+            if ((Read-NemaloVersion $pinned) -ne $currentVersion) { throw "$host_ current version not installed" }
+            if ($pinned -cne $installed) { throw "$host_ pinned build changed" }
             $env:GITHUB_TOKEN = $env:INSTALLER_TOKEN
             try {
               & $host_ -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Dir $dir -Version 0.1.0-alpha.1 -NoPath
