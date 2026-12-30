@@ -86,8 +86,14 @@ Downloaded content, validation libraries, personal metadata, and scanner logs mu
 never enter release assets or Git.
 
 After its existing executable smoke, each native CI job also runs
-`go run ./cmd/nativecheck --terminal --cross-edition --rpc --pdf-streams` against that exact
-clean cgo-free executable and commit. The harness exercises 39 CLI lifecycle
+the following check against the clean cgo-free executable and commit.
+Use `bin/nemalo.exe` on Windows.
+
+```sh
+go run ./cmd/nativecheck --binary bin/nemalo --commit "$(git rev-parse HEAD)" --terminal --cross-edition --rpc --pdf-streams
+```
+
+The harness exercises 39 CLI lifecycle
 cases in a new outside-checkout workspace: previews and changed-plan refusals,
 import/source preservation, content and evidence, explicit bookmarks, export,
 ZIP ingest, integrity, cleanup, conflicting raw restore and fresh purge. It
