@@ -6,6 +6,14 @@ were rebuilt in Go using fixed-Huffman literal blocks for the zlib streams
 and `encoding/ascii85` for the printable encoding. Keeping the exact bytes
 allows independent clients to check the same asset IDs across releases.
 
+Run `go run ./cmd/nativecheck --pdf-streams` with the binary and commit
+arguments in [AGENTS.md](../../../../AGENTS.md#verify). The 65 commands cover
+five setup calls, 29 reads per view and two cross-view refusals.
+Compare `pdf-` and `pdf-layout-` receipts for each row. The same text on
+the same page still has a different extractor and representation ID.
+Replaying a reference in the other view must return `stale_reference`
+with binding `extractor` and no quotation, locator or continuation.
+
 The text operator sequence is `BT /F1 14 Tf 18 42 Td (Range probe 17) Tj ET`.
 A trailing space after ET in the partial-group case changes the length
 of the compressed stream without changing the displayed text.
