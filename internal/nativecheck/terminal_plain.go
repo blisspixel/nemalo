@@ -1,6 +1,7 @@
 package nativecheck
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/blisspixel/nemalo/internal/present"
@@ -85,6 +86,50 @@ func plainReviewPath(f terminalScreen, label, path string) bool {
 	return false
 }
 
+// ConPTY can acknowledge input before the form processes it. Wait for the
+// focused field at its start, then for the path before issuing Ctrl+O.
+// Long paths scroll horizontally, so check the visible final component here.
+// The job identity and full review paths are checked separately below.
+func (d *terminalDriver) plainPath(id, control, label, path string) {
+	for i, input := range []string{control, path} {
+		if !d.suite.guard() {
+			return
+		}
+		before, err := d.session.send(input)
+		if err != nil {
+			d.save(id, d.session.screen(), err)
+			return
+		}
+		suffix := ""
+		if i == 1 {
+			suffix = filepath.Base(path)
+		}
+		frame, err := d.session.waitScreen(before, func(f terminalScreen) bool {
+			return plainFieldReady(f, label, suffix)
+		})
+		if err != nil {
+			d.save(id, frame, err)
+			return
+		}
+	}
+}
+
+func plainFieldReady(f terminalScreen, label, suffix string) bool {
+	lines := strings.Split(f.text, "\n")
+	if f.cursorHidden || f.cursorY < 0 || f.cursorY >= len(lines) {
+		return false
+	}
+	row := lines[f.cursorY]
+	if !strings.HasPrefix(row, "> "+label+" ") {
+		return false
+	}
+	const fieldStart = 13 // marker, space and the plain form's 11-cell label
+	if suffix == "" {
+		return f.cursorX == fieldStart
+	}
+	return f.cursorX > fieldStart && strings.HasSuffix(row, string(filepath.Separator)+suffix)
+}
+
 func (d *terminalDriver) plainReviews(empty string) {
 	d.send("\x0fGo to Manage: Status")
 	d.key("manage", "\r", containsScreen("Manage: [Status]", "> Folder", "Establish a library identity."))
@@ -105,10 +150,10 @@ func (d *terminalDriver) plainReviews(empty string) {
 	})
 
 	lib, source := d.suite.path("library"), d.suite.path("source")
-	d.send("\x15" + lib) // Ctrl+U clears the previous folder.
+	d.plainPath("jobs-action", "\x15", "Folder", lib)
 	d.plainAction("jobs", "F10", "Show recorded jobs")
 	d.key("jobs", "\r", containsScreen("Job observation: observed", "Recorded job observation", "Library identity: library:"))
-	d.send("\x0e" + source)
+	d.plainPath("import-action", "\x0e", "Source", source)
 	d.plainAction("import", "F8", "Review an import")
 	d.key("import-review", "\r", func(f terminalScreen) bool {
 		return f.cursorHidden && containsScreen("Review import.", "Enter imports this exact source.", "Enter import  Esc back")(f) &&

@@ -352,3 +352,25 @@ func TestTerminalRejectsKeystrokesInWorkspacePath(t *testing.T) {
 		}
 	}
 }
+
+func TestPlainFieldReady(t *testing.T) {
+	dir := filepath.Join("temp", "library")
+	f := terminalScreen{text: "Manage: [Status]\n> Folder     " + dir, cursorX: 13 + len(dir), cursorY: 1}
+	if !plainFieldReady(f, "Folder", "library") || plainFieldReady(f, "Folder", "") || plainFieldReady(f, "Source", "library") {
+		t.Fatal("expected only the populated folder field")
+	}
+	for _, stale := range []string{"plain-empty", "plain-emptyShow recorded jobs", "other-library", "libraryShow recorded jobs"} {
+		f.text = "> Folder     " + dir + "\n> Folder     " + filepath.Join("temp", stale)
+		if plainFieldReady(f, "Folder", "library") {
+			t.Fatalf("accepted stale or contaminated input %q", stale)
+		}
+	}
+	f = terminalScreen{text: "> Source     EPUB, PDF, MP3", cursorX: 13}
+	if !plainFieldReady(f, "Source", "") || plainFieldReady(f, "Source", "source") {
+		t.Fatal("expected empty focused field with placeholder")
+	}
+	f.cursorHidden = true
+	if plainFieldReady(f, "Source", "") {
+		t.Fatal("accepted hidden cursor")
+	}
+}
