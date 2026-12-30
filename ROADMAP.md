@@ -1028,7 +1028,7 @@ Every release gate is mapped to its enforcement below; the first hosted fuzz
 run found and fixed a navigation parser panic.
 
 Earlier alpha milestones (`0.1.0-alpha.24` through `0.1.0-alpha.32`) and
-releases through `v0.6.7` are summarized in [CHANGELOG.md](CHANGELOG.md) and
+releases through `v0.6.8` are summarized in [CHANGELOG.md](CHANGELOG.md) and
 recorded with exact verification receipts in
 [docs/VALIDATION.md](docs/VALIDATION.md). The remaining work before the 1.0
 release candidate needs a person or a host this machine lacks. The observations
@@ -1145,10 +1145,10 @@ session with the workspace check in `AGENTS.md`.
 ## Implementation status
 
 The latest published release is
-[`v0.6.7`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.7)
-at `4b46b88796fc`. See the [changelog](CHANGELOG.md),
-[validation record](docs/VALIDATION.md#release-v067-attestation-and-gates-on-2026-12-29-utc)
-and [build attestation](https://github.com/blisspixel/nemalo/attestations/88548863).
+[`v0.6.8`](https://github.com/blisspixel/nemalo/releases/tag/v0.6.8)
+at `a5bb42865b54`. See the [changelog](CHANGELOG.md),
+[validation record](docs/VALIDATION.md#release-v068-attestation-and-gates-on-2026-12-30-utc)
+and [build attestation](https://github.com/blisspixel/nemalo/attestations/88744973).
 
 | Area | Implemented and CI-verified | Remaining work |
 | --- | --- | --- |
