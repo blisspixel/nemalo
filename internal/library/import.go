@@ -37,9 +37,9 @@ type ImportRequest struct {
 }
 
 // ErrPlanChanged means an apply named a plan that the current source,
-// assessment, or library no longer give. No new import was written; recovery
+// assessment, or library no longer give. The requested plan was not applied. Recovery
 // of an earlier rescan is reported separately.
-var ErrPlanChanged = errors.New("the source, its assessment, or the library changed since the preview; this import wrote nothing; preview again")
+var ErrPlanChanged = errors.New("the source, its assessment, or the library changed since the preview. The plan was not applied. Please preview again")
 
 // ErrNeedsInit means import was asked to use a folder that is not an
 // initialized library. Nothing was written.

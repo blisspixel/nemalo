@@ -193,6 +193,9 @@ all of these.
 
 ## Current position and next steps
 
+The [open issue test plan](docs/OPEN-ISSUES.md) pairs each remaining
+decision with a test and explains which work can run in parallel.
+
 Stages 1 to 4 are accepted. Stage 5 needs real terminal, accessibility and
 host observations. Stage 6 has a field contract and compatibility fixtures.
 The format freeze waits for the candidate. See [implementation status](#implementation-status)
@@ -911,6 +914,9 @@ CI and updated documentation before moving to the next:
     reviews keep Enter and Esc visible without a success message. Compare
     [the confirmation controls](docs/DEVELOPMENT.md) at 40 and 80 columns
     in the remaining [terminal sessions](docs/ACCEPTANCE.md).
+72. **Plan recovery and installer identity.** A stale plan requests a new
+    preview for both import and compaction. CI checks the installed platform
+    and compares the complete build identity before and after pinning.
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

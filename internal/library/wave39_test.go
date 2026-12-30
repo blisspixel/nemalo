@@ -93,6 +93,8 @@ func TestWave39CompactPreviewApplyIdempotentAndPostCompactionOperations(t *testi
 	// Wrong plan digest refuses without mutating.
 	if _, err := CompactLibrary(ctx, CompactRequest{Library: root, Apply: true, Plan: strings.Repeat("0", 64)}); !errors.Is(err, ErrPlanChanged) {
 		t.Fatalf("expected ErrPlanChanged, got %v", err)
+	} else if strings.Contains(err.Error(), "import") || !strings.Contains(err.Error(), "preview again") {
+		t.Fatalf("stale compaction guidance: %v", err)
 	}
 
 	applied, err := CompactLibrary(ctx, CompactRequest{Library: root, Apply: true, Plan: preview.Plan})

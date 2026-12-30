@@ -2,6 +2,9 @@
 
 ## 0.6.8
 
+- A stale compaction plan now asks for a new preview without describing
+  the operation as an import. The error code remains `changed_source`.
+
 - Both PDF views stop when decoding a font map would exceed the document
   budget. Previously an ASCII85 map could silently fall back to a different
   character.
