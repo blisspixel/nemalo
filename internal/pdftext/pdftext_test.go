@@ -297,28 +297,51 @@ func TestReviewRegressions(t *testing.T) {
 	}
 	fonts := "<< /Font << /F1 " + helvetica + " >> /XObject << /Im1 << /Subtype /Image /Width 1 /Height 1 >> >> >>"
 
-	// Many line breaks on a long page stay linear. Wall-clock ratios under
-	// coverage on a loaded runner are noisy enough to fail a linear
-	// implementation near a 10x bound, so count allocations on the newline
-	// path instead: slice growth is O(log n), while rebuilding the buffer on
-	// every line allocates once per line.
-	const breakLines = 20000
-	allocs := testing.AllocsPerRun(20, func() {
-		st := &textState{}
-		for range breakLines {
-			st.out = append(st.out, "abcdefghij"...)
-			st.newline()
-		}
-		if len(st.out) != breakLines*11 {
-			panic(len(st.out))
-		}
-	})
-	if allocs > 256 {
-		t.Fatal("line breaks not linear", allocs)
+	// Many line breaks on a long page stay linear. Bound the whole Extract
+	// path: time a batch of small pages against one large page with the same
+	// total line breaks. Linear work keeps them comparable (ratio near 1);
+	// quadratic work on every line makes the single large page much slower
+	// (near the batch multiplicity). Size comparison alone was flaky under
+	// coverage on a loaded Intel runner; equal-work batches cancel that noise.
+	const (
+		breakSmall   = 5000
+		breakCopies  = 16
+		breakLarge   = breakSmall * breakCopies // 80000
+		breakSamples = 5
+		breakBound   = 4 // linear ~1; allocating rebuild ~8; full-buffer scan ~15
+	)
+	breaksPDF := func(n int) []byte {
+		return page(fonts, "BT /F1 1 Tf "+strings.Repeat("(abcdefghij) Tj T* ", n)+"ET")
 	}
-	doc := extract(t, page(fonts, "BT /F1 1 Tf "+strings.Repeat("(abcdefghij) Tj T* ", 80000)+"ET"))
-	if len(doc.Pages[0].Text) != 80000*11-1 {
-		t.Fatal("line breaks", len(doc.Pages[0].Text))
+	extractBreaks := func(data []byte, want int) time.Duration {
+		t.Helper()
+		start := time.Now()
+		doc := extract(t, data)
+		elapsed := time.Since(start)
+		if len(doc.Pages[0].Text) != want {
+			t.Fatalf("line breaks text length %d, want %d", len(doc.Pages[0].Text), want)
+		}
+		return elapsed
+	}
+	smallPDF, largePDF := breaksPDF(breakSmall), breaksPDF(breakLarge)
+	const wantSmall, wantLarge = breakSmall*11 - 1, breakLarge*11 - 1
+	extractBreaks(smallPDF, wantSmall)
+	extractBreaks(largePDF, wantLarge)
+	batchDur, largeDur := time.Duration(1<<62), time.Duration(1<<62)
+	for range breakSamples {
+		start := time.Now()
+		for range breakCopies {
+			extractBreaks(smallPDF, wantSmall)
+		}
+		if d := time.Since(start); d < batchDur {
+			batchDur = d
+		}
+		if d := extractBreaks(largePDF, wantLarge); d < largeDur {
+			largeDur = d
+		}
+	}
+	if largeDur > breakBound*batchDur {
+		t.Fatalf("line breaks not linear: batch %v large %v (bound %dx)", batchDur, largeDur, breakBound)
 	}
 
 	// Inline font dictionaries do not share one cache entry.
