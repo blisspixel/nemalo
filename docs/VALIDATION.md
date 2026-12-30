@@ -1304,6 +1304,28 @@ Both matched the extracted executable and uninstalled successfully.
 Updating 0.6.7 produced identical bytes. Doctor passed, the update check
 found no newer version and rollback restored the exact 0.6.7 executable.
 
+After publication, the [receipt PR installer jobs](https://github.com/blisspixel/nemalo/actions/runs/52695974646)
+reported the full a5bb428 release revision for default and pinned installs
+on Linux, macOS and Windows, each on amd64 and arm64. The Windows jobs
+checked both PowerShell hosts. The native platforms matched all 16 records.
+
+### Literal source import baseline on 2026-12-30
+
+On [22525cc](https://github.com/blisspixel/nemalo/commit/22525cca212c859e36bacd72acfd808cc55b1dbd)
+the Linux amd64 CLI refused both preview and apply for nine disposable
+inputs. They included Markdown with a combining mark and CRLF, UTF-8 text
+with a BOM, TeX, Lean, YAML, BibTeX, binary bytes in a text file, a
+70,000-byte line and a symbolic link. All 18 requests exited 1 with
+`operation_failed`. Source, library and isolated home snapshots retained
+paths, link targets, sizes, modes, modification times and file digests.
+The final library check was healthy with zero verified holdings.
+
+The Markdown fixture was exactly `e2 88 91 20 65 cc 81 0d 0a 23 20 54 65 78 74`
+in hexadecimal. Its SHA-256 was
+`86a4afa2138e36de03360914c281a76cce4a5aba444b056ddc5cc032559b4bf4`.
+This checks the current [import boundary](../internal/library/import.go).
+No literal decoder or downstream reading support was exercised.
+
 ### Reading, recovery and audio trials on 2026-12-30 UTC
 
 - **Provider access.** On cd73193 the Archive search for Pride and

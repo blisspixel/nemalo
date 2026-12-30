@@ -186,6 +186,10 @@ mouse navigation and window resizing.
    ([#177](https://github.com/blisspixel/nemalo/issues/177)) separate from the freeze.
    In the [offline comparison](docs/VALIDATION.md#offline-export-and-two-readers-on-2026-12-28),
    export preserved reading positions and a full library copy preserved evidence.
+   [Literal manuscript reading](docs/OPEN-ISSUES.md#literal-source-qualification-after-the-format-review)
+   ([#207](https://github.com/blisspixel/nemalo/issues/207)) is a proposal for
+   after the format review. Standalone Markdown, TeX and Lean files remain
+   outside library import.
    Explaining works and investigating topics
    ([#37](https://github.com/blisspixel/nemalo/issues/37)) and aggregating sources for other tools ([#38](https://github.com/blisspixel/nemalo/issues/38)) come after 1.0.
 
