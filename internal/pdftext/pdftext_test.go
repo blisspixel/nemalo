@@ -297,11 +297,38 @@ func TestReviewRegressions(t *testing.T) {
 	}
 	fonts := "<< /Font << /F1 " + helvetica + " >> /XObject << /Im1 << /Subtype /Image /Width 1 /Height 1 >> >> >>"
 
-	// Many line breaks on a long page stay linear.
-	start := time.Now()
-	doc := extract(t, page(fonts, "BT /F1 1 Tf "+strings.Repeat("(abcdefghij) Tj T* ", 80000)+"ET"))
-	if time.Since(start) > 5*time.Second || len(doc.Pages[0].Text) != 80000*11-1 {
-		t.Fatal("line breaks", time.Since(start), len(doc.Pages[0].Text))
+	// Many line breaks on a long page stay linear. Time extraction only, keep
+	// the fastest of several samples, and compare a 4x larger page to a
+	// baseline. A scheduling pause on a loaded runner must not fail a linear
+	// implementation; quadratic growth is near 16x and still fails the bound.
+	breaksPDF := func(n int) []byte {
+		return page(fonts, "BT /F1 1 Tf "+strings.Repeat("(abcdefghij) Tj T* ", n)+"ET")
+	}
+	extractBreaks := func(data []byte, want int) time.Duration {
+		t.Helper()
+		start := time.Now()
+		doc := extract(t, data)
+		elapsed := time.Since(start)
+		if len(doc.Pages[0].Text) != want {
+			t.Fatal("line breaks", len(doc.Pages[0].Text), want)
+		}
+		return elapsed
+	}
+	smallPDF, largePDF := breaksPDF(20000), breaksPDF(80000)
+	const wantSmall, wantLarge = 20000*11 - 1, 80000*11 - 1
+	extractBreaks(smallPDF, wantSmall)
+	extractBreaks(largePDF, wantLarge)
+	smallDur, largeDur := time.Hour, time.Hour
+	for range 5 {
+		if d := extractBreaks(smallPDF, wantSmall); d < smallDur {
+			smallDur = d
+		}
+		if d := extractBreaks(largePDF, wantLarge); d < largeDur {
+			largeDur = d
+		}
+	}
+	if largeDur > 10*smallDur {
+		t.Fatal("line breaks not linear", smallDur, largeDur)
 	}
 
 	// Inline font dictionaries do not share one cache entry.
@@ -337,7 +364,7 @@ func TestReviewRegressions(t *testing.T) {
 	)
 	deadline, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	start = time.Now()
+	start := time.Now()
 	if _, err := Extract(deadline, big, Defaults()); err != nil && !errors.Is(err, ErrBudget) {
 		t.Fatal(err)
 	}
