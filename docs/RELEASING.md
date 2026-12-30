@@ -95,7 +95,7 @@ then runs 173 current-screen observations in real PTY or ConPTY sessions
 ([decision 0092](decisions/0092-native-terminal-acceptance.md),
 [0094](decisions/0094-terminal-keyboard-and-cursor-access.md)), 21 CLI + 16
 stdio MCP cross-edition citation replay cases over an original repeated-headings
-EPUB and a nearby translated edition, 34 PDF stream checks against the
+EPUB and a nearby translated edition, 65 PDF stream checks across both views against the
 [exact synthetic cases](../internal/nativecheck/testdata/pdf/README.md), and live `nemalo-rpc/1` stdio bridge
 verification ([decision 0124](decisions/0124-local-stdio-rpc-bridge.md)).
 Separate `desktop-windows`, `desktop-macos`, and `desktop-linux` CI jobs test

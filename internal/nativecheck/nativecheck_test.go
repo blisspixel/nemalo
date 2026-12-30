@@ -120,8 +120,22 @@ func TestPDFStreamsThroughRealCLIWithOfflineAdapters(t *testing.T) {
 	s := offlineCLISuite(t, &scans)
 	s.write("config.json", []byte("{}\n"))
 	s.pdfStreams()
-	if s.err != nil || len(s.result.PDFStreams) != 34 || scans != 0 {
+	if s.err != nil || len(s.result.PDFStreams) != 65 || scans != 0 {
 		t.Fatalf("PDF stream acceptance: %v, %d commands, %d scanner calls", s.err, len(s.result.PDFStreams), scans)
+	}
+	seen := make(map[string]bool)
+	for _, cmd := range s.result.PDFStreams {
+		if seen[cmd.Name] {
+			t.Fatalf("duplicate PDF receipt name %q", cmd.Name)
+		}
+		seen[cmd.Name] = true
+	}
+	for _, prefix := range []string{"pdf-", "pdf-layout-"} {
+		for _, name := range []string{"partial-replay", "damaged-marker-replay", "next-page", "wrong-view"} {
+			if !seen[prefix+name] {
+				t.Errorf("missing PDF receipt %s%s", prefix, name)
+			}
+		}
 	}
 }
 

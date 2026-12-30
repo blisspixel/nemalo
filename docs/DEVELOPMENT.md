@@ -40,11 +40,13 @@ and structured MCP results must agree, including refusals. Add `--rpc` to exerci
 `nemalo-rpc/1` stdio sessions (`system.hello`, `theme.spec`, `doctor.report`,
 offline refusals, `reader.load`, `content.navigation`, `content.pages`, covers,
 passage search, `library.ingest`/`library.rescan` previews, export, and bookmarks).
-Add `--pdf-streams` for 34 CLI commands against the two synthetic PDFs from
+Add `--pdf-streams` for 65 CLI commands against the two synthetic PDFs from
 [issue 200](https://github.com/blisspixel/nemalo/issues/200). The receipt
 records `pdf_streams` separately. Check `fixture_sha256` against the original
 inputs before comparing downstream readers. The cases cover text, gaps,
-locators, evidence replay, continuations and wrong-page or asset refusals.
+locators, evidence replay and continuations in both `pdf-text/1` and
+`pdf-layout/1`. Wrong pages, assets and cross-view references must fail
+without returning a passage.
 Add `--installed-tools` with explicit executables to exercise installed tools
 after those cases:
 

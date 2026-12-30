@@ -61,6 +61,34 @@ func (s *suite) pdfStreams() {
 		s.require(held.Applied && held.Status == "review" && held.Reason == "unscanned" && held.AssetID == "sha256:"+f.hash && held.SHA256 == f.hash, f.name+": PDF bytes or review state changed")
 	}
 	heldBefore := s.snapshot(libraryDir)
+	text := pdfView{suite: s, representation: "pdf-text/1"}
+	layout := pdfView{suite: s, representation: "pdf-layout/1", prefix: "layout-"}
+	textPage := text.checkPages(lib)
+	layoutPage := layout.checkPages(lib)
+	if !s.guard() {
+		return
+	}
+	// Identical quotations must still be bound to the requested view.
+	s.require(textPage.RepresentationID != layoutPage.RepresentationID && textPage.Extractor != layoutPage.Extractor, "PDF views share an identity")
+	text.rejectView(lib, layoutPage)
+	layout.rejectView(lib, textPage)
+	s.unchanged(source, before)
+	s.unchanged(libraryDir, heldBefore)
+	s.require(len(*commands) == 65, "incomplete PDF stream case sequence")
+}
+
+type pdfView struct {
+	*suite
+	representation, prefix string
+}
+
+func (s pdfView) rejectView(lib string, other content.Result) {
+	got := s.pdfRead(lib, other.AssetID, "wrong-view", 1, "--unit", "0", "--max-bytes", "4096", "--evidence-reference", other.Evidence.Reference)
+	s.requireNoEvidenceLeak(s.representation+" wrong view", got)
+	s.require(got.StaleBinding == "extractor", s.representation+": unexpected cross-view stale binding")
+}
+
+func (s pdfView) checkPages(lib string) content.Result {
 	minimal, matrix := "sha256:"+pdfMinimalHash, "sha256:"+pdfMatrixHash
 	one := s.pdfPage(lib, minimal, "partial", 0, 1, true)
 	var first content.Result
@@ -71,7 +99,7 @@ func (s *suite) pdfStreams() {
 		}
 	}
 	if !s.guard() {
-		return
+		return content.Result{}
 	}
 
 	// The controls deliberately use the same words. Wrong page and wrong
@@ -96,19 +124,17 @@ func (s *suite) pdfStreams() {
 	s.require(tail.Text == pdfProbeText[7:] && tail.EndOfSource && tail.Continuation == "" && tail.Locator != nil && tail.Locator.Unit == 0 && tail.Locator.Start == 7 && tail.Locator.End == len(pdfProbeText) && tail.RepresentationID == one.RepresentationID, "PDF continuation changed the range")
 	next := s.pdfRead(lib, matrix, "next-page", 0, "--cursor", first.Continuation)
 	s.require(next.Text == pdfProbeText && next.Locator != nil && next.Locator.Unit == 1 && next.Locator.Start == 0 && next.Locator.End == len(pdfProbeText) && next.RepresentationID == first.RepresentationID, "PDF continuation lost the next page")
-	s.unchanged(source, before)
-	s.unchanged(libraryDir, heldBefore)
-	s.require(len(*commands) == 34, "incomplete PDF stream case sequence")
+	return first
 }
 
-func (s *suite) pdfRead(lib, asset, name string, exit int, selection ...string) content.Result {
-	args := []string{"content", "read", lib, "--root", lib, "--asset", asset, "--representation", "pdf-text/1"}
+func (s pdfView) pdfRead(lib, asset, name string, exit int, selection ...string) content.Result {
+	args := []string{"content", "read", lib, "--root", lib, "--asset", asset, "--representation", s.representation}
 	var got content.Result
-	s.callInto(&s.result.PDFStreams, "pdf-"+name, exit, &got, append(args, selection...)...)
+	s.callInto(&s.result.PDFStreams, "pdf-"+s.prefix+name, exit, &got, append(args, selection...)...)
 	return got
 }
 
-func (s *suite) pdfPage(lib, asset, name string, unit, pages int, valid bool) content.Result {
+func (s pdfView) pdfPage(lib, asset, name string, unit, pages int, valid bool) content.Result {
 	base := []string{"--unit", strconv.Itoa(unit), "--text-offset", "0", "--max-bytes", "4096"}
 	got := s.pdfRead(lib, asset, name, 0, append(base, "--evidence")...)
 	want := ""
@@ -117,10 +143,10 @@ func (s *suite) pdfPage(lib, asset, name string, unit, pages int, valid bool) co
 	}
 	last := unit == pages-1
 	loc := content.Locator{SchemaVersion: 1, AssetID: asset, Extractor: got.Extractor, RepresentationID: got.RepresentationID, Unit: unit, End: len(want), OffsetUnit: "utf8_bytes"}
-	s.require(got.Status == "complete_range" && got.AssetID == asset && got.Representation == "pdf-text/1" && got.RepresentationID != "" && got.Extractor != "" && got.Text == want &&
+	s.require(got.Status == "complete_range" && got.AssetID == asset && got.Representation == s.representation && got.RepresentationID != "" && got.Extractor != "" && got.Text == want &&
 		got.Locator != nil && *got.Locator == loc && got.EndOfUnit && got.EndOfSource == last && (got.Continuation == "") == last, name+": unexpected PDF text, locator or continuation")
 	ev := got.Evidence
-	selection := content.ReadSelection{Representation: "pdf-text/1", Unit: unit, MaxBytes: 4096}
+	selection := content.ReadSelection{Representation: s.representation, Unit: unit, MaxBytes: 4096}
 	s.require(ev != nil && strings.HasPrefix(ev.Reference, "nemaloevidence2:") && ev.Quotation == want && ev.Locator != nil && *ev.Locator == loc &&
 		ev.Metadata.AssetID == asset && ev.Selection == selection && ev.Coverage.HasContinuation == !last &&
 		slices.Equal(ev.Coverage.ReturnedUnits, []int{unit}) && slices.Equal(ev.Coverage.Gaps, got.Gaps), name+": evidence disagrees with PDF page")
