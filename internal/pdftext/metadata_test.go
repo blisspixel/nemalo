@@ -199,3 +199,36 @@ func TestCitationXMPAcceptsExactBudgets(t *testing.T) {
 		t.Fatalf("exact citation limits: %v, counts %d, %d, %d", err, len(got.XMPCreators), len(got.XMPPublishers), len(got.XMPDates))
 	}
 }
+
+func TestCitationXMPDocumentSubject(t *testing.T) {
+	for name, body := range map[string]string{
+		"matching names":     `<r:Description r:about="urn:book" d:creator="Writer"/><r:Description r:about="urn:book"><d:publisher>Press</d:publisher></r:Description>`,
+		"omitted and empty":  `<r:Description d:creator="Writer"/><r:Description r:about="" d:publisher="Press"/>`,
+		"nested and foreign": `<r:Description f:about="urn:other" d:creator="Writer"><f:cover><r:Description r:nodeID="cover" d:creator="Artist"/></f:cover></r:Description><r:Description d:publisher="Press"/>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := ParsePDFXMPMetadata([]byte(xmpPacket(body)))
+			if err != nil || !slices.Equal(got.XMPCreators, []string{"Writer"}) || !slices.Equal(got.XMPPublishers, []string{"Press"}) {
+				t.Fatalf("unexpected document credits: %+v, %v", got, err)
+			}
+		})
+	}
+	for name, body := range map[string]string{
+		"cover author":        `<r:Description r:about="" d:creator="Writer"/><r:Description d:creator="Artist" r:about="#cover"/>`,
+		"different names":     `<r:Description r:about="urn:book" d:publisher="Press"/><r:Description r:about="urn:photo"><d:date>2020</d:date></r:Description>`,
+		"omitted after named": `<r:Description r:about="urn:photo" d:creator="Artist"/><r:Description/>`,
+		"blank node":          `<r:Description d:creator="Writer"/><r:Description r:nodeID="cover" d:publisher="Press"/>`,
+		"fragment ID":         `<r:Description r:ID="cover" d:creator="Artist"/>`,
+		"resource":            `<r:Description r:resource="urn:photo" d:creator="Artist"/>`,
+		"parse type":          `<r:Description r:parseType="Resource" d:creator="Artist"/>`,
+		"local base":          `<r:Description xml:base="urn:photo" r:about="" d:creator="Artist"/>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := buildPDFWithInfoAndXMP(xmpPacket(body), "<< /Author (Info) >>")
+			got, err := InspectCitationMetadata(context.Background(), data)
+			if !errors.Is(err, ErrMalformed) || got.XMPPresent || len(got.XMPCreators)+len(got.XMPPublishers)+len(got.XMPDates)+len(got.InfoAuthors) != 0 {
+				t.Fatalf("expected malformed with no declarations, got %+v, %v", got, err)
+			}
+		})
+	}
+}

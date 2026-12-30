@@ -42,3 +42,21 @@ func TestPDFCitationBudgetPreservesJournalOnlyFallback(t *testing.T) {
 		t.Fatalf("journal-only PDF citation: %+v, %v", journal, err)
 	}
 }
+
+func TestPDFCitationRefusesMixedSubjectsWithoutPartialCredits(t *testing.T) {
+	const xmp = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">
+		<rdf:Description rdf:about="" dc:creator="Writer"/>
+		<rdf:Description rdf:about="#cover" dc:creator="Artist" dc:publisher="Gallery"/>
+	</rdf:RDF>`
+	root, imp := importCitationBytes(t, ".pdf", buildCitationPDF(xmp, "<< /Author (Writer) >>", "mixed subjects"))
+	svc := Service{Scanner: citationNoScan{t}}
+	got, err := svc.CitationWithOptions(t.Context(), root, imp.AssetID, CitationOptions{IncludePackage: true})
+	if err == nil || got.Status != "unavailable" || got.PackageVerified || got.PackageStatus != "" ||
+		got.Metadata != nil || got.MetadataSHA256 != "" || len(got.CSLJSON)+len(got.Fields)+len(got.UnknownFields) != 0 {
+		t.Fatalf("mixed PDF subjects produced a citation: %+v, %v", got, err)
+	}
+	journal, err := svc.Citation(t.Context(), root, imp.AssetID)
+	if err != nil || len(journal.CSLJSON) != 1 || len(journal.CSLJSON[0].Author) != 0 || journal.CSLJSON[0].Publisher != "" || journal.PackageVerified {
+		t.Fatalf("journal-only PDF citation: %+v, %v", journal, err)
+	}
+}

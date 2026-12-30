@@ -91,12 +91,16 @@ func (m *model) onTick() tea.Cmd {
 // afterUpdate records what a message changed: when work started and ended,
 // a toast for a finished result, and each new status in the session log.
 func (m *model) afterUpdate(wasBusy bool, message tea.Msg) {
+	// A confirmation must keep its own footer, even if a previous toast is still active.
+	if m.reviewing() {
+		m.toast = nil
+	}
 	switch {
 	case m.busy && !wasBusy:
 		m.started = m.now()
 	case !m.busy && wasBusy:
 		m.started, m.progress = time.Time{}, nil
-		if _, ok := message.(result); ok && !m.reduceMotion {
+		if _, ok := message.(result); ok && !m.reduceMotion && !m.reviewing() {
 			m.toast = &toast{text: outcomeWord(m.outcome) + ": " + m.status, outcome: m.outcome, at: m.now()}
 		}
 	}
@@ -111,6 +115,8 @@ func (m *model) afterUpdate(wasBusy bool, message tea.Msg) {
 
 func outcomeWord(o outcome) string {
 	switch o {
+	case outcomeNone:
+		return "Info"
 	case outcomeFailed:
 		return "Failed"
 	case outcomeAttention:
@@ -200,6 +206,8 @@ func (m *model) footerWithToast(footer string) string {
 	}
 	role := success
 	switch m.toast.outcome {
+	case outcomeNone:
+		role = muted
 	case outcomeFailed:
 		role = danger
 	case outcomeAttention:

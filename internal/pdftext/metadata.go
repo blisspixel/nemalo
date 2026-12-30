@@ -129,6 +129,8 @@ func ParsePDFXMPMetadata(xmp []byte) (CitationMetadata, error) {
 	var field string
 	var elements, fieldDepth int
 	var list bool
+	var subject string
+	var haveSubject bool
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -150,6 +152,18 @@ func ParsePDFXMPMetadata(xmp []byte) (CitationMetadata, error) {
 			// Match expanded names. A nested resource's creator does not
 			// describe the PDF itself, even with the Dublin Core namespace.
 			description := documentDescription(stack)
+			if description {
+				// Split descriptions may share one document subject. Never
+				// combine the book's credits with those of another resource.
+				current, err := xmpSubject(t.Attr)
+				if err != nil {
+					return CitationMetadata{}, err
+				}
+				if haveSubject && current != subject {
+					return CitationMetadata{}, fmt.Errorf("%w: multiple XMP subjects", ErrMalformed)
+				}
+				subject, haveSubject = current, true
+			}
 			if field != "" {
 				switch len(stack) - fieldDepth {
 				case 1:
@@ -222,6 +236,27 @@ func ParsePDFXMPMetadata(xmp []byte) (CitationMetadata, error) {
 	}
 	out.XMPPresent = true
 	return out, nil
+}
+
+// An omitted rdf:about retains the existing empty document subject.
+// Compare named subjects literally, without resolving or fetching URIs.
+func xmpSubject(attrs []xml.Attr) (string, error) {
+	var subject string
+	for _, a := range attrs {
+		if a.Name.Space == "http://www.w3.org/XML/1998/namespace" && a.Name.Local == "base" {
+			return "", fmt.Errorf("%w: unsupported XMP subject base", ErrMalformed)
+		}
+		if a.Name.Space != rdfNamespace {
+			continue
+		}
+		switch a.Name.Local {
+		case "about":
+			subject = a.Value
+		case "ID", "nodeID", "resource", "parseType":
+			return "", fmt.Errorf("%w: unsupported XMP subject selector", ErrMalformed)
+		}
+	}
+	return subject, nil
 }
 
 // documentDescription accepts bare RDF and XMP-wrapped RDF packets.

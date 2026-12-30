@@ -155,3 +155,43 @@ func TestASCII85StreamUsesExactSection(t *testing.T) {
 		})
 	}
 }
+
+func TestASCII85ToUnicodeDocumentBudget(t *testing.T) {
+	const cmap = "1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <41> <005A> endbfchar"
+	const ops = "BT /F1 10 Tf (A) Tj ET"
+	encoded := string(encode85([]byte(cmap)))
+	twice := string(encode85([]byte(encoded)))
+	for _, tc := range []struct {
+		name, filter, body string
+		overhead           int
+	}{
+		{"plain", "", cmap, 0},
+		{"encoded", "/Filter /ASCII85Decode", encoded, len(encoded)},
+		{"chain", "/Filter [/ASCII85Decode /ASCII85Decode]", twice, len(twice) + len(encoded)},
+	} {
+		data := build(
+			"<< /Type /Catalog /Pages 2 0 R >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 6 0 R >>",
+			"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 5 0 R >>",
+			stream(tc.filter, tc.body), stream("", ops))
+		for _, layout := range []bool{false, true} {
+			read := Extract
+			if layout {
+				read = ExtractLayout
+			}
+			limits := Defaults()
+			total := int64(len(ops) + len(cmap) + tc.overhead)
+			limits.TotalStreamBytes = total
+			if doc, err := read(t.Context(), data, limits); err != nil || len(doc.Pages) != 1 || doc.Pages[0].Text != "Z" {
+				t.Fatalf("%s layout=%t exact: %+v %v", tc.name, layout, doc, err)
+			}
+			for _, short := range []int{1, len(cmap) + 1} {
+				limits.TotalStreamBytes = total - int64(short)
+				if doc, err := read(t.Context(), data, limits); !errors.Is(err, ErrBudget) || len(doc.Pages) != 0 {
+					t.Fatalf("%s layout=%t short=%d: %+v %v", tc.name, layout, short, doc, err)
+				}
+			}
+		}
+	}
+}

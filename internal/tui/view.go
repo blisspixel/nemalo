@@ -402,6 +402,14 @@ func hardWrap(text string, width int) string {
 func (m *model) statusText() string {
 	lines := strings.Split(lipgloss.Wrap(m.status, max(1, m.width-2), " "), "\n")
 	if len(lines) > 2 {
+		// Messages cannot open during confirmation. Keep both choices visible.
+		if m.reviewing() {
+			title, _, _ := m.panelTitle(frame{})
+			if m.collectionReview != nil || m.reviewingDownload() {
+				return title + ".\nEnter allows download. Esc cancels."
+			}
+			return title + ".\nEnter confirms. Esc cancels."
+		}
 		// Guidance and successful results can wrap too. Messages keeps
 		// the complete status, even when there is no report.
 		notice := "Full status in Messages."

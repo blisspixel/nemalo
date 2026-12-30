@@ -152,7 +152,7 @@ func (x *extractor) ascii85Stream(v pdf.Value, limit int64) ([]byte, bool, error
 		return nil, true, errFilter
 	}
 	if n > x.src.left || n > x.limits.TotalStreamBytes-x.streamed {
-		return nil, true, ErrBudget
+		return nil, true, errDocumentBudget
 	}
 	x.src.left -= n
 	x.streamed += n
@@ -171,7 +171,8 @@ func (x *extractor) ascii85Stream(v pdf.Value, limit int64) ([]byte, bool, error
 		if pred := param.Key("Predictor"); pred.Err() != nil || !pred.IsNull() && (pred.Kind() != pdf.Integer || pred.Int64() != 1) {
 			return nil, true, errFilter
 		}
-		bound := min(x.limits.StreamBytes, x.limits.TotalStreamBytes-x.streamed)
+		remaining := x.limits.TotalStreamBytes - x.streamed
+		bound := min(x.limits.StreamBytes, remaining)
 		if i == count-1 {
 			bound = min(bound, limit)
 		}
@@ -188,6 +189,9 @@ func (x *extractor) ascii85Stream(v pdf.Value, limit int64) ([]byte, bool, error
 			return nil, true, errFilter
 		}
 		x.streamed += int64(len(data))
+		if errors.Is(err, ErrBudget) && bound == remaining {
+			return nil, true, errDocumentBudget
+		}
 		if err != nil {
 			return nil, true, err
 		}

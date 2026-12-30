@@ -905,6 +905,12 @@ CI and updated documentation before moving to the next:
     libraries. Two local readers with cached passages refuse replay during
     an import and replay exactly after the writer finishes. These checks
     cover local operations only ([#177](https://github.com/blisspixel/nemalo/issues/177)).
+71. **PDF accuracy and terminal confirmations in 0.6.8.** Both reading
+    views stop at the document budget when decoding font maps. Package
+    citations refuse to merge credits from different RDF subjects. Pending
+    reviews keep Enter and Esc visible without a success message. Compare
+    [the confirmation controls](docs/DEVELOPMENT.md) at 40 and 80 columns
+    in the remaining [terminal sessions](docs/ACCEPTANCE.md).
 
 Deferred to separate measurement and post-1.0 decisions: AAC preroll
 bit-exactness and Merkle-committed local PCM decoding, persisted chunked source

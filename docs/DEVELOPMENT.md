@@ -272,6 +272,10 @@ their columns, filter the loaded page locally with `/`, continue past either end
 typed outcomes, elapsed time, byte progress where counted, toasts and a session
 log, with `NEMALO_REDUCE_MOTION` for still output
 ([decision 0104](decisions/0104-terminal-feedback.md)).
+While a confirmation is pending, Enter accepts the reviewed action and
+Esc leaves it unapplied. At 40 columns these choices stay on screen.
+Pending reviews appear as Info in the log. Open Messages after leaving
+the review to read the full guidance.
 A held EPUB's declared cover appears in its details in Kitty, Ghostty and
 WezTerm, read and decoded under fixed limits and never fetched, with a title card
 elsewhere. Windows WezTerm builds before nightly `20261120-094646`, including
