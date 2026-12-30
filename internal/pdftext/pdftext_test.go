@@ -297,25 +297,36 @@ func TestReviewRegressions(t *testing.T) {
 	}
 	fonts := "<< /Font << /F1 " + helvetica + " >> /XObject << /Im1 << /Subtype /Image /Width 1 /Height 1 >> >> >>"
 
-	// Many line breaks on a long page stay linear. Compare a 4x larger page to
-	// a baseline instead of a fixed wall clock, so a slow runner does not fail
-	// a correct implementation while quadratic growth still fails.
-	lineBreaks := func(n int) (Document, time.Duration) {
+	// Many line breaks on a long page stay linear. Time extraction only, keep
+	// the fastest of several samples, and compare a 4x larger page to a
+	// baseline. A scheduling pause on a loaded runner must not fail a linear
+	// implementation; quadratic growth is near 16x and still fails the bound.
+	breaksPDF := func(n int) []byte {
+		return page(fonts, "BT /F1 1 Tf "+strings.Repeat("(abcdefghij) Tj T* ", n)+"ET")
+	}
+	extractBreaks := func(data []byte, want int) time.Duration {
 		t.Helper()
 		start := time.Now()
-		doc := extract(t, page(fonts, "BT /F1 1 Tf "+strings.Repeat("(abcdefghij) Tj T* ", n)+"ET"))
-		return doc, time.Since(start)
+		doc := extract(t, data)
+		elapsed := time.Since(start)
+		if len(doc.Pages[0].Text) != want {
+			t.Fatal("line breaks", len(doc.Pages[0].Text), want)
+		}
+		return elapsed
 	}
-	small, smallDur := lineBreaks(20000)
-	if len(small.Pages[0].Text) != 20000*11-1 {
-		t.Fatal("line breaks baseline", len(small.Pages[0].Text))
+	smallPDF, largePDF := breaksPDF(20000), breaksPDF(80000)
+	const wantSmall, wantLarge = 20000*11 - 1, 80000*11 - 1
+	extractBreaks(smallPDF, wantSmall)
+	extractBreaks(largePDF, wantLarge)
+	smallDur, largeDur := time.Hour, time.Hour
+	for range 5 {
+		if d := extractBreaks(smallPDF, wantSmall); d < smallDur {
+			smallDur = d
+		}
+		if d := extractBreaks(largePDF, wantLarge); d < largeDur {
+			largeDur = d
+		}
 	}
-	doc, largeDur := lineBreaks(80000)
-	if len(doc.Pages[0].Text) != 80000*11-1 {
-		t.Fatal("line breaks", len(doc.Pages[0].Text))
-	}
-	// Linear work is about 4x. Allow headroom for cache and scheduler noise;
-	// quadratic growth is near 16x and stays well above this bound.
 	if largeDur > 10*smallDur {
 		t.Fatal("line breaks not linear", smallDur, largeDur)
 	}
