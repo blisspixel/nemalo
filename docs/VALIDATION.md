@@ -1279,7 +1279,8 @@ checked Nemalo only. [Downstream retention](OPEN-ISSUES.md#1-confirm-pdf-evidenc
 still needs a disposable Deepr expert with the retention command.
 
 The [Windows desktop job](https://github.com/blisspixel/nemalo/actions/runs/52802548439/job/163443484999)
-used SDK 10.0.405. All 15 tests passed and the x64 and ARM64 builds each
+confirmed runtime 10.0.16 and SDK 10.0.405 were installed.
+All 15 tests passed and the x64 and ARM64 builds each
 reported zero warnings and zero errors. Interactive ARM64 use was outside
 this check. The dependency graph recognized all three Windows project files.
 The Actions history reviewed since December 28 did not establish that

@@ -35,23 +35,23 @@ again if the consumer changes.
 
 ## Windows support and dependency updates
 
-[Issue 211](https://github.com/blisspixel/nemalo/issues/211) has two independent checks.
+[Issue 211](https://github.com/blisspixel/nemalo/issues/211) settled the
+[Windows LTS target](decisions/0125-native-desktop-shells-over-stdio-rpc.md).
+Keep .NET 10 on the latest servicing patch. [Microsoft lists](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)
+November 14, 2028 as the support end date for both .NET 10 LTS and .NET 11 STS.
+Review the next supported target before then, or sooner if security or
+compatibility requires it. Preserve the Windows version floor and verify
+core tests, RPC and x64 and ARM64 release builds.
 
-1. Keep the [Windows LTS target](decisions/0125-native-desktop-shells-over-stdio-rpc.md)
-   for now. [Microsoft lists](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)
-   the same support end date for .NET 10 LTS and .NET 11 STS, November 14,
-   2028. Moving to 11 would need a reason beyond extending support. If the
-   policy changes, update the decision, SDK selection, project targets,
-   CI and installation instructions together. Preserve the Windows version
-   floor and verify core tests, RPC and x64 and ARM64 release builds.
-2. Check [Dependabot job logs](https://github.com/blisspixel/nemalo/network/updates)
-   against [the daily schedule](../.github/dependabot.yml) in America/Los_Angeles.
-   Look for GitHub Actions at 03:07, Go modules at 03:08 and Windows NuGet
-   at 03:09. Record the scheduled trigger, start time, job link and result
-   for each. A run can finish without proposing an update. If a run is
-   missing, check the manifest and configuration errors in the
-   [job history](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-job-logs)
-   before changing settings. A manual run cannot establish that the schedule fired.
+For [issue 213](https://github.com/blisspixel/nemalo/issues/213),
+check [Dependabot job logs](https://github.com/blisspixel/nemalo/network/updates)
+against [the daily schedule](../.github/dependabot.yml) in America/Los_Angeles.
+Look for GitHub Actions at 03:07, Go modules at 03:08 and Windows NuGet
+at 03:09. Record the scheduled trigger, start time, job link and result
+for each. A run can finish without proposing an update. If a run is
+missing, check the manifest and configuration errors in the
+[job history](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-job-logs)
+before changing settings. A manual run cannot establish that the schedule fired.
 
 ## 2. Reproduce terminal behavior before accessibility review
 

@@ -182,8 +182,10 @@ The next steps toward a release candidate depend on what people see and hear.
    needs the full list of book sections on every read ([#62](https://github.com/blisspixel/nemalo/issues/62), [#153](https://github.com/blisspixel/nemalo/issues/153)).
 3. Apply any fixes, repeat the release checks and audit the docs before
    freezing formats for the 1.0 release candidate ([#63](https://github.com/blisspixel/nemalo/issues/63)).
-In parallel, [review Windows support and scheduled dependency checks](docs/OPEN-ISSUES.md#windows-support-and-dependency-updates)
-([#211](https://github.com/blisspixel/nemalo/issues/211)). The Windows shell targets .NET 10 LTS.
+
+In parallel, [confirm scheduled dependency checks](docs/OPEN-ISSUES.md#windows-support-and-dependency-updates)
+for GitHub Actions, Go and Windows NuGet ([#213](https://github.com/blisspixel/nemalo/issues/213)).
+The Windows shell stays on [serviced .NET 10 LTS](https://github.com/blisspixel/nemalo/issues/211).
 
 Keep research ([#148](https://github.com/blisspixel/nemalo/issues/148)), citation metadata ([#151](https://github.com/blisspixel/nemalo/issues/151)) and an optional server
 ([#177](https://github.com/blisspixel/nemalo/issues/177)) separate from the freeze.
