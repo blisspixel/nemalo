@@ -79,8 +79,8 @@ Both installers verify the downloaded archive against the published release
 for the archives and checksum file. For releases with an owner signature,
 `nemalo update --trust-bundle FILE` verifies it offline using independently
 supplied ML-DSA keys ([decision 0144](docs/decisions/0144-post-quantum-release-verification-profile.md)).
-The [v0.6.7 assets](https://github.com/blisspixel/nemalo/releases/tag/v0.6.7)
-have [build provenance](https://github.com/blisspixel/nemalo/attestations/88548863)
+The [v0.6.8 assets](https://github.com/blisspixel/nemalo/releases/tag/v0.6.8)
+have [build provenance](https://github.com/blisspixel/nemalo/attestations/88744973)
 and no separate owner signatures.
 
 See [docs/INSTALLING.md](docs/INSTALLING.md) for version pinning,
@@ -154,13 +154,13 @@ COMMAND`.
 
 ## What is next
 
-[v0.6.7](https://github.com/blisspixel/nemalo/releases/tag/v0.6.7) restores
-text from valid ASCII85 PDF streams in both reading views. Damaged endings
-leave an explicit gap. PDF citations exclude authors of nested resources
-and reject oversized declarations. Cancelling a backward page turn keeps
-the current search selection.
-See the [changelog](CHANGELOG.md), [release checks](docs/VALIDATION.md#release-v067-attestation-and-gates-on-2026-12-29-utc)
-and [roadmap](ROADMAP.md#current-position-and-next-steps).
+[v0.6.8](https://github.com/blisspixel/nemalo/releases/tag/v0.6.8) stops
+PDF extraction when a font map would exceed the document budget and
+refuses to combine citation credits from different resources. Pending
+terminal reviews keep Enter and Esc visible. If a compaction plan is
+stale, preview it again before applying it.
+See the [changelog](CHANGELOG.md), [release checks](docs/VALIDATION.md#release-v068-attestation-and-gates-on-2026-12-30-utc)
+and [test plan for the remaining issues](docs/OPEN-ISSUES.md).
 
 For [#200](https://github.com/blisspixel/nemalo/issues/200), the
 [PDF stream checks](internal/nativecheck/testdata/pdf/README.md) distinguish

@@ -1265,6 +1265,91 @@ It cannot tell whether an existing person or workflow depends on the full
 manifest. Keep the default until [#153](https://github.com/blisspixel/nemalo/issues/153)
 has that evidence.
 
+### Release v0.6.8 attestation and gates on 2026-12-30 UTC
+
+Published [v0.6.8](https://github.com/blisspixel/nemalo/releases/tag/v0.6.8)
+at 06:33 UTC from [a5bb428](https://github.com/blisspixel/nemalo/commit/a5bb42865b543fd51f98bb4070a60246e2b7ad9b).
+[PR #203](https://github.com/blisspixel/nemalo/pull/203) fixed font map
+budget handling, mixed citation subjects and pending review messages.
+[#205](https://github.com/blisspixel/nemalo/pull/205) corrected stale plan
+guidance and added installer identity checks. The later PDF timing test
+in [#204](https://github.com/blisspixel/nemalo/pull/204) changed no shipped code.
+
+| Gate on a5bb428 | Result |
+| --- | --- |
+| [Main CI](https://github.com/blisspixel/nemalo/actions/runs/52667237283) and [CodeQL](https://github.com/blisspixel/nemalo/actions/runs/52667236320) | 15/15 CI jobs and 5/5 analyses passed. No open alerts. Linux amd64 verification and race tests passed. Coverage was 34,502 of 40,402 statements (85.40%). |
+| [Installed tools](https://github.com/blisspixel/nemalo/actions/runs/52667310205) | 13 cases per OS passed, including detection, missing tools, archive ingest and PCM continuation. Linux and macOS ClamAV signatures were current. The first Windows runner reported 16-day-old Defender signatures. [Attempt 2](https://github.com/blisspixel/nemalo/actions/runs/52667310205/attempts/2) passed all 13 Windows cases with current definitions 1.469.20.0. |
+| [Fuzz](https://github.com/blisspixel/nemalo/actions/runs/52667318521) | Two minutes per target, `targets=46 failed=0`. FuzzPDFASCII85 ran 3,322,131 executions. |
+| [Tag CI](https://github.com/blisspixel/nemalo/actions/runs/52684749183) and [package](https://github.com/blisspixel/nemalo/actions/runs/52684749177) | 15/15 tag jobs passed before publication. [Attestation 88744973](https://github.com/blisspixel/nemalo/attestations/88744973) covers six archives and SHA256SUMS. |
+
+The local package built after the tag push matched the hosted artifact,
+uploaded digests and public downloads byte for byte. All six binaries
+recorded the expected OS and CPU, clean revision and disabled cgo. Each
+archive contained the license, notices and guide linked to the tag.
+Both downloads passed six checksum and seven workflow attestation checks
+against the repository, tag and revision. For v0.6.7 and v0.6.8,
+`gh release verify` and `gh release verify-asset` also confirmed the
+immutable releases and all eight assets each, including BUILD.txt.
+
+The extracted Linux amd64 executable passed help, version and doctor.
+The combined native run passed 39 lifecycle, 173 terminal, 34 PDF and
+13 installed-tool cases plus 21 CLI and 16 MCP cross-edition cases and
+the RPC checks. The [PDF comparison](#pdf-stream-reproduction-on-2026-12-29)
+passed 16 reads, 16 replays, 12 continuations and five refusals without
+changing private files. The [consumer trial](OPEN-ISSUES.md#1-confirm-pdf-evidence-across-applications)
+remains separate.
+
+Private Linux installs selected 0.6.8 by default and with an explicit pin.
+Both matched the extracted executable and uninstalled successfully.
+Updating 0.6.7 produced identical bytes. Doctor passed, the update check
+found no newer version and rollback restored the exact 0.6.7 executable.
+
+### Reading, recovery and audio trials on 2026-12-30 UTC
+
+- **Provider access.** On cd73193 the Archive search for Pride and
+  Prejudice returned five discovery records with a limit of five. The
+  [OAPEN control](decisions/0109-oapen-library-handle.md) returned HTTP
+  403 on this network for `evaluate oapen:20.500.12657/25287`. Neither
+  observation counts as a permitted EPUB sample.
+- **Five books.** On the five [Gutenberg packets](#gutenberg-citation-comparison-on-2026-12-29),
+  v0.6.7 compacted a disposable library. Reordering invalidated the old
+  search selection. A fresh search found a passage in Gutenberg 408 at
+  unit 3, byte 2574. Bookmark export, deletion and import preserved its
+  note and cursor with a new ID. Reading-list preview worked and a second
+  export refused to overwrite the verified book. The v0.6.8 archive
+  executable reproduced the saved resume result and all five package
+  citations byte for byte. All five holdings verified.
+- **Reader state.** On f31d424, 34 network-disabled CLI cases included
+  four expected refusals. Wrong-asset bookmarks, stale note plans,
+  multi-book note input and an HTTP handoff left no unintended records.
+  Unicode notes and the saved PDF offset survived export and import.
+- **Recovery.** A stale compaction request preserved library bytes on
+  f31d424 and 9a61aba. The latter corrected its misleading import message.
+  On f31d424 cleanup refused a changed source and purge refused a one-byte
+  holding change. Restore preserved an occupied path and recovered both
+  original files after the conflict cleared. A filtered recovery run timed
+  out at 25 minutes. The active case then passed alone. The full shuffled
+  race run on 9a61aba across library, app and staging passed 596 top-level
+  tests in 671 seconds. One Windows-only attribute case skipped on Linux.
+- **Audio.** On a5bb428, four decoded ranges of a synthetic stereo AAC
+  M4B reproduced all 99,360 mono samples at 48 kHz from an independent
+  sequential FFmpeg decode. A 2,478-sample overlap starting at sample
+  32,743 and its evidence replay matched exactly. Five invalid selections
+  returned no audio or evidence. No speaker or chapter alignment test ran.
+- **Jobs.** On a5bb428, 37 shuffled jobs and RPC tests passed under race
+  detection. Eight offline CLI processes exercised a torn journal tail
+  and simulated owner loss. One interruption record survived. Repeated
+  reads agreed and two late cancel attempts preserved journal bytes. No
+  actual network transfer was interrupted.
+
+The 0.6.8 Linux pre-release benchmarks on f31d424 used three runs of
+three iterations each with GOMAXPROCS=3. Passage search took 156 to
+241 ms per operation for the synthetic 400-unit EPUB and 68 to 84 ms for
+the 500-page PDF. The warm 50,000-holding journal benchmark took 182 to
+245 ms per operation and allocated about 66.6 MB per operation. These are
+local measurements under shared load. Compare cold start and recovery
+before deciding whether to change storage.
+
 ### Release v0.6.7 attestation and gates on 2026-12-29 UTC
 
 Published [v0.6.7](https://github.com/blisspixel/nemalo/releases/tag/v0.6.7)
