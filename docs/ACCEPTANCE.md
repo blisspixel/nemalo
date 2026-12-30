@@ -49,7 +49,7 @@ screens. The five sessions contain 173 observations.
 | `epub-reader`, `pdf-reader` | 18 each | Find shows the cursor after the query. Left moves it one cell. Enter returns the same byte range and opening the match hides the cursor. |
 | `tui-reference` | 33 | At 40 columns, try an empty filter, recover the list, switch focus twice with Ctrl+O and open the excerpt. |
 | `tui-mouse` | 69 | At 80 and 120 columns, compare the marked title and position after clicks, arrow keys, filtering and each wheel event. Double-click the third title. Check that it stays selected across both widths and on return to the list. |
-| `tui-plain` | 35 | Use Ctrl+O to invoke F2 through F10 by name. Check the selected action and real cursor, then cancel the initialization, import and cleanup reviews. |
+| `tui-plain` | 35 | Use Ctrl+O to invoke F2 through F10 by name. Check the selected action and real cursor. Wait for folder and source edits to appear before invoking actions. Cancel the initialization, import and cleanup reviews. |
 
 The mouse session creates 55 unscanned synthetic EPUB holdings in review.
 It sends [xterm SGR mouse reports](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h2-Mouse-Tracking)
