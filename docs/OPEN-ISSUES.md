@@ -140,6 +140,38 @@ following decisions. Preserve the existing defaults while evidence is missing.
   Stop on disclosure or substitution. Check [OPDS acquisition semantics](https://specs.opds.io/opds-2.0)
   before advertising restricted access. Writes need a separate decision.
 
+## Literal source qualification after the format review
+
+For [#207](https://github.com/blisspixel/nemalo/issues/207), start with
+the [current refusal cases](VALIDATION.md#literal-source-import-baseline-on-2026-12-30).
+Keep the PDF pilot independent. If an exact passage in a manuscript,
+bibliography or proof file cannot be located in the PDF, record that
+example before proposing a new representation after #63. Recheck related
+issues and the [field contract](decisions/0097-versioned-field-contract.md).
+Do not silently expand import or grant a new filesystem scope.
+
+1. Propose one explicitly selected local file under an authorized root.
+   Hash unchanged bytes. Specify byte, line and work limits before reading.
+   Start with UTF-8 text, Markdown, TeX and Lean. Evaluate YAML and BibTeX
+   only if identical literal handling suffices. No recursive discovery,
+   rendering, includes, execution, language interpretation or network calls.
+   Treat a reviewed commit, path and blob manifest as separate provenance.
+   A path alone establishes neither repository origin nor proof validity.
+2. Use the linked 15-byte Markdown fixture. Select the decomposed character at [4,7),
+   then continue across CRLF. The second line starts at byte 9. Require
+   exact byte identity without normalization or an added trailing newline.
+   Specify BOM treatment, empty lines, line numbering, truncation and
+   continuation. Reject offsets inside a UTF-8 sequence. Compare with
+   composed text, LF only, invalid UTF-8, binary content and long lines.
+3. Exercise locate, quote, continuation and replay through CLI and scoped
+   MCP on each supported OS. Change one byte, switch assets with identical
+   text, replace the source and try a link outside the root. Reject stale
+   or unauthorized selections without partial evidence. Check for writes
+   on preview and refusal. Repeat with a tiny rights-cleared example.
+4. Require an additive representation decision, compatibility tests and
+   unchanged EPUB, PDF and audio results before adoption. Keep the current
+   refusal if precision, safety or the practical user benefit is unresolved.
+
 ## 5. Evaluate remaining roadmap proposals
 
 Apply [product-wide acceptance](../ROADMAP.md#product-wide-acceptance)
