@@ -1265,6 +1265,27 @@ It cannot tell whether an existing person or workflow depends on the full
 manifest. Keep the default until [#153](https://github.com/blisspixel/nemalo/issues/153)
 has that evidence.
 
+### PDF replay and Windows builds on 2026-12-30 UTC
+
+After [#210](https://github.com/blisspixel/nemalo/pull/210), main at
+[`3f5c3ec`](https://github.com/blisspixel/nemalo/commit/3f5c3ec0675ad64a38d37f6b41dafd1476de1138)
+passed [15 CI jobs](https://github.com/blisspixel/nemalo/actions/runs/52802548439)
+and [five CodeQL jobs](https://github.com/blisspixel/nemalo/actions/runs/52802548389).
+All six native targets passed the [expanded PDF checks](../internal/nativecheck/testdata/pdf/README.md).
+Five setup commands, 29 checks per view and two cross-view refusals bring
+the total from 34 at v0.6.8 to 65. Replaying a reference from the other
+view failed in both directions even with identical page text. These runs
+checked Nemalo only. [Downstream retention](OPEN-ISSUES.md#1-confirm-pdf-evidence-across-applications)
+still needs a disposable Deepr expert with the retention command.
+
+The [Windows desktop job](https://github.com/blisspixel/nemalo/actions/runs/52802548439/job/163443484999)
+used SDK 10.0.405. All 15 tests passed and the x64 and ARM64 builds each
+reported zero warnings and zero errors. Interactive ARM64 use was outside
+this check. The dependency graph recognized all three Windows project files.
+The Actions history reviewed since December 28 did not establish that
+[scheduled version checks](OPEN-ISSUES.md#windows-support-and-dependency-updates)
+started. The open Dependabot alert count was zero, a separate observation.
+
 ### Release v0.6.8 attestation and gates on 2026-12-30 UTC
 
 Published [v0.6.8](https://github.com/blisspixel/nemalo/releases/tag/v0.6.8)

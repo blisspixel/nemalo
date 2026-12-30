@@ -164,14 +164,14 @@ and [test plan for the remaining issues](docs/OPEN-ISSUES.md).
 
 For [#200](https://github.com/blisspixel/nemalo/issues/200), the
 [PDF stream checks](internal/nativecheck/testdata/pdf/README.md) distinguish
-valid ASCII85 text from damaged streams. If an earlier page was empty,
+valid ASCII85 text from damaged streams. Since v0.6.8, [all six native targets](docs/VALIDATION.md#pdf-replay-and-windows-builds-on-2026-12-30-utc)
+have passed 65 checks, including rejection of a reference from the wrong PDF
+view even when the page and quotation match. If an earlier page was empty,
 [reopen and verify the passage](docs/CONTENT-ACCESS.md#pdf-stream-decoding)
 before citing it. The remaining test checks whether Deepr retains the
 correct page and quotation and leaves its store untouched on rejection.
 
-[Terminal checks](docs/ACCEPTANCE.md#replay-the-terminal-checks)
-exercise Ctrl+O actions in plain mode and keep the selected book through
-mouse navigation and window resizing.
+The next steps toward a release candidate depend on what people see and hear.
 
 1. [Check mouse navigation and covers](docs/ACCEPTANCE.md#mouse-and-cover-checks)
    in real terminals. Compare the [automated replay](docs/ACCEPTANCE.md#replay-the-terminal-checks)
@@ -182,16 +182,19 @@ mouse navigation and window resizing.
    needs the full list of book sections on every read ([#62](https://github.com/blisspixel/nemalo/issues/62), [#153](https://github.com/blisspixel/nemalo/issues/153)).
 3. Apply any fixes, repeat the release checks and audit the docs before
    freezing formats for the 1.0 release candidate ([#63](https://github.com/blisspixel/nemalo/issues/63)).
-4. Keep research ([#148](https://github.com/blisspixel/nemalo/issues/148)), citation metadata ([#151](https://github.com/blisspixel/nemalo/issues/151)) and an optional server
-   ([#177](https://github.com/blisspixel/nemalo/issues/177)) separate from the freeze.
-   In the [offline comparison](docs/VALIDATION.md#offline-export-and-two-readers-on-2026-12-28),
-   export preserved reading positions and a full library copy preserved evidence.
-   [Literal manuscript reading](docs/OPEN-ISSUES.md#literal-source-qualification-after-the-format-review)
-   ([#207](https://github.com/blisspixel/nemalo/issues/207)) is a proposal for
-   after the format review. Standalone Markdown, TeX and Lean files remain
-   outside library import.
-   Explaining works and investigating topics
-   ([#37](https://github.com/blisspixel/nemalo/issues/37)) and aggregating sources for other tools ([#38](https://github.com/blisspixel/nemalo/issues/38)) come after 1.0.
+In parallel, [review Windows support and scheduled dependency checks](docs/OPEN-ISSUES.md#windows-support-and-dependency-updates)
+([#211](https://github.com/blisspixel/nemalo/issues/211)). The Windows shell targets .NET 10 LTS.
+
+Keep research ([#148](https://github.com/blisspixel/nemalo/issues/148)), citation metadata ([#151](https://github.com/blisspixel/nemalo/issues/151)) and an optional server
+([#177](https://github.com/blisspixel/nemalo/issues/177)) separate from the freeze.
+In the [offline comparison](docs/VALIDATION.md#offline-export-and-two-readers-on-2026-12-28),
+export preserved reading positions and a full library copy preserved evidence.
+[Literal manuscript reading](docs/OPEN-ISSUES.md#literal-source-qualification-after-the-format-review)
+([#207](https://github.com/blisspixel/nemalo/issues/207)) is a proposal for
+after the format review. Standalone Markdown, TeX and Lean files remain
+outside library import.
+Explaining works and investigating topics
+([#37](https://github.com/blisspixel/nemalo/issues/37)) and aggregating sources for other tools ([#38](https://github.com/blisspixel/nemalo/issues/38)) come after 1.0.
 
 ## Documentation
 

@@ -220,7 +220,8 @@ recommends measuring what export cannot do before adding a service.
 
 | Order | Open work | Evidence needed to finish |
 | --- | --- | --- |
-| Fix verification | [#200](https://github.com/blisspixel/nemalo/issues/200) | Run the [65 native PDF cases](internal/nativecheck/testdata/pdf/README.md) across both views and compare cross-view refusals. In an isolated Deepr expert with `retain-nemalo`, compare all five valid quotations and their page locators. Check that all three malformed streams and wrong selectors create no retained evidence. |
+| Fix verification | [#200](https://github.com/blisspixel/nemalo/issues/200) | [65 PDF checks passed on all six targets](docs/VALIDATION.md#pdf-replay-and-windows-builds-on-2026-12-30-utc). In an isolated Deepr expert with `retain-nemalo`, compare all five valid quotations and their page locators in both views. Check that malformed streams and wrong selectors leave the store unchanged. |
+| Parallel maintenance | [#211](https://github.com/blisspixel/nemalo/issues/211) | [Review the Windows LTS target and Dependabot schedule](docs/OPEN-ISSUES.md#windows-support-and-dependency-updates). Record a scheduled job for each ecosystem independently of any resulting pull request. |
 | 1 | [#70](https://github.com/blisspixel/nemalo/issues/70) and [#72](https://github.com/blisspixel/nemalo/issues/72) feed [#65](https://github.com/blisspixel/nemalo/issues/65) | Record click, wheel and keyboard selection in Ghostty, Kitty, WezTerm and Windows Terminal. Capture a declared cover in a supported WezTerm window. Retest after layout changes. |
 | 2 | [#62](https://github.com/blisspixel/nemalo/issues/62) | Compare panel, plain and linear reading with a screen reader and magnifier per OS. Record keyboard-only access through Ctrl+O and scoped Claude Code calls on macOS. |
 | 3 | [#63](https://github.com/blisspixel/nemalo/issues/63) | Resolve session findings, replay citations against a second edition, review docs and freeze formats at one candidate commit. Run all [release gates](#release-gates) there and verify the published installers. |
@@ -1813,11 +1814,12 @@ formatting and coverage thresholds, not merely print them. Include all first-par
 packages in the profile and test destructive paths individually. Publish checksums
 and dependency requirements. Do not claim hosted CI passed without an actual run.
 
-Where each gate is enforced today: formatting, vet, Staticcheck, coverage and
-govulncheck in the verifier on all three OSes; race tests on all three; the
-cgo-free executable smoke, the 39-case lifecycle harness and 173 terminal cases
-in native CI; installers against the published release; hostile archive,
-scanner skip/timeout and cleanup crash/fault tests in the ordinary suites.
+The verifier runs on all six native targets. Five run race tests, with
+Windows ARM64 excluded under decision 0099. Each target checks the cgo-free
+binary with 39 lifecycle cases, 173 terminal cases, 21 CLI and 16 MCP
+cross-edition calls, 65 PDF stream checks and live stdio RPC. Installer
+jobs use the published release. Ordinary suites cover hostile archives,
+scanner skips and timeouts, and cleanup crashes and faults.
 Parser fuzzing covers every `Fuzz*` test (46 targets across container, text, citation, notes, RPC, and recovery parsers). Ordinary tests
 replay their seeds, and the dispatched `fuzz.yml` workflow discovers and
 fuzzes each one. Installed tools use the
