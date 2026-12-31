@@ -5,6 +5,14 @@ GLib/GIO, Pango, and JSON-GLib. Built with a plain `Makefile` and `pkg-config`.
 Zero web views (no WebKitGTK), zero browser wrappers, and zero Python build or
 runtime dependencies.
 
+## Browse the library
+
+Use Filter Library or press Enter in the query field. Previous and Next
+move through up to 100 matches at a time. The range shows the filtered
+total. Changing the query or format pauses paging until you apply the
+filter again. A new page clears the selected book. If more matches remain
+at the maximum offset of 100,000, narrow the filter.
+
 ## Architecture
 
 - `src/rpc_client.c`: newline-delimited local stdio JSON-RPC 2.0 client over

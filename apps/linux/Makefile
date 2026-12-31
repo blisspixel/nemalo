@@ -17,10 +17,10 @@ all: build/nemalo-gtk build/test_core
 build:
 	mkdir -p build
 
-build/nemalo-gtk: $(GTK_SRCS) src/theme.h src/reader_state.h src/rpc_client.h src/core_locator.h src/prefs.h src/window.h | build
+build/nemalo-gtk: $(GTK_SRCS) src/theme.h src/reader_state.h src/rpc_client.h src/core_locator.h src/prefs.h src/holdings_page.h src/window.h | build
 	$(CC) $(CFLAGS) $(GTK_CFLAGS) $(GTK_SRCS) -o $@ $(GTK_LIBS)
 
-build/test_core: $(TEST_SRCS) src/theme.h src/reader_state.h src/rpc_client.h src/core_locator.h src/prefs.h | build
+build/test_core: $(TEST_SRCS) src/theme.h src/reader_state.h src/rpc_client.h src/core_locator.h src/prefs.h src/holdings_page.h | build
 	$(CC) $(CFLAGS) $(CORE_CFLAGS) $(TEST_SRCS) -o $@ $(CORE_LIBS)
 
 test: build/test_core

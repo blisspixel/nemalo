@@ -1,6 +1,7 @@
 #include "window.h"
 
 #include "core_locator.h"
+#include "holdings_page.h"
 #include "prefs.h"
 #include "reader_state.h"
 #include "rpc_client.h"
@@ -67,6 +68,11 @@ typedef struct {
     GtkEntry *library_query_entry;
     GtkDropDown *format_dropdown;
     GtkListBox *holdings_list;
+    GtkScrolledWindow *holdings_scroll;
+    GtkButton *previous_holdings;
+    GtkButton *next_holdings;
+    GtkLabel *holdings_range;
+    HoldingsPage holdings_page;
     GPtrArray *holdings; /* HoldingItem* */
     HoldingItem *selected_holding;
     GtkWidget *passages_card;
@@ -624,7 +630,14 @@ static char *format_bytes(gint64 bytes) {
     return g_strdup_printf("%" G_GINT64_FORMAT " B", bytes);
 }
 
-static void load_holdings(NemaloAppState *st) {
+static void reset_holdings_page(NemaloAppState *st, const char *label) {
+    st->holdings_page = holdings_page(0, 0, 0);
+    gtk_widget_set_sensitive(GTK_WIDGET(st->previous_holdings), FALSE);
+    gtk_widget_set_sensitive(GTK_WIDGET(st->next_holdings), FALSE);
+    gtk_label_set_text(st->holdings_range, label);
+}
+
+static void load_holdings_at(NemaloAppState *st, int offset) {
     if (!st->rpc || !st->library_path || st->library_path[0] == '\0') {
         return;
     }
@@ -639,7 +652,8 @@ static void load_holdings(NemaloAppState *st) {
     json_object_set_string_member(params, "library", st->library_path);
     json_object_set_string_member(params, "query", query ? query : "");
     json_object_set_string_member(params, "format", fmt);
-    json_object_set_int_member(params, "limit", 100);
+    json_object_set_int_member(params, "limit", HOLDINGS_PAGE_SIZE);
+    json_object_set_int_member(params, "offset", offset);
 
     GError *err = NULL;
     JsonNode *res = nemalo_rpc_client_call(st->rpc, "library.holdings", params, NULL, &err);
@@ -650,6 +664,7 @@ static void load_holdings(NemaloAppState *st) {
         return;
     }
 
+    gtk_list_box_unselect_all(st->holdings_list);
     gtk_list_box_remove_all(st->holdings_list);
     g_ptr_array_set_size(st->holdings, 0);
     st->selected_holding = NULL;
@@ -728,7 +743,39 @@ static void load_holdings(NemaloAppState *st) {
             gtk_list_box_append(st->holdings_list, row_box);
         }
     }
+    guint count = st->holdings->len;
+    gint64 total = get_int_member_safe(page, "total_holdings", count);
+    st->holdings_page = holdings_page(offset, count, total);
+    gtk_widget_set_sensitive(GTK_WIDGET(st->previous_holdings), st->holdings_page.previous >= 0);
+    gtk_widget_set_sensitive(GTK_WIDGET(st->next_holdings), st->holdings_page.next >= 0);
+    if (count == 0) {
+        gtk_label_set_text(st->holdings_range, offset ? "Page empty. Go back or filter again." : "No holdings found");
+    } else {
+        char *range = g_strdup_printf("%d to %u of %" G_GINT64_FORMAT "%s",
+                                      offset + 1, offset + count, total,
+                                      st->holdings_page.refine ? ". Refine the filter to see more." : "");
+        gtk_label_set_text(st->holdings_range, range);
+        g_free(range);
+    }
+    GtkAdjustment *scroll = gtk_scrolled_window_get_vadjustment(st->holdings_scroll);
+    gtk_adjustment_set_value(scroll, gtk_adjustment_get_lower(scroll));
     json_node_unref(res);
+}
+
+static void load_holdings(NemaloAppState *st) {
+    load_holdings_at(st, 0);
+}
+
+static void on_holdings_page(GtkButton *button, gpointer user_data) {
+    NemaloAppState *st = user_data;
+    int offset = button == st->previous_holdings ? st->holdings_page.previous : st->holdings_page.next;
+    if (offset >= 0) load_holdings_at(st, offset);
+}
+
+static void on_holdings_filter_changed(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)obj;
+    (void)pspec;
+    reset_holdings_page(user_data, "Apply filter to update");
 }
 
 static void refresh_library_overview(NemaloAppState *st) {
@@ -1646,6 +1693,7 @@ static void reset_library_scoped_state(NemaloAppState *st) {
     if (st->prev_match_button) gtk_widget_set_sensitive(GTK_WIDGET(st->prev_match_button), FALSE);
     if (st->next_match_button) gtk_widget_set_sensitive(GTK_WIDGET(st->next_match_button), FALSE);
     if (st->holdings_list) gtk_list_box_remove_all(st->holdings_list);
+    if (st->holdings_range) reset_holdings_page(st, "");
     if (st->holdings) g_ptr_array_set_size(st->holdings, 0);
     st->selected_holding = NULL;
     if (st->detail_title) gtk_label_set_text(st->detail_title, "");
@@ -4089,6 +4137,7 @@ static GtkWidget *build_library_page(NemaloAppState *st) {
     gtk_widget_set_hexpand(left, TRUE);
 
     GtkWidget *h_scroll = gtk_scrolled_window_new();
+    st->holdings_scroll = GTK_SCROLLED_WINDOW(h_scroll);
     gtk_widget_set_vexpand(h_scroll, TRUE);
     st->holdings_list = GTK_LIST_BOX(gtk_list_box_new());
     g_signal_connect(st->holdings_list, "row-selected", G_CALLBACK(on_holding_selected), st);
@@ -4096,6 +4145,23 @@ static GtkWidget *build_library_page(NemaloAppState *st) {
     GtkWidget *h_card = make_card();
     gtk_widget_set_vexpand(h_card, TRUE);
     gtk_box_append(GTK_BOX(h_card), h_scroll);
+    GtkWidget *pager = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    st->previous_holdings = GTK_BUTTON(gtk_button_new_with_label("Previous"));
+    st->next_holdings = GTK_BUTTON(gtk_button_new_with_label("Next"));
+    st->holdings_range = GTK_LABEL(gtk_label_new(""));
+    gtk_label_set_wrap(st->holdings_range, TRUE);
+    gtk_widget_set_hexpand(GTK_WIDGET(st->holdings_range), TRUE);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->previous_holdings), GTK_ACCESSIBLE_PROPERTY_LABEL, "Previous holdings page", -1);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(st->next_holdings), GTK_ACCESSIBLE_PROPERTY_LABEL, "Next holdings page", -1);
+    gtk_box_append(GTK_BOX(pager), GTK_WIDGET(st->previous_holdings));
+    gtk_box_append(GTK_BOX(pager), GTK_WIDGET(st->holdings_range));
+    gtk_box_append(GTK_BOX(pager), GTK_WIDGET(st->next_holdings));
+    gtk_box_append(GTK_BOX(h_card), pager);
+    reset_holdings_page(st, "");
+    g_signal_connect(st->previous_holdings, "clicked", G_CALLBACK(on_holdings_page), st);
+    g_signal_connect(st->next_holdings, "clicked", G_CALLBACK(on_holdings_page), st);
+    g_signal_connect(st->library_query_entry, "notify::text", G_CALLBACK(on_holdings_filter_changed), st);
+    g_signal_connect(st->format_dropdown, "notify::selected", G_CALLBACK(on_holdings_filter_changed), st);
     gtk_box_append(GTK_BOX(left), h_card);
 
     st->passages_card = make_card();

@@ -1,10 +1,31 @@
 # Open issue test plan
 
-Reviewed 2026-12-30 UTC against the [issue queue](https://github.com/blisspixel/nemalo/issues?q=is%3Aissue+is%3Aopen).
+Reviewed 2026-12-31 UTC against the [issue queue](https://github.com/blisspixel/nemalo/issues?q=is%3Aissue+is%3Aopen).
 Use the [roadmap](../ROADMAP.md#current-position-and-next-steps) for order
 and [acceptance checklist](ACCEPTANCE.md) for commands. The outcomes below
 are criteria. Record actual runs separately in [validation](VALIDATION.md).
 Keep partial results when a host or provider is unavailable.
+
+## Parallel qualification
+
+- [#219](https://github.com/blisspixel/nemalo/issues/219) uses the
+  [interface matrix](INTERFACES.md) to compare holdings, selection and
+  cancellation. For [#216](https://github.com/blisspixel/nemalo/issues/216),
+  measure idle redraws and test focus and columns at 80 cells before
+  repeating the interactive checks below.
+- [#215](https://github.com/blisspixel/nemalo/issues/215) needs independent
+  first-install trust and offline verification. Keep current checksum
+  installers distinct from that proposal.
+- [#217](https://github.com/blisspixel/nemalo/issues/217) should include
+  [valid but incomplete catalog data](https://github.com/blisspixel/nemalo/issues/217#issuecomment-8268120158).
+  For [#177](https://github.com/blisspixel/nemalo/issues/177), repeat
+  [private recovery](https://github.com/blisspixel/nemalo/issues/177#issuecomment-8268120468)
+  with interrupted publication before considering a service.
+- [#218](https://github.com/blisspixel/nemalo/issues/218) starts with
+  offline fixtures. Declined or revoked consent, unclear redistribution
+  rights, missing scan coverage or failed verification must prevent
+  automatic import and cleanup. Test cleanup only on owned staging files
+  after verified readback and explicit retention approval.
 
 ## 1. Confirm PDF evidence across applications
 
