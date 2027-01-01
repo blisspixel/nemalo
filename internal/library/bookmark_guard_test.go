@@ -123,3 +123,89 @@ func TestBoundBookmarkContinuation(t *testing.T) {
 		t.Fatal("save redirected into replacement", err)
 	}
 }
+
+func TestBoundBookmarkWriterAndTornTail(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	state, err := Initialize(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnableBookmarks(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	target, err := BindBookmarkTarget(ctx, root, state.LibraryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc := testLocation(1, 1, 2)
+	_, receipt, err := SaveBoundBookmark(ctx, target, root, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, ".nemalo", bookmarkName)
+	before := mustRead(t, path)
+	release := holdImport(t, root, writeEPUBParagraph(t, t.TempDir(), "Holding the writer lock"))
+	_, noteErr := SetBoundBookmarkNote(ctx, receipt, "busy")
+	_, _, saveErr := SaveBoundBookmark(ctx, target, root, testLocation(1, 2, 3))
+	release()
+	if !errors.Is(noteErr, ErrBusy) || !errors.Is(saveErr, ErrBusy) || !bytes.Equal(before, mustRead(t, path)) {
+		t.Fatal("bound operations bypassed the writer lock", noteErr, saveErr)
+	}
+	if _, err := SetBookmarkNote(ctx, root, loc.AssetID, "another writer"); err != nil {
+		t.Fatal(err)
+	}
+	torn := append(mustRead(t, path), []byte(`{"partial"`)...)
+	if err := os.WriteFile(path, torn, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetBoundBookmarkNote(ctx, receipt, "stale"); !errors.Is(err, ErrBookmarkConflict) || !bytes.Equal(torn, mustRead(t, path)) {
+		t.Fatal("stale note repaired or changed the journal", err)
+	}
+	_, fresh, err := SaveBoundBookmark(ctx, target, root, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetBoundBookmarkNote(ctx, fresh, "reviewed"); err != nil || bytes.Contains(mustRead(t, path), []byte(`{"partial"`)) {
+		t.Fatal("fresh note did not recover the tail", err)
+	}
+}
+
+func TestBoundBookmarkMovedControl(t *testing.T) {
+	ctx := t.Context()
+	base := t.TempDir()
+	root := filepath.Join(base, "library")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	state, err := Initialize(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnableBookmarks(ctx, root); err != nil {
+		t.Fatal(err)
+	}
+	target, err := BindBookmarkTarget(ctx, root, state.LibraryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, receipt, err := SaveBoundBookmark(ctx, target, root, testLocation(1, 1, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(base, "old")
+	if err := os.Rename(root, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(old, ".nemalo"), filepath.Join(root, ".nemalo")); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, ".nemalo", bookmarkName)
+	before := mustRead(t, path)
+	if _, err := SetBoundBookmarkNote(ctx, receipt, "redirected"); !errors.Is(err, ErrBookmarkConflict) || !bytes.Equal(before, mustRead(t, path)) {
+		t.Fatal("accepted replacement parent with original control", err)
+	}
+}

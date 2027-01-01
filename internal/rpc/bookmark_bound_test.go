@@ -2,7 +2,9 @@ package rpc
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -53,7 +55,8 @@ func bookmarkPipe(t *testing.T, srv *Server) func(int, string, any, bool) map[st
 	}
 }
 
-func TestBoundBookmarkPipes(t *testing.T) {
+func boundFixture(t *testing.T) (*Server, map[string]string, map[string]any, func() []byte) {
+	t.Helper()
 	ctx := t.Context()
 	root := t.TempDir()
 	state, err := library.Initialize(ctx, root)
@@ -85,15 +88,21 @@ func TestBoundBookmarkPipes(t *testing.T) {
 		}
 		return data
 	}
-	a, b := bookmarkPipe(t, srv), bookmarkPipe(t, srv)
 	bind := map[string]string{"library": root, "library_id": state.LibraryID}
-	a(1, "bind", map[string]string{"library": "", "library_id": state.LibraryID}, false)
-	target := a(2, "bind", bind, true)["target"]
 	save := map[string]any{
-		"library": root, "library_id": state.LibraryID, "asset_id": book.AssetID, "target": target,
+		"library": root, "library_id": state.LibraryID, "asset_id": book.AssetID,
 		"representation": loaded.Representation, "representation_id": loaded.RepresentationID,
 		"unit": 0, "offset": 0, "cursor": "", "prior_note": "",
 	}
+	return srv, bind, save, journal
+}
+
+func TestBoundBookmarkPipes(t *testing.T) {
+	srv, bind, save, journal := boundFixture(t)
+	a, b := bookmarkPipe(t, srv), bookmarkPipe(t, srv)
+	a(1, "bind", map[string]string{"library": "", "library_id": bind["library_id"]}, false)
+	target := a(2, "bind", bind, true)["target"]
+	save["target"] = target
 	before := journal()
 	b(1, "save", save, false)
 	a(2, "save", save, false)
@@ -167,6 +176,103 @@ func TestBoundBookmarkEnvelope(t *testing.T) {
 		r, notify := srv.dispatchSession(t.Context(), []byte(raw), &b)
 		if (!notify && r.Error == nil) || b.handle != "sentinel" {
 			t.Fatal("invalid envelope released target")
+		}
+	}
+}
+
+func TestBoundBookmarkDisconnect(t *testing.T) {
+	for _, stop := range []string{"eof", "cancel", "lost save", "lost note"} {
+		t.Run(stop, func(t *testing.T) {
+			srv, bind, save, journal := boundFixture(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			in, send := io.Pipe()
+			recv, out := io.Pipe()
+			defer send.Close()
+			defer recv.Close()
+			done := make(chan error, 1)
+			go func() {
+				err := srv.Serve(ctx, in, out)
+				in.Close()
+				out.Close()
+				done <- err
+			}()
+			enc, dec := json.NewEncoder(send), json.NewDecoder(recv)
+			write := func(id int, op string, p any) {
+				t.Helper()
+				if err := enc.Encode(map[string]any{
+					"id": id, "jsonrpc": "2.0", "method": "bookmarks.bound." + op, "params": p,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			read := func(key string) string {
+				t.Helper()
+				var reply struct {
+					Result map[string]string `json:"result"`
+				}
+				if dec.Decode(&reply) != nil || reply.Result[key] == "" {
+					t.Fatal("missing bound response")
+				}
+				return reply.Result[key]
+			}
+			write(1, "bind", bind)
+			save["target"] = read("target")
+			before := journal()
+			write(2, "save", save)
+			note := map[string]string{"text": "single note"}
+			if stop != "lost save" {
+				note["receipt"] = read("receipt")
+			}
+			switch stop {
+			case "lost note":
+				write(3, "note", note)
+				recv.Close()
+			case "lost save":
+				recv.Close()
+			case "cancel":
+				cancel()
+			}
+			send.Close()
+			err := <-done
+			if stop == "lost save" || stop == "lost note" {
+				if !errors.Is(err, io.ErrClosedPipe) {
+					t.Fatal("expected lost reply", err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			after := journal()
+			want := 1
+			if stop == "lost note" {
+				want++
+			}
+			if !bytes.HasPrefix(after, before) || bytes.Count(after[len(before):], []byte("\n")) != want ||
+				bytes.Contains(after, []byte("single note")) != (stop == "lost note") {
+				t.Fatal("unexpected journal after disconnect")
+			}
+			reconnected := bookmarkPipe(t, srv)
+			reconnected(1, "save", save, false)
+			if stop != "lost save" {
+				note["text"] = "retry"
+				reconnected(2, "note", note, false)
+			}
+			if !bytes.Equal(after, journal()) {
+				t.Fatal("reconnect replayed a write")
+			}
+		})
+	}
+}
+
+func TestBoundBookmarkRejectedText(t *testing.T) {
+	srv := New(Options{})
+	for _, value := range []string{`null`, `"\ud800"`, `"\ufffd"`, "\"\xff\"", `"x","text":"y"`, `"x","Text":"y"`} {
+		now := time.Now()
+		b := bookmarkSession{continuation: "active", deadline: now.Add(time.Minute), until: now.Add(time.Hour)}
+		raw := []byte(`{"jsonrpc":"2.0","id":1,"method":"bookmarks.bound.note","params":{"receipt":"active","text":` + value + `}}`)
+		r, notify := srv.dispatchSession(t.Context(), raw, &b)
+		if notify || r.Error == nil || r.Error.Code != CodeInvalidParams || b.continuation != "active" {
+			t.Fatal("invalid text reached receipt consumption")
 		}
 	}
 }
