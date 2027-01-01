@@ -2,12 +2,14 @@ package nativecheck
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -290,10 +292,66 @@ func (s *suite) rpcBridge() {
 	s.rpcInvoke(r, conn, 33, "rpc-library-status-v2", "library.status", 0, &stV2, nil)
 	s.require(len(stV2.Journals) >= 2 && stV2.Journals[0].LimitBytes == 64<<20, "rpc-library-status-v2 missing v2 journal limit")
 
+	s.rpcBoundBookmarks(r, conn, hello, lib, stV2.LibraryID, applied.AssetID)
+
 	if err := conn.Close(); err != nil && !strings.Contains(err.Error(), "already closed") {
 		s.fail(fmt.Errorf("rpc clean EOF close: %w", err))
 	}
 	if s.err == nil {
 		r.Status = "passed"
+	}
+}
+
+// Keep the reader and both writes on one connection. No handles or drafts
+// belong in the acceptance report.
+func (s *suite) rpcBoundBookmarks(r *RPCReport, conn rpcConn, hello rpc.HelloResult, lib, libraryID, asset string) {
+	for _, method := range []string{"bind", "save", "note", "release"} {
+		s.require(slices.Contains(hello.Methods, "bookmarks.bound."+method), "rpc missing bound bookmark capability")
+	}
+	var state library.BookmarkState
+	s.rpcInvoke(r, conn, 34, "rpc-bookmark-enable", "bookmarks.enable", 0, &state, map[string]string{"library": lib})
+	s.require(state.Enabled && state.Library == lib && state.LibraryID == libraryID && libraryID != "" && len(state.Bookmarks) == 0, "unexpected bookmark baseline")
+
+	var bound map[string]string
+	s.rpcInvoke(r, conn, 35, "rpc-bookmark-bind", "bookmarks.bound.bind", 0, &bound, map[string]string{"library": lib, "library_id": libraryID})
+	s.require(bound["target"] != "", "bookmark bind missing target")
+	var chunk rpc.ReaderLoadResult
+	s.rpcInvoke(r, conn, 36, "rpc-bookmark-reader", "reader.load", 0, &chunk, map[string]any{"catalog": lib, "root": lib, "asset_id": asset, "rate": 250})
+	s.require(chunk.AssetID == asset && chunk.RepresentationID != "" && chunk.Representation == "epub-text/2", "bound reader identity mismatch")
+
+	save := map[string]any{
+		"target": bound["target"], "library": lib, "library_id": libraryID, "asset_id": asset,
+		"representation": chunk.Representation, "representation_id": chunk.RepresentationID,
+		"unit": chunk.Unit, "offset": chunk.Offset, "cursor": "", "prior_note": "",
+	}
+	var saved map[string]string
+	s.rpcInvoke(r, conn, 37, "rpc-bookmark-save", "bookmarks.bound.save", 0, &saved, save)
+	s.require(saved["bookmark_id"] != "" && saved["receipt"] != "" && saved["target"] != "" && saved["target"] != bound["target"], "bound save missing continuation")
+
+	const journal = "rpc-library/.nemalo/bookmarks.jsonl"
+	before := s.read(journal)
+	s.rpcInvoke(r, conn, 38, "rpc-bookmark-old-target", "bookmarks.bound.save", rpc.CodeOperationFailed, nil, save)
+	s.require(bytes.Equal(before, s.read(journal)), "rejected target changed bookmark journal")
+
+	const text = "Synthetic reader note"
+	var noted map[string]string
+	s.rpcInvoke(r, conn, 39, "rpc-bookmark-note", "bookmarks.bound.note", 0, &noted, map[string]string{"receipt": saved["receipt"], "text": text})
+	s.require(noted["bookmark_id"] == saved["bookmark_id"], "bound note changed bookmark ID")
+	after := s.read(journal)
+	s.require(bytes.HasPrefix(after, before) && len(after) > len(before), "bound note did not append")
+	s.rpcInvoke(r, conn, 40, "rpc-bookmark-replay", "bookmarks.bound.note", rpc.CodeOperationFailed, nil, map[string]string{"receipt": saved["receipt"], "text": "duplicate"})
+	s.rpcInvoke(r, conn, 41, "rpc-bookmark-release", "bookmarks.bound.release", 0, nil, map[string]string{"target": saved["target"]})
+	save["target"] = saved["target"]
+	s.rpcInvoke(r, conn, 42, "rpc-bookmark-released", "bookmarks.bound.save", rpc.CodeOperationFailed, nil, save)
+	s.require(bytes.Equal(after, s.read(journal)), "replay or release changed bookmark journal")
+
+	var current library.BookmarkState
+	s.rpcInvoke(r, conn, 43, "rpc-bookmark-readback", "bookmarks.list", 0, &current, map[string]string{"library": lib})
+	s.require(current.Library == lib && current.LibraryID == libraryID && len(current.Bookmarks) == 1, "bound bookmark readback failed")
+	if s.guard() {
+		mark := current.Bookmarks[0]
+		s.require(mark.ID == saved["bookmark_id"] && mark.AssetID == asset && mark.Note == text &&
+			mark.Representation == chunk.Representation && mark.RepresentationID == chunk.RepresentationID &&
+			mark.Unit == chunk.Unit && mark.Offset == chunk.Offset, "bound bookmark location or note mismatch")
 	}
 }

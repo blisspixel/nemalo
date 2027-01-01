@@ -1,9 +1,10 @@
 package nativecheck
 
 import (
-	"bytes"
+	"bufio"
 	"context"
-	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,34 +15,31 @@ import (
 	"github.com/blisspixel/nemalo/internal/speech"
 )
 
+// Keep one Serve invocation across frames, just like the real executable.
 type inProcessRPCConn struct {
-	srv *rpc.Server
+	*stdioRPCConn
+	done <-chan error
 }
 
-func (c *inProcessRPCConn) Call(ctx context.Context, id int, method string, params any) (json.RawMessage, *rpc.Error, error) {
-	payload := map[string]any{"jsonrpc": "2.0", "id": id, "method": method}
-	if params != nil {
-		payload["params"] = params
+func newInProcessRPCConn(ctx context.Context, srv *rpc.Server) *inProcessRPCConn {
+	in, send := io.Pipe()
+	recv, out := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := srv.Serve(ctx, in, out)
+		in.Close()
+		out.Close()
+		done <- err
+	}()
+	return &inProcessRPCConn{
+		stdioRPCConn: &stdioRPCConn{stdin: send, stdout: bufio.NewReader(recv)},
+		done:         done,
 	}
-	reqLine, err := json.Marshal(payload)
-	if err != nil {
-		return nil, nil, err
-	}
-	var out bytes.Buffer
-	if err := c.srv.Serve(ctx, bytes.NewReader(append(reqLine, '\n')), &out); err != nil {
-		return nil, nil, err
-	}
-	var resp struct {
-		Result json.RawMessage `json:"result"`
-		Error  *rpc.Error      `json:"error"`
-	}
-	if err := json.Unmarshal(bytes.TrimSpace(out.Bytes()), &resp); err != nil {
-		return nil, nil, err
-	}
-	return resp.Result, resp.Error, nil
 }
 
-func (*inProcessRPCConn) Close() error { return nil }
+func (c *inProcessRPCConn) Close() error {
+	return errors.Join(c.stdin.Close(), <-c.done)
+}
 
 type silentSpeaker struct{}
 
@@ -60,26 +58,24 @@ func TestNativecheckRPCBridgeSuite(t *testing.T) {
 
 	scans := 0
 	s := newSuite(context.Background(), root, dir, nil)
-	s.openRPC = func(_ context.Context, in invocation) (rpcConn, error) {
+	s.openRPC = func(ctx context.Context, in invocation) (rpcConn, error) {
 		lib := filepath.Join(dir, "rpc-library")
 		svc := app.New()
 		svc.Scanner = missingScanner{&scans}
 		svc.Speaker = silentSpeaker{}
-		return &inProcessRPCConn{
-			srv: rpc.New(rpc.Options{
-				Service:        svc,
-				Paths:          config.Paths{Config: filepath.Join(dir, "cfg.json"), State: filepath.Join(dir, "state"), Cache: filepath.Join(dir, "cache")},
-				Config:         config.Config{Library: lib, Theme: "dark"},
-				Version:        "0.1.0",
-				NetworkEnabled: false,
-			}),
-		}, nil
+		return newInProcessRPCConn(ctx, rpc.New(rpc.Options{
+			Service:        svc,
+			Paths:          config.Paths{Config: filepath.Join(dir, "cfg.json"), State: filepath.Join(dir, "state"), Cache: filepath.Join(dir, "cache")},
+			Config:         config.Config{Library: lib, Theme: "dark"},
+			Version:        "0.1.0",
+			NetworkEnabled: false,
+		})), nil
 	}
 	s.rpcBridge()
 	if s.err != nil {
 		t.Fatalf("rpcBridge failed: %v", s.err)
 	}
-	if s.result.RPC == nil || s.result.RPC.Status != "passed" || len(s.result.RPC.Calls) != 33 || scans != 0 {
+	if s.result.RPC == nil || s.result.RPC.Status != "passed" || len(s.result.RPC.Calls) != 43 || scans != 0 {
 		t.Fatalf("unexpected RPC report (scans=%d): %+v", scans, s.result.RPC)
 	}
 }
