@@ -130,6 +130,10 @@ COMMAND`.
 
 ## Interfaces
 
+Compare [workflows and limits by interface](docs/INTERFACES.md). Linux desktop
+users can page through filtered holdings. The macOS and Windows desktop
+lists show the first 100 matches.
+
 | Surface | Entry point | Details |
 | --- | --- | --- |
 | CLI and JSON | `nemalo <command> [--json]` | Scriptable core commands, previews before writes, stable JSON `error_code`s ([command guide](docs/DEVELOPMENT.md)) |

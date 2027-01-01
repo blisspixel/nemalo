@@ -196,6 +196,14 @@ all of these.
 The [open issue test plan](docs/OPEN-ISSUES.md) pairs each remaining
 decision with a test and explains which work can run in parallel.
 
+The [interface comparison](docs/INTERFACES.md) tracks desktop and agent
+workflows under [#219](https://github.com/blisspixel/nemalo/issues/219).
+Linux has previous and next holdings pages. Match that behavior on macOS
+and Windows using the current RPC offsets before adding new list controls.
+Keep [discovery research](https://github.com/blisspixel/nemalo/issues/217)
+and [optional transport](https://github.com/blisspixel/nemalo/issues/218)
+outside the candidate scope.
+
 Stages 1 to 4 are accepted. Stage 5 needs real terminal, accessibility and
 host observations. Stage 6 has a field contract and compatibility fixtures.
 The format freeze waits for the candidate. See [implementation status](#implementation-status)

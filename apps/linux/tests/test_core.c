@@ -1,4 +1,5 @@
 #include "../src/core_locator.h"
+#include "../src/holdings_page.h"
 #include "../src/prefs.h"
 #include "../src/reader_state.h"
 #include "../src/rpc_client.h"
@@ -417,6 +418,22 @@ static void test_core_locator(void) {
     g_free(tmp);
 }
 
+static void test_holdings_pages(void) {
+    HoldingsPage first = holdings_page(0, 100, 101);
+    g_assert_cmpint(first.previous, ==, -1);
+    g_assert_cmpint(first.next, ==, 100);
+    HoldingsPage last = holdings_page(first.next, 1, 101);
+    g_assert_cmpint(last.previous, ==, 0);
+    g_assert_cmpint(last.next, ==, -1);
+    g_assert_cmpint(holdings_page(0, 100, 100).next, ==, -1);
+    g_assert_cmpint(holdings_page(0, 0, 0).next, ==, -1);
+    g_assert_cmpint(holdings_page(200, 0, 199).previous, ==, 100);
+    HoldingsPage capped = holdings_page(100000, 100, 100101);
+    g_assert_cmpint(capped.next, ==, -1);
+    g_assert_true(capped.refine);
+    g_assert_false(holdings_page(100000, 100, 100100).refine);
+}
+
 static void test_live_go_core_round_trip(void) {
     const char *binary = g_getenv("NEMALO_TEST_BINARY");
     if (!binary || binary[0] == '\0' || !g_file_test(binary, G_FILE_TEST_IS_EXECUTABLE)) {
@@ -489,6 +506,26 @@ static void test_live_go_core_round_trip(void) {
     g_assert_true(json_object_get_boolean_member(json_node_get_object(apply_res), "applied"));
     char *asset_id = g_strdup(json_object_get_string_member(json_node_get_object(apply_res), "asset_id"));
     json_node_unref(apply_res);
+
+    // Moving past the last row still returns the filtered total.
+    for (int offset = 0; offset <= 1; offset++) {
+        JsonObject *params = json_object_new();
+        json_object_set_string_member(params, "library", lib_dir);
+        json_object_set_string_member(params, "format", "epub");
+        json_object_set_int_member(params, "offset", offset);
+        json_object_set_int_member(params, "limit", HOLDINGS_PAGE_SIZE);
+        JsonNode *res = nemalo_rpc_client_call(client, "library.holdings", params, &code, &err);
+        json_object_unref(params);
+        g_assert_no_error(err);
+        JsonObject *page = json_node_get_object(res);
+        g_assert_cmpint(json_object_get_int_member(page, "offset"), ==, offset);
+        g_assert_cmpint(json_object_get_int_member(page, "total_holdings"), ==, 1);
+        JsonArray *rows = json_object_get_array_member(page, "holdings");
+        g_assert_cmpuint(json_array_get_length(rows), ==, 1 - offset);
+        if (!offset)
+            g_assert_cmpstr(json_object_get_string_member(json_array_get_object_element(rows, 0), "id"), ==, asset_id);
+        json_node_unref(res);
+    }
 
     // Load reader chunk and verify tokens + utterances.
     JsonObject *reader_params = json_object_new();
@@ -1022,6 +1059,7 @@ static void test_wave72_rpc_concurrent_malformed_close(void) {
 
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
+    g_test_add_func("/nemalo/library/holdings_pages", test_holdings_pages);
     g_test_add_func("/nemalo/theme/wcag_and_cycling", test_theme_wcag_and_cycling);
     g_test_add_func("/nemalo/reader/state_machine", test_reader_state_machine);
     g_test_add_func("/nemalo/reader/nav_choices", test_nav_choices_build_and_active_index);
