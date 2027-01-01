@@ -891,7 +891,13 @@ public struct BookmarkEntry: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct BookmarkState: Codable, Equatable, Sendable {
+    enum CodingKeys: String, CodingKey {
+        case library, enabled, bookmarks
+        case libraryID = "library_id"
+    }
+
     public let library: String?
+    public let libraryID: String?
     public let enabled: Bool
     public let bookmarks: [BookmarkEntry]?
 }

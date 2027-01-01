@@ -141,6 +141,10 @@ lists show the first 100 matches.
 | Scoped MCP | `nemalo mcp serve --transport stdio` | Read-only default, explicit directory scopes, optional `--allow-write` jobs ([agent integration](docs/AGENT-INTEGRATION.md)) |
 | Local JSON-RPC and native apps | `nemalo rpc --transport stdio` | Zero-port stdio pipe feeding `apps/windows` (WinUI 3), `apps/macos` (SwiftUI/AppKit), and `apps/linux` (GTK4/libadwaita) |
 
+The [desktop bookmark workflow](docs/INTERFACES.md#bound-bookmark-rpc)
+requires a core with bound bookmark methods. With an older core, reading
+remains available and the reader explains why saving is unavailable.
+
 ## Security and privacy
 
 - **Offline-first intake:** Local library, content, bookmark, reading-list, and

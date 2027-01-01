@@ -483,7 +483,8 @@ public sealed record BookmarkEntry(
 public sealed record BookmarkState(
     [property: JsonPropertyName("library")] string? Library,
     [property: JsonPropertyName("enabled")] bool Enabled,
-    [property: JsonPropertyName("bookmarks")] IReadOnlyList<BookmarkEntry>? Bookmarks);
+    [property: JsonPropertyName("bookmarks")] IReadOnlyList<BookmarkEntry>? Bookmarks,
+    [property: JsonPropertyName("library_id")] string? LibraryId = null);
 
 public sealed record BookmarkResumeResult(
     [property: JsonPropertyName("status")] string Status,

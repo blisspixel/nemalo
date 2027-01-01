@@ -31,6 +31,67 @@ and [RPC handlers](../internal/rpc/server.go). Compare actual controls in
 [GTK](../apps/linux/src/window.c), [SwiftUI](../apps/macos/Sources/NemaloMac/AppViewModel.swift)
 and [WinUI](../apps/windows/Nemalo.Windows/MainWindow.xaml.cs).
 
+## Bound bookmark RPC
+
+The GTK, SwiftUI and WinUI readers use the four methods below for explicit
+saves. An incompatible core leaves reading available and disables reader
+saves. Existing `bookmarks.save` and `bookmarks.note` calls remain available
+to legacy clients. CLI, terminal and MCP behavior is unchanged.
+Use a dedicated local stdio connection per client. Possession of that pipe
+already permits legacy operations. Handles do not authenticate clients.
+
+Require all four methods in `system.hello` before starting. Each method has
+the prefix `bookmarks.bound.`. Use a JSON-RPC request with exactly `jsonrpc`,
+`id`, `method` and `params`. Use increasing positive integer IDs through
+2^53 - 1 on this connection. Never reuse an ID after an error. Notifications
+cannot perform these actions. All listed parameters are required, non-null
+and case-sensitive. Duplicate keys are refused. Paths, cursors and note
+text reject U+FFFD because decoding malformed Unicode can introduce it.
+
+| Method | Parameters | Successful response |
+| --- | --- | --- |
+| `bind` | `library`, `library_id` | `target` |
+| `save` | `target`, `library`, `library_id`, `asset_id`, `representation`, `representation_id`, `unit`, `offset`, `cursor`, `prior_note` | `bookmark_id`, with a new `target` and one-use `receipt` if eligible |
+| `note` | `receipt`, `text` | `bookmark_id` |
+| `release` | Current `target` | `status` equal to `released` |
+
+At reader open, verify the absolute clean path and initialized library ID
+from an explicit `library.status` request. Bind that pair. No configured
+default is used. A successful bind replaces the previous session, even for
+the same path. Failed binds preserve the previous unexpired session.
+Release the current target on close. Keep handles and drafts out of logs.
+
+Save the original coordinates and previously observed note. Use an empty
+cursor when unused. The service verifies the representation and location.
+Once admitted to the service, save consumes the target and any old receipt.
+If the prior note differs or the target expired during save, the result
+contains only `bookmark_id`. The location was saved and the existing note
+kept. Preserve the draft and ask for review. Never fall back to a legacy call.
+
+Note consumes the receipt before service entry, even for an unchanged note.
+Empty text clears a note. Under the writer lock, the core checks directory
+and lock identity, library ID, enabled state, complete event count and the
+entire saved bookmark including its ID, representation and prior note.
+Even an unrelated appended bookmark event invalidates the receipt. A conflict
+returns before journal repair or append. Save and note acquire separate
+locks. External restoration of a journal with the same count and matching
+bookmark is outside this check.
+
+One connection holds at most one target for 15 minutes from bind and one
+receipt for 60 seconds from save, capped by target expiry. Rotation does
+not extend the target lifetime. Expiration is lazy. Idle state can remain
+in memory until the next frame or server return. EOF and write errors
+discard state on return. Cancellation alone cannot interrupt blocked pipe
+I/O or roll back an admitted operation. Close the pipe to unblock it.
+After a lost reply, discard handles and reconcile the original library
+and bookmark before a new explicit action. Never retry automatically.
+
+In the desktop reader, an empty or whitespace-only draft means save the
+location and keep any existing note. A nonblank draft requests a second
+write. If only the location is confirmed, review the original library
+before opening the book again. Follow the [desktop acceptance steps](ACCEPTANCE.md#desktop-bookmark-sessions)
+to check session changes and delayed replies on each host.
+
 ## Verification and next work
 
 [Baseline CI](https://github.com/blisspixel/nemalo/actions/runs/52857275898)

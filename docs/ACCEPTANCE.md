@@ -123,6 +123,36 @@ control. A title card, a captured text stream or a blank image column cannot
 establish that the image was drawn. Review both issues before closing
 [#65](https://github.com/blisspixel/nemalo/issues/65).
 
+## Desktop bookmark sessions
+
+For [#219](https://github.com/blisspixel/nemalo/issues/219), use two disposable
+initialized libraries A and B with different library IDs. Import the same
+synthetic EPUB in each and enable bookmarks. Give each a different note.
+Record the shell and core revisions, OS, architecture, input method and the
+actual status shown. Compare the original journal bytes before and after
+each refusal. Keep handles, note text and private paths out of reports.
+
+Run `nativecheck --rpc` with the candidate executable and the desktop core
+tests against that same binary. Then exercise the following in each running
+shell. For delay and loss cases use a controlled test pipe with synthetic
+data and no network. Record cases without an available fixture as pending.
+
+| Action | Required observation |
+| --- | --- |
+| Open A. Move to a later word. Save with blank text and again with a nonblank draft. | Exact unit and byte offset, original note preserved on the first save, one follow-up on the second. B remains unchanged. |
+| Open with a core missing one bound method. | Reading works, saving has an explicit unavailable reason and no legacy write occurs. |
+| Type a path without opening it. Cancel or fail an open. | No write through draft text. Observe whether the current reader and playback survive. |
+| Delay save, switch A to B or A to B to A, then deliver success or error. | No stale note dispatch or clear of another draft. A confirmed location is distinguished from a confirmed note. |
+| Edit the draft while the location or note is in flight. | New text survives. An admitted write can complete only against the original session. |
+| Change the note externally before save and again between save and note. | A prior mismatch produces location-only success. A later journal change prevents the stale note. Preserve the external edit. |
+| Expire or release a target, disconnect, or lose a reply after either append. | No retry or legacy fallback. Review the original library and exact position before any new action. A fresh connection cannot use the old handles. |
+| Repeat by keyboard and with the platform screen reader. | Check focus, unavailable reason and partial-save announcement. Record any inaccessible controls. |
+
+The [RPC contract](INTERFACES.md#bound-bookmark-rpc) covers cooperating
+writers. An external journal restoration that reproduces the event count
+and saved bookmark remains outside the proof. Never use personal libraries
+to attempt restoration tests.
+
 ## Accessibility and keyboard
 
 For [#62](https://github.com/blisspixel/nemalo/issues/62), run a screen reader

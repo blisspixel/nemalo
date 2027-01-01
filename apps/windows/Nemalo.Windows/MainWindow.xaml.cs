@@ -32,6 +32,15 @@ public sealed partial class MainWindow : Window
     private string _themeMode = "system";
     private string? _coreBinaryPath;
     private string? _libraryPath;
+    private string? _libraryId;
+    private int _openAttempt;
+    private int _libraryEpoch;
+    private int _draftGeneration;
+    private bool _supportsBoundBookmarks;
+    private ReaderBookmarks? _readerBookmarks;
+    private ReaderBookmarks? _openingBookmarks;
+    private (string Root, string Id, string Asset)? _draftKey;
+    private readonly Dictionary<(string Root, string Id, string Asset), string> _drafts = new();
     private bool _networkAllowed;
     private bool _suppressNetworkEvent;
     private int _coreGeneration;
@@ -71,6 +80,13 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        BookmarkNoteBox.TextChanging += (_, _) =>
+        {
+            _draftGeneration++;
+            _readerBookmarks?.DraftChanged();
+        };
+        LibraryPathBox.TextChanging += (_, _) => _openAttempt++;
+        UpdateBookmarkControl();
 
         _prefs = DesktopPreferences.Load();
         _themeMode = _prefs.ThemeMode;
@@ -144,6 +160,10 @@ public sealed partial class MainWindow : Window
     private async Task InitializeCoreAsync(bool allowNetwork)
     {
         var expectedCoreGen = ++_coreGeneration;
+        _supportsBoundBookmarks = false;
+        _openAttempt++;
+        _libraryEpoch++;
+        RetireBookmarks();
         StopPlayback();
         _tocAssetId = null;
         _tocNavigation = null;
@@ -189,6 +209,8 @@ public sealed partial class MainWindow : Window
             {
                 return;
             }
+            _supportsBoundBookmarks = ReaderBookmarks.Supported(hello.Methods);
+            UpdateBookmarkControl();
             CoreStatusText.Text = $"Core {hello.Release.Version} ({hello.Protocol})";
             _networkAllowed = allowNetwork;
             SyncNetworkToggle();
@@ -283,6 +305,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RefreshLibraryOverviewAsync()
     {
+        var epoch = _libraryEpoch;
         if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
         {
             return;
@@ -290,6 +313,16 @@ public sealed partial class MainWindow : Window
         try
         {
             var state = await _rpc.CallAsync<LibraryState>("library.status", new { library = _libraryPath });
+            if (_closed || epoch != _libraryEpoch) return;
+            if (state.Root != _libraryPath || state.Status != "initialized" ||
+                string.IsNullOrWhiteSpace(state.LibraryId) || (_libraryId != null && state.LibraryId != _libraryId))
+            {
+                RetireBookmarks();
+                ClearLibraryOverviewViews();
+                LibraryStateSummary.Text = "Verify the library path and open the library again.";
+                return;
+            }
+            _libraryId = state.LibraryId;
             var jSummary = string.Empty;
             if (state.Journals is { Count: > 0 })
             {
@@ -306,19 +339,13 @@ public sealed partial class MainWindow : Window
             }
             LibraryStateSummary.Text = $"Status: {state.Status}  |  Library ID: {state.LibraryId ?? "none"}  |  Journal records: {state.JournalRecords}{jSummary}";
 
-            if (state.Status == "initialized")
-            {
-                SavePreferences();
-                await LoadHoldingsAsync();
-                await RefreshBookmarksAsync();
-            }
-            else
-            {
-                ClearLibraryOverviewViews();
-            }
+            SavePreferences();
+            await LoadHoldingsAsync();
+            if (!_closed && epoch == _libraryEpoch) await RefreshBookmarksAsync();
         }
         catch (Exception ex)
         {
+            if (_closed || epoch != _libraryEpoch) return;
             ClearLibraryOverviewViews();
             LibraryStateSummary.Text = $"Unable to inspect library: {ex.Message}";
         }
@@ -345,7 +372,10 @@ public sealed partial class MainWindow : Window
 
     private void ResetLibraryScopedState()
     {
+        _libraryEpoch++;
         StopPlayback();
+        RetireBookmarks();
+        SwitchBookmarkDraft(null);
         _loadGeneration++;
         _readerState.Clear();
         _renderedChunk = null;
@@ -386,6 +416,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RefreshBookmarksAsync()
     {
+        var epoch = _libraryEpoch;
         if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
         {
             return;
@@ -393,12 +424,21 @@ public sealed partial class MainWindow : Window
         try
         {
             var state = await _rpc.CallAsync<BookmarkState>("bookmarks.list", new { library = _libraryPath });
+            if (_closed || epoch != _libraryEpoch) return;
+            if (state.Library != _libraryPath || state.LibraryId != _libraryId)
+            {
+                RetireBookmarks();
+                ClearLibraryOverviewViews();
+                LibraryStateSummary.Text = "Library changed. Open the original library to review bookmarks.";
+                return;
+            }
             EnableBookmarksButton.Content = state.Enabled ? "Bookmarks Enabled" : "Enable Bookmarks";
             EnableBookmarksButton.IsEnabled = !state.Enabled;
             BookmarksList.ItemsSource = state.Bookmarks ?? Array.Empty<BookmarkEntry>();
         }
-        catch (RpcException)
+        catch (Exception)
         {
+            if (_closed || epoch != _libraryEpoch) return;
             EnableBookmarksButton.Content = "Enable Bookmarks";
             EnableBookmarksButton.IsEnabled = true;
             BookmarksList.ItemsSource = Array.Empty<BookmarkEntry>();
@@ -410,6 +450,7 @@ public sealed partial class MainWindow : Window
 
     private async Task LoadHoldingsAsync()
     {
+        var epoch = _libraryEpoch;
         if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
         {
             return;
@@ -422,6 +463,7 @@ public sealed partial class MainWindow : Window
             format,
             limit = 100,
         });
+        if (_closed || epoch != _libraryEpoch || page.Library != _libraryPath || page.LibraryId != _libraryId) return;
         HoldingsList.ItemsSource = page.Holdings;
     }
 
@@ -459,10 +501,7 @@ public sealed partial class MainWindow : Window
             if (folder is not null)
             {
                 LibraryPathBox.Text = folder.Path;
-                _libraryPath = folder.Path;
-                ResetLibraryScopedState();
-                SavePreferences();
-                await RefreshLibraryOverviewAsync();
+                await TryOpenLibraryAsync(folder.Path, initialize: false);
             }
         }
         catch (Exception ex)
@@ -483,22 +522,40 @@ public sealed partial class MainWindow : Window
             ShowBanner("Choose a library directory first.", InfoBarSeverity.Warning);
             return;
         }
-        _libraryPath = path;
-        ResetLibraryScopedState();
-        SavePreferences();
+        await TryOpenLibraryAsync(path, initialize: true);
+    }
+
+    private async Task TryOpenLibraryAsync(string path, bool initialize)
+    {
+        var rpc = _rpc;
+        if (rpc is null) return;
+        var attempt = ++_openAttempt;
+        bool Current() => !_closed && attempt == _openAttempt && ReferenceEquals(rpc, _rpc);
         try
         {
-            var state = await _rpc.CallAsync<LibraryState>("library.status", new { library = _libraryPath });
-            if (state.Status != "initialized")
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            var state = await rpc.CallAsync<LibraryState>("library.status", new { library = root });
+            if (!Current()) return;
+            if (initialize && state.Root == root && (state.Status is "not_initialized" or "initialization_pending"))
             {
-                state = await _rpc.CallAsync<LibraryState>("library.init", new { library = _libraryPath });
+                state = await rpc.CallAsync<LibraryState>("library.init", new { library = root });
+                if (!Current()) return;
             }
+            if (state.Status != "initialized" || state.Root != root || string.IsNullOrWhiteSpace(state.LibraryId))
+            {
+                ShowBanner("Library not opened. Check the folder or select Open to initialize it.", InfoBarSeverity.Warning);
+                return;
+            }
+            _libraryPath = root;
+            _libraryId = state.LibraryId;
+            ResetLibraryScopedState();
+            SavePreferences();
             ShowBanner($"Library ready ({state.Status}).", InfoBarSeverity.Success);
             await RefreshLibraryOverviewAsync();
         }
         catch (Exception ex)
         {
-            ShowBanner(ex.Message, InfoBarSeverity.Error);
+            if (Current()) ShowBanner(ex.Message, InfoBarSeverity.Error);
         }
     }
 
@@ -554,10 +611,12 @@ public sealed partial class MainWindow : Window
 
     private async Task ResumeBookmarkAsync(string assetId)
     {
+        var epoch = _libraryEpoch;
         if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath) || string.IsNullOrWhiteSpace(assetId))
         {
             return;
         }
+        var generation = ++_loadGeneration;
         try
         {
             var resumed = await _rpc.CallAsync<BookmarkResumeResult>("bookmarks.resume", new
@@ -565,6 +624,7 @@ public sealed partial class MainWindow : Window
                 library = _libraryPath,
                 asset_id = assetId,
             });
+            if (_closed || epoch != _libraryEpoch || generation != _loadGeneration || resumed.Bookmark?.AssetId != assetId) return;
             if (!string.Equals(resumed.Status, "restored", StringComparison.OrdinalIgnoreCase))
             {
                 ShowBanner(resumed.Detail ?? $"Bookmark could not be restored ({resumed.Status}).", InfoBarSeverity.Warning);
@@ -579,11 +639,14 @@ public sealed partial class MainWindow : Window
                 bm.Unit,
                 bm.Offset,
                 cursor: normalizeEpub ? null : bm.Cursor,
-                representation: normalizeEpub ? "epub-text/2" : bm.Representation);
+                representation: normalizeEpub ? "epub-text/2" : bm.Representation, openBook: true);
         }
         catch (Exception ex)
         {
-            ShowBanner($"Cannot resume bookmark: {ex.Message}", InfoBarSeverity.Warning);
+            if (!_closed && epoch == _libraryEpoch && generation == _loadGeneration)
+            {
+                ShowBanner($"Cannot resume bookmark: {ex.Message}", InfoBarSeverity.Warning);
+            }
         }
     }
 
@@ -624,6 +687,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnSearchPassagesClick(object sender, RoutedEventArgs e)
     {
+        var epoch = _libraryEpoch;
         if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
         {
             return;
@@ -642,6 +706,7 @@ public sealed partial class MainWindow : Window
                 query = q,
                 limit = 25,
             });
+            if (_closed || epoch != _libraryEpoch) return;
             PassagesHeader.Text = $"Passage Matches ({res.Hits.Count}, {res.Status})";
             PassagesList.ItemsSource = res.Hits;
             PassagesCard.Visibility = Visibility.Visible;
@@ -737,7 +802,7 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        await OpenReaderChunkAsync(_selectedHolding.Id, unit: 0, offset: 0, cursor: null);
+        await OpenReaderChunkAsync(_selectedHolding.Id, unit: 0, offset: 0, cursor: null, openBook: true);
     }
 
     private async void OnPassageHitClick(object sender, ItemClickEventArgs e)
@@ -746,7 +811,7 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        await OpenReaderChunkAsync(hit.AssetId, hit.Unit, hit.Start, cursor: hit.Cursor);
+        await OpenReaderChunkAsync(hit.AssetId, hit.Unit, hit.Start, cursor: hit.Cursor, openBook: true);
     }
 
     private async Task<bool> OpenReaderChunkAsync(
@@ -756,9 +821,13 @@ public sealed partial class MainWindow : Window
         string? cursor,
         bool resumePlaybackAfter = false,
         string? representation = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool openBook = false)
     {
-        if (_rpc is null || string.IsNullOrWhiteSpace(_libraryPath))
+        var rpc = _rpc;
+        var root = _libraryPath;
+        var id = _libraryId;
+        if (rpc is null || string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(id))
         {
             return false;
         }
@@ -768,11 +837,28 @@ public sealed partial class MainWindow : Window
         }
         var expectedGen = ++_loadGeneration;
         var expectedPlaybackGen = _playbackGeneration;
+        ReaderBookmarks? opening = null;
         try
         {
-            var chunk = await _rpc.CallAsync<ReaderLoadResult>("reader.load", new
+            if (openBook)
             {
-                catalog = _libraryPath,
+                RetireBookmarks();
+                if (_supportsBoundBookmarks)
+                {
+                    opening = new ReaderBookmarks(rpc, root, id, assetId);
+                    _openingBookmarks = opening;
+                    await opening.OpenAsync();
+                    if (_closed || _loadGeneration != expectedGen || cancellationToken.IsCancellationRequested) return false;
+                    if (!opening.VerifiedLibrary)
+                    {
+                        ShowBanner("Cannot verify the active library. Open the library again.", InfoBarSeverity.Warning);
+                        return false;
+                    }
+                }
+            }
+            var chunk = await rpc.CallAsync<ReaderLoadResult>("reader.load", new
+            {
+                catalog = root,
                 asset_id = assetId,
                 representation,
                 unit,
@@ -788,8 +874,17 @@ public sealed partial class MainWindow : Window
             {
                 return false;
             }
+            if (_closed || chunk.AssetId != assetId || _rpc != rpc || _libraryPath != root || _libraryId != id) return false;
             var previousAssetId = _readerState.Chunk?.AssetId;
+            if (openBook)
+            {
+                SwitchBookmarkDraft((root, id, assetId));
+                _readerBookmarks = opening;
+                _openingBookmarks = null;
+                opening = null;
+            }
             _readerState.Load(chunk);
+            UpdateBookmarkControl();
             if (!string.Equals(previousAssetId, chunk.AssetId, StringComparison.Ordinal))
             {
                 _locateMatches = Array.Empty<LocateMatch>();
@@ -815,9 +910,9 @@ public sealed partial class MainWindow : Window
                     ContentNavigationResult? nav = null;
                     try
                     {
-                        nav = await _rpc.CallAsync<ContentNavigationResult>("content.navigation", new
+                        nav = await rpc.CallAsync<ContentNavigationResult>("content.navigation", new
                         {
-                            catalog = _libraryPath,
+                            catalog = root,
                             asset_id = chunk.AssetId,
                         }, CancellationToken.None);
                         if (cancellationToken.IsCancellationRequested || _loadGeneration != expectedGen)
@@ -888,6 +983,14 @@ public sealed partial class MainWindow : Window
                 ShowBanner($"Cannot open in reader: {ex.Message}", InfoBarSeverity.Error);
             }
             return false;
+        }
+        finally
+        {
+            if (opening != null)
+            {
+                opening.Close();
+                if (_openingBookmarks == opening) _openingBookmarks = null;
+            }
         }
     }
 
@@ -1140,45 +1243,89 @@ public sealed partial class MainWindow : Window
         await SaveCurrentBookmarkAsync();
     }
 
+    private void RetireBookmarks()
+    {
+        _openingBookmarks?.Close();
+        _openingBookmarks = null;
+        _readerBookmarks?.Close();
+        _readerBookmarks = null;
+        UpdateBookmarkControl();
+    }
+
+    private void SwitchBookmarkDraft((string Root, string Id, string Asset)? next)
+    {
+        if (_draftKey == next) return;
+        if (_draftKey is { } old && !string.IsNullOrWhiteSpace(BookmarkNoteBox.Text))
+        {
+            _drafts[old] = BookmarkNoteBox.Text;
+        }
+        _draftKey = next;
+        BookmarkNoteBox.Text = next is { } key && _drafts.Remove(key, out var draft) ? draft : "";
+    }
+
+    private void UpdateBookmarkControl()
+    {
+        if (_closed) return;
+        var session = _readerBookmarks;
+        var chunk = _readerState.Chunk;
+        var reason = !_supportsBoundBookmarks ? "Bookmark saving requires a core with all four bound bookmark methods."
+            : session == null || chunk == null || !session.Matches(_rpc, _libraryPath, _libraryId, chunk.AssetId)
+                ? "Open a book to verify the bookmark destination."
+            : string.IsNullOrEmpty(chunk.RepresentationId) ? "This reading position has no representation identity."
+            : session.Saving ? "Saving bookmark..."
+            : session.Ready ? "" : session.Reason;
+        SaveBookmarkButton.IsEnabled = reason.Length == 0;
+        BookmarkNoteBox.IsEnabled = _draftKey != null;
+        BookmarkStatusText.Text = reason;
+        BookmarkStatusText.Visibility = reason.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private async Task SaveCurrentBookmarkAsync()
     {
         var chunk = _readerState.Chunk;
-        if (_rpc is null || chunk is null || string.IsNullOrWhiteSpace(_libraryPath))
+        var session = _readerBookmarks;
+        if (chunk == null || session == null || !session.Ready ||
+            !session.Matches(_rpc, _libraryPath, _libraryId, chunk.AssetId) || !SaveBookmarkButton.IsEnabled)
         {
+            UpdateBookmarkControl();
             return;
         }
         var tok = _readerState.CurrentToken;
-        var unit = tok?.Unit ?? chunk.Unit;
-        var offset = tok?.Offset ?? chunk.Offset;
-        try
+        var revision = _draftGeneration;
+        var draft = BookmarkNoteBox.Text;
+        var save = session.SaveAsync(chunk, tok?.Unit ?? chunk.Unit, tok?.Offset ?? chunk.Offset, draft);
+        UpdateBookmarkControl();
+        var result = await save;
+        if (_closed) return;
+        if (_readerBookmarks != session)
         {
-            await _rpc.CallAsync<BookmarkEntry>("bookmarks.save", new
+            PreviousBookmarkText.Text = result switch
             {
-                library = _libraryPath,
-                asset_id = chunk.AssetId,
-                representation = chunk.Representation,
-                representation_id = chunk.RepresentationId,
-                unit,
-                offset,
-            });
-            var note = BookmarkNoteBox.Text?.Trim();
-            if (!string.IsNullOrEmpty(note))
-            {
-                await _rpc.CallAsync<BookmarkEntry>("bookmarks.note", new
-                {
-                    library = _libraryPath,
-                    asset_id = chunk.AssetId,
-                    text = note,
-                });
-                BookmarkNoteBox.Text = string.Empty;
-            }
-            await RefreshBookmarksAsync();
-            ShowBanner($"Saved explicit bookmark at {chunk.UnitLabel} (offset {offset}).", InfoBarSeverity.Success);
+                BookmarkOutcome.SavedWithNote => "Previous book: location and note saved.",
+                BookmarkOutcome.Saved => "Previous book: location saved.",
+                BookmarkOutcome.SavedReviewNote or BookmarkOutcome.NoteUnconfirmed =>
+                    "Previous book: location saved. Review its note in the original library.",
+                _ => "Previous book: check the original library before saving again.",
+            };
+            PreviousBookmarkText.Visibility = Visibility.Visible;
+            return;
         }
-        catch (Exception ex)
+        if (result == BookmarkOutcome.SavedWithNote && revision == _draftGeneration && BookmarkNoteBox.Text == draft)
         {
-            ShowBanner($"Enable bookmarks on Home first or check library state: {ex.Message}", InfoBarSeverity.Warning);
+            BookmarkNoteBox.Text = "";
         }
+        UpdateBookmarkControl();
+        var message = result switch
+        {
+            BookmarkOutcome.SavedWithNote => "Location and note saved.",
+            BookmarkOutcome.Saved => "Location saved. Existing note unchanged.",
+            BookmarkOutcome.SavedReviewNote => "Location saved. Note not sent. Review the bookmark on Home.",
+            BookmarkOutcome.NoteUnconfirmed => "Location saved. Note unconfirmed. Check the original library before saving again.",
+            _ => "Save unconfirmed. Check the original library before saving again.",
+        };
+        ShowBanner(message, result is BookmarkOutcome.Saved or BookmarkOutcome.SavedWithNote
+            ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+        await RefreshBookmarksAsync();
     }
 
     private async void OnUnitSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1239,6 +1386,8 @@ public sealed partial class MainWindow : Window
     private void StartPlayback()
     {
         _playbackGeneration++;
+        _openingBookmarks?.Close();
+        _openingBookmarks = null;
         _autoContinuing = false;
         _readerState.TogglePlay();
         if (!_readerState.IsPlaying)
@@ -2643,6 +2792,7 @@ public sealed partial class MainWindow : Window
     private void OnWindowClosed(object sender, WindowEventArgs args)
     {
         _closed = true;
+        RetireBookmarks();
         _coreGeneration++;
         StopPlayback();
         SavePreferences();

@@ -76,6 +76,14 @@ struct ContentView: View {
 
     @ViewBuilder
     private var statusBannerView: some View {
+        if let notice = vm.previousBookmarkNotice {
+            HStack {
+                Text(notice).font(.callout)
+                Spacer()
+                Button("Dismiss previous bookmark notice") { vm.previousBookmarkNotice = nil }
+            }
+            .padding(10)
+        }
         if let banner = vm.statusBanner {
             HStack(spacing: 10) {
                 Text(banner)
@@ -143,13 +151,15 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Active Library").font(.headline)
                         HStack(spacing: 8) {
-                            TextField("Choose or enter a local library folder...", text: $vm.libraryPath)
+                            TextField("Choose or enter a local library folder...", text: $vm.libraryDraft)
                                 .textFieldStyle(.roundedBorder)
-                                .onSubmit { Task { await vm.openOrInitLibrary() } }
+                                .onSubmit { vm.openOrInitLibrary() }
                                 .accessibilityLabel("Library directory path")
                             Button("Browse...") { vm.pickLibraryFolder() }
-                            Button("Open / Initialize") { Task { await vm.openOrInitLibrary() } }
+                            Button("Open / Initialize") { vm.openOrInitLibrary() }
                         }
+                        Text("Active folder: " + (vm.libraryPath.isEmpty ? "None" : vm.libraryPath))
+                            .font(.callout)
                         Text(vm.libraryStateSummary)
                             .font(.callout)
                             .foregroundColor(Color(nemaloHex: palette.muted))
@@ -195,7 +205,7 @@ struct ContentView: View {
                             ForEach(vm.bookmarks) { bm in
                                 HStack(spacing: 10) {
                                     Button {
-                                        Task { await vm.resumeBookmark(assetID: bm.assetID) }
+                                        vm.resumeBookmark(assetID: bm.assetID)
                                     } label: {
                                         Text(bm.displaySummary)
                                             .font(.callout)
@@ -205,7 +215,7 @@ struct ContentView: View {
                                     .buttonStyle(.plain)
 
                                     Button("Resume") {
-                                        Task { await vm.resumeBookmark(assetID: bm.assetID) }
+                                        vm.resumeBookmark(assetID: bm.assetID)
                                     }
                                     .controlSize(.small)
 
@@ -270,7 +280,7 @@ struct ContentView: View {
                                     VStack(alignment: .leading, spacing: 8) {
                                         ForEach(vm.passageHits) { hit in
                                             Button {
-                                                Task { await vm.openInReader(assetID: hit.assetID, unit: hit.unit, offset: hit.start, cursor: hit.cursor) }
+                                                vm.openSelection(assetID: hit.assetID, unit: hit.unit, offset: hit.start, cursor: hit.cursor)
                                             } label: {
                                                 VStack(alignment: .leading, spacing: 2) {
                                                     Text(hit.displayHeader).font(.subheadline.weight(.semibold))
@@ -319,7 +329,7 @@ struct ContentView: View {
 
                                 Divider()
                                 Button(holding.isBuiltInReadable ? "Open in Reader" : "Open in Reader (EPUB/PDF only)") {
-                                    Task { await vm.openInReader(assetID: holding.id) }
+                                    vm.openSelection(assetID: holding.id)
                                 }
                                 .disabled(!holding.isBuiltInReadable)
                                 .frame(maxWidth: .infinity)
@@ -403,9 +413,14 @@ struct ContentView: View {
                         .accessibilityLabel("Reading mode")
 
                         Button("Find") { vm.toggleFindBar() }
-                        Button("Bookmark") { Task { await vm.saveBookmark() } }
+                        Button("Bookmark") { vm.saveBookmark() }
+                            .disabled(!vm.canSaveBookmark)
                         Button("Cite") { Task { await vm.copyCitation(assetID: vm.readerState.chunk?.assetID) } }
                         Button(vm.focusMode ? "Exit Focus" : "Focus") { vm.toggleFocusMode() }
+                    }
+
+                    if !vm.bookmarkNotice.isEmpty {
+                        Text(vm.bookmarkNotice).font(.callout)
                     }
 
                     HStack(spacing: 8) {

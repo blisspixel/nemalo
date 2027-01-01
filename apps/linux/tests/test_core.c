@@ -1,3 +1,4 @@
+#include "../src/bookmark_session.h"
 #include "../src/core_locator.h"
 #include "../src/holdings_page.h"
 #include "../src/prefs.h"
@@ -11,128 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-static uint32_t crc32_bytes(const uint8_t *data, size_t len) {
-    uint32_t crc = 0xFFFFFFFFu;
-    for (size_t i = 0; i < len; i++) {
-        crc ^= data[i];
-        for (int b = 0; b < 8; b++) {
-            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
-        }
-    }
-    return crc ^ 0xFFFFFFFFu;
-}
-
-static void append_u16_le(GByteArray *buf, uint16_t v) {
-    uint8_t b[2] = {(uint8_t)(v & 0xFFu), (uint8_t)((v >> 8) & 0xFFu)};
-    g_byte_array_append(buf, b, 2);
-}
-
-static void append_u32_le(GByteArray *buf, uint32_t v) {
-    uint8_t b[4] = {
-        (uint8_t)(v & 0xFFu),
-        (uint8_t)((v >> 8) & 0xFFu),
-        (uint8_t)((v >> 16) & 0xFFu),
-        (uint8_t)((v >> 24) & 0xFFu),
-    };
-    g_byte_array_append(buf, b, 4);
-}
-
-static void write_synthetic_epub(const char *path, const char *title, const char *body) {
-    char *opf = g_strdup_printf(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-        "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\">\n"
-        "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n"
-        "    <dc:identifier id=\"uid\">urn:uuid:11111111-2222-3333-4444-555555555557</dc:identifier>\n"
-        "    <dc:title>%s</dc:title>\n"
-        "    <dc:language>en</dc:language>\n"
-        "  </metadata>\n"
-        "  <manifest><item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/></manifest>\n"
-        "  <spine><itemref idref=\"c1\"/></spine>\n"
-        "</package>\n",
-        title
-    );
-    char *xhtml = g_strdup_printf(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-        "<html xmlns=\"http://www.w3.org/1999/xhtml\">\n"
-        "  <head><title>%s</title></head>\n"
-        "  <body><h1>%s</h1><p>%s</p></body>\n"
-        "</html>\n",
-        title, title, body
-    );
-    const char *container =
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-        "<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">\n"
-        "  <rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles>\n"
-        "</container>\n";
-
-    const char *names[4] = {"mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/ch1.xhtml"};
-    const char *contents[4] = {"application/epub+zip", container, opf, xhtml};
-
-    GByteArray *archive = g_byte_array_new();
-    GByteArray *cdir = g_byte_array_new();
-
-    for (int i = 0; i < 4; i++) {
-        size_t nlen = strlen(names[i]);
-        size_t clen = strlen(contents[i]);
-        uint32_t crc = crc32_bytes((const uint8_t *)contents[i], clen);
-        uint32_t offset = (uint32_t)archive->len;
-
-        append_u32_le(archive, 0x04034B50u);
-        append_u16_le(archive, 20);
-        append_u16_le(archive, 0);
-        append_u16_le(archive, 0);
-        append_u16_le(archive, 0);
-        append_u16_le(archive, 0);
-        append_u32_le(archive, crc);
-        append_u32_le(archive, (uint32_t)clen);
-        append_u32_le(archive, (uint32_t)clen);
-        append_u16_le(archive, (uint16_t)nlen);
-        append_u16_le(archive, 0);
-        g_byte_array_append(archive, (const uint8_t *)names[i], (guint)nlen);
-        g_byte_array_append(archive, (const uint8_t *)contents[i], (guint)clen);
-
-        append_u32_le(cdir, 0x02014B50u);
-        append_u16_le(cdir, 20);
-        append_u16_le(cdir, 20);
-        append_u16_le(cdir, 0);
-        append_u16_le(cdir, 0);
-        append_u16_le(cdir, 0);
-        append_u16_le(cdir, 0);
-        append_u32_le(cdir, crc);
-        append_u32_le(cdir, (uint32_t)clen);
-        append_u32_le(cdir, (uint32_t)clen);
-        append_u16_le(cdir, (uint16_t)nlen);
-        append_u16_le(cdir, 0);
-        append_u16_le(cdir, 0);
-        append_u16_le(cdir, 0);
-        append_u16_le(cdir, 0);
-        append_u32_le(cdir, 0);
-        append_u32_le(cdir, offset);
-        g_byte_array_append(cdir, (const uint8_t *)names[i], (guint)nlen);
-    }
-
-    uint32_t cd_offset = (uint32_t)archive->len;
-    uint32_t cd_size = (uint32_t)cdir->len;
-    g_byte_array_append(archive, cdir->data, cdir->len);
-
-    append_u32_le(archive, 0x06054B50u);
-    append_u16_le(archive, 0);
-    append_u16_le(archive, 0);
-    append_u16_le(archive, 4);
-    append_u16_le(archive, 4);
-    append_u32_le(archive, cd_size);
-    append_u32_le(archive, cd_offset);
-    append_u16_le(archive, 0);
-
-    GError *err = NULL;
-    g_assert_true(g_file_set_contents(path, (const char *)archive->data, (gssize)archive->len, &err));
-    g_assert_no_error(err);
-
-    g_byte_array_free(archive, TRUE);
-    g_byte_array_free(cdir, TRUE);
-    g_free(opf);
-    g_free(xhtml);
-}
+#include "epub_fixture.h"
 
 static void test_theme_wcag_and_cycling(void) {
     NemaloThemeSpec spec;
@@ -460,6 +340,7 @@ static void test_live_go_core_round_trip(void) {
     g_assert_cmpstr(json_object_get_string_member(hello_obj, "protocol"), ==, "nemalo-rpc/1");
     g_assert_cmpint(json_object_get_int_member(hello_obj, "protocol_version"), ==, 1);
     g_assert_false(json_object_get_boolean_member(hello_obj, "network_enabled"));
+    g_assert_true(nemalo_bookmark_supported(hello_obj));
     json_node_unref(hello);
 
     // Offline refusal test (-32003).
@@ -479,6 +360,7 @@ static void test_live_go_core_round_trip(void) {
     json_object_unref(init_params);
     g_assert_no_error(err);
     g_assert_cmpstr(json_object_get_string_member(json_node_get_object(init_res), "status"), ==, "initialized");
+    g_autofree char *bound_id = g_strdup(json_object_get_string_member(json_node_get_object(init_res), "library_id"));
     json_node_unref(init_res);
 
     // Preview + apply import.
@@ -607,6 +489,29 @@ static void test_live_go_core_round_trip(void) {
     g_assert_no_error(err);
     g_assert_cmpstr(json_object_get_string_member(json_node_get_object(bm_nt_r), "note"), ==, "Opening note");
     json_node_unref(bm_nt_r);
+
+    // Use the GTK session implementation against the live synthetic library.
+    NemaloBookmarkSession *session = NULL;
+    g_assert_true(nemalo_bookmark_open(client, lib_dir, bound_id, asset_id, true, &session));
+    g_assert_nonnull(session);
+    NemaloReaderChunk location = {
+        .asset_id = asset_id, .representation = "epub-text/2", .representation_id = rep_id
+    };
+    NemaloReaderState reader = {.chunk = &location};
+    g_assert_cmpint(nemalo_bookmark_save(session, client, lib_dir, bound_id, &reader, "  reviewed  "),
+                    ==, NEMALO_BOOKMARK_SAVED);
+    g_assert_cmpint(nemalo_bookmark_save(session, client, lib_dir, bound_id, &reader, "  "),
+                    ==, NEMALO_BOOKMARK_SAVED);
+    nemalo_bookmark_close(session);
+    JsonObject *check_params = json_object_new();
+    json_object_set_string_member(check_params, "library", lib_dir);
+    JsonNode *checked = nemalo_rpc_client_call(client, "bookmarks.list", check_params, &code, &err);
+    json_object_unref(check_params);
+    g_assert_no_error(err);
+    JsonArray *marks = json_object_get_array_member(json_node_get_object(checked), "bookmarks");
+    g_assert_cmpuint(json_array_get_length(marks), ==, 1);
+    g_assert_cmpstr(json_object_get_string_member(json_array_get_object_element(marks, 0), "note"), ==, "  reviewed  ");
+    json_node_unref(checked);
 
     JsonObject *bm_dl_p = json_object_new();
     json_object_set_string_member(bm_dl_p, "library", lib_dir);
@@ -1057,8 +962,148 @@ static void test_wave72_rpc_concurrent_malformed_close(void) {
     nemalo_rpc_client_free(c);
 }
 
+#define BOUND_REPLY(id, json) "{\"jsonrpc\":\"2.0\",\"id\":" #id ",\"result\":" json "}\n"
+#define BOUND_OPEN \
+    BOUND_REPLY(1, "{\"status\":\"initialized\",\"root\":\"/a\",\"library_id\":\"A\"}") \
+    BOUND_REPLY(2, "{\"enabled\":true,\"library\":\"/a\",\"library_id\":\"A\",\"bookmarks\":[{\"asset_id\":\"x\",\"note\":\"before\"}]}") \
+    BOUND_REPLY(3, "{\"target\":\"first\"}")
+#define BOUND_SAVED BOUND_REPLY(4, "{\"bookmark_id\":\"m\",\"target\":\"second\",\"receipt\":\"one\"}")
+
+static void test_bookmark_sessions(void) {
+    g_autoptr(JsonObject) hello = json_object_new();
+    JsonArray *methods = json_array_new();
+    json_object_set_array_member(hello, "methods", methods);
+    json_array_add_string_element(methods, "bookmarks.save");
+    json_array_add_string_element(methods, "bookmarks.note");
+    g_assert_false(nemalo_bookmark_supported(hello));
+    json_array_add_string_element(methods, "bookmarks.bound.bind");
+    json_array_add_string_element(methods, "bookmarks.bound.save");
+    json_array_add_string_element(methods, "bookmarks.bound.note");
+    g_assert_false(nemalo_bookmark_supported(hello));
+    json_array_add_string_element(methods, "bookmarks.bound.release");
+    g_assert_true(nemalo_bookmark_supported(hello));
+
+    static const struct {
+        const char *responses, *draft;
+        NemaloBookmarkOutcome expected;
+        bool sent_note;
+    } cases[] = {
+        {BOUND_OPEN, "lost save", NEMALO_BOOKMARK_UNKNOWN, false},
+        {BOUND_OPEN BOUND_REPLY(4, "{\"bookmark_id\":\"m\"}"), "", NEMALO_BOOKMARK_LOCATION_ONLY, false},
+        {BOUND_OPEN BOUND_REPLY(4, "{\"bookmark_id\":\"m\",\"target\":\"first\",\"receipt\":\"one\"}"),
+            "no rotation", NEMALO_BOOKMARK_LOCATION_ONLY, false},
+        {BOUND_OPEN BOUND_SAVED, "lost note", NEMALO_BOOKMARK_NOTE_UNKNOWN, true},
+        {BOUND_OPEN BOUND_SAVED "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32001,\"message\":\"stale\"}}\n",
+            "stale note", NEMALO_BOOKMARK_NOTE_UNKNOWN, true},
+        {BOUND_OPEN BOUND_SAVED BOUND_REPLY(5, "{\"bookmark_id\":\"other\"}"),
+            "other", NEMALO_BOOKMARK_NOTE_UNKNOWN, true},
+        {BOUND_OPEN BOUND_SAVED BOUND_REPLY(5, "{\"status\":\"released\"}"), "", NEMALO_BOOKMARK_SAVED, false},
+        {BOUND_OPEN BOUND_SAVED BOUND_REPLY(5, "{\"status\":\"released\"}"), " \t\u3000", NEMALO_BOOKMARK_SAVED, false},
+        {BOUND_OPEN BOUND_SAVED BOUND_REPLY(5, "{\"bookmark_id\":\"m\"}") BOUND_REPLY(6, "{\"status\":\"released\"}"),
+            " reader draft ", NEMALO_BOOKMARK_SAVED, true}
+    };
+    NemaloReaderChunk chunk = {.asset_id = "x", .representation = "epub-text/2", .representation_id = "rep"};
+    NemaloReaderState reader = {.chunk = &chunk};
+    for (guint i = 0; i < G_N_ELEMENTS(cases); i++) {
+        g_autoptr(GInputStream) in = g_memory_input_stream_new_from_data(cases[i].responses, -1, NULL);
+        g_autoptr(GOutputStream) out = g_memory_output_stream_new_resizable();
+        NemaloRpcClient *rpc = nemalo_rpc_client_new_streams(in, out);
+        NemaloBookmarkSession *session = NULL;
+        g_assert_true(nemalo_bookmark_open(rpc, "/a", "A", "x", true, &session));
+        g_assert_nonnull(session);
+        GMemoryOutputStream *written = G_MEMORY_OUTPUT_STREAM(out);
+        gsize before = g_memory_output_stream_get_data_size(written);
+        g_assert_cmpint(nemalo_bookmark_save(session, rpc, "/b", "A", &reader, ""), ==, NEMALO_BOOKMARK_INACTIVE);
+        g_assert_cmpint(nemalo_bookmark_save(session, rpc, "/a", "B", &reader, ""), ==, NEMALO_BOOKMARK_INACTIVE);
+        NemaloRpcClient *replacement = nemalo_rpc_client_new_streams(in, out);
+        g_assert_cmpint(nemalo_bookmark_save(session, replacement, "/a", "A", &reader, ""), ==, NEMALO_BOOKMARK_INACTIVE);
+        g_assert_cmpuint(g_memory_output_stream_get_data_size(written), ==, before);
+        g_assert_cmpint(nemalo_bookmark_save(session, rpc, "/a", "A", &reader, cases[i].draft), ==, cases[i].expected);
+        if (cases[i].expected != NEMALO_BOOKMARK_SAVED) {
+            before = g_memory_output_stream_get_data_size(written);
+            g_assert_cmpint(nemalo_bookmark_save(session, rpc, "/a", "A", &reader, ""), ==, NEMALO_BOOKMARK_INACTIVE);
+            g_assert_cmpuint(g_memory_output_stream_get_data_size(written), ==, before);
+        }
+        nemalo_bookmark_close(session);
+        g_autofree char *wire = g_strndup(g_memory_output_stream_get_data(written), g_memory_output_stream_get_data_size(written));
+        g_assert_nonnull(strstr(wire, "\"prior_note\":\"before\""));
+        g_assert_null(strstr(wire, "\"bookmarks.save\""));
+        g_assert_null(strstr(wire, "\"bookmarks.note\""));
+        g_assert_true((strstr(wire, "\"bookmarks.bound.note\"") != NULL) == cases[i].sent_note);
+        if (cases[i].expected == NEMALO_BOOKMARK_SAVED) {
+            g_assert_nonnull(strstr(wire, "\"target\":\"second\""));
+        }
+        nemalo_rpc_client_free(replacement);
+        nemalo_rpc_client_free(rpc);
+    }
+}
+
+static void test_bookmark_cancel_and_reopen(void) {
+    static const char responses[] = BOUND_OPEN
+        BOUND_REPLY(4, "{\"status\":\"released\"}")
+        BOUND_REPLY(5, "{\"status\":\"initialized\",\"root\":\"/a\",\"library_id\":\"B\"}")
+        BOUND_REPLY(6, "{\"status\":\"initialized\",\"root\":\"/a\",\"library_id\":\"A\"}")
+        BOUND_REPLY(7, "{\"enabled\":true,\"library\":\"/a\",\"library_id\":\"A\",\"bookmarks\":[]}")
+        BOUND_REPLY(8, "{\"target\":\"fresh\"}")
+        BOUND_REPLY(9, "{\"status\":\"released\"}");
+    g_autoptr(GInputStream) in = g_memory_input_stream_new_from_data(responses, -1, NULL);
+    g_autoptr(GOutputStream) out = g_memory_output_stream_new_resizable();
+    NemaloRpcClient *rpc = nemalo_rpc_client_new_streams(in, out);
+    NemaloBookmarkSession *candidate = NULL;
+    g_assert_true(nemalo_bookmark_open(rpc, "/a", "A", "x", true, &candidate));
+    g_assert_nonnull(candidate);
+    // Failed reader.load or a cancelled open releases the candidate without a save.
+    nemalo_bookmark_close(candidate);
+    g_assert_false(nemalo_bookmark_open(rpc, "/a", "A", "x", true, &candidate));
+    g_assert_null(candidate);
+    g_assert_true(nemalo_bookmark_open(rpc, "/a", "A", "x", true, &candidate));
+    g_assert_nonnull(candidate);
+    nemalo_bookmark_close(candidate);
+    GMemoryOutputStream *written = G_MEMORY_OUTPUT_STREAM(out);
+    g_autofree char *wire = g_strndup(g_memory_output_stream_get_data(written), g_memory_output_stream_get_data_size(written));
+    g_assert_nonnull(strstr(wire, "\"target\":\"first\""));
+    g_assert_nonnull(strstr(wire, "\"target\":\"fresh\""));
+    g_assert_null(strstr(wire, "bookmarks.bound.save"));
+    nemalo_rpc_client_free(rpc);
+}
+
+static void test_bookmark_reader_gate_and_shutdown(void) {
+    static const char responses[] = BOUND_OPEN
+        BOUND_REPLY(4, "{\"status\":\"initialized\",\"root\":\"/a\",\"library_id\":\"A\"}")
+        BOUND_REPLY(5, "{\"enabled\":false,\"library\":\"/a\",\"library_id\":\"B\",\"bookmarks\":[]}")
+        BOUND_REPLY(6, "{\"status\":\"initialized\",\"root\":\"/a\",\"library_id\":\"A\"}")
+        BOUND_REPLY(7, "{\"enabled\":false,\"library\":\"/a\",\"library_id\":\"A\",\"bookmarks\":[]}")
+        BOUND_REPLY(8, "{\"status\":\"initialized\",\"root\":\"/a\",\"library_id\":\"A\"}");
+    g_autoptr(GInputStream) in = g_memory_input_stream_new_from_data(responses, -1, NULL);
+    g_autoptr(GOutputStream) out = g_memory_output_stream_new_resizable();
+    NemaloRpcClient *rpc = nemalo_rpc_client_new_streams(in, out);
+    NemaloBookmarkSession *candidate = NULL;
+    g_assert_true(nemalo_bookmark_open(rpc, "/a", "A", "x", true, &candidate));
+    g_assert_nonnull(candidate);
+    GMemoryOutputStream *written = G_MEMORY_OUTPUT_STREAM(out);
+    gsize before = g_memory_output_stream_get_data_size(written);
+    g_clear_pointer(&candidate, nemalo_bookmark_discard);
+    g_assert_cmpuint(g_memory_output_stream_get_data_size(written), ==, before);
+
+    // Even a disabled list must match the library identity.
+    g_assert_false(nemalo_bookmark_open(rpc, "/a", "A", "x", true, &candidate));
+    g_assert_null(candidate);
+    g_assert_true(nemalo_bookmark_open(rpc, "/a", "A", "x", true, &candidate));
+    g_assert_null(candidate);
+    g_assert_true(nemalo_bookmark_open(rpc, "/a", "A", "x", false, &candidate));
+    g_assert_null(candidate);
+    nemalo_rpc_client_free(rpc);
+}
+
+#undef BOUND_SAVED
+#undef BOUND_OPEN
+#undef BOUND_REPLY
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
+    g_test_add_func("/nemalo/reader/bookmark_sessions", test_bookmark_sessions);
+    g_test_add_func("/nemalo/reader/bookmark_cancel_and_reopen", test_bookmark_cancel_and_reopen);
+    g_test_add_func("/nemalo/reader/bookmark_reader_gate_and_shutdown", test_bookmark_reader_gate_and_shutdown);
     g_test_add_func("/nemalo/library/holdings_pages", test_holdings_pages);
     g_test_add_func("/nemalo/theme/wcag_and_cycling", test_theme_wcag_and_cycling);
     g_test_add_func("/nemalo/reader/state_machine", test_reader_state_machine);

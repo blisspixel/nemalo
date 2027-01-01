@@ -65,20 +65,47 @@ func (s Service) ImportBookmarks(ctx context.Context, directory, input string, r
 // When Cursor is supplied without the four explicit fields, they are derived
 // from the cursor and re-checked against the current source bytes.
 func (s Service) SaveBookmark(ctx context.Context, request BookmarkSave) (library.Bookmark, error) {
+	loc, err := s.checkedBookmarkLocation(ctx, request, nil)
+	if err != nil {
+		return library.Bookmark{}, err
+	}
+	return library.SaveBookmark(ctx, request.Library, loc)
+}
+
+func (s Service) BindBookmarkTarget(ctx context.Context, directory, expectedID string) (library.BookmarkTarget, error) {
+	return library.BindBookmarkTarget(ctx, directory, expectedID)
+}
+
+func (s Service) SaveBoundBookmark(ctx context.Context, target library.BookmarkTarget, expectedID string, request BookmarkSave) (library.Bookmark, library.BookmarkReceipt, error) {
+	if !target.Matches(request.Library, expectedID) {
+		return library.Bookmark{}, library.BookmarkReceipt{}, library.ErrBookmarkConflict
+	}
+	loc, err := s.checkedBookmarkLocation(ctx, request, &target)
+	if err != nil {
+		return library.Bookmark{}, library.BookmarkReceipt{}, err
+	}
+	return library.SaveBoundBookmark(ctx, target, request.Library, loc)
+}
+
+func (s Service) SetBoundBookmarkNote(ctx context.Context, receipt library.BookmarkReceipt, note string) (library.Bookmark, error) {
+	return library.SetBoundBookmarkNote(ctx, receipt, note)
+}
+
+func (s Service) checkedBookmarkLocation(ctx context.Context, request BookmarkSave, target *library.BookmarkTarget) (library.BookmarkLocation, error) {
 	if request.Cursor != "" {
 		assetID, rep, repID, unit, offset, err := content.DecodeBookmarkCursor(request.Cursor)
 		if err != nil {
-			return library.Bookmark{}, err
+			return library.BookmarkLocation{}, err
 		}
 		if request.AssetID == "" {
 			request.AssetID = assetID
 		} else if request.AssetID != assetID {
-			return library.Bookmark{}, errors.New("bookmark cursor belongs to a different asset")
+			return library.BookmarkLocation{}, errors.New("bookmark cursor belongs to a different asset")
 		}
 		if request.Representation == "" {
 			request.Representation = rep
 		} else if request.Representation != rep {
-			return library.Bookmark{}, errors.New("bookmark cursor belongs to a different representation")
+			return library.BookmarkLocation{}, errors.New("bookmark cursor belongs to a different representation")
 		}
 		if request.RepresentationID == "" {
 			request.RepresentationID = repID
@@ -86,32 +113,35 @@ func (s Service) SaveBookmark(ctx context.Context, request BookmarkSave) (librar
 				request.Unit, request.Offset = unit, offset
 			}
 		} else if request.RepresentationID != repID {
-			return library.Bookmark{}, errors.New("bookmark cursor representation identity does not match --representation-id")
+			return library.BookmarkLocation{}, errors.New("bookmark cursor representation identity does not match --representation-id")
 		}
 	}
 	if !readingRepresentation(request.Representation) {
-		return library.Bookmark{}, errors.New("this representation cannot be saved as a bookmark")
+		return library.BookmarkLocation{}, errors.New("this representation cannot be saved as a bookmark")
 	}
 	if request.Representation == "epub-nav/1" && request.Cursor == "" {
-		return library.Bookmark{}, errors.New("an epub-nav/1 bookmark needs the cursor for its declared entry")
+		return library.BookmarkLocation{}, errors.New("an epub-nav/1 bookmark needs the cursor for its declared entry")
 	}
 	if request.Representation == "mpeg-audio/1" && request.Cursor == "" && (request.Unit != 0 || request.Offset != 0) {
-		return library.Bookmark{}, errors.New("an audio bookmark needs the cursor for that frame, or unit 0 and offset 0 for the start")
+		return library.BookmarkLocation{}, errors.New("an audio bookmark needs the cursor for that frame, or unit 0 and offset 0 for the start")
 	}
 	state, err := library.ListBookmarks(ctx, request.Library)
 	if err != nil {
-		return library.Bookmark{}, err
+		return library.BookmarkLocation{}, err
+	}
+	if target != nil && !target.Matches(state.Library, state.LibraryID) {
+		return library.BookmarkLocation{}, library.ErrBookmarkConflict
 	}
 	if !state.Enabled {
-		return library.Bookmark{}, library.ErrBookmarksDisabled
+		return library.BookmarkLocation{}, library.ErrBookmarksDisabled
 	}
 	if err = s.confirmBookmark(ctx, request); err != nil {
-		return library.Bookmark{}, err
+		return library.BookmarkLocation{}, err
 	}
-	return library.SaveBookmark(ctx, request.Library, library.BookmarkLocation{
+	return library.BookmarkLocation{
 		AssetID: request.AssetID, Representation: request.Representation, RepresentationID: request.RepresentationID,
 		Unit: request.Unit, Offset: request.Offset, Cursor: request.Cursor,
-	})
+	}, nil
 }
 
 // ResumeBookmark opens the saved location when the bytes and representation

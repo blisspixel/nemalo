@@ -200,6 +200,10 @@ The [interface comparison](docs/INTERFACES.md) tracks desktop and agent
 workflows under [#219](https://github.com/blisspixel/nemalo/issues/219).
 Linux has previous and next holdings pages. Match that behavior on macOS
 and Windows using the current RPC offsets before adding new list controls.
+The three shells use [bound bookmark methods](docs/INTERFACES.md#bound-bookmark-rpc)
+in source. Qualify [interrupted saves](docs/ACCEPTANCE.md#desktop-bookmark-sessions)
+on each desktop, including a core change, a library switch and a lost reply.
+Keep interactive results separate from native builds and stdio tests.
 Keep [discovery research](https://github.com/blisspixel/nemalo/issues/217)
 and [optional transport](https://github.com/blisspixel/nemalo/issues/218)
 outside the candidate scope.

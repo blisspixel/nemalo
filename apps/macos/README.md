@@ -34,6 +34,15 @@ Swift packages, zero web views, zero browser wrappers, and zero Python.
   round-trip integration tests (activated when `NEMALO_TEST_BINARY` points to a
   compiled `nemalo` binary).
 
+## Bookmark sessions
+
+Open a book after enabling bookmarks on Home. Saving requires all four
+[bound methods](../../docs/INTERFACES.md#bound-bookmark-rpc). An older core
+can still read books. A blank note leaves the saved note unchanged. Drafts
+stay in memory per library and book. If a reply is lost or a location saves
+without its note, review the original library on Home and reopen the book
+before saving again. Typing a folder does not change the active library.
+
 ## Build and test
 
 Build the cgo-free Go core first from the repository root:

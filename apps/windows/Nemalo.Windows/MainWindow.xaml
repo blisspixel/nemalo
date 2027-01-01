@@ -451,6 +451,8 @@
                                     AutomationProperties.Name="Optional note to store with bookmark" />
                                 <TextBlock x:Name="ReaderNoticeText" VerticalAlignment="Center" FontSize="12" Margin="6,0" />
                             </StackPanel>
+                            <TextBlock x:Name="BookmarkStatusText" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <TextBlock x:Name="PreviousBookmarkText" TextWrapping="Wrap" Visibility="Collapsed" />
                         </StackPanel>
                     </Border>
 

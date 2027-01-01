@@ -242,7 +242,7 @@ jobs:
       - name: Install native GTK4, libadwaita, and JSON-GLib headers
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-4-dev libadwaita-1-dev libjson-glib-dev
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-4-dev libadwaita-1-dev libjson-glib-dev xvfb xauth xdotool dbus-daemon
       - name: Build native cgo-free Go core for stdio RPC tests
         env:
           CGO_ENABLED: '0'
@@ -251,3 +251,5 @@ jobs:
         run: NEMALO_TEST_BINARY="$PWD/bin/nemalo" make -C apps/linux test
       - name: Build native GTK4 / libadwaita desktop binary
         run: make -C apps/linux all
+      - name: Exercise two libraries and the bookmark shortcut in a private GTK display
+        run: NEMALO_TEST_BINARY="$PWD/bin/nemalo" make -C apps/linux window-test
