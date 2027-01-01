@@ -796,7 +796,12 @@ source-declared `declared_titles`, `declared_creators`, and `declared_dates` int
 `holding.sources[]` (keeping verified `holding.titles` separate) so `library list --query`
 and TUI cards can search and label packet holdings by source metadata alongside
 `source_id`
-([decision 0142](decisions/0142-source-declared-holding-metadata.md)). Adobe `.acsm` protected-loan stubs
+([decision 0142](decisions/0142-source-declared-holding-metadata.md)). The same
+literal, case-insensitive holdings query matches recorded audiobook track titles,
+credited reader names and IDs, and linked narration titles and IDs. These are
+retained source declarations, not verified spoken content or inferred credits.
+A whole-book encoding is not assigned the credits of separate tracks merely
+because both name the same narration. Adobe `.acsm` protected-loan stubs
 are refused cleanly without changing holdings, journals, or bookmarks. A folder with no `receipt.json`
 is not a packet and nothing is imported. Without `--apply`, nothing is
 written: `write_outcome` reports `preview` and human text prints `Durability on apply:`

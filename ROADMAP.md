@@ -94,6 +94,8 @@ verified, not when code exists. No stage has a time estimate.
    LibriVox, bound to held selections and ordered asset identities, with visible
    unresolved evidence and withdrawal
    ([decision 0055](docs/decisions/0055-user-narration-declarations.md)).
+   Holdings queries use retained track titles, reader names and IDs, and linked
+   narration titles and IDs without inferring credits or merging assets.
    Status: implemented and verified for this stage's declared-evidence and
    collection contracts. The acceptance audit below records the evidence and
    remaining release/platform limits; registry confirmation and broader provider

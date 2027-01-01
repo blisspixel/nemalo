@@ -61,7 +61,7 @@ func FindManagedFiltered(ctx context.Context, directory string, f ManagedFilter)
 		return p, errors.New("holdings require limit 1-100, offset 0-100000, and query at most 1000 bytes")
 	}
 	if !ValidFormatFilter(format) {
-		return p, errors.New("format filter must be all, epub, pdf, or mp3")
+		return p, errors.New("format filter must be all, epub, pdf, mp3, m4b, or m4a")
 	}
 	if !ValidStatusFilter(status) {
 		return p, errors.New("status filter must be all, checked, or review")
@@ -133,7 +133,13 @@ func holdingMatches(h Holding, query string) bool {
 		values = append(values, s.DeclaredCreators...)
 		values = append(values, s.DeclaredDates...)
 		if s.Recording != nil {
-			values = append(values, s.Recording.Format)
+			values = append(values, s.Recording.Format, s.Recording.Title)
+			for _, reader := range s.Recording.Readers {
+				values = append(values, reader.ID, reader.Name)
+			}
+		}
+		if s.Narration != nil {
+			values = append(values, s.Narration.ID, s.Narration.Title)
 		}
 	}
 	for _, v := range values {
