@@ -40,7 +40,8 @@ telemetry.
   item while explicitly reporting skipped entries as non-standing limits
   (decision 0143). Search held prose offline
   by whole words across spaced and unspaced scripts with zero index or reading
-  record.
+  record. Offline holding queries also match retained audiobook track titles,
+  credited reader names and IDs, and linked narration titles and IDs.
 - **Source-bound evidence and citations:** Retrieve bounded text (`epub-text/2`,
   `pdf-text/1`, position-grouped `pdf-layout/1`), MP3 ranges, original MP4
   packets, and opt-in FFmpeg PCM slices over CLI, JSON, and scoped MCP
