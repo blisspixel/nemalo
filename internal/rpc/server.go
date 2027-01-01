@@ -17,6 +17,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/blisspixel/nemalo/internal/app"
 	"github.com/blisspixel/nemalo/internal/buildinfo"
@@ -142,6 +143,10 @@ func New(opts Options) *Server {
 		"bookmarks.list":          s.handleBookmarksList,
 		"bookmarks.enable":        s.handleBookmarksEnable,
 		"bookmarks.disable":       s.handleBookmarksDisable,
+		"bookmarks.bound.bind":    s.boundHandler("bind"),
+		"bookmarks.bound.save":    s.boundHandler("save"),
+		"bookmarks.bound.note":    s.boundHandler("note"),
+		"bookmarks.bound.release": s.boundHandler("release"),
 		"bookmarks.save":          s.handleBookmarksSave,
 		"bookmarks.note":          s.handleBookmarksNote,
 		"bookmarks.delete":        s.handleBookmarksDelete,
@@ -172,6 +177,9 @@ func (s *Server) Methods() []string {
 // Serve reads newline-delimited JSON-RPC 2.0 requests from in and writes
 // single-line JSON-RPC 2.0 responses to out until EOF or context cancellation.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	// A Server may serve several independent pipes. Only this loop owns b.
+	var b bookmarkSession
+	defer b.clear()
 	reader := bufio.NewReaderSize(in, 64<<10)
 	for {
 		if err := ctx.Err(); err != nil {
@@ -204,7 +212,8 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 			}
 			continue
 		}
-		resp, notify := s.dispatch(ctx, trimmed)
+		b.expire(time.Now())
+		resp, notify := s.dispatchSession(ctx, trimmed, &b)
 		if !notify {
 			if werr := writeResponse(out, resp); werr != nil {
 				return werr
@@ -217,6 +226,10 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 }
 
 func (s *Server) dispatch(ctx context.Context, raw []byte) (response, bool) {
+	return s.dispatchSession(ctx, raw, nil)
+}
+
+func (s *Server) dispatchSession(ctx context.Context, raw []byte, b *bookmarkSession) (response, bool) {
 	if !json.Valid(raw) {
 		return response{
 			JSONRPC: "2.0",
@@ -265,6 +278,15 @@ func (s *Server) dispatch(ctx context.Context, raw []byte) (response, bool) {
 			ID:      id,
 			Error:   &Error{Code: CodeMethodNotFound, Message: fmt.Sprintf("unknown method %q", req.Method)},
 		}, notify
+	}
+	if strings.HasPrefix(req.Method, "bookmarks.bound.") {
+		if notify {
+			return response{}, true
+		}
+		if b == nil || !b.accept(raw, trimmedID) {
+			return response{JSONRPC: "2.0", ID: id, Error: invalidBound()}, false
+		}
+		ctx = context.WithValue(ctx, bookmarkSessionKey{}, b)
 	}
 	result, rpcErr := fn(ctx, req.Params)
 	if rpcErr != nil {

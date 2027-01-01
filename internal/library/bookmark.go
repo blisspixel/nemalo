@@ -154,11 +154,15 @@ func ListBookmarks(ctx context.Context, directory string) (BookmarkState, error)
 // not append, and the existing note stays. A new place gets a new ID and
 // carries that note forward. Disabled and never-enabled libraries write nothing.
 func SaveBookmark(ctx context.Context, directory string, loc BookmarkLocation) (Bookmark, error) {
+	return saveBookmark(ctx, directory, loc, nil)
+}
+
+func saveBookmark(ctx context.Context, directory string, loc BookmarkLocation, bound *BookmarkReceipt) (Bookmark, error) {
 	if err := validLocation(loc); err != nil {
 		return Bookmark{}, err
 	}
 	var saved Bookmark
-	_, err := mutateBookmarks(ctx, directory, func(_ string, view bookmarkView) ([]bookmarkEvent, error) {
+	_, err := mutateBookmarksFor(ctx, directory, bound, func(_ string, view bookmarkView) ([]bookmarkEvent, error) {
 		if err := requireEnabled(view); err != nil {
 			return nil, err
 		}
@@ -183,6 +187,10 @@ func SaveBookmark(ctx context.Context, directory string, loc BookmarkLocation) (
 // SetBookmarkNote stores the reader's own text on the current bookmark.
 // An empty note clears it. Without a bookmark the file is unchanged.
 func SetBookmarkNote(ctx context.Context, directory, assetID, note string) (Bookmark, error) {
+	return setBookmarkNote(ctx, directory, assetID, note, nil)
+}
+
+func setBookmarkNote(ctx context.Context, directory, assetID, note string, bound *BookmarkReceipt) (Bookmark, error) {
 	if !validAssetID(assetID) {
 		return Bookmark{}, errors.New("bookmark note requires an exact sha256: asset ID")
 	}
@@ -190,7 +198,10 @@ func SetBookmarkNote(ctx context.Context, directory, assetID, note string) (Book
 		return Bookmark{}, errors.New("bookmark note must be valid UTF-8 of at most 2000 bytes, without a NUL")
 	}
 	var saved Bookmark
-	_, err := mutateBookmarks(ctx, directory, func(_ string, view bookmarkView) ([]bookmarkEvent, error) {
+	_, err := mutateBookmarksFor(ctx, directory, bound, func(_ string, view bookmarkView) ([]bookmarkEvent, error) {
+		if bound != nil && (!view.enabled || len(view.events) != bound.revision || view.current[assetID] != bound.mark) {
+			return nil, ErrBookmarkConflict
+		}
 		if len(view.events) == 0 {
 			return nil, ErrBookmarksNotEnabled
 		}
@@ -276,6 +287,10 @@ func requireEnabled(view bookmarkView) error {
 }
 
 func mutateBookmarks(ctx context.Context, directory string, fn func(string, bookmarkView) ([]bookmarkEvent, error)) (BookmarkState, error) {
+	return mutateBookmarksFor(ctx, directory, nil, fn)
+}
+
+func mutateBookmarksFor(ctx context.Context, directory string, bound *BookmarkReceipt, fn func(string, bookmarkView) ([]bookmarkEvent, error)) (BookmarkState, error) {
 	abs, control, err := openBookmark(ctx, directory, true)
 	if err != nil {
 		return BookmarkState{}, err
@@ -284,6 +299,11 @@ func mutateBookmarks(ctx context.Context, directory string, fn func(string, book
 	libraryID, view, err := lockedBookmarkView(control)
 	if err != nil {
 		return BookmarkState{}, err
+	}
+	if bound != nil {
+		if err := bound.target.check(abs, libraryID, control); err != nil {
+			return BookmarkState{}, err
+		}
 	}
 	events, err := fn(libraryID, view)
 	if err != nil {
@@ -306,6 +326,9 @@ func mutateBookmarks(ctx context.Context, directory string, fn func(string, book
 	}
 	if len(view.events) == 0 {
 		return BookmarkState{}, ErrBookmarksNotEnabled
+	}
+	if bound != nil {
+		bound.revision = len(view.events)
 	}
 	return stateFrom(abs, libraryID, view), nil
 }
