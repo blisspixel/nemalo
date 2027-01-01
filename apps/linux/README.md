@@ -23,6 +23,15 @@ If a reply is lost, reload the original library and verify its bookmark
 before reopening the book. The GTK call is synchronous. Closing the window
 cannot undo a write that the core already accepted.
 
+For a window-level check on Ubuntu, install the test-only packages
+`xvfb xauth xdotool dbus-daemon` alongside the GTK build tools. From the
+repository root with a built core, run
+`NEMALO_TEST_BINARY="$PWD/bin/nemalo" make -C apps/linux window-test`.
+The target starts a private X display, session bus and temporary home.
+It drives the actual window with GTK control signals and a virtual Ctrl+B
+keystroke, then checks the separate journals of two synthetic libraries.
+This leaves physical keyboard, pointer and assistive technology checks open.
+
 ## Architecture
 
 - `src/rpc_client.c`: newline-delimited local stdio JSON-RPC 2.0 client over
