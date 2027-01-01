@@ -33,9 +33,10 @@ and [WinUI](../apps/windows/Nemalo.Windows/MainWindow.xaml.cs).
 
 ## Bound bookmark RPC
 
-GTK, SwiftUI and WinUI still call `bookmarks.save` and `bookmarks.note`.
-The latter edits the current bookmark for an asset. The new methods below
-are opt-in and leave those calls, CLI, terminal and MCP behavior unchanged.
+The GTK, SwiftUI and WinUI readers use the four methods below for explicit
+saves. An incompatible core leaves reading available and disables reader
+saves. Existing `bookmarks.save` and `bookmarks.note` calls remain available
+to legacy clients. CLI, terminal and MCP behavior is unchanged.
 Use a dedicated local stdio connection per client. Possession of that pipe
 already permits legacy operations. Handles do not authenticate clients.
 
@@ -85,10 +86,11 @@ I/O or roll back an admitted operation. Close the pipe to unblock it.
 After a lost reply, discard handles and reconcile the original library
 and bookmark before a new explicit action. Never retry automatically.
 
-Before client adoption, capture intent at the user action and check reader,
-library and connection generations before dispatch and after every reply.
-Test switching away and back, a failed open, an edited draft and delayed
-success or failure. Preserve the active reader until a switch succeeds.
+In the desktop reader, an empty or whitespace-only draft means save the
+location and keep any existing note. A nonblank draft requests a second
+write. If only the location is confirmed, review the original library
+before opening the book again. Follow the [desktop acceptance steps](ACCEPTANCE.md#desktop-bookmark-sessions)
+to check session changes and delayed replies on each host.
 
 ## Verification and next work
 

@@ -133,8 +133,8 @@ public final class RpcClient: @unchecked Sendable {
         return try call(method, paramsJSON: paramsData, as: type)
     }
 
-    public func call<T: Decodable>(_ method: String, paramsJSON: Data?, as type: T.Type = T.self) throws -> T {
-        let (expectedID, responseLine) = try sendAndReadLine(method, paramsJSON: paramsJSON)
+    public func call<T: Decodable>(_ method: String, paramsJSON: Data?, as type: T.Type = T.self, permit: BookmarkPermit? = nil) throws -> T {
+        let (expectedID, responseLine) = try sendAndReadLine(method, paramsJSON: paramsJSON, permit: permit)
         let env: RpcEnvelope<T>
         do {
             env = try JSONDecoder().decode(RpcEnvelope<T>.self, from: responseLine)
@@ -216,7 +216,7 @@ public final class RpcClient: @unchecked Sendable {
         }
     }
 
-    private func sendAndReadLine(_ method: String, paramsJSON: Data?) throws -> (Int, Data) {
+    private func sendAndReadLine(_ method: String, paramsJSON: Data?, permit: BookmarkPermit? = nil) throws -> (Int, Data) {
         lock.lock()
         defer { lock.unlock() }
 
@@ -237,6 +237,7 @@ public final class RpcClient: @unchecked Sendable {
 
         var lineData = try JSONSerialization.data(withJSONObject: req, options: [])
         lineData.append(0x0A)
+        if permit?.isActive == false { throw CancellationError() }
         do {
             try stdinHandle.write(contentsOf: lineData)
         } catch {

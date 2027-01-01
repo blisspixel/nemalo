@@ -13,6 +13,16 @@ total. Changing the query or format pauses paging until you apply the
 filter again. A new page clears the selected book. If more matches remain
 at the maximum offset of 100,000, narrow the filter.
 
+## Bookmark sessions
+
+Enable bookmarks on Home and open the book. Saving requires all four
+[bound methods](../../docs/INTERFACES.md#bound-bookmark-rpc). A blank
+draft preserves an existing note. If a draft from another session is still
+visible, copy it and clear the field before saving in the new session.
+If a reply is lost, reload the original library and verify its bookmark
+before reopening the book. The GTK call is synchronous. Closing the window
+cannot undo a write that the core already accepted.
+
 ## Architecture
 
 - `src/rpc_client.c`: newline-delimited local stdio JSON-RPC 2.0 client over

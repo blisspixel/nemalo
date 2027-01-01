@@ -40,6 +40,10 @@ and structured MCP results must agree, including refusals. Add `--rpc` to exerci
 `nemalo-rpc/1` stdio sessions (`system.hello`, `theme.spec`, `doctor.report`,
 offline refusals, `reader.load`, `content.navigation`, `content.pages`, covers,
 passage search, `library.ingest`/`library.rescan` previews, export, and bookmarks).
+The 43-call sequence uses a synthetic EPUB. It checks target rotation,
+receipt replay, release, unchanged journal bytes on refusal and exact
+bookmark readback. Run the [desktop checks](ACCEPTANCE.md#desktop-bookmark-sessions)
+separately for editor state, keyboard operation and visible outcomes.
 Add `--pdf-streams` for 65 CLI commands against the two synthetic PDFs from
 [issue 200](https://github.com/blisspixel/nemalo/issues/200). The receipt
 records `pdf_streams` separately. Check `fixture_sha256` against the original

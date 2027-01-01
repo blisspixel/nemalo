@@ -376,6 +376,32 @@ final class NemaloCoreTests: XCTestCase {
         ])
         XCTAssertEqual(noted.note, "Opening note")
 
+        XCTAssertTrue(BoundBookmark.supported(by: hello.methods))
+        let libraryID = try XCTUnwrap(initState.libraryID)
+        let scope = BookmarkScope(path: libDir, libraryID: libraryID, assetID: assetID)
+        let list: BookmarkState = try client.call("bookmarks.list", params: ["library": libDir])
+        let prior = try XCTUnwrap(scope.priorNote(in: list))
+        XCTAssertEqual(prior, "Opening note")
+        let binding: BookmarkBinding = try client.call("bookmarks.bound.bind", params: [
+            "library": libDir, "library_id": libraryID,
+        ])
+        var session = BoundBookmark(scope: scope, permit: BookmarkPermit(), target: binding.target, prior: prior)
+        let request = try XCTUnwrap(session.begin(
+            scope: scope, representation: reader.representation, representationID: reader.representationID ?? "",
+            unit: 0, offset: 0, draft: "  Second note  ", revision: 1
+        ))
+        let result: BookmarkReply = try client.call("bookmarks.bound.save", params: request.params)
+        guard case .note(let receipt) = session.saved(result, for: request) else {
+            return XCTFail("Expected guarded note continuation")
+        }
+        let noteParams = ["receipt": receipt, "text": request.note]
+        let confirmed: BookmarkReply = try client.call("bookmarks.bound.note", params: noteParams)
+        XCTAssertTrue(session.noted(confirmed, for: request))
+        XCTAssertThrowsError(try client.callRaw("bookmarks.bound.note", params: noteParams))
+        let checked: BookmarkState = try client.call("bookmarks.list", params: ["library": libDir])
+        XCTAssertEqual(scope.priorNote(in: checked), "  Second note  ")
+        _ = try client.callRaw("bookmarks.bound.release", params: ["target": session.target])
+
         let deleted: BookmarkState = try client.call("bookmarks.delete", params: [
             "library": libDir,
             "asset_id": assetID,

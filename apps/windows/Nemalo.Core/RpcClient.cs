@@ -104,13 +104,22 @@ public sealed class RpcClient : IAsyncDisposable
         return result;
     }
 
-    public async Task<JsonElement> CallRawAsync(string method, object? parameters = null, CancellationToken cancellationToken = default)
+    public Task<JsonElement> CallRawAsync(string method, object? parameters = null, CancellationToken cancellationToken = default) =>
+        ExchangeAsync(method, parameters, cancellationToken, cancellationToken);
+
+    // A stale reader may cancel while queued. Once sent, always drain this reply
+    // before the next request can use the pipe.
+    internal Task<JsonElement> CallForReaderAsync(string method, object parameters, CancellationToken admission) =>
+        ExchangeAsync(method, parameters, admission, CancellationToken.None);
+
+    private async Task<JsonElement> ExchangeAsync(string method, object? parameters, CancellationToken admission, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0 || Volatile.Read(ref _streamClosed) != 0, this);
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _gate.WaitAsync(admission).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0 || Volatile.Read(ref _streamClosed) != 0, this);
+            admission.ThrowIfCancellationRequested();
             var id = Interlocked.Increment(ref _nextId);
             var payload = parameters is null
                 ? JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method }, JsonOptions)

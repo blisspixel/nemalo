@@ -52,9 +52,9 @@ struct NemaloApp: App {
                 Button("Next Chapter") { Task { await vm.nextChapter() } }
                     .keyboardShortcut("]", modifiers: [.command])
                     .disabled(vm.selectedSection != .reader || !vm.canGoNextChapter)
-                Button("Save Explicit Bookmark") { Task { await vm.saveBookmark() } }
+                Button("Save Explicit Bookmark") { vm.saveBookmark() }
                     .keyboardShortcut("b", modifiers: [.command])
-                    .disabled(vm.selectedSection != .reader || vm.readerState.chunk == nil)
+                    .disabled(vm.selectedSection != .reader || !vm.canSaveBookmark)
                 Button("Cycle Theme (System / Light / Dark)") { vm.cycleTheme() }
                     .keyboardShortcut("t", modifiers: [.command, .shift])
                 Button("Toggle Focus Mode") { vm.toggleFocusMode() }

@@ -67,7 +67,14 @@ final class AppViewModel: ObservableObject {
     @Published var themeMode: String = "system"
     @Published var themeSpec: ThemeSpec?
 
-    @Published var libraryPath: String = ""
+    @Published private(set) var libraryPath: String = ""
+    @Published var libraryDraft = "" {
+        didSet { if !oldValue.utf8.elementsEqual(libraryDraft.utf8) { openGeneration += 1 } }
+    }
+    private var openGeneration = 0
+    private var libraryGeneration = 0
+    private var bookmarkListGeneration = 0
+    private var activeLibraryID: String?
     @Published var libraryStateSummary: String = "No library selected yet."
     @Published var doctorSummary: String = "Checking local capabilities..."
     @Published var doctorSignaturesSummary: String = "Checking scanner signatures and installed tools..."
@@ -93,7 +100,34 @@ final class AppViewModel: ObservableObject {
     @Published var columnMeasure: ColumnMeasure = .standard
     @Published var focusMode: Bool = false
     @Published var activeSpokenWord: String = ""
-    @Published var bookmarkNoteDraft: String = ""
+    private var supportsBoundBookmarks = false
+    private var bookmarkPermit: BookmarkPermit?
+    private var notePermit: BookmarkPermit?
+    private var draftRevision = 0
+    @Published private var drafts: [BookmarkScope: String] = [:]
+    @Published private var boundBookmark: BoundBookmark?
+    @Published var previousBookmarkNotice: String?
+    @Published private(set) var bookmarkNotice = "Open a book to save bookmarks."
+
+    private var readerScope: BookmarkScope? {
+        guard let id = activeLibraryID, let chunk = readerState.chunk else { return nil }
+        return BookmarkScope(path: libraryPath, libraryID: id, assetID: chunk.assetID)
+    }
+
+    var bookmarkNoteDraft: String {
+        get { readerScope.flatMap { drafts[$0] } ?? "" }
+        set {
+            guard let scope = readerScope else { return }
+            notePermit?.revoke()
+            draftRevision += 1
+            drafts[scope] = newValue.isEmpty ? nil : newValue
+        }
+    }
+
+    var canSaveBookmark: Bool {
+        boundBookmark?.ready == true && boundBookmark?.scope == readerScope &&
+            readerState.chunk?.representationID?.isEmpty == false
+    }
     @Published var scrollTrigger: Int = 0
 
     @Published var showFindBar: Bool = false
@@ -170,6 +204,7 @@ final class AppViewModel: ObservableObject {
         readerState.adjustRate(by: prefs.rateWpm - ReaderSessionState.defaultRate)
         if let lib = prefs.lastLibraryPath {
             libraryPath = lib
+            libraryDraft = lib
         }
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share")
@@ -230,6 +265,10 @@ final class AppViewModel: ObservableObject {
 
     func startCore(allowNetwork: Bool) async {
         coreGeneration += 1
+        openGeneration += 1
+        libraryGeneration += 1
+        supportsBoundBookmarks = false
+        retireBookmark("Core changed. Review bookmarks and reopen the book before saving.")
         loadGeneration += 1
         coverGeneration += 1
         let expectedCoreGen = coreGeneration
@@ -268,6 +307,7 @@ final class AppViewModel: ObservableObject {
 
             let hello: HelloResult = try await callRpc("system.hello")
             guard coreGeneration == expectedCoreGen else { return }
+            supportsBoundBookmarks = BoundBookmark.supported(by: hello.methods)
             coreStatus = "Core \(hello.release.version) (\(hello.protocolName))"
             networkAllowed = allowNetwork
 
@@ -281,6 +321,7 @@ final class AppViewModel: ObservableObject {
 
             if libraryPath.isEmpty, let configured = hello.configuredLibrary, !configured.isEmpty {
                 libraryPath = configured
+                if libraryDraft.isEmpty { libraryDraft = configured }
             }
 
             await refreshDoctor()
@@ -302,6 +343,11 @@ final class AppViewModel: ObservableObject {
     }
 
     func shutdown() {
+        coreGeneration += 1
+        loadGeneration += 1
+        libraryGeneration += 1
+        openGeneration += 1
+        retireBookmark("")
         stopPlayback()
         savePreferences()
         rpc?.close()
@@ -341,6 +387,8 @@ final class AppViewModel: ObservableObject {
     }
 
     private func resetLibraryScopedState() {
+        libraryGeneration += 1
+        retireBookmark("Open a book to save bookmarks.")
         loadGeneration += 1
         coverGeneration += 1
         stopPlayback()
@@ -380,38 +428,59 @@ final class AppViewModel: ObservableObject {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
-            libraryPath = url.path
-            resetLibraryScopedState()
-            savePreferences()
-            Task { await refreshLibraryOverview() }
+            libraryDraft = url.path
+            openOrInitLibrary(initialize: false)
         }
     }
 
-    func openOrInitLibrary() async {
-        let trimmed = libraryPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            showBanner("Choose a library directory first.", isError: true)
+    // Editing a new path must not redirect any operation on the active library.
+    func openOrInitLibrary(initialize: Bool = true) {
+        let path = libraryDraft
+        guard path.hasPrefix("/") else {
+            showBanner("Choose an absolute library directory first.", isError: true)
             return
         }
-        libraryPath = trimmed
-        resetLibraryScopedState()
-        savePreferences()
-        do {
-            var state: LibraryState = try await callRpc("library.status", params: ["library": trimmed])
-            if state.status != "initialized" {
-                state = try await callRpc("library.init", params: ["library": trimmed])
+        openGeneration += 1
+        let generation = openGeneration
+        Task {
+            do {
+                var state: LibraryState = try await callRpc("library.status", params: ["library": path])
+                guard generation == openGeneration, !Task.isCancelled else { return }
+                if initialize && state.status != "initialized" && state.root.utf8.elementsEqual(path.utf8) {
+                    state = try await callRpc("library.init", params: ["library": path])
+                }
+                guard generation == openGeneration, !Task.isCancelled else { return }
+                guard state.status == "initialized", state.root.utf8.elementsEqual(path.utf8),
+                      let id = state.libraryID, !id.isEmpty else {
+                    showBanner("Check the directory or use Open / Initialize. Active library unchanged.", isError: true)
+                    return
+                }
+                resetLibraryScopedState()
+                libraryPath = path
+                activeLibraryID = id
+                savePreferences()
+                showBanner("Library ready.", isError: false)
+                await refreshLibraryOverview()
+            } catch {
+                guard generation == openGeneration else { return }
+                showBanner("Could not switch libraries. Active library unchanged.", isError: true)
             }
-            showBanner("Library ready (\(state.status)).", isError: false)
-            await refreshLibraryOverview()
-        } catch {
-            showBanner(error.localizedDescription, isError: true)
         }
     }
 
     func refreshLibraryOverview() async {
         guard !libraryPath.isEmpty else { return }
+        let generation = libraryGeneration
         do {
             let state: LibraryState = try await callRpc("library.status", params: ["library": libraryPath])
+            guard generation == libraryGeneration else { return }
+            guard state.root.utf8.elementsEqual(libraryPath.utf8),
+                  activeLibraryID == nil || activeLibraryID == state.libraryID else {
+                retireBookmark("Library changed. Reopen the library before saving.")
+                libraryStateSummary = "Library identity changed. Reopen the library."
+                return
+            }
+            if state.status == "initialized" { activeLibraryID = state.libraryID }
             journals = state.journals ?? []
             var jSummary = ""
             if !journals.isEmpty {
@@ -424,6 +493,7 @@ final class AppViewModel: ObservableObject {
             if state.status == "initialized" {
                 savePreferences()
                 await loadHoldings()
+                guard generation == libraryGeneration else { return }
                 await refreshBookmarks()
             } else {
                 holdings = []
@@ -434,6 +504,7 @@ final class AppViewModel: ObservableObject {
                 bookmarks = []
             }
         } catch {
+            guard generation == libraryGeneration else { return }
             holdings = []
             selectedHolding = nil
             coverImage = nil
@@ -446,8 +517,14 @@ final class AppViewModel: ObservableObject {
 
     func refreshBookmarks() async {
         guard !libraryPath.isEmpty else { return }
+        let generation = libraryGeneration
+        bookmarkListGeneration += 1
+        let request = bookmarkListGeneration
         do {
             let state: BookmarkState = try await callRpc("bookmarks.list", params: ["library": libraryPath])
+            guard generation == libraryGeneration, request == bookmarkListGeneration,
+                  state.library?.utf8.elementsEqual(libraryPath.utf8) == true,
+                  state.libraryID == activeLibraryID else { return }
             bookmarksEnabled = state.enabled
             bookmarks = state.bookmarks ?? []
         } catch {
@@ -480,18 +557,26 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func resumeBookmark(assetID: String) async {
-        guard !libraryPath.isEmpty else { return }
+    func resumeBookmark(assetID: String) {
+        let generation = libraryGeneration
+        let load = loadGeneration
+        Task { await resumeBookmark(assetID: assetID, generation: generation, load: load) }
+    }
+
+    private func resumeBookmark(assetID: String, generation: Int, load: Int) async {
+        guard !libraryPath.isEmpty, generation == libraryGeneration, load == loadGeneration else { return }
         do {
             let resumed: BookmarkResumeResult = try await callRpc("bookmarks.resume", params: [
                 "library": libraryPath,
                 "asset_id": assetID,
             ])
+            guard generation == libraryGeneration, load == loadGeneration, !Task.isCancelled else { return }
             guard resumed.status.lowercased() == "restored" else {
                 showBanner(resumed.detail ?? "Bookmark could not be restored (\(resumed.status)).", isError: true)
                 return
             }
             let bm = resumed.bookmark
+            guard bm.assetID == assetID else { throw RpcClientError.malformedResponse("Unexpected bookmark identity.") }
             let isNonTextEpub = bm.representation.lowercased().hasPrefix("epub-") &&
                 bm.representation.lowercased() != "epub-text/2"
             await openInReader(
@@ -499,9 +584,11 @@ final class AppViewModel: ObservableObject {
                 unit: bm.unit,
                 offset: bm.offset,
                 cursor: isNonTextEpub ? nil : bm.cursor,
-                representation: isNonTextEpub ? "epub-text/2" : bm.representation
+                representation: isNonTextEpub ? "epub-text/2" : bm.representation,
+                newSession: true
             )
         } catch {
+            guard generation == libraryGeneration, load == loadGeneration else { return }
             showBanner("Cannot resume bookmark: \(error.localizedDescription)", isError: true)
         }
     }
@@ -515,6 +602,7 @@ final class AppViewModel: ObservableObject {
         guard !libraryPath.isEmpty else { return }
         passageHits = []
         passageHeader = ""
+        let generation = libraryGeneration
         do {
             let page: ManagedPage = try await callRpc("library.holdings", params: [
                 "library": libraryPath,
@@ -522,8 +610,10 @@ final class AppViewModel: ObservableObject {
                 "format": formatFilter,
                 "limit": 100,
             ])
+            guard generation == libraryGeneration else { return }
             holdings = page.holdings
         } catch {
+            guard generation == libraryGeneration else { return }
             showBanner(error.localizedDescription, isError: true)
         }
     }
@@ -535,15 +625,18 @@ final class AppViewModel: ObservableObject {
             showBanner("Enter search words to search passages offline.", isError: false)
             return
         }
+        let generation = libraryGeneration
         do {
             let res: PassageResult = try await callRpc("content.search", params: [
                 "library": libraryPath,
                 "query": q,
                 "limit": 25,
             ])
+            guard generation == libraryGeneration else { return }
             passageHeader = "Passage Matches (\(res.hits.count), \(res.status))"
             passageHits = res.hits
         } catch {
+            guard generation == libraryGeneration else { return }
             showBanner(error.localizedDescription, isError: true)
         }
     }
@@ -573,14 +666,84 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func openSelection(assetID: String, unit: Int = 0, offset: Int = 0, cursor: String? = nil) {
+        let generation = libraryGeneration
+        Task {
+            guard generation == libraryGeneration else { return }
+            await openInReader(assetID: assetID, unit: unit, offset: offset, cursor: cursor, newSession: true)
+        }
+    }
+
+    private func releaseTarget(_ target: String, client: RpcClient?) {
+        guard !target.isEmpty, let client else { return }
+        Task.detached {
+            _ = try? client.callRaw("bookmarks.bound.release", params: ["target": target])
+        }
+    }
+
+    private func retireBookmark(_ message: String) {
+        bookmarkPermit?.revoke()
+        notePermit?.revoke()
+        bookmarkPermit = nil
+        notePermit = nil
+        if let session = boundBookmark { releaseTarget(session.target, client: rpc) }
+        boundBookmark = nil
+        bookmarkNotice = message
+    }
+
+    private func prepareBookmark(assetID: String, generation: Int) async throws -> BoundBookmark? {
+        retireBookmark("Opening reader...")
+        guard supportsBoundBookmarks else {
+            bookmarkNotice = "Saving unavailable. Update the core for bound bookmarks."
+            return nil
+        }
+        guard let id = activeLibraryID, !id.isEmpty, let client = rpc else {
+            throw RpcClientError.closed
+        }
+        let scope = BookmarkScope(path: libraryPath, libraryID: id, assetID: assetID)
+        let permit = BookmarkPermit()
+        bookmarkPermit = permit
+        // A never-enabled journal returns an RPC error. Verify the library
+        // independently even when there is no bookmark list to inspect.
+        let state: BookmarkState?
+        do {
+            state = try await callRpc("bookmarks.list", params: ["library": scope.path], permit: permit)
+        } catch is RpcError {
+            state = nil
+        }
+        guard generation == loadGeneration, permit.isActive, !Task.isCancelled else { throw CancellationError() }
+        if let state, !scope.matches(path: state.library, id: state.libraryID) {
+            throw RpcClientError.malformedResponse("Bookmark library changed.")
+        }
+        let status: LibraryState = try await callRpc("library.status", params: ["library": scope.path], permit: permit)
+        guard generation == loadGeneration, permit.isActive, !Task.isCancelled else { throw CancellationError() }
+        guard status.status == "initialized", scope.matches(path: status.root, id: status.libraryID) else {
+            throw RpcClientError.malformedResponse("Reader library changed.")
+        }
+        guard let state, let prior = scope.priorNote(in: state) else {
+            retireBookmark("Check the library and enable bookmarks on Home, then reopen the book.")
+            return nil
+        }
+        let binding: BookmarkBinding = try await callRpc("bookmarks.bound.bind", params: [
+            "library": scope.path, "library_id": id,
+        ], permit: permit)
+        guard generation == loadGeneration, permit.isActive, !Task.isCancelled else {
+            releaseTarget(binding.target, client: client)
+            throw CancellationError()
+        }
+        guard !binding.target.isEmpty else { throw RpcClientError.closed }
+        return BoundBookmark(scope: scope, permit: permit, target: binding.target, prior: prior)
+    }
+
     @discardableResult
-    func openInReader(
+    private func openInReader(
         assetID: String,
         unit: Int = 0,
         offset: Int = 0,
         cursor: String? = nil,
         resumePlaybackAfter: Bool = false,
-        representation: String? = nil
+        representation: String? = nil,
+        newSession: Bool = false
     ) async -> Bool {
         guard !libraryPath.isEmpty else { return false }
         loadGeneration += 1
@@ -602,8 +765,35 @@ final class AppViewModel: ObservableObject {
         if let cursor, !cursor.isEmpty {
             params["cursor"] = cursor
         }
+        let client = rpc
+        let prepared: BoundBookmark?
         do {
-            let chunk: ReaderLoadResult = try await callRpc("reader.load", params: params)
+            if newSession {
+                prepared = try await prepareBookmark(assetID: assetID, generation: expectedGen)
+            } else {
+                prepared = nil
+            }
+        } catch {
+            guard expectedGen == loadGeneration, !Task.isCancelled else { return false }
+            let message = "Cannot verify this library. Reopen it on Home before reading."
+            retireBookmark(message)
+            showBanner(message, isError: true)
+            return false
+        }
+        var installed = false
+        defer {
+            if let prepared, !installed {
+                prepared.permit.revoke()
+                releaseTarget(prepared.target, client: client)
+                if expectedGen == loadGeneration {
+                    bookmarkNotice = "Reopen the book before saving."
+                }
+            }
+        }
+        guard loadGeneration == expectedGen, !Task.isCancelled else { return false }
+        do {
+            let chunk: ReaderLoadResult = try await callRpc("reader.load", params: params, permit: prepared?.permit)
+            guard chunk.assetID == assetID else { throw RpcClientError.malformedResponse("Unexpected book identity.") }
             if loadGeneration != expectedGen || Task.isCancelled {
                 return false
             }
@@ -612,6 +802,14 @@ final class AppViewModel: ObservableObject {
             }
             let previousAssetID = readerState.chunk?.assetID
             readerState.load(chunk)
+            if let prepared, prepared.permit.isActive {
+                boundBookmark = prepared
+                bookmarkNotice = ""
+                installed = true
+            }
+            if chunk.representationID?.isEmpty != false {
+                retireBookmark("This reading view has no verified representation for saving.")
+            }
             if previousAssetID != chunk.assetID {
                 locateMatches = []
                 locateIndex = -1
@@ -697,6 +895,7 @@ final class AppViewModel: ObservableObject {
 
     func findInBook() async {
         guard let chunk = readerState.chunk, !libraryPath.isEmpty, !findQuery.isEmpty else { return }
+        let generation = loadGeneration
         do {
             let res: LocateResult = try await callRpc("content.locate", params: [
                 "catalog": libraryPath,
@@ -704,6 +903,7 @@ final class AppViewModel: ObservableObject {
                 "representation": readerNavigationRepresentation(chunk.representation),
                 "text": findQuery,
             ])
+            guard generation == loadGeneration else { return }
             locateMatches = res.matches ?? []
             locateIndex = locateMatches.isEmpty ? -1 : 0
             if locateIndex >= 0 {
@@ -712,6 +912,7 @@ final class AppViewModel: ObservableObject {
                 findStatusText = "No exact matches"
             }
         } catch {
+            guard generation == loadGeneration else { return }
             locateMatches = []
             locateIndex = -1
             findStatusText = error.localizedDescription
@@ -807,36 +1008,82 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func saveBookmark() async {
-        guard let chunk = readerState.chunk, !libraryPath.isEmpty else { return }
-        let tok = readerState.currentToken
-        let unit = tok?.unit ?? chunk.unit
-        let offset = tok?.offset ?? chunk.offset
-        var params: [String: Any] = [
-            "library": libraryPath,
-            "asset_id": chunk.assetID,
-            "representation": chunk.representation,
-            "unit": unit,
-            "offset": offset,
-        ]
-        if let repID = chunk.representationID {
-            params["representation_id"] = repID
-        }
-        do {
-            let _: BookmarkEntry = try await callRpc("bookmarks.save", params: params)
-            let note = bookmarkNoteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !note.isEmpty {
-                let _: BookmarkEntry = try await callRpc("bookmarks.note", params: [
-                    "library": libraryPath,
-                    "asset_id": chunk.assetID,
-                    "text": note,
-                ])
-                bookmarkNoteDraft = ""
+    private func reconcileBookmark(_ outcome: String) async {
+        retireBookmark(outcome + " Reload the original library on Home and review before saving again.")
+        bookmarks = []
+        await refreshBookmarks()
+    }
+
+    private func previousOutcome(_ confirmed: Bool) -> String {
+        confirmed
+            ? "Previous book: location saved. Reload the original library and review the note."
+            : "Previous book: save unconfirmed. Reload the original library and review bookmarks."
+    }
+
+    // Both the toolbar and menu capture coordinates and text before scheduling.
+    func saveBookmark() {
+        guard let scope = readerScope, let chunk = readerState.chunk, let repID = chunk.representationID,
+              let client = rpc else { return }
+        let token = readerState.currentToken
+        let draft = bookmarkNoteDraft
+        let revision = draftRevision
+        guard let request = boundBookmark?.begin(scope: scope, representation: chunk.representation,
+                                                representationID: repID, unit: token?.unit ?? chunk.unit,
+                                                offset: token?.offset ?? chunk.offset, draft: draft,
+                                                revision: revision) else { return }
+        let noteGate = BookmarkPermit()
+        notePermit = noteGate
+        bookmarkNotice = "Saving bookmark..."
+        Task {
+            guard request.permit.isActive else { return }
+            var confirmed = false
+            do {
+                try Task.checkCancellation()
+                let saved: BookmarkReply = try await callRpc("bookmarks.bound.save", params: request.params, permit: request.permit)
+                confirmed = !saved.bookmarkID.isEmpty
+                guard request.permit.isActive else {
+                    previousBookmarkNotice = previousOutcome(confirmed)
+                    if let target = saved.target { releaseTarget(target, client: client) }
+                    return
+                }
+                guard confirmed, !Task.isCancelled else { throw CancellationError() }
+                guard let step = boundBookmark?.saved(saved, for: request) else { return }
+                switch step {
+                case .stale:
+                    return
+                case .partial:
+                    await reconcileBookmark("Location saved. Note unchanged.")
+                    return
+                case .saved:
+                    break
+                case .note(let receipt):
+                    guard noteGate.isActive, revision == draftRevision else {
+                        await reconcileBookmark("Location saved. Draft changed.")
+                        return
+                    }
+                    let noted: BookmarkReply = try await callRpc("bookmarks.bound.note", params: [
+                        "receipt": receipt, "text": request.note,
+                    ], permit: noteGate)
+                    guard request.permit.isActive else {
+                        previousBookmarkNotice = noted.bookmarkID == saved.bookmarkID
+                            ? "Previous book: location and note saved in the original library."
+                            : previousOutcome(true)
+                        return
+                    }
+                    guard !Task.isCancelled, boundBookmark?.noted(noted, for: request) == true else { throw CancellationError() }
+                    if draftRevision == request.draftRevision { bookmarkNoteDraft = "" }
+                }
+                bookmarkNotice = ""
+                showBanner(request.note.isEmpty ? "Bookmark saved." : "Bookmark and note saved.", isError: false)
+                await refreshBookmarks()
+            } catch {
+                guard request.permit.isActive else {
+                    previousBookmarkNotice = previousOutcome(confirmed)
+                    return
+                }
+                let outcome = confirmed ? "Location saved. Note unconfirmed." : "Bookmark unconfirmed."
+                await reconcileBookmark(outcome)
             }
-            await refreshBookmarks()
-            showBanner("Saved explicit bookmark at \(chunk.unitLabel) (offset \(offset)).", isError: false)
-        } catch {
-            showBanner("Enable bookmarks on Home first or check library state: \(error.localizedDescription)", isError: true)
         }
     }
 
@@ -1371,13 +1618,13 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    private func callRpc<T: Decodable & Sendable>(_ method: String, params: [String: Any]? = nil) async throws -> T {
+    private func callRpc<T: Decodable & Sendable>(_ method: String, params: [String: Any]? = nil, permit: BookmarkPermit? = nil) async throws -> T {
         guard let client = rpc else {
             throw RpcClientError.closed
         }
         let paramsJSON: Data? = try params.map { try JSONSerialization.data(withJSONObject: $0, options: []) }
         return try await Task.detached {
-            try client.call(method, paramsJSON: paramsJSON, as: T.self)
+            try client.call(method, paramsJSON: paramsJSON, as: T.self, permit: permit)
         }.value
     }
 

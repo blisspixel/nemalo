@@ -1,5 +1,6 @@
 #include "window.h"
 
+#include "bookmark_session.h"
 #include "core_locator.h"
 #include "holdings_page.h"
 #include "prefs.h"
@@ -104,6 +105,13 @@ typedef struct {
     GtkLabel *rate_label;
     GtkDropDown *measure_dropdown;
     GtkEntry *bookmark_note_entry;
+    GtkWidget *bookmark_button;
+    GtkLabel *bookmark_reason;
+    bool bookmark_supported;
+    bool previous_draft;
+    NemaloBookmarkSession *bookmark_session;
+    char *library_id;
+    guint folder_generation;
     GtkLabel *reader_notice_label;
     GtkButton *focus_button;
     GtkWidget *find_bar_card;
@@ -267,6 +275,8 @@ static void app_state_unref(NemaloAppState *st) {
         return;
     }
     nemalo_reader_state_clear(&st->reader_state);
+    g_clear_pointer(&st->bookmark_session, nemalo_bookmark_discard);
+    g_free(st->library_id);
     g_clear_pointer(&st->token_char_starts, g_free);
     g_clear_pointer(&st->token_char_ends, g_free);
     g_clear_pointer(&st->rpc, nemalo_rpc_client_free);
@@ -556,6 +566,11 @@ static void refresh_bookmarks(NemaloAppState *st) {
     if (!st->rpc || !st->library_path || st->library_path[0] == '\0') {
         return;
     }
+    gtk_list_box_remove_all(st->bookmarks_list);
+    g_ptr_array_set_size(st->bookmark_targets, 0);
+    st->selected_bookmark_idx = -1;
+    gtk_widget_set_sensitive(GTK_WIDGET(st->resume_bookmark_button), FALSE);
+    gtk_widget_set_sensitive(GTK_WIDGET(st->delete_bookmark_button), FALSE);
     JsonObject *params = json_object_new();
     json_object_set_string_member(params, "library", st->library_path);
     GError *err = NULL;
@@ -565,24 +580,20 @@ static void refresh_bookmarks(NemaloAppState *st) {
         g_clear_error(&err);
         gtk_button_set_label(st->enable_bookmarks_button, "Enable Bookmarks");
         gtk_widget_set_sensitive(GTK_WIDGET(st->enable_bookmarks_button), TRUE);
-        gtk_list_box_remove_all(st->bookmarks_list);
-        g_ptr_array_set_size(st->bookmark_targets, 0);
-        st->selected_bookmark_idx = -1;
-        gtk_widget_set_sensitive(GTK_WIDGET(st->resume_bookmark_button), FALSE);
-        gtk_widget_set_sensitive(GTK_WIDGET(st->delete_bookmark_button), FALSE);
         return;
     }
 
     JsonObject *obj = json_node_get_object(res);
+    if (st->library_id && (g_strcmp0(get_string_member_safe(obj, "library"), st->library_path) ||
+        g_strcmp0(get_string_member_safe(obj, "library_id"), st->library_id))) {
+        gtk_button_set_label(st->enable_bookmarks_button, "Reload Original Library");
+        gtk_widget_set_sensitive(GTK_WIDGET(st->enable_bookmarks_button), FALSE);
+        json_node_unref(res);
+        return;
+    }
     bool enabled = get_bool_member_safe(obj, "enabled");
     gtk_button_set_label(st->enable_bookmarks_button, enabled ? "Bookmarks Enabled" : "Enable Bookmarks");
     gtk_widget_set_sensitive(GTK_WIDGET(st->enable_bookmarks_button), !enabled);
-
-    gtk_list_box_remove_all(st->bookmarks_list);
-    g_ptr_array_set_size(st->bookmark_targets, 0);
-    st->selected_bookmark_idx = -1;
-    gtk_widget_set_sensitive(GTK_WIDGET(st->resume_bookmark_button), FALSE);
-    gtk_widget_set_sensitive(GTK_WIDGET(st->delete_bookmark_button), FALSE);
 
     JsonArray *arr = get_array_member_safe(obj, "bookmarks");
     if (arr) {
@@ -850,6 +861,10 @@ static void refresh_library_overview(NemaloAppState *st) {
     g_free(jnote);
 
     bool initialized = status && strcmp(status, "initialized") == 0;
+    if (initialized && !st->library_id && lib_id && *lib_id &&
+        g_strcmp0(get_string_member_safe(obj, "root"), st->library_path) == 0) {
+        st->library_id = g_strdup(lib_id);
+    }
     json_node_unref(res);
 
     if (initialized) {
@@ -977,12 +992,46 @@ static void sync_network_switch(NemaloAppState *st) {
     st->suppress_network_signal = false;
 }
 
+static const char *bookmark_disabled_reason(NemaloAppState *st) {
+    if (!st->rpc) return "Bookmark saving needs a connected core.";
+    if (!st->bookmark_supported) return "Update the core to save bookmarks securely.";
+    if (st->previous_draft) return "Copy and clear the previous reader's note before saving here.";
+    if (!st->bookmark_session) return "Enable bookmarks on Home and reopen the book to save.";
+    return NULL;
+}
+
+static void update_bookmark_controls(NemaloAppState *st) {
+    const char *reason = bookmark_disabled_reason(st);
+    gtk_widget_set_sensitive(st->bookmark_button, !reason);
+    gtk_label_set_text(st->bookmark_reason, reason ? reason : "");
+    gtk_widget_set_visible(GTK_WIDGET(st->bookmark_reason), reason != NULL);
+}
+
+static void on_bookmark_draft_changed(GtkEditable *entry, gpointer user_data) {
+    NemaloAppState *st = user_data;
+    if (st->previous_draft && !*gtk_editable_get_text(entry)) {
+        st->previous_draft = false;
+        update_bookmark_controls(st);
+    }
+}
+
+static void retire_bookmark(NemaloAppState *st) {
+    g_clear_pointer(&st->bookmark_session, nemalo_bookmark_close);
+    st->previous_draft = nemalo_bookmark_has_note(gtk_editable_get_text(GTK_EDITABLE(st->bookmark_note_entry)));
+    update_bookmark_controls(st);
+}
+
 static void start_core(NemaloAppState *st, bool allow_network) {
+    st->folder_generation++;
     stop_playback(st);
+    g_clear_pointer(&st->bookmark_session, nemalo_bookmark_discard);
+    st->previous_draft = nemalo_bookmark_has_note(gtk_editable_get_text(GTK_EDITABLE(st->bookmark_note_entry)));
+    st->bookmark_supported = false;
     g_clear_pointer(&st->toc_asset_id, g_free);
     g_clear_pointer(&st->toc_nav_node, json_node_unref);
     g_clear_pointer(&st->rpc, nemalo_rpc_client_free);
 
+    update_bookmark_controls(st);
     if (!st->core_binary_path) {
         st->core_binary_path = nemalo_locate_core_binary(NULL, NULL);
     }
@@ -1020,6 +1069,8 @@ static void start_core(NemaloAppState *st, bool allow_network) {
     }
     {
         JsonObject *hobj = json_node_get_object(hello);
+        st->bookmark_supported = nemalo_bookmark_supported(hobj);
+        update_bookmark_controls(st);
         const char *proto = get_string_member_safe(hobj, "protocol");
         JsonNode *rel_node = json_object_has_member(hobj, "release") ? json_object_get_member(hobj, "release") : NULL;
         JsonObject *rel = (rel_node && JSON_NODE_HOLDS_OBJECT(rel_node)) ? json_node_get_object(rel_node) : NULL;
@@ -1527,7 +1578,8 @@ static bool open_reader_chunk(
 
     NemaloReaderChunk *chunk = nemalo_reader_chunk_from_json(json_node_get_object(res));
     json_node_unref(res);
-    if (!chunk) {
+    if (!chunk || g_strcmp0(chunk->asset_id, asset_id) != 0) {
+        if (chunk) nemalo_reader_chunk_free(chunk);
         stop_playback(st);
         show_banner(st, "Received invalid reader chunk from core.");
         return false;
@@ -1625,6 +1677,25 @@ static bool open_reader_chunk(
     return true;
 }
 
+/* Only explicit opens may acquire a target. Navigation and playback keep
+ * the original prior note and cannot silently renew an expired session. */
+static void open_reader_book(NemaloAppState *st, const char *asset_id, int unit,
+                             int offset, const char *cursor, const char *representation) {
+    retire_bookmark(st);
+    NemaloBookmarkSession *candidate = NULL;
+    if (!nemalo_bookmark_open(st->rpc, st->library_path, st->library_id, asset_id,
+                              st->bookmark_supported, &candidate)) {
+        show_banner(st, "Cannot verify this library. Reload the original library on Home before opening the book.");
+        return;
+    }
+    if (open_reader_chunk(st, asset_id, unit, offset, cursor, false, representation)) {
+        st->bookmark_session = candidate;
+    } else {
+        nemalo_bookmark_close(candidate);
+    }
+    update_bookmark_controls(st);
+}
+
 /* ---- Callbacks ---- */
 
 static void refresh_reading_list(NemaloAppState *st);
@@ -1670,6 +1741,8 @@ static void on_system_dark_changed(GObject *obj, GParamSpec *pspec, gpointer use
 
 static void reset_library_scoped_state(NemaloAppState *st) {
     stop_playback(st);
+    retire_bookmark(st);
+    g_clear_pointer(&st->library_id, g_free);
     st->rendered_chunk = NULL;
     nemalo_reader_state_clear(&st->reader_state);
     g_clear_pointer(&st->toc_asset_id, g_free);
@@ -1732,20 +1805,62 @@ static void reset_library_scoped_state(NemaloAppState *st) {
     render_reader(st);
 }
 
+static void commit_library(NemaloAppState *st, const char *path, bool allow_init) {
+    st->folder_generation++;
+    if (!st->rpc) return;
+    if (!path || !g_path_is_absolute(path)) {
+        show_banner(st, "Choose an absolute library directory first.");
+        return;
+    }
+    g_autoptr(JsonObject) params = json_object_new();
+    json_object_set_string_member(params, "library", path);
+    g_autoptr(GError) error = NULL;
+    g_autoptr(JsonNode) res = nemalo_rpc_client_call(st->rpc, "library.status", params, NULL, &error);
+    if (!res) {
+        show_banner(st, error ? error->message : "Unable to inspect library.");
+        return;
+    }
+    JsonObject *obj = json_node_get_object(res);
+    if (g_strcmp0(get_string_member_safe(obj, "root"), path)) {
+        show_banner(st, "Choose the exact library folder before opening.");
+        return;
+    }
+    const char *status = get_string_member_safe(obj, "status");
+    if (allow_init && (!g_strcmp0(status, "not_initialized") || !g_strcmp0(status, "initialization_pending"))) {
+        g_clear_pointer(&res, json_node_unref);
+        res = nemalo_rpc_client_call(st->rpc, "library.init", params, NULL, &error);
+        if (!res) {
+            show_banner(st, error ? error->message : "Unable to initialize library.");
+            return;
+        }
+        obj = json_node_get_object(res);
+    }
+    const char *id = get_string_member_safe(obj, "library_id");
+    if (g_strcmp0(get_string_member_safe(obj, "root"), path) ||
+        g_strcmp0(get_string_member_safe(obj, "status"), "initialized") || !id || !*id) {
+        show_banner(st, "Library unchanged. Use Open / Initialize to initialize the selected folder.");
+        return;
+    }
+    reset_library_scoped_state(st);
+    g_free(st->library_path);
+    st->library_path = g_strdup(path);
+    st->library_id = g_strdup(id);
+    save_preferences(st);
+    show_banner(st, "Library ready.");
+    refresh_library_overview(st);
+}
+
 static void on_folder_picked(GObject *source, GAsyncResult *res, gpointer user_data) {
     NemaloAppState *st = (NemaloAppState *)user_data;
     GError *err = NULL;
     GFile *folder = gtk_file_dialog_select_folder_finish(GTK_FILE_DIALOG(source), res, &err);
     if (folder) {
-        if (!st->destroyed) {
+        if (!st->destroyed && GPOINTER_TO_UINT(g_object_get_data(source, "library-generation")) == st->folder_generation) {
             char *path = g_file_get_path(folder);
             if (path) {
-                g_free(st->library_path);
-                st->library_path = path;
                 gtk_editable_set_text(GTK_EDITABLE(st->library_entry), path);
-                reset_library_scoped_state(st);
-                save_preferences(st);
-                refresh_library_overview(st);
+                commit_library(st, path, false);
+                g_free(path);
             }
         }
         g_object_unref(folder);
@@ -1758,52 +1873,23 @@ static void on_browse_library(GtkButton *btn, gpointer user_data) {
     (void)btn;
     NemaloAppState *st = (NemaloAppState *)user_data;
     GtkFileDialog *dlg = gtk_file_dialog_new();
+    st->folder_generation++;
+    g_object_set_data(G_OBJECT(dlg), "library-generation", GUINT_TO_POINTER(st->folder_generation));
     gtk_file_dialog_set_title(dlg, "Choose Nemalo Library Folder");
     gtk_file_dialog_select_folder(dlg, GTK_WINDOW(st->window), st->window_cancel, on_folder_picked, app_state_ref(st));
     g_object_unref(dlg);
 }
 
+static void on_library_draft_changed(GtkEditable *entry, gpointer user_data) {
+    (void)entry;
+    NemaloAppState *st = user_data;
+    st->folder_generation++;
+}
+
 static void on_open_or_init_library(GtkButton *btn, gpointer user_data) {
     (void)btn;
-    NemaloAppState *st = (NemaloAppState *)user_data;
-    if (!st->rpc) return;
-    const char *path = gtk_editable_get_text(GTK_EDITABLE(st->library_entry));
-    if (!path || path[0] == '\0') {
-        show_banner(st, "Choose a library directory first.");
-        return;
-    }
-    g_free(st->library_path);
-    st->library_path = g_strdup(path);
-    /* Clear library-scoped UI state and pending plans before switching. */
-    reset_library_scoped_state(st);
-    save_preferences(st);
-
-    JsonObject *params = json_object_new();
-    json_object_set_string_member(params, "library", st->library_path);
-    GError *err = NULL;
-    JsonNode *res = nemalo_rpc_client_call(st->rpc, "library.status", params, NULL, &err);
-    bool needs_init = true;
-    if (res) {
-        const char *status = get_string_member_safe(json_node_get_object(res), "status");
-        needs_init = !(status && strcmp(status, "initialized") == 0);
-        json_node_unref(res);
-    } else {
-        g_clear_error(&err);
-    }
-
-    if (needs_init) {
-        JsonNode *init_res = nemalo_rpc_client_call(st->rpc, "library.init", params, NULL, &err);
-        if (!init_res) {
-            show_banner(st, err ? err->message : "Unable to initialize library");
-            g_clear_error(&err);
-            json_object_unref(params);
-            return;
-        }
-        json_node_unref(init_res);
-    }
-    json_object_unref(params);
-    show_banner(st, "Library ready.");
-    refresh_library_overview(st);
+    NemaloAppState *st = user_data;
+    commit_library(st, gtk_editable_get_text(GTK_EDITABLE(st->library_entry)), true);
 }
 
 static void on_enable_bookmarks(GtkButton *btn, gpointer user_data) {
@@ -1884,7 +1970,7 @@ static void resume_bookmark_by_asset(NemaloAppState *st, const char *asset_id) {
     char *cur_dup = normalize_epub ? NULL : (cur ? g_strdup(cur) : NULL);
     json_node_unref(res);
 
-    open_reader_chunk(st, aid_dup, unit, offset, cur_dup, false, rep_dup);
+    open_reader_book(st, aid_dup, unit, offset, cur_dup, rep_dup);
     g_free(aid_dup);
     g_free(rep_dup);
     g_free(cur_dup);
@@ -2018,7 +2104,7 @@ static void on_passage_activated(GtkListBox *box, GtkListBoxRow *row, gpointer u
     int idx = gtk_list_box_row_get_index(row);
     if (idx >= 0 && (guint)idx < st->passage_targets->len) {
         JumpTarget *t = (JumpTarget *)g_ptr_array_index(st->passage_targets, (guint)idx);
-        open_reader_chunk(st, t->asset_id, t->unit, t->offset, t->cursor, false, NULL);
+        open_reader_book(st, t->asset_id, t->unit, t->offset, t->cursor, NULL);
     }
 }
 
@@ -2109,7 +2195,7 @@ static void on_read_selected_holding(GtkButton *btn, gpointer user_data) {
     (void)btn;
     NemaloAppState *st = (NemaloAppState *)user_data;
     if (st->selected_holding) {
-        open_reader_chunk(st, st->selected_holding->id, 0, 0, NULL, false, NULL);
+        open_reader_book(st, st->selected_holding->id, 0, 0, NULL, NULL);
     }
 }
 
@@ -2294,58 +2380,38 @@ static void on_copy_reader_citation(GtkButton *btn, gpointer user_data) {
 
 static void on_save_bookmark(GtkButton *btn, gpointer user_data) {
     (void)btn;
-    NemaloAppState *st = (NemaloAppState *)user_data;
-    const NemaloReaderChunk *chunk = st->reader_state.chunk;
-    if (!st->rpc || !st->library_path || !chunk || !chunk->asset_id || !chunk->representation) return;
-
-    const NemaloReaderToken *tok = nemalo_reader_state_current_token(&st->reader_state);
-    int unit = tok ? tok->unit : chunk->unit;
-    int offset = tok ? tok->offset : chunk->offset;
-
-    JsonObject *params = json_object_new();
-    json_object_set_string_member(params, "library", st->library_path);
-    json_object_set_string_member(params, "asset_id", chunk->asset_id);
-    json_object_set_string_member(params, "representation", chunk->representation);
-    if (chunk->representation_id) {
-        json_object_set_string_member(params, "representation_id", chunk->representation_id);
-    }
-    json_object_set_int_member(params, "unit", unit);
-    json_object_set_int_member(params, "offset", offset);
-
-    GError *err = NULL;
-    JsonNode *res = nemalo_rpc_client_call(st->rpc, "bookmarks.save", params, NULL, &err);
-    json_object_unref(params);
-    if (!res) {
-        show_banner(st, err ? err->message : "Enable bookmarks on Home first.");
-        g_clear_error(&err);
+    NemaloAppState *st = user_data;
+    const char *reason = bookmark_disabled_reason(st);
+    if (reason) {
+        show_banner(st, reason);
         return;
     }
-    json_node_unref(res);
 
-    const char *note = gtk_editable_get_text(GTK_EDITABLE(st->bookmark_note_entry));
-    bool note_failed = false;
-    if (note && note[0] != '\0') {
-        JsonObject *np = json_object_new();
-        json_object_set_string_member(np, "library", st->library_path);
-        json_object_set_string_member(np, "asset_id", chunk->asset_id);
-        json_object_set_string_member(np, "text", note);
-        JsonNode *nres = nemalo_rpc_client_call(st->rpc, "bookmarks.note", np, NULL, &err);
-        json_object_unref(np);
-        if (nres) {
-            json_node_unref(nres);
-            gtk_editable_set_text(GTK_EDITABLE(st->bookmark_note_entry), "");
-        } else {
-            note_failed = true;
-            g_clear_error(&err);
+    /* The RPC calls block without pumping GTK events. No selection change,
+     * new click or draft edit can interleave the save and note requests. */
+    GtkEditable *entry = GTK_EDITABLE(st->bookmark_note_entry);
+    g_autofree char *draft = g_strdup(gtk_editable_get_text(entry));
+    NemaloBookmarkOutcome outcome = nemalo_bookmark_save(
+        st->bookmark_session, st->rpc, st->library_path, st->library_id, &st->reader_state, draft);
+    if (outcome != NEMALO_BOOKMARK_SAVED) {
+        retire_bookmark(st);
+        refresh_bookmarks(st);
+        const char *message = "Bookmark unavailable. Reopen this book before saving.";
+        if (outcome == NEMALO_BOOKMARK_UNKNOWN) {
+            message = "Save unconfirmed. Reload the original library and verify its ID and bookmark before saving again.";
+        } else if (outcome == NEMALO_BOOKMARK_LOCATION_ONLY) {
+            message = "Location saved. Note unchanged. Reload the original library and verify its ID and note.";
+        } else if (outcome == NEMALO_BOOKMARK_NOTE_UNKNOWN) {
+            message = "Location saved. Note unconfirmed. Reload the original library and verify its ID and note.";
         }
+        show_banner(st, message);
+        return;
     }
-
+    if (nemalo_bookmark_has_note(draft) && g_strcmp0(draft, gtk_editable_get_text(entry)) == 0) {
+        gtk_editable_set_text(entry, "");
+    }
     refresh_bookmarks(st);
-    char *msg = note_failed
-        ? g_strdup_printf("Saved explicit bookmark at %s (offset %d), but note failed to save.", chunk->unit_label ? chunk->unit_label : "section", offset)
-        : g_strdup_printf("Saved explicit bookmark at %s (offset %d).", chunk->unit_label ? chunk->unit_label : "section", offset);
-    show_banner(st, msg);
-    g_free(msg);
+    show_banner(st, nemalo_bookmark_has_note(draft) ? "Bookmark and note saved." : "Bookmark saved.");
 }
 
 static void on_prev_chapter(GtkButton *btn, gpointer user_data) {
@@ -3973,6 +4039,7 @@ static void on_window_destroy(GtkWidget *widget, gpointer user_data) {
     }
     stop_playback(st);
     save_preferences(st);
+    g_clear_pointer(&st->bookmark_session, nemalo_bookmark_discard);
     g_clear_pointer(&st->rpc, nemalo_rpc_client_free);
     app_state_unref(st);
 }
@@ -4030,6 +4097,7 @@ static GtkWidget *build_home_page(NemaloAppState *st) {
     gtk_widget_set_hexpand(GTK_WIDGET(st->library_entry), TRUE);
     gtk_accessible_update_property(GTK_ACCESSIBLE(st->library_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Library directory path", -1);
     g_signal_connect(st->library_entry, "activate", G_CALLBACK(on_library_entry_activate), st);
+    g_signal_connect(st->library_entry, "changed", G_CALLBACK(on_library_draft_changed), st);
     if (st->library_path && st->library_path[0] != '\0') {
         gtk_editable_set_text(GTK_EDITABLE(st->library_entry), st->library_path);
     }
@@ -4270,6 +4338,7 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
     GtkWidget *find_btn = gtk_button_new_with_label("Find");
     g_signal_connect(find_btn, "clicked", G_CALLBACK(on_toggle_find_bar), st);
     GtkWidget *bm_btn = gtk_button_new_with_label("Bookmark");
+    st->bookmark_button = bm_btn;
     g_signal_connect(bm_btn, "clicked", G_CALLBACK(on_save_bookmark), st);
     GtkWidget *cite_btn = gtk_button_new_with_label("Cite");
     g_signal_connect(cite_btn, "clicked", G_CALLBACK(on_copy_reader_citation), st);
@@ -4304,6 +4373,7 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
     g_signal_connect(st->measure_dropdown, "notify::selected", G_CALLBACK(on_measure_changed), st);
 
     st->bookmark_note_entry = GTK_ENTRY(gtk_entry_new());
+    g_signal_connect(st->bookmark_note_entry, "changed", G_CALLBACK(on_bookmark_draft_changed), st);
     gtk_entry_set_placeholder_text(st->bookmark_note_entry, "Optional bookmark note...");
     gtk_accessible_update_property(GTK_ACCESSIBLE(st->bookmark_note_entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Optional bookmark note", -1);
     gtk_widget_set_size_request(GTK_WIDGET(st->bookmark_note_entry), 160, -1);
@@ -4325,6 +4395,9 @@ static GtkWidget *build_reader_page(NemaloAppState *st) {
     gtk_box_append(GTK_BOX(row2), GTK_WIDGET(st->bookmark_note_entry));
     gtk_box_append(GTK_BOX(row2), GTK_WIDGET(st->reader_notice_label));
     gtk_box_append(GTK_BOX(toolbar), row2);
+    st->bookmark_reason = GTK_LABEL(gtk_label_new(""));
+    gtk_label_set_wrap(st->bookmark_reason, TRUE);
+    gtk_box_append(GTK_BOX(toolbar), GTK_WIDGET(st->bookmark_reason));
     gtk_box_append(GTK_BOX(root), toolbar);
 
     /* Inline Find-in-Book bar (Ctrl+F) */

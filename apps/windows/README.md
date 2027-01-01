@@ -4,6 +4,15 @@ Native Windows desktop shell for Nemalo built on .NET 10 LTS and WinUI 3
 (Windows App SDK, unpackaged). Zero web views, zero browser wrappers, and zero
 Python dependencies.
 
+## Bookmark sessions
+
+Enable bookmarks on Home and open the book. The reader button and `Ctrl+B`
+require all four [bound methods](../../docs/INTERFACES.md#bound-bookmark-rpc).
+Blank drafts preserve an existing note. Drafts stay in memory by library
+and book. After an unconfirmed save, check the original library on Home
+and reopen the book before saving again. A location can be saved even if
+the note was interrupted.
+
 ## Architecture
 
 - `Nemalo.Core`: pure .NET 10 library containing the newline-delimited local

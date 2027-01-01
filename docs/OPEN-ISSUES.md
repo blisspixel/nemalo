@@ -10,8 +10,7 @@ Keep partial results when a host or provider is unavailable.
 
 - [#219](https://github.com/blisspixel/nemalo/issues/219) uses the
   [interface matrix](INTERFACES.md) to compare holdings, selection and
-  cancellation. For bookmarks, switch between two libraries holding the same
-  book during a save. Verify the destination, note and draft after reconnect
+  cancellation. Run the [bookmark session matrix](ACCEPTANCE.md#desktop-bookmark-sessions)
   on each desktop. For [#216](https://github.com/blisspixel/nemalo/issues/216),
   measure idle redraws and test focus and columns at 80 cells before
   repeating the interactive checks below.

@@ -288,6 +288,16 @@ public sealed class RpcClientTests
                 text = "Key opening quote",
             }, ct);
             Assert.Equal("Key opening quote", noted.Note);
+            Assert.True(ReaderBookmarks.Supported(hello.Methods));
+            Assert.NotNull(init.LibraryId);
+            var session = new ReaderBookmarks(client, init.Root, init.LibraryId, reader.AssetId);
+            await session.OpenAsync();
+            Assert.True(session.Ready);
+            Assert.Equal(BookmarkOutcome.Saved, await session.SaveAsync(reader, 0, 0, " "));
+            Assert.Equal(BookmarkOutcome.SavedWithNote, await session.SaveAsync(reader, 0, 0, "Bound note"));
+            var checkedNotes = await client.CallAsync<BookmarkState>("bookmarks.list", new { library = init.Root }, ct);
+            Assert.Equal("Bound note", Assert.Single(checkedNotes.Bookmarks!).Note);
+            session.Close();
 
             var deleted = await client.CallAsync<BookmarkState>("bookmarks.delete", new
             {
